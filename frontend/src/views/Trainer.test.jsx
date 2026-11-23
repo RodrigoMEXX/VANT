@@ -101,7 +101,7 @@ describe('the trainer list', () => {
     const host = render(<TrainerPage />)
     await settle()
     await click(host.querySelectorAll('.tr-row-b')[1])
-    expect(mocks.navs).toContain('/trainer/m/u_lea')
+    expect(mocks.navs).toContain('/trainer/athletes/u_lea')
     await click(byText(host, 'Select'))
     for (const b of host.querySelectorAll('.tr-row .chk')) await click(b)
     expect(host.querySelector('.tr-bulk').textContent).toContain('3 selected')

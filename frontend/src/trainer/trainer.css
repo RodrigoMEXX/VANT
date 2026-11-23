@@ -1,0 +1,58 @@
+.trainer-workspace {
+  min-height: 100dvh;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.trainer-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+
+.trainer-brand { display: flex; align-items: baseline; gap: 8px; }
+.trainer-brand strong { font-size: 18px; }
+.trainer-brand span, .trainer-heading p, .trainer-home-card span { color: var(--muted); }
+.trainer-nav { display: flex; gap: 8px; overflow-x: auto; }
+.trainer-nav a {
+  flex: 0 0 auto;
+  padding: 9px 12px;
+  border-radius: 10px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.trainer-nav a.active { color: var(--text); background: color-mix(in srgb, var(--acc) 16%, transparent); }
+.trainer-workspace-switch {
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  color: var(--acc);
+  font: inherit;
+}
+.trainer-content { min-width: 0; }
+.trainer-home { max-width: 1080px; margin: 0 auto; padding: 28px 20px 100px; }
+.trainer-heading { margin-bottom: 24px; }
+.trainer-heading h1 { margin: 4px 0 8px; }
+.trainer-eyebrow { margin: 0; color: var(--acc) !important; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+.trainer-home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.trainer-home-card {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+}
+
+@media (min-width: 900px) {
+  .trainer-workspace { display: grid; grid-template-columns: 220px minmax(0, 1fr); }
+  .trainer-sidebar { position: sticky; top: 0; height: 100dvh; border-right: 1px solid var(--line); border-bottom: 0; }
+  .trainer-nav { flex-direction: column; overflow: visible; }
+  .trainer-workspace-switch { margin-top: auto; }
+  .trainer-home { padding-top: 44px; }
+}

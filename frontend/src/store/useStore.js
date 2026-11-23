@@ -96,6 +96,9 @@ export const DEF = {
   // a server document, a backup) keeps the green it always had; a new profile starts on the
   // brand's green instead (freshState, lib/accent.js NEW_ACCENT).
   theme: 'dark', accent: 'lime', body: 'male', targetW: null,
+  // Dual-role accounts open in the trainer workspace unless they explicitly switch to athlete.
+  // null preserves that role-derived default; 'athlete' records the explicit switch.
+  workspaceMode: null,
   // The weekly-rate corridor on the body-weight card (#759, lib/bodyweight.js rateCorridor).
   rateGoal: null,
   bodyweight: [], routines: [], week: {}, dayPlan: {},

@@ -292,10 +292,10 @@ function Dashboard({ config }) {
   }, [roles.trainer, roles.lead])
   const gyms = leads.length ? leads : leadGyms
   const view = gymParam || (!roles.trainer && gyms[0]?.id) || 'mine'
-  const back = () => nav(gymParam ? `/trainer?gym=${gymParam}` : '/trainer')
-  const open = m => nav(`/trainer/m/${encodeURIComponent(m.member.id)}${gymParam ? `?gym=${gymParam}` : ''}`)
+  const back = () => nav(gymParam ? `/trainer/athletes?gym=${gymParam}` : '/trainer/athletes')
+  const open = m => nav(`/trainer/athletes/${encodeURIComponent(m.member.id)}${gymParam ? `?gym=${gymParam}` : ''}`)
   const switchOpts = (roles.trainer ? 1 : 0) + gyms.length
-  const switcher = switchOpts > 1 && <Segmented className="tr-switch" value={view} onChange={v => nav(v === 'mine' ? '/trainer' : `/trainer?gym=${v}`, { replace: true })}
+  const switcher = switchOpts > 1 && <Segmented className="tr-switch" value={view} onChange={v => nav(v === 'mine' ? '/trainer/athletes' : `/trainer/athletes?gym=${v}`, { replace: true })}
     options={[...(roles.trainer ? [{ value: 'mine', label: t('My members') }] : []), ...gyms.map(g => ({ value: g.id, label: g.name }))]} />
   const left = view === 'mine'
     ? <MemberList list={list} overview={overview} reload={load} selected={selected} setSelected={setSelected} openMember={open} currentId={id} loading={loading} />

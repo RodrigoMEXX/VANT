@@ -1,0 +1,74 @@
+// @vitest-environment happy-dom
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TrainerWorkspaceRoutes } from './trainer/TrainerShell.jsx'
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const state = vi.hoisted(() => ({
+  config: { trainers: { on: true, roles: { trainer: true, lead: false } } },
+  S: {},
+}))
+vi.mock('./store/useStore.js', () => ({
+  useStore: selector => selector({ config: state.config, S: state.S, update: mut => mut(state.S) }),
+}))
+
+const mounted = []
+function Location() {
+  const location = useLocation()
+  return <output data-testid="location">{location.pathname}</output>
+}
+function TrainerView() {
+  return <div>Existing trainer athlete view</div>
+}
+function render(path) {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  mounted.push(root)
+  act(() => root.render(
+    <MemoryRouter initialEntries={[path]}>
+      <Location />
+      <Routes>
+        <Route path="/trainer/*" element={<TrainerWorkspaceRoutes TrainerView={TrainerView} />} />
+      </Routes>
+    </MemoryRouter>,
+  ))
+  return host
+}
+
+beforeEach(() => {
+  state.config = { trainers: { on: true, roles: { trainer: true, lead: false } } }
+  state.S = {}
+  document.body.innerHTML = ''
+})
+afterEach(() => { for (const root of mounted.splice(0)) act(() => root.unmount()) })
+
+describe('trainer workspace routes', () => {
+  it('redirects the old trainer root to the new trainer home', () => {
+    const host = render('/trainer')
+    expect(host.querySelector('[data-testid="location"]').textContent).toBe('/trainer/home')
+  })
+
+  it('redirects old member links to the athlete detail route', () => {
+    const host = render('/trainer/m/u_lea')
+    expect(host.querySelector('[data-testid="location"]').textContent).toBe('/trainer/athletes/u_lea')
+    expect(host.textContent).toContain('Existing trainer athlete view')
+  })
+
+  it('provides the complete trainer route set', () => {
+    for (const [path, text] of [
+      ['/trainer/home', 'Overview'],
+      ['/trainer/athletes', 'Existing trainer athlete view'],
+      ['/trainer/programs', 'Programs'],
+      ['/trainer/calendar', 'Calendar'],
+      ['/trainer/library', 'Library'],
+      ['/trainer/settings', 'Settings'],
+    ]) {
+      const host = render(path)
+      expect(host.textContent).toContain(text)
+    }
+  })
+})
