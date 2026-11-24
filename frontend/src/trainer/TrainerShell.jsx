@@ -3,6 +3,8 @@ import { t } from '../lib/i18n.js'
 import { showsDashboard } from '../lib/trainer-api.js'
 import { useStore } from '../store/useStore.js'
 import TrainerHome, { TrainerSection } from './TrainerHome.jsx'
+import ProgramList from './programs/ProgramList.jsx'
+import ProgramEditor from './programs/ProgramEditor.jsx'
 import './trainer.css'
 
 const NAV = [
@@ -56,6 +58,11 @@ function LegacyMemberRedirect() {
   return <Navigate to={`/trainer/athletes/${encodeURIComponent(id)}${location.search}`} replace />
 }
 
+function ProgramEditorRoute() {
+  const { id } = useParams()
+  return <ProgramEditor programId={id} />
+}
+
 export function TrainerWorkspaceRoutes({ TrainerView }) {
   const Athletes = TrainerView || (() => <TrainerSection title="Athletes" />)
   return (
@@ -65,8 +72,8 @@ export function TrainerWorkspaceRoutes({ TrainerView }) {
         <Route path="home" element={<TrainerHome />} />
         <Route path="athletes" element={<Athletes />} />
         <Route path="athletes/:id" element={<Athletes />} />
-        <Route path="programs" element={<TrainerSection title="Programs" text="Create and manage training plans." />} />
-        <Route path="programs/:id" element={<TrainerSection title="Programs" />} />
+        <Route path="programs" element={<ProgramList />} />
+        <Route path="programs/:id" element={<ProgramEditorRoute />} />
         <Route path="calendar" element={<TrainerSection title="Calendar" text="Plan your athletes’ upcoming work." />} />
         <Route path="library" element={<TrainerSection title="Library" text="Manage exercises for your programs." />} />
         <Route path="settings" element={<TrainerSection title="Settings" />} />

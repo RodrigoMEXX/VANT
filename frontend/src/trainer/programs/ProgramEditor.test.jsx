@@ -1,0 +1,162 @@
+// @vitest-environment happy-dom
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+vi.mock('../../lib/api.js', () => ({ api: vi.fn(async () => { throw new Error('offline') }), setRemoteAuth: vi.fn() }))
+vi.mock('../../lib/exercises.js', async importOriginal => {
+  const actual = await importOriginal()
+  const catalogue = [
+    { id: 'bench', n: 'press banca con barra', bp: 'chest', eq: 'barbell', gif: 'bench.mp4' },
+    { id: 'row', n: 'remo sentado', bp: 'back', eq: 'cable' },
+  ]
+  return {
+    ...actual,
+    allExercises: state => [...(state?.customEx || []), ...catalogue],
+    searchExercises: (list, query) => list.filter(ex => (ex.n || '').toLowerCase().includes(query.toLowerCase())),
+  }
+})
+
+import ProgramEditor from './ProgramEditor.jsx'
+import { DEF, useStore } from '../../store/useStore.js'
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+const clone = value => JSON.parse(JSON.stringify(value))
+const mounted = []
+
+const initialProgram = () => ({
+  id: 'p1', schema: 1, name: 'Fuerza completa', version: 0, status: 'draft', createdAt: 1, updatedAt: 1,
+  weeks: [
+    {
+      id: 'w1', sessions: [
+        {
+          id: 'am', weekday: 1, slot: 'AM', name: 'Día 1 AM',
+          exercises: [
+            { id: 'e1', exerciseId: 'bench', name: 'Press banca', sets: 3, reps: 8, video: 'bench.mp4' },
+            { id: 'e2', name: 'Mi ejercicio', sets: 2, reps: 12, pending: true },
+          ],
+        },
+        { id: 'pm', weekday: 1, slot: 'PM', name: 'Día 1 PM', exercises: [] },
+      ],
+    },
+    { id: 'w2', sessions: [{ id: 'd2', weekday: 3, slot: 'AM', name: 'Día 3 AM', exercises: [] }] },
+  ],
+})
+
+function mount() {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  mounted.push(root)
+  act(() => root.render(<MemoryRouter><ProgramEditor programId="p1" /></MemoryRouter>))
+  return host
+}
+
+const input = (element, value) => act(() => {
+  element.value = value
+  element.dispatchEvent(new Event('input', { bubbles: true }))
+})
+const key = (element, value, options = {}) => act(() => {
+  element.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true, ...options }))
+})
+const click = element => act(() => element.click())
+
+beforeEach(() => {
+  localStorage.clear()
+  document.body.innerHTML = ''
+  const S = clone(DEF)
+  S.trainerPrograms = { p1: initialProgram() }
+  useStore.setState({ S, user: null, ready: true })
+})
+afterEach(() => { for (const root of mounted.splice(0)) act(() => root.unmount()) })
+
+describe('ProgramEditor', () => {
+  it('shows weeks as the only tabs, stacks AM/PM sessions, and deep-duplicates a week', () => {
+    const host = mount()
+    expect([...host.querySelectorAll('[role="tab"]')].map(tab => tab.textContent.trim())).toEqual(['Semana 1', 'Semana 2'])
+    expect([...host.querySelectorAll('.tr-session-title')].map(title => title.textContent.trim())).toEqual(['Día 1 AM', 'Día 1 PM'])
+
+    click(host.querySelector('[data-action="duplicate-week"]'))
+    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(3)
+    const weeks = useStore.getState().S.trainerPrograms.p1.weeks
+    expect(weeks).toHaveLength(3)
+    expect(weeks[1].id).not.toBe(weeks[0].id)
+    expect(weeks[1].sessions[0].id).not.toBe(weeks[0].sessions[0].id)
+    expect(weeks[1].sessions[0].exercises[0].id).not.toBe(weeks[0].sessions[0].exercises[0].id)
+  })
+
+  it('keeps one smart blank row, opens suggestions after typing, and Enter materialises a catalogue exercise', () => {
+    const host = mount()
+    expect(host.querySelectorAll('[data-smart-row="true"]')).toHaveLength(1)
+    const blank = host.querySelector('[data-smart-row="true"] input[data-field="name"]')
+    act(() => blank.focus())
+    expect(host.querySelector('[role="listbox"]')).toBeNull()
+
+    input(blank, 'press')
+    expect(host.querySelector('[role="listbox"]')).not.toBeNull()
+    key(blank, 'Enter')
+
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises).toHaveLength(3)
+    expect(host.querySelectorAll('[data-smart-row="true"]')).toHaveLength(1)
+    const next = host.querySelector('[data-smart-row="true"] input[data-field="name"]')
+    expect(document.activeElement).toBe(next)
+    expect(host.querySelector('[role="listbox"]')).toBeNull()
+  })
+
+  it('offers fast-save or a form for a new exercise and only shows play when video exists', () => {
+    const host = mount()
+    const blank = host.querySelector('[data-smart-row="true"] input[data-field="name"]')
+    input(blank, 'Sentadilla artesanal')
+    expect(host.textContent).toContain('Guardar solo el nombre')
+    expect(host.textContent).toContain('Completar ficha')
+    click([...host.querySelectorAll('button')].find(button => button.textContent.includes('Guardar solo el nombre')))
+    expect(host.textContent).toContain('Ficha pendiente')
+    const pendingRow = [...host.querySelectorAll('[data-exercise-row]')].find(row => row.querySelector('[data-field="name"]')?.value === 'Sentadilla artesanal')
+    expect(pendingRow.querySelector('[aria-label^="Reproducir"]')).toBeNull()
+
+    const next = host.querySelector('[data-smart-row="true"] input[data-field="name"]')
+    input(next, 'Salto especial')
+    click([...host.querySelectorAll('button')].find(button => button.textContent.includes('Completar ficha')))
+    const dialog = host.querySelector('[role="dialog"]')
+    expect(dialog).not.toBeNull()
+    input(dialog.querySelector('[name="video"]'), 'https://video.example/salto.mp4')
+    click([...dialog.querySelectorAll('button')].find(button => button.textContent.includes('Guardar ejercicio')))
+    const completed = [...host.querySelectorAll('[data-exercise-row]')].find(row => row.querySelector('[data-field="name"]')?.value === 'Salto especial')
+    expect(completed.textContent).not.toContain('Ficha pendiente')
+    expect(completed.querySelector('[aria-label^="Reproducir"]')).not.toBeNull()
+  })
+
+  it('supports Tab, Shift+Tab, Escape, and switching week tabs', () => {
+    const host = mount()
+    const row = host.querySelector('[data-exercise-row="e1"]')
+    const name = row.querySelector('[data-field="name"]')
+    const sets = row.querySelector('[data-field="sets"]')
+    act(() => name.focus())
+    key(name, 'Tab')
+    expect(document.activeElement).toBe(sets)
+    key(sets, 'Tab', { shiftKey: true })
+    expect(document.activeElement).toBe(name)
+
+    const blank = host.querySelector('[data-smart-row="true"] input[data-field="name"]')
+    input(blank, 'press')
+    expect(host.querySelector('[role="listbox"]')).not.toBeNull()
+    key(blank, 'Escape')
+    expect(host.querySelector('[role="listbox"]')).toBeNull()
+
+    click([...host.querySelectorAll('[role="tab"]')][1])
+    expect(host.textContent).toContain('Día 3 AM')
+    expect(host.textContent).not.toContain('Día 1 PM')
+  })
+
+  it('uses shared theme variables and turns the grid into cards at the narrow breakpoint', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/trainer/trainer.css'), 'utf8')
+    expect(css).toMatch(/\.tr-program-editor[^{]*\{[^}]*background:\s*var\(--bg\)/s)
+    expect(css).toMatch(/\.tr-exercise-grid[^{]*\{[^}]*background:\s*var\(--card\)/s)
+    expect(css).toMatch(/color:\s*var\(--text\)/)
+    expect(css).toMatch(/border[^;]*var\(--line\)/)
+    expect(css).toMatch(/@media\s*\(max-width:\s*700px\)[\s\S]*\.tr-exercise-grid/)
+  })
+})

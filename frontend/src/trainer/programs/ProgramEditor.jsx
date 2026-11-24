@@ -1,0 +1,79 @@
+import { useEffect, useMemo, useState } from 'react'
+import { allExercises } from '../../lib/exercises.js'
+import { uid } from '../../lib/format.js'
+import { useStore } from '../../store/useStore.js'
+import { duplicateTrainerWeek } from './model.js'
+import { saveTrainerProgram } from './store.js'
+import WeekTabs from './WeekTabs.jsx'
+import SessionCard from './SessionCard.jsx'
+
+const clone = value => JSON.parse(JSON.stringify(value))
+
+export default function ProgramEditor({ programId }) {
+  const program = useStore(state => state.S.trainerPrograms?.[programId] || null)
+  const customEx = useStore(state => state.S.customEx)
+  const exMerged = useStore(state => state.S.exMerged)
+  const catalogue = useMemo(() => allExercises({ customEx, exMerged }), [customEx, exMerged])
+  const [selectedWeekId, setSelectedWeekId] = useState(program?.weeks?.[0]?.id || '')
+  const selectedWeek = program?.weeks?.find(week => week.id === selectedWeekId) || program?.weeks?.[0]
+  const [expandedSessionId, setExpandedSessionId] = useState(selectedWeek?.sessions?.[0]?.id || '')
+
+  useEffect(() => {
+    if (!program?.weeks?.some(week => week.id === selectedWeekId)) setSelectedWeekId(program?.weeks?.[0]?.id || '')
+  }, [program, selectedWeekId])
+  useEffect(() => {
+    if (!selectedWeek?.sessions?.some(session => session.id === expandedSessionId)) setExpandedSessionId(selectedWeek?.sessions?.[0]?.id || '')
+  }, [selectedWeek, expandedSessionId])
+
+  if (!program) return <main className="tr-program-editor"><p>Programa no encontrado.</p></main>
+
+  const persist = mutator => {
+    const next = clone(program)
+    mutator(next)
+    next.updatedAt = Date.now()
+    saveTrainerProgram(next)
+  }
+  const duplicateWeek = () => {
+    const newWeekId = uid()
+    const next = duplicateTrainerWeek(program, selectedWeek.id, { id: newWeekId, childId: () => uid() })
+    next.updatedAt = Date.now()
+    saveTrainerProgram(next)
+  }
+  const updateSession = changed => persist(next => {
+    const week = next.weeks.find(item => item.id === selectedWeek.id)
+    const at = week.sessions.findIndex(session => session.id === changed.id)
+    if (at >= 0) week.sessions[at] = changed
+  })
+  const addSession = () => {
+    const id = uid()
+    persist(next => {
+      const week = next.weeks.find(item => item.id === selectedWeek.id)
+      const weekday = Math.min(6, Math.max(1, week.sessions.length + 1))
+      week.sessions.push({ id, weekday, slot: 'AM', name: `Día ${weekday} AM`, exercises: [] })
+    })
+    setExpandedSessionId(id)
+  }
+
+  return (
+    <main className="tr-program-editor">
+      <header className="tr-program-heading">
+        <div><p className="trainer-eyebrow">Constructor de programa</p><h1>{program.name}</h1></div>
+        <span className="tr-save-state">Guardado automático</span>
+      </header>
+      <WeekTabs weeks={program.weeks} selectedId={selectedWeek?.id} onSelect={id => { setSelectedWeekId(id); setExpandedSessionId(program.weeks.find(week => week.id === id)?.sessions?.[0]?.id || '') }} onDuplicate={duplicateWeek} />
+      <section className="tr-session-stack" aria-label="Sesiones de la semana">
+        {(selectedWeek?.sessions || []).map(session => (
+          <SessionCard
+            key={session.id}
+            session={session}
+            expanded={session.id === expandedSessionId}
+            catalogue={catalogue}
+            onToggle={() => setExpandedSessionId(current => current === session.id ? '' : session.id)}
+            onChange={updateSession}
+          />
+        ))}
+        <button type="button" className="tr-add-session" onClick={addSession}>+ Añadir sesión</button>
+      </section>
+    </main>
+  )
+}
