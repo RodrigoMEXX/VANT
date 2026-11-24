@@ -71,6 +71,20 @@ const restore = async file => {
 const saved = () => JSON.parse(localStorage.getItem('gym_state_v1'))
 
 describe('a backup brings back everything it was made from', () => {
+  it('preserves trainer programmes and assignment references in JSON and zip backups', async () => {
+    const P = Object.assign(clone(DEF), {
+      trainerPrograms: { p1: { id: 'p1', schema: 1, name: 'Fuerza', version: 1, status: 'published', createdAt: 1, updatedAt: 2, weeks: [{ id: 'w1', sessions: [] }] } },
+      trainerProgramAssignments: { a1: { id: 'a1', programId: 'p1', version: 1, memberId: 'm1', assignedAt: 3 } },
+    })
+    const jsonState = await restore(new File([JSON.stringify(P)], 'trainer.json'))
+    expect(jsonState.trainerPrograms).toEqual(P.trainerPrograms)
+    expect(jsonState.trainerProgramAssignments).toEqual(P.trainerProgramAssignments)
+    const { blob } = await exportBackupZip(P, { media: memoryMedia(), now: new Date(1.79e12) })
+    const zipState = await restore(new File([blob], 'trainer.zip'))
+    expect(zipState.trainerPrograms).toEqual(P.trainerPrograms)
+    expect(zipState.trainerProgramAssignments).toEqual(P.trainerProgramAssignments)
+  })
+
   it('as JSON (Export backup), and still after a restart', async () => {
     await fc.assert(fc.asyncProperty(profile, async P => {
       useStore.setState({ S: otherDevice() })

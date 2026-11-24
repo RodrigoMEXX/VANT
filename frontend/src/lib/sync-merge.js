@@ -499,7 +499,7 @@ const RESET_LISTS = {
   workouts: workoutKey, routines: x => x?.id, customEx: x => x?.id, bodyweight: bodyweightKey,
   measurements: bodyweightKey, gymCards: x => x?.id, equipProfiles: x => x?.id, favEx: x => x,
 }
-const RESET_MAPS = ['exNotes', 'barWeights', 'exAliases', 'exShownName', 'programmes', ...STAMPED_MAPS]
+const RESET_MAPS = ['exNotes', 'barWeights', 'exAliases', 'exShownName', 'programmes', 'trainerPrograms', 'trainerProgramAssignments', ...STAMPED_MAPS]
 /** An entry's name in resetIds: a workout's id (or day and start), a weigh-in's day and time, … */
 export const entryKey = (field, x) => String(RESET_LISTS[field](x))
 // Per field, the most names a reset keeps — far more workouts than anyone logs, and a bound on
@@ -561,6 +561,8 @@ export function sinceReset(S, at, ids) {
     out.exAliases = {}
     out.exShownName = {}
     out.programmes = {}
+    out.trainerPrograms = {}
+    out.trainerProgramAssignments = {}
     out.barWeights = {}
     for (const f of STAMPED_MAPS) {
       out[f] = Object.fromEntries(Object.entries(isMap(S[f]) ? S[f] : {}).filter(([, v]) => after(stampOf(v))))
@@ -726,7 +728,7 @@ const OWN_MERGE = new Set([
 // `modules` (lib/modules.js): one switch per feature area, so Body off on the phone and Seasonal off
 // on the laptop both hold.
 // bandEx (lib/bands.js): which exercises use bands, per exercise like exNotes.
-const PER_KEY = new Set(['week', 'dayPlan', 'exNotes', 'barWeights', 'exAliases', 'exShownName', 'programmes', 'modules', 'bandEx'])
+const PER_KEY = new Set(['week', 'dayPlan', 'exNotes', 'barWeights', 'exAliases', 'exShownName', 'programmes', 'trainerPrograms', 'trainerProgramAssignments', 'modules', 'bandEx'])
 // The order of the routines, as the list shows them, is a choice of its own (`edited.routineOrder`):
 // a reorder on one device was lost to the other's whole copy whenever that one was newer.
 export const ORDER_KEY = 'routineOrder'
@@ -816,12 +818,82 @@ function applyEdits(out, n, o) {
       continue
     }
     const f = k.slice(0, dot), s = k.slice(dot + 1)
-    if (!PER_KEY.has(f)) continue
+    if (!PER_KEY.has(f) || f === 'trainerPrograms' || f === 'trainerProgramAssignments') continue
     const from = isMap(src[f]) ? src[f] : {}
     const into = isMap(out[f]) ? out[f] : (out[f] = {})
     if (s in from) into[s] = clone(from[s]); else delete into[s]
   }
   return bumps
+}
+
+const mapStamp = (state, field, id) => Number(state?.edited?.[`${field}.${id}`]) || 0
+const programVersion = program => Math.max(Number(program?.version) || 0, Number(program?.published?.version) || 0)
+const programTime = program => Number(program?.updatedAt) || 0
+const jsonKey = value => JSON.stringify(value)
+const shortHash = value => {
+  let hash = 2166136261
+  for (const char of value) { hash ^= char.charCodeAt(0); hash = Math.imul(hash, 16777619) }
+  return (hash >>> 0).toString(36)
+}
+
+function sameBaseConflict(a, b) {
+  const version = Number(a?._baseVersion)
+  const at = Number(a?._baseUpdatedAt)
+  return Number.isFinite(version) && Number.isFinite(at) &&
+    version === Number(b?._baseVersion) && at === Number(b?._baseUpdatedAt) &&
+    programVersion(a) === programVersion(b) && programTime(a) > at && programTime(b) > at
+}
+
+/** Programme maps merge per id. Published versions never move backwards; concurrent edits of
+ * the same base keep the later edit at the original id and a deterministic conflict copy. */
+export function mergeTrainerPrograms(aState, bState, prefer) {
+  const a = isMap(aState?.trainerPrograms) ? aState.trainerPrograms : {}
+  const b = isMap(bState?.trainerPrograms) ? bState.trainerPrograms : {}
+  const out = {}
+  for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const x = a[id], y = b[id]
+    if (!x || !y) {
+      const present = x || y
+      const presentState = x ? aState : bState
+      const absentState = x ? bState : aState
+      if (mapStamp(absentState, 'trainerPrograms', id) > mapStamp(presentState, 'trainerPrograms', id)) continue
+      out[id] = clone(present)
+      continue
+    }
+    if (sameJSON(x, y)) { out[id] = clone(x); continue }
+    const vx = programVersion(x), vy = programVersion(y)
+    if (vx !== vy) { out[id] = clone(vx > vy ? x : y); continue }
+    if (!prefer && sameBaseConflict(x, y)) {
+      const [primary, conflict] = programTime(x) > programTime(y) || (programTime(x) === programTime(y) && jsonKey(x) > jsonKey(y)) ? [x, y] : [y, x]
+      out[id] = clone(primary)
+      const copy = clone(conflict)
+      copy.id = `${id}-conflict-${shortHash(jsonKey(conflict))}`
+      copy.name = `${String(copy.name || '').replace(/ \(conflict\)$/, '')} (conflict)`
+      out[copy.id] = copy
+      continue
+    }
+    if (prefer) out[id] = clone(prefer === 'a' ? x : y)
+    else out[id] = clone(programTime(x) >= programTime(y) ? x : y)
+  }
+  return out
+}
+
+function mergeAssignmentRefs(aState, bState, prefer) {
+  const a = isMap(aState?.trainerProgramAssignments) ? aState.trainerProgramAssignments : {}
+  const b = isMap(bState?.trainerProgramAssignments) ? bState.trainerProgramAssignments : {}
+  const out = {}
+  for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const x = a[id], y = b[id]
+    if (!x || !y) {
+      const present = x || y
+      const presentState = x ? aState : bState
+      const absentState = x ? bState : aState
+      if (mapStamp(absentState, 'trainerProgramAssignments', id) > mapStamp(presentState, 'trainerProgramAssignments', id)) continue
+      out[id] = clone(present)
+    } else if (prefer) out[id] = clone(prefer === 'a' ? x : y)
+    else out[id] = clone((Number(x.assignedAt) || 0) >= (Number(y.assignedAt) || 0) ? x : y)
+  }
+  return out
 }
 
 // `prefer` names the side whose settings, plan and per-exercise config win regardless of `_ts`:
@@ -957,6 +1029,8 @@ export function mergeStates(a0, b0, { prefer } = {}) {
   for (const f of ['exNotes', 'barWeights', 'exAliases', 'exShownName', 'programmes', 'modules']) {
     if (n[f] || o[f]) out[f] = clone({ ...(o[f] || {}), ...(n[f] || {}) })
   }
+  if (n.trainerPrograms || o.trainerPrograms) out.trainerPrograms = mergeTrainerPrograms(a, b, prefer)
+  if (n.trainerProgramAssignments || o.trainerProgramAssignments) out.trainerProgramAssignments = mergeAssignmentRefs(a, b, prefer)
   // The plate-loading choices (lib/plates.js) are stamped the same way: an exercise's loading and
   // a unit's plate inventory are each one choice, made on one device, that a later set logged on
   // the other must not undo.

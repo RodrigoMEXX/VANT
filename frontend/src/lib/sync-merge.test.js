@@ -232,6 +232,42 @@ describe('mergeStates', () => {
   })
 })
 
+describe('trainer programmes across devices', () => {
+  const program = (name, version, updatedAt, over = {}) => ({
+    id: 'p1', schema: 1, name, version, status: version ? 'published' : 'draft', createdAt: 10, updatedAt,
+    weeks: [{ id: 'w1', sessions: [] }],
+    ...over,
+  })
+
+  it('unions different programme ids and does not add fields to member-only states', () => {
+    const a = base({ _ts: 100, trainerPrograms: { p1: program('One', 1, 100) } })
+    const b = base({ _ts: 200, trainerPrograms: { p2: { ...program('Two', 1, 200), id: 'p2' } } })
+    expect(Object.keys(mergeStates(a, b).trainerPrograms).sort()).toEqual(['p1', 'p2'])
+    const member = mergeStates(base({ _ts: 1 }), base({ _ts: 2, restSec: 30 }))
+    expect(member.trainerPrograms).toBeUndefined()
+    expect(member.trainerProgramAssignments).toBeUndefined()
+  })
+
+  it('never regresses a published version when the whole stale state is newer', () => {
+    const published = base({ _ts: 100, trainerPrograms: { p1: program('Version two', 2, 100) } })
+    const stale = base({ _ts: 900, trainerPrograms: { p1: program('Version one', 1, 900) } })
+    expect(mergeStates(published, stale).trainerPrograms.p1.version).toBe(2)
+    expect(mergeStates(stale, published).trainerPrograms.p1.version).toBe(2)
+  })
+
+  it('keeps incompatible same-base edits as a named conflict copy', () => {
+    const common = { _baseVersion: 1, _baseUpdatedAt: 100 }
+    const phone = base({ _ts: 200, trainerPrograms: { p1: program('Phone edit', 1, 200, common) } })
+    const desktop = base({ _ts: 300, trainerPrograms: { p1: program('Desktop edit', 1, 300, common) } })
+    for (const merged of [mergeStates(phone, desktop), mergeStates(desktop, phone)]) {
+      const programs = Object.values(merged.trainerPrograms)
+      expect(programs).toHaveLength(2)
+      expect(programs.map(item => item.name).sort()).toEqual(['Desktop edit', 'Phone edit (conflict)'])
+      expect(new Set(programs.map(item => item.id)).size).toBe(2)
+    }
+  })
+})
+
 describe('sign-in adoption helpers', () => {
   const server = { _ts: 100, unit: 'lb', restSec: 60, workouts: [{ id: 'w1', d: '2026-09-01' }], bodyweight: [{ d: '2026-09-01', w: 80, t: 1 }], routines: [{ id: 'r1', name: 'A' }], week: { 1: ['r1'] } }
   const local = { _ts: 900, unit: 'kg', restSec: 90, workouts: [{ id: 'w9', d: '2026-09-11' }], bodyweight: [{ d: '2026-09-11', w: 81, t: 2 }, { d: '2026-09-01', w: 79, t: 9 }], routines: [{ id: 'rg', name: 'Guest' }], customEx: [{ id: 'c1', name: 'x' }], week: { 2: ['rg'] } }
