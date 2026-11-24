@@ -25,7 +25,7 @@ import { MOBILE } from '../lib/mobile.js'
 import { coachAvailable } from '../lib/coach.js'
 import { queueOf, queueView } from '../lib/queue.js'
 import { deriveSessionName } from '../lib/session-merge.js'
-import { programmeChip } from '../lib/programmes.js'
+import { programmeChip, programmeScheduleFor } from '../lib/programmes.js'
 import { markUndone, undoMarks } from '../lib/sync-merge.js'
 import {
   scheduleModeOf, queueRecovery, rotationIds, saveRotation, startNewPass, startPass, stopPass,
@@ -235,6 +235,7 @@ function Schedule({ S, update, nav, mode }) {
   const external = !!liveQ && !managed
   const recovery = queueRecovery(S)
   const qv = liveQ ? queueView(S, todayISO()) : null
+  const displayedWeek = programmeScheduleFor(S, todayISO())
 
   // "How you train" is the same switch as Settings' (lib/rotation.js chooseRotation /
   // chooseFixedWeek), on the same keys. Leaving a running loop asks first: its progress goes,
@@ -294,7 +295,7 @@ function Schedule({ S, update, nav, mode }) {
   const ws = weekStartOf(S)
   const todayDow = new Date().getDay()
   const routineOf = id => S.routines.find(x => x.id === id)
-  const dayRoutines = d => [].concat(S.week[d] || []).map(routineOf).filter(Boolean)
+  const dayRoutines = d => [].concat(displayedWeek[d] || []).map(routineOf).filter(Boolean)
   // One weekday: what is on it at a glance, and a tap to change it (dayAssignSheet picks one
   // routine, several for a combined day, or a rest day).
   const dayRow = (d, rs = dayRoutines(d)) => {
@@ -440,6 +441,7 @@ function Routines({ S, update, nav }) {
   const toggleFolder = (f, open) => { setFolderOpen(f, open); setOpenFolders(o => ({ ...o, [f.toLowerCase()]: open })) }
   const swipe = workoutControls(S).swipeSets
   const routines = S.routines
+  const displayedWeek = programmeScheduleFor(S, todayISO())
   // The order of this list is the order of `S.routines`, and every other screen reads the same
   // array (the Start screen, the day sheets, the routine pickers), so moving a routine here moves
   // it everywhere (#142). Reordering lives behind Edit, like on an iPhone.
@@ -470,7 +472,7 @@ function Routines({ S, update, nav }) {
   }
   // The weekdays a routine is on, short, in the order the week runs.
   const order = weekOrder(weekStartOf(S))
-  const daysOf = id => order.filter(d => [].concat(S.week[d] || []).includes(id)).map(d => t(DAYS[d]))
+  const daysOf = id => order.filter(d => [].concat(displayedWeek[d] || []).includes(id)).map(d => t(DAYS[d]))
   // A routine a trainer assigned or changed says who (docs/TRAINERS.md, `_by`).
   const sub = r => [exCount(r.ex.length), daysOf(r.id).join(', '), r._by?.kind === 'trainer' && r._by.name ? t('from {0}', r._by.name) : null, edit ? folderOf(r) : null].filter(Boolean).join(' · ')
 

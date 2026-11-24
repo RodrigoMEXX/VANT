@@ -61,6 +61,11 @@ describe('the programme model', () => {
     expect(normalizeProgramme({ name: 'no id' })).toBeNull()
   })
 
+  it('keeps an optional independent weekday schedule on each week', () => {
+    const p = normalizeProgramme({ id: 'x', days: { 1: ['A'] }, weeks: [{ days: { 1: ['A', 'B'], 3: ['C'] } }, { days: { 2: ['B'] } }] })
+    expect(p.weeks.map(week => week.days)).toEqual([{ 1: ['A', 'B'], 3: ['C'] }, { 2: ['B'] }])
+  })
+
   it('keeps fields a newer app wrote', () => {
     expect(normalizeProgramme({ id: 'x', weeks: [{}], future: { a: 1 } }).future).toEqual({ a: 1 })
   })

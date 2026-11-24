@@ -9,6 +9,7 @@ import { beginWorkout, finishWorkout } from './sheets.jsx'
 import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { isWarmupRow } from './lib/workout-model.js'
+import { effectiveRoutineIds } from './lib/history.js'
 
 const BENCH = '0025'
 const clone = v => JSON.parse(JSON.stringify(v))
@@ -94,5 +95,29 @@ describe('what you plan is what you train', () => {
     trainActive('2026-09-07', 15)
     startOn('2026-09-14', ['A'])
     expect(rowsOf('A')).toEqual(['52.5x15', '52.5x15'])
+  })
+
+  it('starts every session assigned to the current flexible programme day', () => {
+    const routines = ['A', 'B', 'C', 'D'].map((id, i) => ({
+      id, name: `Plan ${id}`, emoji: 'dumbbell',
+      ex: [{ id: BENCH, sets: 1, reps: 8 + i, weight: 40 + i * 5, mode: 'reps' }],
+    }))
+    install(routines, {
+      programmes: {
+        flexible: {
+          id: 'flexible', name: 'Flexible', at: 1,
+          weeks: [
+            { days: { 1: ['A'] } },
+            { days: { 1: ['A', 'B', 'C', 'D'] } },
+          ],
+        },
+      },
+      programme: { id: 'flexible', startedOn: '2026-11-02', appliedWeek: 1 },
+    })
+
+    const day = '2026-11-09'
+    startOn(day, effectiveRoutineIds(S(), day))
+    expect(S().active.routineIds).toEqual(['A', 'B', 'C', 'D'])
+    expect([...new Set(S().active.entries.map(entry => entry.rid))]).toEqual(['A', 'B', 'C', 'D'])
   })
 })

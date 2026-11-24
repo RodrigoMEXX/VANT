@@ -1382,6 +1382,28 @@ describe('effectiveRoutineIds / effectiveRoutines', () => {
     expect(effectiveRoutineId(S({}), ISO)).toBe(null)
     expect(effectiveRoutine(S({}), ISO)).toBe(null)
   })
+
+  it('reads the running programme week for the requested date before native rollover catches up', () => {
+    const four = ['r1', 'r2', 'r3', 'r4'].map((id, i) => ({ id, name: `Session ${i + 1}`, ex: [{ id: String(i + 1) }] }))
+    const state = {
+      routines: four,
+      week: { 1: ['r1'] },
+      dayPlan: {},
+      weekStart: 1,
+      programmes: {
+        flexible: {
+          id: 'flexible', name: 'Flexible', at: 1,
+          weeks: [
+            { days: { 1: ['r1'] } },
+            { days: { 1: ['r1', 'r2', 'r3', 'r4'] } },
+          ],
+        },
+      },
+      programme: { id: 'flexible', startedOn: '2026-11-02', appliedWeek: 1 },
+    }
+
+    expect(effectiveRoutineIds(state, '2026-11-09')).toEqual(['r1', 'r2', 'r3', 'r4'])
+  })
 })
 
 // ---- coach queue: the week's sessions in order, the first undone one is today's (lib/queue.js) ----

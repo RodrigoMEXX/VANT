@@ -7,7 +7,7 @@ import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation, useNavig
 import { useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { bindUI } from './components/ui.jsx'
-import { setWeightDecimals } from './lib/format.js'
+import { setWeightDecimals, todayISO } from './lib/format.js'
 import { accentValue, applyAccent } from './lib/accent.js'
 import { seasonAccent } from './lib/seasonal.js'
 import { setLang, useLang, baseLang, t } from './lib/i18n.js'
@@ -21,6 +21,7 @@ import { startForgotten, keepGoing } from './lib/forgotten-phone.js'
 import { openForgottenPrompt } from './components/ForgottenPrompt.jsx'
 import { autoGymHere } from './lib/gym-auto.js'
 import { workoutVolume, pickedExerciseConfig } from './lib/history.js'
+import { reconcileProgrammeSchedule } from './lib/programmes.js'
 import { setSystemAccent, setSystemBarsLight } from './lib/system-bars.js'
 import { applyProfileSteps, profileStep } from './lib/weight-step.js'
 import { stepPlaces } from './lib/progression.js'
@@ -172,6 +173,27 @@ function Shell() {
   useAnimPacksBoot()
   // Backup to WebDAV (#582): this device's daily copy, when one is set up (lib/webdav-run.js).
   useDailyWebdav(ready && !DEMO && !offlineBuild())
+  // Flexible programmes may change their whole weekday layout at local midnight. Materialise the
+  // new week for legacy consumers immediately on load and while this tab remains open.
+  useEffect(() => {
+    if (!ready) return
+    let timer = null
+    const reconcile = () => {
+      const store = useStore.getState()
+      const probe = JSON.parse(JSON.stringify(store.S))
+      if (reconcileProgrammeSchedule(probe, todayISO())) {
+        store.update(s => { reconcileProgrammeSchedule(s, todayISO()) })
+      }
+    }
+    const armMidnight = () => {
+      const next = new Date()
+      next.setHours(24, 0, 0, 25)
+      timer = setTimeout(() => { reconcile(); armMidnight() }, Math.max(1000, next.getTime() - Date.now()))
+    }
+    reconcile()
+    armMidnight()
+    return () => clearTimeout(timer)
+  }, [ready, S.programme?.id, S.programme?.startedOn, S.programme?.pausedOn, S.programmes])
   // A circuit's clock that was running before a reload carries on from where it is now.
   useEffect(() => { if (!ready) return; wireCircuit(); restoreCircuit() }, [ready])
   // Back from "Sign in with OpenRouter" on the admin card (lib/openrouter-signin.js): the code in

@@ -14,6 +14,7 @@ import { backoffAt, backoffStepOf, backoffWeights } from './backoff.js'
 import { dbLoadOf, bellsIn, volumeFactor, historyAs, ownedFloor } from './dumbbells.js'
 import { isRungRow, rungWeight } from './warmup-snap.js'
 import { bodyLoadOf, bodyweightFor, countsBodyweight } from './bw-load.js'
+import { programmeScheduleFor } from './programmes.js'
 const objectOf = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {}
 // Completed-state-independent work rows whose authoritative mode matches the requested mode.
 const workRowsForMode = (entry = {}, mode = 'reps') => {
@@ -595,7 +596,10 @@ export function effectiveRoutineIds(S, iso, today = todayISO()) {
   const pin = pinState(S, ov, today)
   if (!pin && ov && S.routines.some(r => r.id === ov)) return [ov]
   const wd = new Date(iso + 'T12:00:00').getDay()
-  const weekday = [].concat(S.week[wd] || []).filter(id => S.routines.some(r => r.id === id))
+  // Resolve the requested date from the running programme itself. `S.week` is still materialised
+  // for old clients, but this keeps a tab that crossed midnight from briefly showing last week.
+  const schedule = programmeScheduleFor(S, iso)
+  const weekday = [].concat(schedule[wd] || []).filter(id => S.routines.some(r => r.id === id))
   const q = pin === 'open' ? ov : queueNext(S, iso, today)
   // The planner's weekday pointers stay hidden on the queue's day even when it has no session for
   // it (every remaining one pinned to another day): those sessions have their days.

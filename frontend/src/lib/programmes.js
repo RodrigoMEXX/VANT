@@ -86,6 +86,10 @@ export function cleanWeek(w) {
     }
     if (Object.keys(t).length) out.t = t
   }
+  if (isMap(w.days)) {
+    const days = cleanDays(w.days)
+    if (Object.keys(days).length) out.days = days
+  }
   return out
 }
 
@@ -219,7 +223,7 @@ const snapshot = s => ({
   pass: !!queueOf(s) && !!s.rotation && queueOf(s).rotationId === s.rotation.id,
 })
 
-function applySchedule(s, p, today, now) {
+function applySchedule(s, p, today, now, schedule = p.days) {
   const have = new Set((s.routines || []).map(r => r.id))
   if (p.sequence) {
     const seq = p.sequence.filter(id => id === REST || have.has(id))
@@ -234,7 +238,7 @@ function applySchedule(s, p, today, now) {
   }
   chooseFixedWeek(s, today)
   const days = {}
-  for (const [d, ids] of Object.entries(p.days || {})) {
+  for (const [d, ids] of Object.entries(schedule || {})) {
     const kept = ids.filter(id => have.has(id))
     if (kept.length) days[d] = kept
   }
@@ -251,8 +255,32 @@ export function startProgramme(s, id, today = todayISO(), now = Date.now(), { cy
   if (!p) return false
   if (s.programme) endProgramme(s, today)
   const saved = snapshot(s)
-  applySchedule(s, p, today, now)
-  s.programme = { id, startedOn: today, cycle, bump, saved }
+  const flexible = isMap(p.weeks[0]?.days)
+  applySchedule(s, p, today, now, flexible ? p.weeks[0].days : p.days)
+  s.programme = { id, startedOn: today, cycle, bump, saved, ...(flexible ? { appliedWeek: 1 } : {}) }
+  return true
+}
+
+/** The native weekday map a running programme wants on a local date. A legacy programme keeps
+ * its one shared schedule; a paused programme keeps the week in which it was paused. */
+export function programmeScheduleFor(S, iso = todayISO()) {
+  const status = programmeStatus(S, iso)
+  if (!status) return cleanDays(S?.week)
+  const week = status.programme.weeks[Math.max(0, status.week - 1)]
+  return clone(isMap(week?.days) ? week.days : status.programme.days || {})
+}
+
+/** Materialises a flexible programme's current week into the native `S.week` used everywhere
+ * else. The caller wraps this mutation in store.update; repeated calls in one week are no-ops. */
+export function reconcileProgrammeSchedule(s, iso = todayISO(), now = Date.now()) {
+  const status = programmeStatus(s, iso)
+  if (!status || !isMap(status.programme.weeks[Math.max(0, status.week - 1)]?.days)) return false
+  const schedule = programmeScheduleFor(s, iso)
+  const have = new Set((s.routines || []).map(routine => routine.id))
+  const applicable = Object.fromEntries(Object.entries(schedule).map(([day, ids]) => [day, ids.filter(id => have.has(id))]).filter(([, ids]) => ids.length))
+  if (s.programme?.appliedWeek === status.week && JSON.stringify(cleanDays(s.week)) === JSON.stringify(applicable)) return false
+  s.week = applicable
+  s.programme = { ...s.programme, appliedWeek: status.week }
   return true
 }
 
