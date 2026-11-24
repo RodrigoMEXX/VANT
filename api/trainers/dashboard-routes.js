@@ -25,9 +25,12 @@ import { CATEGORY_IDS, cleanScopes, rank } from './scopes.js';
 import { summarize, project, customNames, progressPhotos } from './projections.js';
 import { cleanOps, applyOps, applyRestores, fingerprintOf, OpError, OP_CATEGORY, customCopy, routineCopy } from './ops.js';
 import { originFor } from '../origin.js';
+import { cleanTrainerProgram } from './program-schema.js';
+import { compileTrainerProgram } from './program-compile.js';
 
 const DAY = 86400000;
 const isISO = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T00:00:00Z'));
+const isMap = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const UNDO_DAYS = 30;
 
 export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null }) {
@@ -270,6 +273,68 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       json(res, 200, { ok: true, results,
         applied: results.filter(r => r.outcome === 'applied').length, suggested: results.filter(r => r.outcome === 'suggested').length,
         skipped: results.filter(r => r.outcome === 'skipped').length });
+    }),
+
+    // A published spreadsheet programme becomes ordinary native routines and a flexible native
+    // programme. Consent is still decided independently for every member at request time.
+    'POST /api/trainer/program/assign': guard('trainer.program', async (req, res, user) => {
+      const body = await readBody(req);
+      const ids = [...new Set((Array.isArray(body.memberIds) ? body.memberIds : []).map(idOf).filter(Boolean))];
+      if (!ids.length || ids.length > 50) return json(res, 400, { error: 'one to 50 unique members', code: 'members' });
+      if (!isISO(body.startDate)) return json(res, 400, { error: 'startDate must be YYYY-MM-DD', code: 'start-date' });
+      const own = state.read(user.id) || {};
+      const source = own.trainerPrograms && own.trainerPrograms[String(body.programId || '')];
+      if (!source?.published) return json(res, 404, { error: 'no published program of yours', code: 'no-program' });
+      if (Number(body.version) !== Number(source.published.version)) return json(res, 409, { error: 'that published version is no longer current', code: 'stale-version' });
+      let program, bundle;
+      try {
+        program = cleanTrainerProgram({ id: source.id, name: source.published.name, version: source.published.version, weeks: source.published.weeks });
+        const initialWeek = Math.round(Number(body.initialWeek) || 1);
+        if (initialWeek < 1 || initialWeek > program.weeks.length) throw new OpError(400, 'bad-program', 'initialWeek is outside the program');
+        bundle = compileTrainerProgram(program, { trainer: user, startDate: body.startDate, initialWeek, origin });
+      } catch (e) { if (opFail(res, e)) return; throw e; }
+      const ops = [{ op: 'program.install', bundle }];
+      const message = text(body.message, 300);
+      const by = label(user);
+      const results = [], manifests = [];
+      for (const mid of ids) {
+        const member = userById(mid);
+        const name = member && access(user, mid).any ? member.name : '';
+        if (!member || member.disabled) { results.push({ memberId: mid, name: '', outcome: 'skipped', reason: 'not-shared' }); continue; }
+        if (!state.read(mid)) { results.push({ memberId: mid, name, outcome: 'skipped', reason: 'not-synced' }); continue; }
+        if (budgets.take('trainer.ops', user.id)) { results.push({ memberId: mid, name, outcome: 'skipped', reason: 'rate-limited' }); continue; }
+        const direct = perms.can(user, 'apply', { memberId: mid }, 'plans');
+        const allowed = direct.ok ? direct : perms.can(user, 'suggest', { memberId: mid }, 'plans');
+        if (!allowed.ok) { results.push({ memberId: mid, name, outcome: 'skipped', reason: allowed.status === 403 ? 'level' : 'not-shared' }); continue; }
+        try {
+          let outcome, assignmentId;
+          if (direct.ok) {
+            const applied = applyFor(member, ops, by, { grantId: direct.via });
+            assignmentId = applied.undo.id;
+            outcome = 'applied';
+            if (message) log.addInbox(mid, { kind: 'comment', from: by, grantId: direct.via, text: message, about: program.name });
+            notify.push(mid, 'change', [user.name]);
+          } else {
+            const item = suggest(member, ops, by, allowed.via, message);
+            assignmentId = item.id;
+            outcome = 'suggested';
+          }
+          results.push({ memberId: mid, name, outcome, assignmentId });
+          manifests.push({ id: assignmentId, programId: program.id, version: program.version, memberId: mid, assignedAt: nowMs(), status: 'active', startDate: body.startDate, initialWeek: bundle.run.initialWeek, outcome });
+        } catch (e) {
+          if (!(e instanceof OpError || e instanceof OrgError)) throw e;
+          results.push({ memberId: mid, name, outcome: 'skipped', reason: e.code });
+        }
+      }
+      if (manifests.length) state.write(user.id, S => {
+        const current = isMap(S.trainerProgramAssignments) ? S.trainerProgramAssignments : {};
+        S.trainerProgramAssignments = { ...current, ...Object.fromEntries(manifests.map(item => [item.id, item])) };
+      });
+      audit(req, 'trainer.program.assign', { user, msg: `${program.name} → ${manifests.length}` });
+      json(res, 200, { ok: true, results,
+        applied: results.filter(result => result.outcome === 'applied').length,
+        suggested: results.filter(result => result.outcome === 'suggested').length,
+        skipped: results.filter(result => result.outcome === 'skipped').length });
     }),
 
     'POST /api/trainer/comment': guard('trainer.comment', async (req, res, user) => {

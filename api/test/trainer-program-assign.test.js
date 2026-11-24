@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { dashboardRoutes } from '../trainers/dashboard-routes.js';
+import { applyRestores, OpError } from '../trainers/ops.js';
+
+const clone = value => value == null ? value : JSON.parse(JSON.stringify(value));
+const publishedProgram = () => ({
+  id: 'p1', name: 'Draft', version: 2, status: 'published',
+  published: {
+    version: 2, name: 'Fuerza', weeks: [
+      { id: 'w1', sessions: [{ id: 's1', weekday: 1, slot: 'AM', name: 'Día 1', exercises: [{ id: 'e1', exerciseId: '0025', name: 'Press', sets: 3, reps: 8 }] }] },
+      { id: 'w2', sessions: [{ id: 's2', weekday: 3, slot: 'PM', name: 'Día 3 PM', exercises: [{ id: 'e2', name: 'Remo personal', personal: true, video: 'https://media.example/row.mp4' }] }] },
+    ],
+  },
+});
+const memberState = () => ({ routines: [], customEx: [], programmes: {}, programme: null, week: {}, dayPlan: {}, workouts: [], edited: {} });
+
+function harness({ rateLimited = false } = {}) {
+  const trainer = { id: 'trainer', name: 'Roy' };
+  const users = new Map([
+    ['trainer', trainer], ['apply', { id: 'apply', name: 'Ana' }], ['suggest', { id: 'suggest', name: 'Sol' }],
+    ['off', { id: 'off', name: 'Olga' }], ['disabled', { id: 'disabled', name: 'Dina', disabled: true }],
+    ['nosync', { id: 'nosync', name: 'Nora' }], ['bad', { id: 'bad', name: 'Beto' }], ['limited', { id: 'limited', name: 'Luz' }],
+  ]);
+  const levels = { apply: 'apply', suggest: 'suggest', off: 'off', disabled: 'apply', nosync: 'apply', bad: 'apply', limited: 'apply' };
+  const states = new Map([
+    ['trainer', { routines: [], customEx: [], trainerPrograms: { p1: publishedProgram() }, trainerProgramAssignments: {} }],
+    ['apply', memberState()], ['suggest', memberState()], ['off', memberState()], ['bad', memberState()], ['limited', memberState()],
+  ]);
+  const undos = [], inbox = [], notifications = [];
+  let serial = 0;
+  const state = {
+    read: id => states.has(id) ? states.get(id) : null,
+    write: (id, fn) => {
+      if (id === 'bad') throw new OpError(409, 'bad-profile', 'profile cannot be updated');
+      const current = states.get(id);
+      if (!current) throw new OpError(409, 'not-synced', 'profile has not synced');
+      const result = fn(current, 1000 + serial++);
+      states.set(id, current);
+      return result;
+    },
+  };
+  const visible = id => users.has(id) && !users.get(id).disabled && id !== 'ghost';
+  const perms = { can: (_user, action, { memberId }, category) => {
+    if (!visible(memberId)) return { ok: false, status: 404, reason: 'not-shared' };
+    if (action === 'view') return { ok: category === 'plans' || category === 'metrics', status: 200, level: category === 'plans' ? levels[memberId] : 'view', via: `g-${memberId}` };
+    if (category !== 'plans') return { ok: false, status: 403, reason: 'level' };
+    if (action === 'apply' && levels[memberId] === 'apply') return { ok: true, status: 200, level: 'apply', via: `g-${memberId}` };
+    if (action === 'suggest' && ['apply', 'suggest'].includes(levels[memberId])) return { ok: true, status: 200, level: levels[memberId], via: `g-${memberId}` };
+    return { ok: false, status: 403, reason: 'level' };
+  } };
+  const log = {
+    addUndo: (memberId, value) => { const item = { id: `undo-${memberId}`, ...value }; undos.push(item); return item; },
+    addInbox: (memberId, value) => { const item = { id: `suggest-${memberId}`, memberId, status: 'open', ...value }; inbox.push(item); return item; },
+    append() {}, inbox: memberId => inbox.filter(item => item.memberId === memberId), undos: () => [], noteAccess() {},
+  };
+  const org = {
+    get: () => ({ grants: [...users.keys()].filter(id => id !== 'trainer').map(id => ({ id: `g-${id}`, kind: 'trainer', granteeId: 'trainer', memberId: id, status: 'active' })) }),
+    grant: id => ({ id, kind: 'trainer' }), rolesOf: () => ({ staff: [] }), staffOf: () => false, gym: () => null,
+  };
+  const helpers = {
+    guard: (_budget, handler) => (req, res) => handler(req, res, trainer),
+    nameOf: id => users.get(id)?.name || '', person: id => ({ id, name: users.get(id)?.name || '' }), gymCard: () => null,
+    pausedWhy: () => null, consentBody: () => ({}), text: (value, max) => String(value || '').trim().slice(0, max), idOf: value => typeof value === 'string' ? value : '',
+  };
+  const budgets = { take: () => rateLimited ? 60 : 0 };
+  const routes = dashboardRoutes({
+    json: (res, status, body) => Object.assign(res, { status, body }), readBody: async req => req.body,
+    userById: id => users.get(id) || null, audit() {}, org, perms, log, budgets,
+    notify: { push: (...args) => notifications.push(args) }, nutrition: null, state, origin: 'https://gym.example', helpers, media: null,
+  });
+  const call = async body => {
+    const res = {};
+    await routes['POST /api/trainer/program/assign']({ body, url: '/api/trainer/program/assign' }, res);
+    return res;
+  };
+  return { call, states, undos, inbox, notifications };
+}
+
+test('programme assignment applies or suggests per member, hides strangers, survives failures, and records a manifest', async () => {
+  const h = harness();
+  const response = await h.call({
+    memberIds: ['apply', 'suggest', 'off', 'disabled', 'nosync', 'bad', 'ghost', 'apply'],
+    programId: 'p1', version: 2, startDate: '2026-11-09', initialWeek: 2, message: 'Semana de entrada',
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.results.map(result => result.outcome), ['applied', 'suggested', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped']);
+  assert.deepEqual([response.body.applied, response.body.suggested, response.body.skipped], [1, 1, 5]);
+  assert.equal(response.body.results[0].assignmentId, 'undo-apply');
+  assert.equal(response.body.results[1].assignmentId, 'suggest-suggest');
+  assert.deepEqual(response.body.results.at(-1), { memberId: 'ghost', name: '', outcome: 'skipped', reason: 'not-shared' });
+  assert.equal(response.body.results.find(result => result.memberId === 'nosync').reason, 'not-synced');
+  assert.equal(response.body.results.find(result => result.memberId === 'bad').reason, 'bad-profile');
+
+  const applied = h.states.get('apply');
+  assert.equal(applied.routines.length, 2);
+  assert.equal(applied.programme.initialWeek, 2);
+  assert.deepEqual(applied.week[3], [applied.routines[1].id]);
+  assert.equal(h.states.get('suggest').routines.length, 0);
+  assert.equal(h.inbox.find(item => item.memberId === 'suggest').kind, 'suggest');
+  assert.equal(h.undos[0].id, 'undo-apply');
+
+  const manifest = Object.values(h.states.get('trainer').trainerProgramAssignments);
+  assert.equal(manifest.length, 2);
+  assert.deepEqual(manifest.map(item => item.memberId).sort(), ['apply', 'suggest']);
+  assert.equal(JSON.stringify(manifest).includes('Ana'), false);
+  assert.equal(JSON.stringify(manifest).includes('Semana de entrada'), false);
+
+  applyRestores(applied, h.undos[0].inverse, { t: 9000 });
+  assert.equal(applied.routines.length, 0);
+  assert.equal(applied.programme, null);
+  assert.deepEqual(applied.week, {});
+  assert.equal(Object.keys(applied.programmes).length, 0);
+});
+
+test('programme assignment validates 1–50 unique members, published version, and rate limits without exposing profiles', async () => {
+  const h = harness({ rateLimited: true });
+  assert.equal((await h.call({ memberIds: [], programId: 'p1', version: 2, startDate: '2026-11-09', initialWeek: 1 })).status, 400);
+  assert.equal((await h.call({ memberIds: Array.from({ length: 51 }, (_, index) => `m${index}`), programId: 'p1', version: 2, startDate: '2026-11-09', initialWeek: 1 })).status, 400);
+  assert.equal((await h.call({ memberIds: ['apply'], programId: 'p1', version: 1, startDate: '2026-11-09', initialWeek: 1 })).status, 409);
+  const limited = await h.call({ memberIds: ['apply'], programId: 'p1', version: 2, startDate: '2026-11-09', initialWeek: 1 });
+  assert.equal(limited.status, 200);
+  assert.deepEqual(limited.body.results, [{ memberId: 'apply', name: 'Ana', outcome: 'skipped', reason: 'rate-limited' }]);
+  assert.equal(h.states.get('apply').routines.length, 0);
+});

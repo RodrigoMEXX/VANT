@@ -2,10 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { allExercises } from '../../lib/exercises.js'
 import { uid } from '../../lib/format.js'
 import { useStore } from '../../store/useStore.js'
+import { useUI } from '../../store/useUI.js'
+import { getMembers, trainerError } from '../../lib/trainer-api.js'
 import { duplicateTrainerWeek } from './model.js'
 import { saveTrainerProgram } from './store.js'
 import WeekTabs from './WeekTabs.jsx'
 import SessionCard from './SessionCard.jsx'
+import AssignProgramSheet from './AssignProgramSheet.jsx'
 
 const clone = value => JSON.parse(JSON.stringify(value))
 
@@ -17,6 +20,7 @@ export default function ProgramEditor({ programId }) {
   const [selectedWeekId, setSelectedWeekId] = useState(program?.weeks?.[0]?.id || '')
   const selectedWeek = program?.weeks?.find(week => week.id === selectedWeekId) || program?.weeks?.[0]
   const [expandedSessionId, setExpandedSessionId] = useState(selectedWeek?.sessions?.[0]?.id || '')
+  const [assignBusy, setAssignBusy] = useState(false)
 
   useEffect(() => {
     if (!program?.weeks?.some(week => week.id === selectedWeekId)) setSelectedWeekId(program?.weeks?.[0]?.id || '')
@@ -53,12 +57,28 @@ export default function ProgramEditor({ programId }) {
     })
     setExpandedSessionId(id)
   }
+  const openAssignment = async () => {
+    if (!program.published || assignBusy) return
+    setAssignBusy(true)
+    try {
+      const overview = await getMembers()
+      const published = { id: program.id, name: program.published.name, version: program.published.version, weeks: program.published.weeks }
+      useUI.getState().openSheet(close => <AssignProgramSheet program={published} members={overview.members || []} close={close} />)
+    } catch (error) {
+      useUI.getState().toast(trainerError(error))
+    } finally { setAssignBusy(false) }
+  }
 
   return (
     <main className="tr-program-editor">
       <header className="tr-program-heading">
         <div><p className="trainer-eyebrow">Constructor de programa</p><h1>{program.name}</h1></div>
-        <span className="tr-save-state">Guardado automático</span>
+        <div className="tr-program-actions">
+          <span className="tr-save-state">Guardado automático</span>
+          <button type="button" data-action="open-assignment" disabled={!program.published || assignBusy} onClick={openAssignment} title={!program.published ? 'Publica una versión antes de asignarla' : ''}>
+            {assignBusy ? 'Cargando…' : 'Asignar'}
+          </button>
+        </div>
       </header>
       <WeekTabs weeks={program.weeks} selectedId={selectedWeek?.id} onSelect={id => { setSelectedWeekId(id); setExpandedSessionId(program.weeks.find(week => week.id === id)?.sessions?.[0]?.id || '') }} onDuplicate={duplicateWeek} />
       <section className="tr-session-stack" aria-label="Sesiones de la semana">

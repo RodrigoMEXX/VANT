@@ -57,6 +57,7 @@
 }
 .tr-program-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 auto 22px; max-width: 1400px; }
 .tr-program-heading h1 { margin: 4px 0 0; }
+.tr-program-actions { display: flex; align-items: center; gap: 10px; }
 .tr-program-heading .primary, .tr-dialog-actions .primary { border-color: var(--acc); background: var(--acc); color: var(--acc-text, #fff); }
 .tr-save-state { color: var(--muted); font-size: 13px; }
 .tr-week-tabs { display: flex; align-items: center; gap: 8px; max-width: 1400px; margin: 0 auto 18px; overflow-x: auto; padding: 2px 2px 8px; }
@@ -96,6 +97,22 @@
 .tr-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .tr-add-session { justify-self: start; }
 .tr-program-card { text-align: left; font: inherit; }
+.tr-assign-program { display: grid; gap: 16px; color: var(--text); }
+.tr-assign-program h2, .tr-assign-program p { margin: 0; }
+.tr-assignment-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tr-assignment-fields label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; }
+.tr-assignment-fields .wide { grid-column: 1 / -1; }
+.tr-assignment-fields input, .tr-assignment-fields select, .tr-assignment-fields textarea {
+  width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit;
+}
+.tr-assignment-members { display: grid; gap: 8px; }
+.tr-assignment-members label { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 11px; background: var(--card); }
+.tr-assignment-members label.disabled { opacity: .58; }
+.tr-assignment-members label>span { display: grid; gap: 2px; }
+.tr-assignment-members small, .tr-assignment-results span { color: var(--muted); }
+.tr-assignment-error { color: var(--red, #c62828); }
+.tr-assignment-results { display: grid; gap: 8px; }
+.tr-assignment-results>div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
 
 @media (max-width: 700px) {
   .tr-program-editor { padding: 20px 12px 90px; }
@@ -111,6 +128,8 @@
   .tr-exercise-grid td:first-child, .tr-exercise-grid td:last-child { grid-column: 1 / -1; }
   .tr-exercise-grid [data-smart-row="true"] td:not(:first-child) { display: none; }
   .tr-exercise-autocomplete { left: 0; right: 0; min-width: 0; }
+  .tr-assignment-fields { grid-template-columns: 1fr; }
+  .tr-assignment-fields .wide { grid-column: auto; }
 }
 
 @media (min-width: 900px) {

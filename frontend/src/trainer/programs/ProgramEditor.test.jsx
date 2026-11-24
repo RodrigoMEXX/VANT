@@ -76,6 +76,7 @@ afterEach(() => { for (const root of mounted.splice(0)) act(() => root.unmount()
 describe('ProgramEditor', () => {
   it('shows weeks as the only tabs, stacks AM/PM sessions, and deep-duplicates a week', () => {
     const host = mount()
+    expect(host.querySelector('[data-action="open-assignment"]')).not.toBeNull()
     expect([...host.querySelectorAll('[role="tab"]')].map(tab => tab.textContent.trim())).toEqual(['Semana 1', 'Semana 2'])
     expect([...host.querySelectorAll('.tr-session-title')].map(title => title.textContent.trim())).toEqual(['Día 1 AM', 'Día 1 PM'])
 

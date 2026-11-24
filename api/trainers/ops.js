@@ -30,8 +30,9 @@ export const OP_CATEGORY = {
   // Only the server makes these two, as part of assigning a routine (never from a request body):
   // the trainer's custom exercises the routine needs, and the routine put on a weekday.
   'custom.put': 'plans', 'week.add': 'plans',
+  'program.install': 'plans',
 };
-const INTERNAL = new Set(['custom.put', 'week.add']);
+const INTERNAL = new Set(['custom.put', 'week.add', 'program.install']);
 export const MAX_OPS = 20;
 
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -255,6 +256,52 @@ export function applyOps(S, ops, { by, t, rand = crypto.randomBytes } = {}) {
         rec.touched.push({ list: 'customEx', key: o.exercise.id });
         break;
       }
+      case 'program.install': {
+        const bundle = o.bundle;
+        if (!isMap(bundle) || !Array.isArray(bundle.routines) || !Array.isArray(bundle.customExercises)
+          || !isMap(bundle.programme) || !isMap(bundle.run)) throw bad('bad compiled program');
+        const saved = {
+          week: clone(isMap(S.week) ? S.week : {}),
+          scheduleMode: S.scheduleMode ?? null,
+          rotation: clone(S.rotation ?? null),
+          queue: clone(S.queue ?? null),
+        };
+        // The member's own custom exercise wins a collision. Compiled trainer exercise IDs are
+        // stable, so a later explicit update can replace only its own copy.
+        for (const exercise of bundle.customExercises) {
+          if (!isMap(exercise) || !idOk(exercise.id)) throw bad('bad compiled custom exercise');
+          const before = snapshot(S, 'customEx', exercise.id);
+          if (before) continue;
+          rec.inverse.push({ list: 'customEx', key: exercise.id, value: null });
+          putEntry(S, 'customEx', exercise.id, { ...clone(exercise), ...(label ? { _by: label } : {}) }, t);
+          rec.touched.push({ list: 'customEx', key: exercise.id });
+        }
+        for (const routine of bundle.routines) {
+          if (!isMap(routine) || !idOk(routine.id) || !Array.isArray(routine.ex)) throw bad('bad compiled routine');
+          const before = snapshot(S, 'routines', routine.id);
+          rec.inverse.push({ list: 'routines', key: routine.id, value: before });
+          putEntry(S, 'routines', routine.id, { ...clone(routine), ...(label ? { _by: label } : {}) }, t);
+          rec.touched.push({ list: 'routines', key: routine.id });
+        }
+        if (!isMap(S.programmes)) S.programmes = {};
+        const programmeId = bundle.programme.id;
+        if (!idOk(programmeId) || String(bundle.run.id) !== String(programmeId)) throw bad('bad compiled programme id');
+        rec.inverse.push({ list: 'programmes', key: programmeId, value: clone(S.programmes[programmeId] ?? null) });
+        S.programmes = { ...S.programmes, [programmeId]: { ...clone(bundle.programme), _ts: t, ...(label ? { _by: label } : {}) } };
+        rec.touched.push({ list: 'programmes', key: programmeId });
+        for (const key of ['programme', 'week', 'scheduleMode', 'rotation', 'queue']) {
+          rec.inverse.push({ list: 'setting', key, value: clone(S[key] ?? null) });
+          rec.touched.push({ list: 'setting', key });
+        }
+        const initial = Math.max(1, Math.min(bundle.programme.weeks?.length || 1, Math.round(Number(bundle.run.initialWeek) || 1)));
+        S.programme = { ...clone(bundle.run), saved };
+        S.week = clone(bundle.programme.weeks?.[initial - 1]?.days || bundle.programme.days || {});
+        S.scheduleMode = 'week';
+        S.rotation = null;
+        S.queue = null;
+        rec.summary = { kind: o.op, name: bundle.programme.name, id: programmeId };
+        break;
+      }
       case 'bodyweight.put': {
         const before = snapshot(S, 'bodyweight', o.d);
         rec.inverse.push({ list: 'bodyweight', key: o.d, value: before });
@@ -315,7 +362,9 @@ export function applyOps(S, ops, { by, t, rand = crypto.randomBytes } = {}) {
 export function fingerprintOf(S, touched) {
   const out = {};
   for (const { list: l, key } of touched) {
-    const v = l === 'week' ? (isMap(S.week) ? S.week[key] ?? null : null) : snapshot(S, l, key);
+    const v = l === 'week' ? (isMap(S.week) ? S.week[key] ?? null : null)
+      : l === 'programmes' ? (isMap(S.programmes) ? S.programmes[key] ?? null : null)
+        : l === 'setting' ? S[key] ?? null : snapshot(S, l, key);
     const plain = v && typeof v === 'object' && !Array.isArray(v) ? (({ _ts, _f, _u, t, ...rest }) => rest)(v) : v;
     out[`${l}|${key}`] = crypto.createHash('sha256').update(JSON.stringify(plain ?? null)).digest('base64url').slice(0, 16);
   }
@@ -326,6 +375,13 @@ export function fingerprintOf(S, touched) {
 export function applyRestores(S, restores, { t }) {
   for (const r of [...restores].reverse()) {
     if (r.list === 'week') setWeek(S, r.key, r.value, t);
+    else if (r.list === 'programmes') {
+      if (!isMap(S.programmes)) S.programmes = {};
+      const next = { ...S.programmes };
+      if (r.value == null) delete next[r.key]; else next[r.key] = clone(r.value);
+      S.programmes = next;
+    }
+    else if (r.list === 'setting') S[r.key] = clone(r.value);
     else if (r.list in LIST_KEY) putEntry(S, r.list, r.key, r.value, t);
   }
 }

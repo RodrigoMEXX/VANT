@@ -1,0 +1,81 @@
+// @vitest-environment happy-dom
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({ assignProgram: vi.fn() }))
+vi.mock('../../lib/trainer-api.js', async importOriginal => ({ ...(await importOriginal()), assignProgram: mocks.assignProgram }))
+
+import AssignProgramSheet from './AssignProgramSheet.jsx'
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+const mounted = []
+const members = [
+  { member: { id: 'a', name: 'Ana' }, levels: { plans: 'apply' } },
+  { member: { id: 's', name: 'Sol' }, levels: { plans: 'suggest' } },
+  { member: { id: 'o', name: 'Olga' }, levels: { plans: 'off' } },
+]
+const program = { id: 'p1', name: 'Fuerza', version: 2, weeks: [{ id: 'w1' }, { id: 'w2' }, { id: 'w3' }] }
+
+function mount(props = {}) {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  mounted.push(root)
+  act(() => root.render(<AssignProgramSheet program={program} members={members} close={() => {}} {...props} />))
+  return host
+}
+const input = (element, value) => act(() => {
+  element.value = value
+  element.dispatchEvent(new Event(element.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+})
+const click = element => act(() => element.click())
+
+beforeEach(() => { document.body.innerHTML = ''; mocks.assignProgram.mockReset() })
+afterEach(() => { for (const root of mounted.splice(0)) act(() => root.unmount()) })
+
+describe('AssignProgramSheet', () => {
+  it('shows each athlete permission outcome and only selects eligible athletes', () => {
+    const host = mount()
+    const rows = [...host.querySelectorAll('[data-member-id]')]
+    expect(rows.map(row => row.textContent)).toEqual(expect.arrayContaining([
+      expect.stringContaining('Se aplicará directamente'),
+      expect.stringContaining('Se enviará como sugerencia'),
+      expect.stringContaining('Sin permiso para planes'),
+    ]))
+    expect(rows.find(row => row.dataset.memberId === 'a').querySelector('input').checked).toBe(true)
+    expect(rows.find(row => row.dataset.memberId === 's').querySelector('input').checked).toBe(true)
+    expect(rows.find(row => row.dataset.memberId === 'o').querySelector('input').disabled).toBe(true)
+  })
+
+  it('submits athlete selection, start date, initial week and message, then shows per-member results', async () => {
+    let resolve
+    mocks.assignProgram.mockReturnValue(new Promise(done => { resolve = done }))
+    const done = vi.fn()
+    const host = mount({ done })
+    input(host.querySelector('[name="startDate"]'), '2026-12-07')
+    input(host.querySelector('[name="initialWeek"]'), '2')
+    input(host.querySelector('[name="message"]'), 'Prioriza técnica')
+
+    const submit = host.querySelector('[data-action="assign-program"]')
+    click(submit)
+    expect(mocks.assignProgram).toHaveBeenCalledWith({
+      memberIds: ['a', 's'], programId: 'p1', version: 2, startDate: '2026-12-07', initialWeek: 2, message: 'Prioriza técnica',
+    })
+    expect(submit.disabled).toBe(true)
+    expect(submit.textContent).toContain('Asignando')
+
+    await act(async () => resolve({
+      ok: true, applied: 1, suggested: 1, skipped: 0,
+      results: [
+        { memberId: 'a', name: 'Ana', outcome: 'applied', assignmentId: 'u1' },
+        { memberId: 's', name: 'Sol', outcome: 'suggested', assignmentId: 's1' },
+      ],
+    }))
+    expect(host.textContent).toContain('Ana')
+    expect(host.textContent).toContain('Aplicado directamente')
+    expect(host.textContent).toContain('Sol')
+    expect(host.textContent).toContain('Sugerencia enviada')
+    expect(done).toHaveBeenCalledWith(expect.objectContaining({ applied: 1, suggested: 1 }))
+  })
+})

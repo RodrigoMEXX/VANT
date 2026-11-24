@@ -1,0 +1,106 @@
+import { OpError } from './ops.js';
+
+export const MAX_PROGRAM_WEEKS = 16;
+export const MAX_WEEK_SESSIONS = 40;
+export const MAX_SESSION_EXERCISES = 100;
+
+const isMap = value => !!value && typeof value === 'object' && !Array.isArray(value);
+const bad = message => new OpError(400, 'bad-program', message);
+const text = (value, max) => typeof value === 'string'
+  ? value.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, '').trim().slice(0, max)
+  : '';
+const id = (value, label) => {
+  const clean = text(value, 120);
+  if (!clean || !/^[A-Za-z0-9_.:-]+$/.test(clean)) throw bad(`${label} needs a valid id`);
+  return clean;
+};
+const number = (value, min, max, fallback = null) => {
+  if (value == null || value === '') return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+};
+const integer = (value, min, max, fallback = null) => {
+  const n = number(value, min, max, fallback);
+  return n == null ? n : Math.round(n);
+};
+const unique = (items, label) => {
+  const ids = items.map(item => item.id);
+  if (new Set(ids).size !== ids.length) throw bad(`${label} ids must be unique`);
+  return items;
+};
+
+function safeVideo(value) {
+  const raw = text(value, 500);
+  if (!raw) return '';
+  if (/^[A-Za-z0-9_./-]+\.(?:mp4|webm|gif)$/i.test(raw) && !raw.includes('..')) return raw;
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+  } catch { return ''; }
+}
+
+const STRING_FIELDS = { note: 500, tempo: 40, group: 40, muscle: 80, equipment: 80, mode: 30 };
+const NUMBER_FIELDS = {
+  sets: [1, 20, true], reps: [0, 999, true], load: [0, 2000], pct1rm: [0, 150], rpe: [1, 10], rir: [0, 10, true], restSec: [0, 3600, true],
+  distance: [0, 1e7], duration: [0, 86400], pace: [0, 1e5], speed: [0, 500], watts: [0, 5000], height: [0, 1000],
+};
+
+function cleanExercise(raw) {
+  if (!isMap(raw)) throw bad('every exercise row must be an object');
+  const rowId = id(raw.id, 'exercise row');
+  const exerciseId = text(raw.exerciseId, 120);
+  const name = text(raw.name, 120);
+  if (!exerciseId && !name) throw bad('blank exercise rows are editor-only');
+  if (exerciseId && !/^[A-Za-z0-9_.:-]+$/.test(exerciseId)) throw bad('exercise reference is invalid');
+  const out = { id: rowId, exerciseId, name };
+  for (const [key, max] of Object.entries(STRING_FIELDS)) {
+    const value = text(raw[key], max);
+    if (value) out[key] = value;
+  }
+  for (const [key, [min, max, whole]] of Object.entries(NUMBER_FIELDS)) {
+    const value = whole ? integer(raw[key], min, max) : number(raw[key], min, max);
+    if (value != null) out[key] = value;
+  }
+  const video = safeVideo(raw.video);
+  if (video) out.video = video;
+  if (raw.pending === true) out.pending = true;
+  if (raw.personal === true || !exerciseId) out.personal = true;
+  return out;
+}
+
+function cleanSession(raw) {
+  if (!isMap(raw)) throw bad('every session must be an object');
+  const exercises = raw.exercises;
+  if (!Array.isArray(exercises) || exercises.length > MAX_SESSION_EXERCISES) throw bad(`a session has at most ${MAX_SESSION_EXERCISES} exercises`);
+  const slot = ['AM', 'PM', 'custom'].includes(raw.slot) ? raw.slot : (() => { throw bad('session slot must be AM, PM or custom'); })();
+  const weekday = integer(raw.weekday, 0, 6);
+  if (weekday == null) throw bad('session weekday must be 0 to 6');
+  const out = {
+    id: id(raw.id, 'session'), weekday, slot,
+    name: text(raw.name, 80) || `Day ${weekday}`,
+    exercises: unique(exercises.map(cleanExercise), 'exercise row'),
+  };
+  if (slot === 'custom') out.slotLabel = text(raw.slotLabel, 40) || 'Session';
+  return out;
+}
+
+function cleanWeek(raw) {
+  if (!isMap(raw)) throw bad('every week must be an object');
+  if (!Array.isArray(raw.sessions) || raw.sessions.length > MAX_WEEK_SESSIONS) throw bad(`a week has at most ${MAX_WEEK_SESSIONS} sessions`);
+  return { id: id(raw.id, 'week'), sessions: unique(raw.sessions.map(cleanSession), 'session') };
+}
+
+/** Strict server-side trainer programme boundary. Unknown/editor/private fields are discarded. */
+export function cleanTrainerProgram(raw) {
+  if (!isMap(raw)) throw bad('program must be an object');
+  if (!Array.isArray(raw.weeks) || !raw.weeks.length || raw.weeks.length > MAX_PROGRAM_WEEKS) throw bad(`a program needs 1 to ${MAX_PROGRAM_WEEKS} weeks`);
+  const version = integer(raw.version, 0, Number.MAX_SAFE_INTEGER);
+  if (version == null) throw bad('program version must be an integer');
+  return {
+    id: id(raw.id, 'program'),
+    name: text(raw.name, 120) || 'Program',
+    version,
+    weeks: unique(raw.weeks.map(cleanWeek), 'week'),
+  };
+}

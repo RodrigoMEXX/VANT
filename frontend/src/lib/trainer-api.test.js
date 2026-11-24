@@ -1,8 +1,10 @@
 // The trainer dashboard's pure helpers: who shows first, flags and changes in words, how an
 // assignment will land, whether the dashboard shows at all. And the server's trainer write
 // (api/trainers/ops.js) merging on a member's device like any second device's change, `_by` and all.
-import { describe, expect, it } from 'vitest'
-import { sortMembers, flagText, changeText, changeLines, assignOutcome, assignResult, showsDashboard, trainerRoles, trainerError, initials, attentionOf } from './trainer-api.js'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+const apiMocks = vi.hoisted(() => ({ api: vi.fn(), apiBlob: vi.fn() }))
+vi.mock('./api.js', () => apiMocks)
+import { sortMembers, flagText, changeText, changeLines, assignOutcome, assignResult, showsDashboard, trainerRoles, trainerError, initials, attentionOf, assignProgram } from './trainer-api.js'
 import { mergeStates } from './sync-merge.js'
 import { applyOps, cleanOps } from '../../../api/trainers/ops.js'
 
@@ -66,6 +68,16 @@ describe('showsDashboard', () => {
     expect(showsDashboard({ trainers: { on: true, roles: { trainer: true, lead: false } } })).toBe(true)
     expect(showsDashboard({ trainers: { on: true, roles: { trainer: false, lead: true } } })).toBe(true)
     expect(trainerRoles({ trainers: { on: false, roles: { trainer: true } } }).trainer).toBe(false)
+  })
+})
+
+describe('assignProgram', () => {
+  beforeEach(() => apiMocks.api.mockReset())
+  it('posts the complete assignment request to the programme endpoint', async () => {
+    apiMocks.api.mockResolvedValue({ ok: true })
+    const payload = { memberIds: ['a'], programId: 'p1', version: 2, startDate: '2026-12-07', initialWeek: 2, message: 'Técnica' }
+    await expect(assignProgram(payload)).resolves.toEqual({ ok: true })
+    expect(apiMocks.api).toHaveBeenCalledWith('/api/trainer/program/assign', { method: 'POST', body: JSON.stringify(payload) })
   })
 })
 
