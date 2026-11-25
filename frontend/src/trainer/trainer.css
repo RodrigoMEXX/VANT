@@ -118,6 +118,23 @@
 .tr-effective-week { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
 .tr-effective-week select { min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit; }
 .tr-update-warning { padding: 11px 12px; border: 1px solid color-mix(in srgb, var(--orange, #ff9500) 45%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--orange, #ff9500) 12%, var(--card)); }
+.trainer-summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 24px 0; }
+.trainer-summary-grid article { display: grid; gap: 10px; padding: 18px; border: 1px solid var(--line); border-radius: 15px; background: var(--card); }
+.trainer-summary-grid span { color: var(--muted); font-size: 13px; }
+.trainer-summary-grid strong { font-size: clamp(24px, 4vw, 34px); }
+.trainer-dashboard-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.trainer-panel, .trainer-empty { padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.trainer-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.trainer-panel-heading h2, .trainer-empty h2 { margin: 0; font-size: 18px; }
+.trainer-panel-heading a { color: var(--acc); font-size: 13px; }
+.trainer-attention-list, .trainer-agenda-list { display: grid; gap: 8px; }
+.trainer-attention-list a, .trainer-agenda-list a { display: flex; align-items: center; gap: 11px; min-height: 54px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 11px; color: var(--text); text-decoration: none; background: var(--bg); }
+.trainer-attention-list a { display: grid; gap: 3px; }
+.trainer-attention-list span, .trainer-agenda-list small { color: var(--muted); font-size: 12px; }
+.trainer-agenda-list a>span:last-child { display: grid; gap: 3px; }
+.trainer-slot { min-width: 44px; padding: 5px 7px; border-radius: 8px; color: var(--acc); background: color-mix(in srgb, var(--acc) 13%, var(--card)); font-size: 12px; font-weight: 700; text-align: center; }
+.trainer-calendar-days { display: grid; gap: 20px; }
+.trainer-calendar-days article>h2 { margin: 0 0 9px; font-size: 16px; text-transform: capitalize; }
 
 @media (max-width: 700px) {
   .tr-program-editor { padding: 20px 12px 90px; }
@@ -135,6 +152,8 @@
   .tr-exercise-autocomplete { left: 0; right: 0; min-width: 0; }
   .tr-assignment-fields { grid-template-columns: 1fr; }
   .tr-assignment-fields .wide { grid-column: auto; }
+  .trainer-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trainer-dashboard-columns { grid-template-columns: 1fr; }
 }
 
 @media (min-width: 900px) {
