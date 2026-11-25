@@ -23,6 +23,7 @@ export default function ProgramEditor({ programId }) {
   const selectedWeek = program?.weeks?.find(week => week.id === selectedWeekId) || program?.weeks?.[0]
   const [expandedSessionId, setExpandedSessionId] = useState(selectedWeek?.sessions?.[0]?.id || '')
   const previewSession = selectedWeek?.sessions?.find(session => session.id === expandedSessionId) || selectedWeek?.sessions?.[0] || null
+  const [previewOpen, setPreviewOpen] = useState(false)
   const [assignBusy, setAssignBusy] = useState(false)
 
   useEffect(() => {
@@ -118,6 +119,7 @@ export default function ProgramEditor({ programId }) {
         <div><p className="trainer-eyebrow">Constructor de programa</p><h1>{program.name}</h1></div>
         <div className="tr-program-actions">
           <span className="tr-save-state">Guardado automático</span>
+          <button type="button" data-action="toggle-preview" aria-expanded={previewOpen} onClick={() => setPreviewOpen(open => !open)}>Vista del cliente</button>
           <button type="button" data-action="publish-program" disabled={assignBusy} onClick={openPublication}>{program.published ? 'Publicar cambios' : 'Publicar'}</button>
           <button type="button" data-action="open-assignment" disabled={!program.published || assignBusy} onClick={openAssignment} title={!program.published ? 'Publica una versión antes de asignarla' : ''}>
             {assignBusy ? 'Cargando…' : 'Asignar'}
@@ -150,8 +152,10 @@ export default function ProgramEditor({ programId }) {
           ))}
           <button type="button" className="tr-add-session" onClick={addSession}>+ Añadir sesión</button>
         </section>
-        <AthletePreview weekNumber={Math.max(1, program.weeks.findIndex(week => week.id === selectedWeek?.id) + 1)} session={previewSession} />
       </div>
+      {previewOpen && <div className="tr-preview-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setPreviewOpen(false) }}>
+        <AthletePreview weekNumber={Math.max(1, program.weeks.findIndex(week => week.id === selectedWeek?.id) + 1)} session={previewSession} onClose={() => setPreviewOpen(false)} />
+      </div>}
     </main>
   )
 }

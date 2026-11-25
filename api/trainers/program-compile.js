@@ -16,6 +16,7 @@ function nativeExercise(program, week, session, row) {
   for (const key of ['sets', 'reps', 'rpe', 'rir', 'restSec', 'tempo', 'note', 'mode', 'distance', 'duration', 'pace', 'speed', 'watts', 'height']) {
     if (row[key] != null && row[key] !== '') ex[key] = row[key];
   }
+  if (row.group) ex.sg = row.group;
   if (row.load != null) ex.weight = row.load;
   if (row.pct1rm != null) ex.pct = row.pct1rm;
   return { ex, custom: custom ? {

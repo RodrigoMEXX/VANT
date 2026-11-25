@@ -118,8 +118,10 @@ describe('ProgramEditor', () => {
     expect(actions.querySelector('[data-action="delete-week"]')).not.toBeNull()
   })
 
-  it('previews the expanded session exactly as client-facing exercise cards', () => {
+  it('opens the client preview as a dismissible right drawer and follows the expanded session', () => {
     const host = mount()
+    expect(host.querySelector('.tr-athlete-preview')).toBeNull()
+    click(host.querySelector('[data-action="toggle-preview"]'))
     let preview = host.querySelector('.tr-athlete-preview')
     expect(preview).not.toBeNull()
     expect(preview.textContent).toContain('Vista del cliente')
@@ -135,6 +137,9 @@ describe('ProgramEditor', () => {
     expect(preview.textContent).toContain('Día 1 PM')
     expect(preview.textContent).toContain('Aún no hay ejercicios en esta sesión')
     expect(preview.textContent).not.toContain('Press banca')
+
+    click(preview.querySelector('[data-action="close-preview"]'))
+    expect(host.querySelector('.tr-athlete-preview')).toBeNull()
   })
 
   it('deletes one exercise row while preserving the smart trailing row', () => {
@@ -180,7 +185,7 @@ describe('ProgramEditor', () => {
     expect(host.querySelector('[data-action="duplicate-week"]').disabled).toBe(true)
   })
 
-  it('keeps one smart blank row, opens suggestions after typing, and Enter materialises a catalogue exercise', () => {
+  it('shows library matches and requires an explicit result before Enter adds it', () => {
     const host = mount()
     expect(host.querySelectorAll('[data-smart-row="true"]')).toHaveLength(1)
     const blank = host.querySelector('[data-smart-row="true"] input[data-field="name"]')
@@ -189,6 +194,12 @@ describe('ProgramEditor', () => {
 
     input(blank, 'press')
     expect(host.querySelector('[role="listbox"]')).not.toBeNull()
+    expect(host.querySelector('[role="option"]').textContent).toContain('press banca con barra')
+    key(blank, 'Enter')
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises).toHaveLength(2)
+
+    key(blank, 'ArrowDown')
+    expect(host.querySelector('[role="option"]').getAttribute('aria-selected')).toBe('true')
     key(blank, 'Enter')
 
     expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises).toHaveLength(3)
@@ -196,6 +207,61 @@ describe('ProgramEditor', () => {
     const next = host.querySelector('[data-smart-row="true"] input[data-field="name"]')
     expect(document.activeElement).toBe(next)
     expect(host.querySelector('[role="listbox"]')).toBeNull()
+  })
+
+  it('selects rows, creates a labelled superset, reorders it, and keeps delete beside the name', () => {
+    const host = mount()
+    const first = host.querySelector('[data-exercise-row="e1"]')
+    const second = host.querySelector('[data-exercise-row="e2"]')
+    expect(first.querySelector('.tr-exercise-name-cell [data-action="delete-exercise"]')).not.toBeNull()
+    expect(first.getAttribute('draggable')).toBe('true')
+
+    click(first.querySelector('[data-action="select-exercise"]'))
+    click(second.querySelector('[data-action="select-exercise"]'))
+    expect(host.querySelector('.tr-selection-toolbar').textContent).toContain('2 seleccionados')
+    click(host.querySelector('[data-action="group-exercises"]'))
+
+    let rows = useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises
+    expect(rows[0].group).toBeTruthy()
+    expect(rows[1].group).toBe(rows[0].group)
+    expect(host.querySelector('[data-exercise-row="e1"] .tr-group-badge').textContent).toBe('A1')
+    expect(host.querySelector('[data-exercise-row="e2"] .tr-group-badge').textContent).toBe('A2')
+
+    click(host.querySelector('[data-exercise-row="e2"] [data-action="move-exercise-up"]'))
+    rows = useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises
+    expect(rows.map(row => row.id)).toEqual(['e2', 'e1'])
+
+    click(host.querySelector('[data-action="toggle-preview"]'))
+    const preview = host.querySelector('.tr-athlete-preview')
+    expect([...preview.querySelectorAll('.tr-preview-group')].map(node => node.textContent)).toEqual(['A1', 'A2'])
+  })
+
+  it('supports long-press selection on touch and drag-and-drop row ordering', () => {
+    vi.useFakeTimers()
+    try {
+      const host = mount()
+      const first = host.querySelector('[data-exercise-row="e1"]')
+      const second = host.querySelector('[data-exercise-row="e2"]')
+      const handle = first.querySelector('[data-action="select-exercise"]')
+      const pointer = type => {
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        Object.defineProperties(event, { pointerType: { value: 'touch' }, clientX: { value: 20 }, clientY: { value: 20 } })
+        return event
+      }
+      act(() => handle.dispatchEvent(pointer('pointerdown')))
+      act(() => vi.advanceTimersByTime(430))
+      expect(handle.getAttribute('aria-pressed')).toBe('true')
+      act(() => handle.dispatchEvent(pointer('pointerup')))
+
+      const transfer = { value: '', setData: (_, value) => { transfer.value = value }, getData: () => transfer.value }
+      const drag = new Event('dragstart', { bubbles: true, cancelable: true })
+      Object.defineProperty(drag, 'dataTransfer', { value: transfer })
+      const drop = new Event('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(drop, 'dataTransfer', { value: transfer })
+      act(() => first.dispatchEvent(drag))
+      act(() => second.dispatchEvent(drop))
+      expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises.map(row => row.id)).toEqual(['e2', 'e1'])
+    } finally { vi.useRealTimers() }
   })
 
   it('offers fast-save or a form for a new exercise and only shows play when video exists', () => {

@@ -116,7 +116,10 @@ Assignment metadata records the trainer, source programme, programme version, so
 - The trainer can add a blank week, remove any non-final week, remove sessions and remove exercise rows. Destructive controls are visible beside the item they affect and ask for confirmation before removing a week or session.
 - Column visibility adapts to strength, conditioning, running, power and isometric prescriptions.
 - A native athlete preview shows the exact exercise-card result before assignment.
-- The preview follows the currently expanded session, sits beside the spreadsheet when space permits, and moves below it on narrow screens. Trainer-only state such as `Ficha pendiente` never appears in the athlete preview.
+- The preview follows the currently expanded session and opens on demand as a right-side drawer, leaving the spreadsheet at full width while closed. Trainer-only state such as `Ficha pendiente` never appears in the athlete preview.
+- Exercise search presents explicit catalogue matches; plain Enter never guesses a result. Keyboard users highlight a result before accepting it, while pointer users select it directly.
+- Compact controls beside the exercise name keep selection, ordering and row deletion visible without horizontal scrolling.
+- Trainers may select rows by click or long press, drag them to reorder, and combine two or more adjacent rows into a native superserie. The editor and athlete preview label the members `A1`, `A2`, `A3`, then `B1`, `B2`, and so on.
 
 ## 5. Assignment, Consent and Updates
 

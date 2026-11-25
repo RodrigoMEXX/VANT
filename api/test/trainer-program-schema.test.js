@@ -10,7 +10,10 @@ const fixture = () => ({
   weeks: [
     {
       id: 'week-a', privateNote: 'drop', sessions: [
-        { id: 'am', weekday: 1, slot: 'AM', name: 'Día 1 AM', exercises: [row('0025', 'Press banca')] },
+        { id: 'am', weekday: 1, slot: 'AM', name: 'Día 1 AM', exercises: [
+          row('0025', 'Press banca', { group: 'superset-a' }),
+          row('0091', 'Remo', { group: 'superset-a' }),
+        ] },
         { id: 'pm', weekday: 1, slot: 'PM', name: 'Día 1 PM', exercises: [row('custom-row', 'Remo mío', {
           muscle: 'espalda', equipment: 'cable', video: 'https://media.example/remo.mp4', image: 'private.png', media: { hash: 'no' },
         })] },
@@ -34,6 +37,7 @@ test('cleanTrainerProgram whitelists fields, bounds prescriptions, and keeps onl
   assert.equal(custom.video, 'https://media.example/remo.mp4');
   assert.equal(custom.image, undefined);
   assert.equal(custom.media, undefined);
+  assert.deepEqual(clean.weeks[0].sessions[0].exercises.map(exercise => exercise.group), ['superset-a', 'superset-a']);
 
   const unsafe = fixture();
   unsafe.weeks[0].sessions[1].exercises[0].video = 'javascript:alert(1)';
@@ -64,6 +68,7 @@ test('compileTrainerProgram creates stable native routines, independent week sch
 
   assert.deepEqual(first, again);
   assert.equal(first.routines.length, 4);
+  assert.deepEqual(first.routines[0].ex.map(exercise => exercise.sg), ['superset-a', 'superset-a']);
   assert.deepEqual(first.programme.weeks[0].days[1], first.routines.slice(0, 3).map(item => item.id));
   assert.deepEqual(first.programme.weeks[1].days[3], [first.routines[3].id]);
   assert.deepEqual(first.routines.slice(0, 3).map(item => item.origin.sessionId), ['am', 'pm', 'mid']);

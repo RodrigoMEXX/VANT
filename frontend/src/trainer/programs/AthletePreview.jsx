@@ -1,5 +1,32 @@
 const videoOf = exercise => exercise?.video || exercise?.gif || exercise?.url || ''
 
+const groupLetter = index => {
+  let value = index + 1
+  let label = ''
+  while (value > 0) {
+    value -= 1
+    label = String.fromCharCode(65 + (value % 26)) + label
+    value = Math.floor(value / 26)
+  }
+  return label
+}
+
+export function exerciseGroupLabels(exercises = []) {
+  const counts = new Map()
+  for (const exercise of exercises) if (exercise?.group) counts.set(exercise.group, (counts.get(exercise.group) || 0) + 1)
+  const groups = new Map()
+  const positions = new Map()
+  const labels = new Map()
+  for (const exercise of exercises) {
+    if (!exercise?.group || counts.get(exercise.group) < 2) continue
+    if (!groups.has(exercise.group)) groups.set(exercise.group, groupLetter(groups.size))
+    const position = (positions.get(exercise.group) || 0) + 1
+    positions.set(exercise.group, position)
+    labels.set(exercise.id, `${groups.get(exercise.group)}${position}`)
+  }
+  return labels
+}
+
 function prescription(exercise) {
   const parts = []
   if (exercise.sets != null || exercise.reps != null) parts.push(`${exercise.sets ?? '—'} × ${exercise.reps ?? '—'}`)
@@ -9,11 +36,12 @@ function prescription(exercise) {
   return parts.join(' · ') || 'El cliente registra sus series durante la sesión'
 }
 
-export default function AthletePreview({ weekNumber, session }) {
+export default function AthletePreview({ weekNumber, session, onClose }) {
   const exercises = session?.exercises || []
+  const groupLabels = exerciseGroupLabels(exercises)
   return (
-    <aside className="tr-athlete-preview" aria-label="Vista previa del cliente">
-      <div className="tr-preview-label">Vista del cliente</div>
+    <aside className="tr-athlete-preview" aria-label="Vista previa del cliente" role="dialog">
+      <div className="tr-preview-label"><span>Vista del cliente</span>{onClose && <button type="button" data-action="close-preview" aria-label="Cerrar vista del cliente" onClick={onClose}>×</button>}</div>
       <div className="tr-preview-phone">
         <header className="tr-preview-header">
           <span className="tr-preview-kicker">TU ENTRENAMIENTO</span>
@@ -25,6 +53,7 @@ export default function AthletePreview({ weekNumber, session }) {
             <article className="tr-preview-exercise" key={exercise.id || `${exercise.name}-${index}`}>
               <header>
                 <span className="tr-preview-number">{index + 1}</span>
+                {groupLabels.has(exercise.id) && <span className="tr-preview-group">{groupLabels.get(exercise.id)}</span>}
                 <h3>{exercise.name || 'Ejercicio'}</h3>
                 {videoOf(exercise) && <button type="button" className="tr-preview-play" aria-label={`Reproducir ${exercise.name}`} disabled>▶</button>}
               </header>
