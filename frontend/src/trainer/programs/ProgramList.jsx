@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { uid } from '../../lib/format.js'
 import { useStore } from '../../store/useStore.js'
@@ -6,7 +7,8 @@ import { saveTrainerProgram } from './store.js'
 
 export default function ProgramList() {
   const navigate = useNavigate()
-  const programs = useStore(state => Object.values(state.S.trainerPrograms || {}).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)))
+  const programMap = useStore(state => state.S.trainerPrograms)
+  const programs = useMemo(() => Object.values(programMap || {}).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)), [programMap])
   const create = () => {
     const id = uid()
     saveTrainerProgram(createTrainerProgram({ id, name: 'Nuevo programa', weeks: 1 }))
