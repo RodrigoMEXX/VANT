@@ -197,6 +197,49 @@ Settings → Account → Trainer dashboard (and `#/trainer`), shown when `/api/c
 `trainers.roles.trainer` or `.lead`. Member data fetched there stays in the screen's memory, never
 in the store, localStorage or a file.
 
+### Trainer workspace and programme builder
+
+A trainer lands in the dedicated workspace instead of the member Home screen. Its web routes are:
+
+| Route | Purpose |
+|---|---|
+| `#/trainer/home` | Today's totals, clients that need attention and scheduled sessions. |
+| `#/trainer/athletes` | Connected clients and the information each client consented to share. |
+| `#/trainer/programs` | Versioned programme library and spreadsheet-style programme builder. |
+| `#/trainer/calendar` | Upcoming sessions derived from active programme assignments. |
+
+The builder keeps each week independent. A trainer can start with a blank week or duplicate an
+existing one, add any number of AM/PM sessions, enter exercises continuously in the last blank row,
+reorder rows, and combine selected exercises into a superset. The right-side athlete preview is
+collapsible and renders the same session shape the member receives; draft-only blank rows and
+trainer-only status labels are never compiled into the member plan.
+
+Programmes follow a deliberate lifecycle:
+
+1. **Draft:** edits auto-save to the trainer's synced openGym data and do not affect a client.
+2. **Publish:** creates an immutable numbered version that can be assigned.
+3. **Assign:** selects one or more connected clients, a start date and an initial week. The server
+   applies or suggests the programme according to each client's current `plans` consent.
+4. **Publish changes:** creates a new version and offers it only for future weeks of active
+   assignments. Completed training and earlier weeks are never rewritten.
+
+The current programme boundary is the first schema used by this workspace: `{ id, name, version,
+weeks[] }`, with each week containing `{ id, sessions[] }` and each session containing its weekday,
+AM/PM/custom slot and exercise rows. `version` is the published content revision; unknown editor
+fields are discarded at the server boundary. Limits are 16 weeks, 40 sessions per week and 100
+exercise rows per session. Keep migrations explicit before changing this shape so an older saved
+draft is never silently reinterpreted.
+
+For a first web pilot, enable `TRAINERS=on`, give the coach a trainer role, connect a test member,
+and verify that the member has granted **Suggest** or **Change directly** for Plans & routines.
+Create and publish one short programme, assign it to that member, then sign in as the member and
+confirm that the normal openGym session can be opened and recorded. When testing from another
+device on the local network, `ORIGIN` and `RP_ID` must match the address that device opens; see
+[Self-hosting](SELF_HOSTING.md). Installation and offline recovery require the normal HTTPS-hosted
+web app; a plain local-network HTTP address is only for temporary testing. The trainer workspace is
+PWA-first; native trainer-specific mobile layout work can follow without changing programme or
+assignment data.
+
 | Route | Who | What |
 |---|---|---|
 | `GET /api/trainer/members` | trainer | Every connected member with their levels and a summary: last workout, streak (weeks, with the member's freeze rule), this week's sessions against the plan, sessions a week, and flags: `missed` (planned days without a workout or a day note in the last 7), `pr` (records in the last 7 days), `inactive` (no workout for 7 days, `?inactive=` changes it), `weight` (1 or more up or down in two weeks), `pending` (suggestions not answered). A flag only shows when its category is shared: no key numbers, no streak. Budget `trainer.list`. |
@@ -204,6 +247,8 @@ in the store, localStorage or a file.
 | `GET /api/trainer/member/photo?id=&hash=` | trainer, gym lead | One progress photo (a still filed under a day or on a workout), only while `photos` is shared with this person, checked for every file. 403 `level` without the grant. Form videos, custom exercise pictures, sounds and the profile picture are never served. Logged like any other look. Budget `trainer.photo`. |
 | `POST /api/trainer/ops` | trainer | Changes, see below. Budget `trainer.ops`. |
 | `POST /api/trainer/assign` | trainer | One of the trainer's own routines to up to 50 members, optionally onto a weekday. Per member `applied`, `suggested` or `skipped` (with the reason). Each member spends one `trainer.ops`. |
+| `POST /api/trainer/program/assign` | trainer | Installs one published spreadsheet programme for up to 50 connected members, with `startDate` and `initialWeek`. It applies or suggests independently for every member from their consent at request time. |
+| `POST /api/trainer/program/update` | trainer | Moves selected active assignments from one published version to the next at `effectiveWeek`; earlier weeks and logged workouts remain untouched. |
 | `POST /api/trainer/comment` | trainer | A comment on a workout (needs workouts at See). It goes to the member's inbox and a push, never into their data. Budget `trainer.comment`. |
 | `POST /api/trainer/leave-gym` | trainer | See above. |
 | `GET /api/gym?id=` | gym lead | The gym: trainers with member counts, every member who joined with their trainers, whether they share anything with the lead and, where the lead row shares key numbers, the same summary. |
@@ -297,6 +342,12 @@ A damaged `org.json` is kept aside and the `.bak` is used; with neither, nothing
 it is restored, which is the safe way to fail.
 
 ## Building on this
+
+**Keeping the fork easy to update.** Trainer workspace UI is kept under `frontend/src/trainer/`,
+while programme validation and compilation live under `api/trainers/`. Native programme playback
+continues to use the existing member components. When merging upstream openGym changes, preserve
+those boundaries and rerun the complete trainer-to-athlete flow test before resolving a conflict
+by moving trainer rules into the member UI.
 
 **More trainer routes.** `api/trainers/dashboard-routes.js` gets the helpers of `routes.js`
 (`guard`, `pausedWhy`, `consentBody`, the offer helpers) and `state: { read, write }` from server.js.

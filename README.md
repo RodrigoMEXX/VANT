@@ -289,6 +289,7 @@ The [documentation index](docs/README.md) sorts every guide by who it's for. The
 | Use the Android or iPhone app | [Phone app](docs/MOBILE.md) |
 | Bring my history from another app | [Importing data](docs/DATA_IMPORTS.md) |
 | Turn on the AI coach | [AI coach](docs/AI_COACH.md) |
+| Plan and assign workouts as a trainer | [Trainers and programme builder](docs/TRAINERS.md) |
 | Contribute code | [Contributing](CONTRIBUTING.md) |
 | Report a security problem | [Security](SECURITY.md) |
 

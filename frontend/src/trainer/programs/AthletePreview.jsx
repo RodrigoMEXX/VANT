@@ -29,7 +29,7 @@ export function exerciseGroupLabels(exercises = []) {
 
 function prescription(exercise) {
   const parts = []
-  if (exercise.sets != null || exercise.reps != null) parts.push(`${exercise.sets ?? '—'} × ${exercise.reps ?? '—'}`)
+  if (exercise.sets != null || exercise.reps != null) parts.push(`${exercise.sets ?? '–'} × ${exercise.reps ?? '–'}`)
   if (exercise.load != null && exercise.load !== '') parts.push(`${exercise.load} kg`)
   if (exercise.rir != null && exercise.rir !== '') parts.push(`RIR ${exercise.rir}`)
   if (exercise.restSec != null && exercise.restSec !== '') parts.push(`${exercise.restSec} s descanso`)
@@ -62,7 +62,7 @@ export default function AthletePreview({ weekNumber, session, onClose }) {
               <div className="tr-preview-set-head"><span>Serie</span><span>Reps</span><span>Carga</span></div>
               {Array.from({ length: Math.min(Math.max(Number(exercise.sets) || 1, 1), 6) }, (_, setIndex) => (
                 <div className="tr-preview-set" key={setIndex}>
-                  <span>{setIndex + 1}</span><span>{exercise.reps ?? '—'}</span><span>{exercise.load ?? '—'}</span>
+                  <span>{setIndex + 1}</span><span>{exercise.reps ?? '–'}</span><span>{exercise.load ?? '–'}</span>
                 </div>
               ))}
             </article>

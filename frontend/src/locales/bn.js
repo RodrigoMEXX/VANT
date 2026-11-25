@@ -5976,4 +5976,20 @@ export default {
   "Preview on": "প্রিভিউ দেখুন",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "একটু কম সময়",
+  // --- Trainer workspace (English fallback until the locale is translated) ---
+  "Athletes": "Athletes",
+  "Programs": "Programs",
+  "Calendar": "Calendar",
+  "Library": "Library",
+  "Workspace": "Workspace",
+  "Trainer workspace": "Trainer workspace",
+  "Athlete workspace": "Athlete workspace",
+  "Trainer shortcuts": "Trainer shortcuts",
+  "Your athletes, programs, and schedule in one place.": "Your athletes, programs, and schedule in one place.",
+  "Review your athletes and the work that needs attention.": "Review your athletes and the work that needs attention.",
+  "Build and organize training plans.": "Build and organize training plans.",
+  "See upcoming sessions and important dates.": "See upcoming sessions and important dates.",
+  "Create and manage training plans.": "Create and manage training plans.",
+  "Plan your athletes’ upcoming work.": "Plan your athletes’ upcoming work.",
+  "Manage exercises for your programs.": "Manage exercises for your programs.",
 }
