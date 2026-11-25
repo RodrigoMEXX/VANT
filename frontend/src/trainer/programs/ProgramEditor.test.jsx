@@ -89,6 +89,20 @@ describe('ProgramEditor', () => {
     expect(weeks[1].sessions[0].exercises[0].id).not.toBe(weeks[0].sessions[0].exercises[0].id)
   })
 
+  it('adds and selects a blank week with its spreadsheet visible immediately', () => {
+    const host = mount()
+    click(host.querySelector('[data-action="add-week"]'))
+
+    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(3)
+    expect([...host.querySelectorAll('[role="tab"]')][2].getAttribute('aria-selected')).toBe('true')
+    expect(host.querySelectorAll('.tr-session-title')).toHaveLength(1)
+    expect(host.querySelector('.tr-exercise-grid')).not.toBeNull()
+    expect(host.querySelector('[data-smart-row="true"]')).not.toBeNull()
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[2].sessions[0]).toMatchObject({
+      weekday: 1, slot: 'AM', name: 'Día 1 AM', exercises: [],
+    })
+  })
+
   it('keeps one smart blank row, opens suggestions after typing, and Enter materialises a catalogue exercise', () => {
     const host = mount()
     expect(host.querySelectorAll('[data-smart-row="true"]')).toHaveLength(1)

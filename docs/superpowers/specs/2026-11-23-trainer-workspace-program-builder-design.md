@@ -50,6 +50,8 @@ A trainer programme contains one to sixteen independent weeks. Each week contain
 
 Each week is fully independent: its sessions, exercises and prescriptions can differ from every other week. Duplicating a week deep-copies its content with new identifiers, after which either copy may change independently.
 
+The editor also allows creating a new blank week without copying the selected week. A programme always retains at least one week; additional weeks may be removed after confirmation. A newly created programme and every blank week begin with one empty expanded session so the spreadsheet is visible immediately.
+
 ### Session content
 
 A session stores:
@@ -110,6 +112,7 @@ Assignment metadata records the trainer, source programme, programme version, so
 - Keyboard navigation supports Enter, Tab, Shift+Tab and Escape.
 - The editor can paste rectangular rows copied from a spreadsheet.
 - Sessions and weeks can be duplicated and reordered.
+- The trainer can add a blank week, remove any non-final week, remove sessions and remove exercise rows. Destructive controls are visible beside the item they affect and ask for confirmation before removing a week or session.
 - Column visibility adapts to strength, conditioning, running, power and isometric prescriptions.
 - A native athlete preview shows the exact exercise-card result before assignment.
 

@@ -10,6 +10,13 @@ const integer = (value, min, max, fallback = min) => {
 }
 const time = value => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : 0
 
+export function createBlankTrainerWeek({ weekId, sessionId }) {
+  return {
+    id: text(weekId, 120),
+    sessions: [{ id: text(sessionId, 120), weekday: 1, slot: 'AM', name: 'Día 1 AM', exercises: [] }],
+  }
+}
+
 function serializeExercise(row) {
   if (!isObject(row)) return null
   const exerciseId = text(row.exerciseId, 120)

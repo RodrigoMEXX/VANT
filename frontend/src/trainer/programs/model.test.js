@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import * as programmeModel from './model.js'
 import {
   createTrainerProgram,
   duplicateTrainerWeek,
@@ -17,6 +18,14 @@ const session = (id = 's1', slot = 'AM', exercises = []) => ({
 })
 
 describe('trainer programme model', () => {
+  it('builds a blank week with one empty AM session for immediate editing', () => {
+    expect(programmeModel.createBlankTrainerWeek).toBeTypeOf('function')
+    expect(programmeModel.createBlankTrainerWeek({ weekId: 'w3', sessionId: 's3' })).toEqual({
+      id: 'w3',
+      sessions: [{ id: 's3', weekday: 1, slot: 'AM', name: 'Día 1 AM', exercises: [] }],
+    })
+  })
+
   it('creates between one and sixteen independent weeks', () => {
     const one = createTrainerProgram({ id: 'p1', name: ' Base ', weeks: 0, now: 10 })
     const sixteen = createTrainerProgram({ id: 'p2', name: 'Long', weeks: 99, now: 20 })

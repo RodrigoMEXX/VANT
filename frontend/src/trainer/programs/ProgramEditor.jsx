@@ -4,7 +4,7 @@ import { uid } from '../../lib/format.js'
 import { useStore } from '../../store/useStore.js'
 import { useUI } from '../../store/useUI.js'
 import { getMembers, trainerError } from '../../lib/trainer-api.js'
-import { duplicateTrainerWeek } from './model.js'
+import { createBlankTrainerWeek, duplicateTrainerWeek, MAX_PROGRAM_WEEKS } from './model.js'
 import { saveTrainerProgram } from './store.js'
 import WeekTabs from './WeekTabs.jsx'
 import SessionCard from './SessionCard.jsx'
@@ -43,6 +43,14 @@ export default function ProgramEditor({ programId }) {
     const next = duplicateTrainerWeek(program, selectedWeek.id, { id: newWeekId, childId: () => uid() })
     next.updatedAt = Date.now()
     saveTrainerProgram(next)
+  }
+  const addWeek = () => {
+    if (program.weeks.length >= MAX_PROGRAM_WEEKS) return
+    const weekId = uid()
+    const sessionId = uid()
+    persist(next => next.weeks.push(createBlankTrainerWeek({ weekId, sessionId })))
+    setSelectedWeekId(weekId)
+    setExpandedSessionId(sessionId)
   }
   const updateSession = changed => persist(next => {
     const week = next.weeks.find(item => item.id === selectedWeek.id)
@@ -92,7 +100,14 @@ export default function ProgramEditor({ programId }) {
           </button>
         </div>
       </header>
-      <WeekTabs weeks={program.weeks} selectedId={selectedWeek?.id} onSelect={id => { setSelectedWeekId(id); setExpandedSessionId(program.weeks.find(week => week.id === id)?.sessions?.[0]?.id || '') }} onDuplicate={duplicateWeek} />
+      <WeekTabs
+        weeks={program.weeks}
+        selectedId={selectedWeek?.id}
+        onSelect={id => { setSelectedWeekId(id); setExpandedSessionId(program.weeks.find(week => week.id === id)?.sessions?.[0]?.id || '') }}
+        onAdd={addWeek}
+        onDuplicate={duplicateWeek}
+        addDisabled={program.weeks.length >= MAX_PROGRAM_WEEKS}
+      />
       <section className="tr-session-stack" aria-label="Sesiones de la semana">
         {(selectedWeek?.sessions || []).map(session => (
           <SessionCard

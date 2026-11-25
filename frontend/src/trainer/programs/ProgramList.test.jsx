@@ -29,4 +29,15 @@ describe('ProgramList', () => {
     expect([...host.querySelectorAll('.tr-program-card strong')].map(node => node.textContent)).toEqual(['Reciente', 'Anterior'])
     expect(host.textContent).toContain('Nuevo programa')
   })
+
+  it('creates a programme with an immediately editable blank session', () => {
+    const host = document.createElement('div'); document.body.appendChild(host)
+    const root = createRoot(host); mounted.push(root)
+    act(() => root.render(<MemoryRouter><ProgramList /></MemoryRouter>))
+    act(() => [...host.querySelectorAll('button')].find(button => button.textContent === 'Nuevo programa').click())
+    const created = Object.values(useStore.getState().S.trainerPrograms).find(program => program.name === 'Nuevo programa')
+    expect(created.weeks[0].sessions).toEqual([
+      expect.objectContaining({ weekday: 1, slot: 'AM', name: 'Día 1 AM', exercises: [] }),
+    ])
+  })
 })

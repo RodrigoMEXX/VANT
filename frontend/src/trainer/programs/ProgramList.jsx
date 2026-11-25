@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { uid } from '../../lib/format.js'
 import { useStore } from '../../store/useStore.js'
-import { createTrainerProgram } from './model.js'
+import { createBlankTrainerWeek, createTrainerProgram } from './model.js'
 import { saveTrainerProgram } from './store.js'
 
 export default function ProgramList() {
@@ -11,7 +11,11 @@ export default function ProgramList() {
   const programs = useMemo(() => Object.values(programMap || {}).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)), [programMap])
   const create = () => {
     const id = uid()
-    saveTrainerProgram(createTrainerProgram({ id, name: 'Nuevo programa', weeks: 1 }))
+    saveTrainerProgram(createTrainerProgram({
+      id,
+      name: 'Nuevo programa',
+      weeks: [createBlankTrainerWeek({ weekId: uid(), sessionId: uid() })],
+    }))
     navigate(`/trainer/programs/${id}`)
   }
   return (

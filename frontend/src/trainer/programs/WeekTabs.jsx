@@ -1,4 +1,4 @@
-export default function WeekTabs({ weeks, selectedId, onSelect, onDuplicate }) {
+export default function WeekTabs({ weeks, selectedId, onSelect, onAdd, onDuplicate, addDisabled = false }) {
   return (
     <div className="tr-week-tabs" role="tablist" aria-label="Semanas del programa">
       {weeks.map((week, index) => (
@@ -13,6 +13,9 @@ export default function WeekTabs({ weeks, selectedId, onSelect, onDuplicate }) {
           Semana {index + 1}
         </button>
       ))}
+      <button type="button" className="tr-week-add" data-action="add-week" disabled={addDisabled} onClick={onAdd}>
+        + Añadir semana
+      </button>
       <button type="button" className="tr-week-duplicate" data-action="duplicate-week" onClick={onDuplicate}>
         Duplicar semana
       </button>
