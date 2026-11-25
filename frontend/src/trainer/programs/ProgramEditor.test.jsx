@@ -21,6 +21,7 @@ vi.mock('../../lib/exercises.js', async importOriginal => {
 })
 
 import ProgramEditor from './ProgramEditor.jsx'
+import { copyExerciseRows, reorderExerciseBlock } from './ExerciseGrid.jsx'
 import { DEF, useStore } from '../../store/useStore.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -78,6 +79,29 @@ afterEach(() => {
 })
 
 describe('ProgramEditor', () => {
+  it('copies selected exercises with independent ids and superset groups', () => {
+    const rows = [
+      { id: 'e1', name: 'Uno', group: 'sg-a' },
+      { id: 'e2', name: 'Dos', group: 'sg-a' },
+      { id: 'e3', name: 'Tres' },
+    ]
+    const copy = copyExerciseRows(rows, new Set(['e1', 'e2']), (source, kind) => `${source}-${kind}-copy`)
+    expect(copy.map(row => row.id)).toEqual(['e1', 'e2', 'e1-exercise-copy', 'e2-exercise-copy', 'e3'])
+    expect(copy[2].group).toBe('sg-a-group-copy')
+    expect(copy[3].group).toBe(copy[2].group)
+    expect(copy[2].group).not.toBe(rows[0].group)
+
+    const lone = copyExerciseRows(rows, new Set(['e1']), (source, kind) => `${source}-${kind}-copy`)
+    expect(lone[1]).toMatchObject({ id: 'e1-exercise-copy', name: 'Uno' })
+    expect(lone[1].group).toBeUndefined()
+  })
+
+  it('moves a selected exercise block without changing its internal order', () => {
+    const rows = ['e1', 'e2', 'e3', 'e4'].map(id => ({ id }))
+    expect(reorderExerciseBlock(rows, new Set(['e1', 'e2']), 'e3').map(row => row.id)).toEqual(['e3', 'e1', 'e2', 'e4'])
+    expect(reorderExerciseBlock(rows, new Set(['e2', 'e3']), 'e1').map(row => row.id)).toEqual(['e2', 'e3', 'e1', 'e4'])
+  })
+
   it('shows weeks as the only tabs, stacks AM/PM sessions, and deep-duplicates a week', () => {
     const host = mount()
     expect(host.querySelector('[data-action="open-assignment"]')).not.toBeNull()
@@ -144,7 +168,8 @@ describe('ProgramEditor', () => {
 
   it('deletes one exercise row while preserving the smart trailing row', () => {
     const host = mount()
-    click(host.querySelector('[data-exercise-row="e1"] [data-action="delete-exercise"]'))
+    click(host.querySelector('[data-exercise-row="e1"] [data-action="select-exercise"]'))
+    click(host.querySelector('[data-action="delete-exercises"]'))
 
     expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises.map(row => row.id)).toEqual(['e2'])
     expect(host.querySelector('[data-exercise-row="e1"]')).toBeNull()
@@ -209,16 +234,21 @@ describe('ProgramEditor', () => {
     expect(host.querySelector('[role="listbox"]')).toBeNull()
   })
 
-  it('selects rows, creates a labelled superset, reorders it, and keeps delete beside the name', () => {
+  it('keeps exercise cells compact and exposes copy and delete only in the selection toolbar', () => {
     const host = mount()
     const first = host.querySelector('[data-exercise-row="e1"]')
     const second = host.querySelector('[data-exercise-row="e2"]')
-    expect(first.querySelector('.tr-exercise-name-cell [data-action="delete-exercise"]')).not.toBeNull()
-    expect(first.getAttribute('draggable')).toBe('true')
+    expect(first.querySelector('[data-action="move-exercise-up"]')).toBeNull()
+    expect(first.querySelector('[data-action="move-exercise-down"]')).toBeNull()
+    expect(first.querySelector('[data-action="delete-exercise"]')).toBeNull()
+    expect(first.querySelector('.tr-exercise-name-line')).not.toBeNull()
+    expect(first.querySelector('[data-action="select-exercise"]').getAttribute('draggable')).toBe('true')
 
     click(first.querySelector('[data-action="select-exercise"]'))
     click(second.querySelector('[data-action="select-exercise"]'))
     expect(host.querySelector('.tr-selection-toolbar').textContent).toContain('2 seleccionados')
+    expect(host.querySelector('[data-action="copy-exercises"]')).not.toBeNull()
+    expect(host.querySelector('[data-action="delete-exercises"]')).not.toBeNull()
     click(host.querySelector('[data-action="group-exercises"]'))
 
     let rows = useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises
@@ -227,40 +257,61 @@ describe('ProgramEditor', () => {
     expect(host.querySelector('[data-exercise-row="e1"] .tr-group-badge').textContent).toBe('A1')
     expect(host.querySelector('[data-exercise-row="e2"] .tr-group-badge').textContent).toBe('A2')
 
-    click(host.querySelector('[data-exercise-row="e2"] [data-action="move-exercise-up"]'))
+    click(host.querySelector('[data-action="copy-exercises"]'))
     rows = useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises
-    expect(rows.map(row => row.id)).toEqual(['e2', 'e1'])
+    expect(rows).toHaveLength(4)
+    expect(rows.slice(2).map(row => row.name)).toEqual(['Press banca', 'Mi ejercicio'])
+    expect(rows[2].group).toBe(rows[3].group)
+    expect(rows[2].group).not.toBe(rows[0].group)
+
+    click(host.querySelector('[data-action="delete-exercises"]'))
+    rows = useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises
+    expect(rows.map(row => row.id)).toEqual(['e1', 'e2'])
 
     click(host.querySelector('[data-action="toggle-preview"]'))
     const preview = host.querySelector('.tr-athlete-preview')
     expect([...preview.querySelectorAll('.tr-preview-group')].map(node => node.textContent)).toEqual(['A1', 'A2'])
   })
 
-  it('supports long-press selection on touch and drag-and-drop row ordering', () => {
+  it('supports desktop sweep selection, selected-block dragging, and mobile long-press plus tap selection', () => {
     vi.useFakeTimers()
     try {
       const host = mount()
       const first = host.querySelector('[data-exercise-row="e1"]')
       const second = host.querySelector('[data-exercise-row="e2"]')
-      const handle = first.querySelector('[data-action="select-exercise"]')
+      const firstHandle = first.querySelector('[data-action="select-exercise"]')
+      const secondHandle = second.querySelector('[data-action="select-exercise"]')
+      const transfer = { value: '', setData: (_, value) => { transfer.value = value }, getData: () => transfer.value }
+      const drag = type => {
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        Object.defineProperty(event, 'dataTransfer', { value: transfer })
+        return event
+      }
+
+      act(() => firstHandle.dispatchEvent(drag('dragstart')))
+      act(() => second.dispatchEvent(drag('dragenter')))
+      act(() => second.dispatchEvent(drag('drop')))
+      expect(firstHandle.getAttribute('aria-pressed')).toBe('true')
+      expect(secondHandle.getAttribute('aria-pressed')).toBe('true')
+      expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises.map(row => row.id)).toEqual(['e1', 'e2'])
+
+      act(() => firstHandle.dispatchEvent(drag('dragstart')))
+      act(() => second.dispatchEvent(drag('drop')))
+      expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises.map(row => row.id)).toEqual(['e1', 'e2'])
+
+      click(host.querySelector('[data-action="clear-selection"]'))
       const pointer = type => {
         const event = new Event(type, { bubbles: true, cancelable: true })
         Object.defineProperties(event, { pointerType: { value: 'touch' }, clientX: { value: 20 }, clientY: { value: 20 } })
         return event
       }
-      act(() => handle.dispatchEvent(pointer('pointerdown')))
+      act(() => firstHandle.dispatchEvent(pointer('pointerdown')))
       act(() => vi.advanceTimersByTime(430))
-      expect(handle.getAttribute('aria-pressed')).toBe('true')
-      act(() => handle.dispatchEvent(pointer('pointerup')))
-
-      const transfer = { value: '', setData: (_, value) => { transfer.value = value }, getData: () => transfer.value }
-      const drag = new Event('dragstart', { bubbles: true, cancelable: true })
-      Object.defineProperty(drag, 'dataTransfer', { value: transfer })
-      const drop = new Event('drop', { bubbles: true, cancelable: true })
-      Object.defineProperty(drop, 'dataTransfer', { value: transfer })
-      act(() => first.dispatchEvent(drag))
-      act(() => second.dispatchEvent(drop))
-      expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises.map(row => row.id)).toEqual(['e2', 'e1'])
+      expect(firstHandle.getAttribute('aria-pressed')).toBe('true')
+      act(() => firstHandle.dispatchEvent(pointer('pointerup')))
+      click(firstHandle)
+      click(secondHandle)
+      expect(secondHandle.getAttribute('aria-pressed')).toBe('true')
     } finally { vi.useRealTimers() }
   })
 
@@ -307,6 +358,29 @@ describe('ProgramEditor', () => {
     click([...host.querySelectorAll('[role="tab"]')][1])
     expect(host.textContent).toContain('Día 3 AM')
     expect(host.textContent).not.toContain('Día 1 PM')
+  })
+
+  it('navigates spreadsheet cells with arrow keys without changing their values', () => {
+    const host = mount()
+    const first = host.querySelector('[data-exercise-row="e1"]')
+    const second = host.querySelector('[data-exercise-row="e2"]')
+    const name = first.querySelector('[data-field="name"]')
+    const sets = first.querySelector('[data-field="sets"]')
+    const secondSets = second.querySelector('[data-field="sets"]')
+    const originalSets = sets.value
+
+    act(() => name.focus())
+    key(name, 'ArrowRight')
+    expect(document.activeElement).toBe(sets)
+    key(sets, 'ArrowDown')
+    expect(document.activeElement).toBe(secondSets)
+    key(secondSets, 'ArrowUp')
+    expect(document.activeElement).toBe(sets)
+    key(sets, 'ArrowLeft')
+    expect(document.activeElement).toBe(name)
+    key(name, 'ArrowUp')
+    expect(document.activeElement).toBe(name)
+    expect(sets.value).toBe(originalSets)
   })
 
   it('uses shared theme variables and turns the grid into cards at the narrow breakpoint', () => {

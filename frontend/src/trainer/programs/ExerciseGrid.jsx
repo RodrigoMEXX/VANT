@@ -11,13 +11,19 @@ const exerciseName = exercise => exercise?.n || exercise?.name || ''
 const videoOf = exercise => exercise?.video || exercise?.gif || exercise?.url || ''
 
 export function reorderExerciseRows(rows, fromId, toId) {
-  const from = rows.findIndex(row => row.id === fromId)
-  const to = rows.findIndex(row => row.id === toId)
-  if (from < 0 || to < 0 || from === to) return rows
-  const next = [...rows]
-  const [moved] = next.splice(from, 1)
-  next.splice(to, 0, moved)
-  return next
+  return reorderExerciseBlock(rows, new Set([fromId]), toId)
+}
+
+export function reorderExerciseBlock(rows, selectedIds, targetId) {
+  const selected = selectedIds instanceof Set ? selectedIds : new Set(selectedIds || [])
+  const picked = rows.filter(row => selected.has(row.id))
+  const first = rows.findIndex(row => selected.has(row.id))
+  const target = rows.findIndex(row => row.id === targetId)
+  if (!picked.length || first < 0 || target < 0 || selected.has(targetId)) return rows
+  const remaining = rows.filter(row => !selected.has(row.id))
+  const targetInRemaining = remaining.findIndex(row => row.id === targetId)
+  const insertAt = target > first ? targetInRemaining + 1 : targetInRemaining
+  return [...remaining.slice(0, insertAt), ...picked, ...remaining.slice(insertAt)]
 }
 
 const withoutOrphanGroups = rows => {
@@ -31,6 +37,25 @@ const withoutOrphanGroups = rows => {
   })
 }
 
+export function copyExerciseRows(rows, selectedIds, makeId = () => uid()) {
+  const selected = selectedIds instanceof Set ? selectedIds : new Set(selectedIds || [])
+  const picked = rows.filter(row => selected.has(row.id))
+  if (!picked.length) return rows
+  const groupCounts = new Map()
+  for (const row of picked) if (row.group) groupCounts.set(row.group, (groupCounts.get(row.group) || 0) + 1)
+  const copiedGroups = new Map()
+  const copies = picked.map(row => {
+    const copy = { ...row, id: makeId(row.id, 'exercise') }
+    if (row.group && groupCounts.get(row.group) > 1) {
+      if (!copiedGroups.has(row.group)) copiedGroups.set(row.group, makeId(row.group, 'group'))
+      copy.group = copiedGroups.get(row.group)
+    } else delete copy.group
+    return copy
+  })
+  const insertAt = Math.max(...rows.map((row, index) => selected.has(row.id) ? index : -1)) + 1
+  return [...rows.slice(0, insertAt), ...copies, ...rows.slice(insertAt)]
+}
+
 export default function ExerciseGrid({ exercises, catalogue, onChange }) {
   const [query, setQuery] = useState('')
   const [closed, setClosed] = useState(false)
@@ -38,16 +63,19 @@ export default function ExerciseGrid({ exercises, catalogue, onChange }) {
   const [dialog, setDialog] = useState(false)
   const [focusBlank, setFocusBlank] = useState(false)
   const [selected, setSelected] = useState(() => new Set())
-  const [draggedId, setDraggedId] = useState('')
   const blankRef = useRef(null)
   const pressRef = useRef(null)
+  const dragRef = useRef(null)
+  const selectedRef = useRef(selected)
   const suppressClickRef = useRef(false)
   const matches = useMemo(() => matchingExercises(catalogue, query), [catalogue, query])
   const groupLabels = useMemo(() => exerciseGroupLabels(exercises), [exercises])
 
   useEffect(() => {
     const live = new Set(exercises.map(row => row.id))
-    setSelected(current => new Set([...current].filter(id => live.has(id))))
+    const next = new Set([...selectedRef.current].filter(id => live.has(id)))
+    selectedRef.current = next
+    setSelected(next)
   }, [exercises])
 
   useLayoutEffect(() => {
@@ -81,18 +109,34 @@ export default function ExerciseGrid({ exercises, catalogue, onChange }) {
     setDialog(false)
   }
   const update = (index, key, value) => onChange(exercises.map((row, at) => at === index ? { ...row, [key]: value } : row))
-  const remove = index => onChange(withoutOrphanGroups(exercises.filter((_, at) => at !== index)))
-  const move = (fromId, toId) => onChange(reorderExerciseRows(exercises, fromId, toId))
-  const moveBy = (index, delta) => {
-    const to = Math.max(0, Math.min(exercises.length - 1, index + delta))
-    if (to !== index) move(exercises[index].id, exercises[to].id)
+  const changeSelection = updater => {
+    const next = updater(selectedRef.current)
+    selectedRef.current = next
+    setSelected(next)
   }
-  const toggleSelected = id => setSelected(current => {
+  const toggleSelected = id => changeSelection(current => {
     const next = new Set(current)
     if (next.has(id)) next.delete(id)
     else next.add(id)
     return next
   })
+  const clearSelection = () => changeSelection(() => new Set())
+  const selectOnly = id => changeSelection(() => new Set([id]))
+  const addSelected = id => changeSelection(current => new Set([...current, id]))
+  const copySelected = () => {
+    const copiedIds = []
+    const next = copyExerciseRows(exercises, selectedRef.current, (source, kind) => {
+      const id = kind === 'group' ? `sg-${uid()}` : uid()
+      if (kind === 'exercise') copiedIds.push(id)
+      return id
+    })
+    onChange(next)
+    changeSelection(() => new Set(copiedIds))
+  }
+  const deleteSelected = () => {
+    onChange(withoutOrphanGroups(exercises.filter(row => !selectedRef.current.has(row.id))))
+    clearSelection()
+  }
   const groupSelected = () => {
     if (selected.size < 2) return
     const group = `sg-${uid()}`
@@ -125,19 +169,40 @@ export default function ExerciseGrid({ exercises, catalogue, onChange }) {
     const at = fields.indexOf(event.currentTarget)
     fields[Math.max(0, Math.min(fields.length - 1, at + direction))]?.focus()
   }
+  const moveGridFocus = (event, rowDelta, columnDelta) => {
+    event.preventDefault()
+    const grid = event.currentTarget.closest('.tr-exercise-grid')
+    const row = event.currentTarget.closest('tr')
+    const rows = [...grid.querySelectorAll('tbody tr')].filter(item => item.querySelector('[data-grid-input]'))
+    const rowIndex = rows.indexOf(row)
+    const fields = [...row.querySelectorAll('[data-grid-input]')]
+    const columnIndex = fields.indexOf(event.currentTarget)
+    const targetRow = rows[Math.max(0, Math.min(rows.length - 1, rowIndex + rowDelta))]
+    const targetFields = [...targetRow.querySelectorAll('[data-grid-input]')]
+    const targetColumn = rowDelta ? Math.min(columnIndex, targetFields.length - 1) : Math.max(0, Math.min(targetFields.length - 1, columnIndex + columnDelta))
+    targetFields[targetColumn]?.focus()
+  }
   const onFieldKeyDown = event => {
     if (event.key === 'Tab') moveFocus(event, event.shiftKey ? -1 : 1)
+    else if (event.key === 'ArrowUp') moveGridFocus(event, -1, 0)
+    else if (event.key === 'ArrowDown') moveGridFocus(event, 1, 0)
+    else if (event.key === 'ArrowLeft') moveGridFocus(event, 0, -1)
+    else if (event.key === 'ArrowRight') moveGridFocus(event, 0, 1)
   }
   const onSmartKeyDown = event => {
     if (event.key === 'Escape') { event.preventDefault(); setClosed(true); setActiveMatch(-1); return }
-    if (event.key === 'ArrowDown' && matches.length) { event.preventDefault(); setActiveMatch(index => Math.min(matches.length - 1, index + 1)); return }
-    if (event.key === 'ArrowUp' && matches.length) { event.preventDefault(); setActiveMatch(index => Math.max(0, index < 0 ? matches.length - 1 : index - 1)); return }
+    if (event.key === 'ArrowDown' && query.trim() && matches.length) { event.preventDefault(); setActiveMatch(index => Math.min(matches.length - 1, index + 1)); return }
+    if (event.key === 'ArrowUp' && query.trim() && matches.length) { event.preventDefault(); setActiveMatch(index => Math.max(0, index < 0 ? matches.length - 1 : index - 1)); return }
     if (event.key === 'Enter') {
       event.preventDefault()
       if (activeMatch >= 0 && matches[activeMatch]) addCatalogue(matches[activeMatch])
       return
     }
     if (event.key === 'Tab') moveFocus(event, event.shiftKey ? -1 : 1)
+    else if (event.key === 'ArrowUp') moveGridFocus(event, -1, 0)
+    else if (event.key === 'ArrowDown') moveGridFocus(event, 1, 0)
+    else if (event.key === 'ArrowLeft') moveGridFocus(event, 0, -1)
+    else if (event.key === 'ArrowRight') moveGridFocus(event, 0, 1)
   }
   const onPaste = event => {
     const rows = parseExercisePaste(event.clipboardData?.getData('text/plain'), COLUMNS)
@@ -160,7 +225,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange }) {
     state.timer = setTimeout(() => {
       state.long = true
       suppressClickRef.current = true
-      if (!selected.has(id)) toggleSelected(id)
+      if (!selectedRef.current.has(id)) addSelected(id)
     }, 420)
     pressRef.current = state
   }
@@ -176,44 +241,64 @@ export default function ExerciseGrid({ exercises, catalogue, onChange }) {
     const state = pressRef.current
     clearPress()
     pressRef.current = null
-    if (state?.long && state.targetId && state.targetId !== state.id) move(state.id, state.targetId)
+    if (state?.long && state.targetId && state.targetId !== state.id) {
+      const moving = selectedRef.current.has(state.id) ? selectedRef.current : new Set([state.id])
+      onChange(reorderExerciseBlock(exercises, moving, state.targetId))
+    }
+  }
+  const dragStart = (event, id) => {
+    const mode = selectedRef.current.has(id) ? 'reorder' : 'select'
+    dragRef.current = { id, mode }
+    if (mode === 'select') selectOnly(id)
+    event.dataTransfer?.setData('text/plain', id)
+  }
+  const dragEnter = id => {
+    if (dragRef.current?.mode === 'select') addSelected(id)
+  }
+  const drop = (event, targetId) => {
+    event.preventDefault()
+    const drag = dragRef.current
+    if (!drag) return
+    if (drag.mode === 'select') addSelected(targetId)
+    else {
+      const moving = selectedRef.current.has(drag.id) ? selectedRef.current : new Set([drag.id])
+      onChange(reorderExerciseBlock(exercises, moving, targetId))
+    }
+    dragRef.current = null
   }
 
   return (
     <div className="tr-exercise-grid">
       {selected.size > 0 && <div className="tr-selection-toolbar" role="toolbar" aria-label="Acciones de ejercicios seleccionados">
         <strong>{selected.size} {selected.size === 1 ? 'seleccionado' : 'seleccionados'}</strong>
+        <button type="button" data-action="copy-exercises" onClick={copySelected}>Copiar</button>
+        <button type="button" data-action="delete-exercises" className="danger" onClick={deleteSelected}>Eliminar</button>
         <button type="button" data-action="group-exercises" disabled={selected.size < 2} onClick={groupSelected}>Crear superserie</button>
         <button type="button" data-action="ungroup-exercises" onClick={ungroupSelected}>Quitar superserie</button>
-        <button type="button" data-action="clear-selection" onClick={() => setSelected(new Set())}>Cancelar</button>
+        <button type="button" data-action="clear-selection" onClick={clearSelection}>Cancelar</button>
       </div>}
       <table>
         <thead><tr><th>Ejercicio</th><th>Series</th><th>Reps</th><th>Carga</th><th>RIR</th><th>Descanso</th><th>Notas</th></tr></thead>
         <tbody>
           {exercises.map((row, index) => (
-            <tr key={row.id} data-exercise-row={row.id} data-selected={selected.has(row.id) || undefined} aria-selected={selected.has(row.id)} draggable
-              onDragStart={event => { setDraggedId(row.id); event.dataTransfer?.setData('text/plain', row.id) }}
+            <tr key={row.id} data-exercise-row={row.id} data-selected={selected.has(row.id) || undefined} aria-selected={selected.has(row.id)}
+              onDragEnter={() => dragEnter(row.id)}
               onDragOver={event => event.preventDefault()}
-              onDrop={event => { event.preventDefault(); const id = draggedId || event.dataTransfer?.getData('text/plain'); if (id) move(id, row.id); setDraggedId('') }}
-              onDragEnd={() => setDraggedId('')}>
+              onDrop={event => drop(event, row.id)}>
               <td data-label="Ejercicio" className="tr-exercise-name-cell">
-                <div className="tr-exercise-row-head">
-                  <button type="button" className="tr-row-handle" data-action="select-exercise" aria-label={`Seleccionar y mover ${row.name || 'ejercicio'}`} aria-pressed={selected.has(row.id)}
+                <div className="tr-exercise-name-line">
+                  <button type="button" className="tr-row-handle" data-action="select-exercise" aria-label={`Seleccionar y mover ${row.name || 'ejercicio'}`} aria-pressed={selected.has(row.id)} draggable
+                    onDragStart={event => dragStart(event, row.id)} onDragEnd={() => { dragRef.current = null }}
                     onPointerDown={event => pointerDown(event, row.id)} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}
                     onClick={() => {
                       if (suppressClickRef.current) { suppressClickRef.current = false; return }
                       toggleSelected(row.id)
                     }}>⠿</button>
                   {groupLabels.has(row.id) && <span className="tr-group-badge">{groupLabels.get(row.id)}</span>}
-                  <div className="tr-row-tools">
-                    <button type="button" data-action="move-exercise-up" aria-label={`Subir ${row.name || 'ejercicio'}`} disabled={index === 0} onClick={() => moveBy(index, -1)}>↑</button>
-                    <button type="button" data-action="move-exercise-down" aria-label={`Bajar ${row.name || 'ejercicio'}`} disabled={index === exercises.length - 1} onClick={() => moveBy(index, 1)}>↓</button>
-                    <button type="button" data-action="delete-exercise" aria-label={`Eliminar ${row.name || 'ejercicio'}`} onClick={() => remove(index)}>×</button>
-                  </div>
+                  <input data-grid-input data-field="name" value={row.name || ''} onInput={event => update(index, 'name', event.currentTarget.value)} onKeyDown={onFieldKeyDown} />
+                  {row.pending && <span className="tr-pending-badge">Ficha pendiente</span>}
+                  {videoOf(row) && <button type="button" className="tr-play" aria-label={`Reproducir ${row.name}`}>▶</button>}
                 </div>
-                <input data-grid-input data-field="name" value={row.name || ''} onInput={event => update(index, 'name', event.currentTarget.value)} onKeyDown={onFieldKeyDown} />
-                {row.pending && <span className="tr-pending-badge">Ficha pendiente</span>}
-                {videoOf(row) && <button type="button" className="tr-play" aria-label={`Reproducir ${row.name}`}>▶</button>}
               </td>
               {['sets', 'reps', 'load', 'rir', 'restSec'].map(field => (
                 <td key={field} data-label={field}><input data-grid-input data-field={field} type="number" value={row[field] ?? ''} onInput={event => update(index, field, event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /></td>
