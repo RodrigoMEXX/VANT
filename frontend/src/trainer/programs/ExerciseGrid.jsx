@@ -50,6 +50,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange }) {
     const next = exercises.map((row, at) => at === index ? { ...row, [key]: value } : row)
     onChange(next)
   }
+  const remove = index => onChange(exercises.filter((_, at) => at !== index))
   const moveFocus = (event, direction) => {
     event.preventDefault()
     const fields = [...event.currentTarget.closest('.tr-exercise-grid').querySelectorAll('[data-grid-input]')]
@@ -77,7 +78,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange }) {
   return (
     <div className="tr-exercise-grid">
       <table>
-        <thead><tr><th>Ejercicio</th><th>Series</th><th>Reps</th><th>Carga</th><th>RIR</th><th>Descanso</th><th>Notas</th></tr></thead>
+        <thead><tr><th>Ejercicio</th><th>Series</th><th>Reps</th><th>Carga</th><th>RIR</th><th>Descanso</th><th>Notas</th><th className="tr-actions-heading">Acciones</th></tr></thead>
         <tbody>
           {exercises.map((row, index) => (
             <tr key={row.id} data-exercise-row={row.id}>
@@ -89,7 +90,10 @@ export default function ExerciseGrid({ exercises, catalogue, onChange }) {
               {['sets', 'reps', 'load', 'rir', 'restSec'].map(field => (
                 <td key={field} data-label={field}><input data-grid-input data-field={field} type="number" value={row[field] ?? ''} onInput={event => update(index, field, event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /></td>
               ))}
-              <td data-label="Notas"><input data-grid-input data-field="note" value={row.note || ''} onInput={event => update(index, 'note', event.currentTarget.value)} onKeyDown={onFieldKeyDown} /></td>
+              <td data-label="Notas" className="tr-exercise-note"><input data-grid-input data-field="note" value={row.note || ''} onInput={event => update(index, 'note', event.currentTarget.value)} onKeyDown={onFieldKeyDown} /></td>
+              <td data-label="Acciones" className="tr-exercise-actions">
+                <button type="button" data-action="delete-exercise" aria-label={`Eliminar ${row.name || 'ejercicio'}`} onClick={() => remove(index)}>Eliminar</button>
+              </td>
             </tr>
           ))}
           <tr data-smart-row="true">
@@ -116,6 +120,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange }) {
               />
             </td>
             {COLUMNS.slice(1).map(field => <td key={field} aria-hidden="true" />)}
+            <td aria-hidden="true" />
           </tr>
         </tbody>
       </table>

@@ -67,11 +67,15 @@ const click = element => act(() => element.click())
 beforeEach(() => {
   localStorage.clear()
   document.body.innerHTML = ''
+  window.confirm = vi.fn(() => true)
   const S = clone(DEF)
   S.trainerPrograms = { p1: initialProgram() }
   useStore.setState({ S, user: null, ready: true })
 })
-afterEach(() => { for (const root of mounted.splice(0)) act(() => root.unmount()) })
+afterEach(() => {
+  for (const root of mounted.splice(0)) act(() => root.unmount())
+  vi.restoreAllMocks()
+})
 
 describe('ProgramEditor', () => {
   it('shows weeks as the only tabs, stacks AM/PM sessions, and deep-duplicates a week', () => {
@@ -101,6 +105,60 @@ describe('ProgramEditor', () => {
     expect(useStore.getState().S.trainerPrograms.p1.weeks[2].sessions[0]).toMatchObject({
       weekday: 1, slot: 'AM', name: 'Día 1 AM', exercises: [],
     })
+  })
+
+  it('keeps week actions outside the horizontally scrollable tab strip', () => {
+    const host = mount()
+    const tablist = host.querySelector('[role="tablist"]')
+    const actions = host.querySelector('.tr-week-actions')
+    expect(tablist.querySelectorAll('[role="tab"]')).toHaveLength(2)
+    expect(tablist.querySelector('[data-action="add-week"]')).toBeNull()
+    expect(actions.querySelector('[data-action="add-week"]')).not.toBeNull()
+    expect(actions.querySelector('[data-action="duplicate-week"]')).not.toBeNull()
+    expect(actions.querySelector('[data-action="delete-week"]')).not.toBeNull()
+  })
+
+  it('deletes one exercise row while preserving the smart trailing row', () => {
+    const host = mount()
+    click(host.querySelector('[data-exercise-row="e1"] [data-action="delete-exercise"]'))
+
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises.map(row => row.id)).toEqual(['e2'])
+    expect(host.querySelector('[data-exercise-row="e1"]')).toBeNull()
+    expect(host.querySelectorAll('[data-smart-row="true"]')).toHaveLength(1)
+  })
+
+  it('confirms session deletion and expands a surviving session', () => {
+    const host = mount()
+    click(host.querySelector('[data-session-id="am"] [data-action="delete-session"]'))
+
+    expect(window.confirm).toHaveBeenCalledOnce()
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions.map(session => session.id)).toEqual(['pm'])
+    expect(host.querySelector('[data-session-id="pm"].expanded')).not.toBeNull()
+    expect(host.querySelector('[data-session-id="pm"] .tr-exercise-grid')).not.toBeNull()
+  })
+
+  it('confirms week deletion, selects a survivor, and protects the final week', () => {
+    const host = mount()
+    click(host.querySelector('[data-action="delete-week"]'))
+
+    expect(window.confirm).toHaveBeenCalledOnce()
+    expect(useStore.getState().S.trainerPrograms.p1.weeks.map(week => week.id)).toEqual(['w2'])
+    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(1)
+    expect(host.querySelector('[role="tab"]').getAttribute('aria-selected')).toBe('true')
+    expect(host.querySelector('[data-action="delete-week"]').disabled).toBe(true)
+
+    click(host.querySelector('[data-action="delete-week"]'))
+    expect(window.confirm).toHaveBeenCalledOnce()
+    expect(useStore.getState().S.trainerPrograms.p1.weeks).toHaveLength(1)
+  })
+
+  it('disables creating or duplicating beyond sixteen weeks', () => {
+    const S = clone(DEF)
+    S.trainerPrograms = { p1: { ...initialProgram(), weeks: Array.from({ length: 16 }, (_, index) => ({ id: `w${index + 1}`, sessions: [] })) } }
+    useStore.setState({ S, user: null, ready: true })
+    const host = mount()
+    expect(host.querySelector('[data-action="add-week"]').disabled).toBe(true)
+    expect(host.querySelector('[data-action="duplicate-week"]').disabled).toBe(true)
   })
 
   it('keeps one smart blank row, opens suggestions after typing, and Enter materialises a catalogue exercise', () => {

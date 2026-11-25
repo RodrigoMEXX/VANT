@@ -60,21 +60,28 @@
 .tr-program-actions { display: flex; align-items: center; gap: 10px; }
 .tr-program-heading .primary, .tr-dialog-actions .primary { border-color: var(--acc); background: var(--acc); color: var(--acc-text, #fff); }
 .tr-save-state { color: var(--muted); font-size: 13px; }
-.tr-week-tabs { display: flex; align-items: center; gap: 8px; max-width: 1400px; margin: 0 auto 18px; overflow-x: auto; padding: 2px 2px 8px; }
+.tr-week-tabs { display: grid; gap: 9px; max-width: 1400px; margin: 0 auto 18px; }
+.tr-week-tab-strip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 4px; }
+.tr-week-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 0 2px; }
 .tr-week-tabs button, .tr-add-session, .tr-dialog-actions button, .tr-custom-actions button, .tr-program-heading button {
   min-height: 40px; padding: 8px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: inherit;
 }
 .tr-week-tabs [role="tab"] { flex: none; }
 .tr-week-tabs [role="tab"].active { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 16%, var(--card)); }
-.tr-week-duplicate { margin-left: auto; white-space: nowrap; }
+.tr-week-add { white-space: nowrap; }
+.tr-week-duplicate, .tr-week-delete { white-space: nowrap; }
+.tr-week-tabs button:disabled { cursor: not-allowed; opacity: .45; }
 .tr-session-stack { display: grid; gap: 14px; max-width: 1400px; margin: 0 auto; }
 .tr-session-card { overflow: visible; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
-.tr-session-header { width: 100%; min-height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 700; text-align: left; }
+.tr-session-header { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; }
+.tr-session-toggle { min-width: 0; flex: 1; display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 0; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 700; text-align: left; }
+.tr-session-delete, .tr-exercise-actions button { min-height: 34px; padding: 6px 9px; border: 1px solid color-mix(in srgb, var(--red, #c62828) 45%, var(--line)); border-radius: 8px; background: transparent; color: var(--red, #c62828); font: inherit; font-size: 12px; }
 .tr-exercise-grid { overflow: auto; border-top: 1px solid var(--line); background: var(--card); border-radius: 0 0 16px 16px; }
 .tr-exercise-grid table { width: 100%; min-width: 940px; border-collapse: collapse; table-layout: fixed; }
 .tr-exercise-grid th { padding: 9px 8px; color: var(--muted); font-size: 12px; text-align: left; background: color-mix(in srgb, var(--card) 90%, var(--text)); }
 .tr-exercise-grid th:first-child { width: 29%; }
-.tr-exercise-grid th:last-child { width: 20%; }
+.tr-exercise-grid th:nth-last-child(2) { width: 20%; }
+.tr-exercise-grid th.tr-actions-heading { width: 82px; text-align: center; }
 .tr-exercise-grid td { position: relative; padding: 6px; border-top: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: top; }
 .tr-exercise-grid td:last-child { border-right: 0; }
 .tr-exercise-grid input { width: 100%; min-height: 38px; padding: 7px 8px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text); font: inherit; }
@@ -83,6 +90,7 @@
 .tr-pending-badge { display: inline-block; margin: 4px 0 0 8px; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--orange, #ff9500) 18%, transparent); color: var(--orange, #b45309); font-size: 11px; }
 .tr-play { position: absolute; top: 10px; right: 9px; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 50%; background: var(--bg); color: var(--text); }
 .tr-smart-cell { position: relative; }
+.tr-exercise-actions { text-align: center; }
 .tr-exercise-autocomplete { position: absolute; z-index: 20; top: calc(100% - 2px); left: 6px; right: 6px; min-width: 300px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 12px 35px color-mix(in srgb, #000 22%, transparent); }
 .tr-exercise-autocomplete>button { display: grid; width: 100%; gap: 2px; padding: 11px 12px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; }
 .tr-exercise-autocomplete span, .tr-custom-actions p { color: var(--muted); font-size: 12px; }
@@ -140,14 +148,15 @@
   .tr-program-editor { padding: 20px 12px 90px; }
   .tr-program-heading { align-items: flex-start; }
   .tr-save-state { display: none; }
-  .tr-week-duplicate { margin-left: 0; }
+  .tr-week-actions { justify-content: flex-start; }
   .tr-exercise-grid { overflow: visible; border-top: 0; background: var(--card); }
   .tr-exercise-grid table, .tr-exercise-grid tbody { display: block; min-width: 0; }
   .tr-exercise-grid thead { display: none; }
   .tr-exercise-grid tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 10px 12px; padding: 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
   .tr-exercise-grid td { display: grid; gap: 3px; padding: 0; border: 0; }
   .tr-exercise-grid td::before { content: attr(data-label); color: var(--muted); font-size: 11px; }
-  .tr-exercise-grid td:first-child, .tr-exercise-grid td:last-child { grid-column: 1 / -1; }
+  .tr-exercise-grid td:first-child, .tr-exercise-grid .tr-exercise-note, .tr-exercise-grid .tr-exercise-actions { grid-column: 1 / -1; }
+  .tr-exercise-actions { justify-items: start; }
   .tr-exercise-grid [data-smart-row="true"] td:not(:first-child) { display: none; }
   .tr-exercise-autocomplete { left: 0; right: 0; min-width: 0; }
   .tr-assignment-fields { grid-template-columns: 1fr; }

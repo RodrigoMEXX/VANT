@@ -39,6 +39,7 @@ export default function ProgramEditor({ programId }) {
     saveTrainerProgram(next)
   }
   const duplicateWeek = () => {
+    if (program.weeks.length >= MAX_PROGRAM_WEEKS) return
     const newWeekId = uid()
     const next = duplicateTrainerWeek(program, selectedWeek.id, { id: newWeekId, childId: () => uid() })
     next.updatedAt = Date.now()
@@ -51,6 +52,16 @@ export default function ProgramEditor({ programId }) {
     persist(next => next.weeks.push(createBlankTrainerWeek({ weekId, sessionId })))
     setSelectedWeekId(weekId)
     setExpandedSessionId(sessionId)
+  }
+  const deleteWeek = () => {
+    if (!selectedWeek || program.weeks.length <= 1) return
+    const at = program.weeks.findIndex(week => week.id === selectedWeek.id)
+    if (!window.confirm(`¿Eliminar la Semana ${at + 1} y todas sus sesiones?`)) return
+    const survivors = program.weeks.filter(week => week.id !== selectedWeek.id)
+    const fallback = survivors[Math.min(at, survivors.length - 1)]
+    persist(next => { next.weeks = next.weeks.filter(week => week.id !== selectedWeek.id) })
+    setSelectedWeekId(fallback.id)
+    setExpandedSessionId(fallback.sessions?.[0]?.id || '')
   }
   const updateSession = changed => persist(next => {
     const week = next.weeks.find(item => item.id === selectedWeek.id)
@@ -65,6 +76,17 @@ export default function ProgramEditor({ programId }) {
       week.sessions.push({ id, weekday, slot: 'AM', name: `Día ${weekday} AM`, exercises: [] })
     })
     setExpandedSessionId(id)
+  }
+  const deleteSession = session => {
+    if (!selectedWeek || !window.confirm(`¿Eliminar la sesión “${session.name}” y sus ejercicios?`)) return
+    const at = selectedWeek.sessions.findIndex(item => item.id === session.id)
+    const survivors = selectedWeek.sessions.filter(item => item.id !== session.id)
+    const fallback = survivors[Math.min(at, survivors.length - 1)]
+    persist(next => {
+      const week = next.weeks.find(item => item.id === selectedWeek.id)
+      week.sessions = week.sessions.filter(item => item.id !== session.id)
+    })
+    if (expandedSessionId === session.id) setExpandedSessionId(fallback?.id || '')
   }
   const openAssignment = async () => {
     if (!program.published || assignBusy) return
@@ -106,7 +128,10 @@ export default function ProgramEditor({ programId }) {
         onSelect={id => { setSelectedWeekId(id); setExpandedSessionId(program.weeks.find(week => week.id === id)?.sessions?.[0]?.id || '') }}
         onAdd={addWeek}
         onDuplicate={duplicateWeek}
+        onDelete={deleteWeek}
         addDisabled={program.weeks.length >= MAX_PROGRAM_WEEKS}
+        duplicateDisabled={program.weeks.length >= MAX_PROGRAM_WEEKS}
+        deleteDisabled={program.weeks.length <= 1}
       />
       <section className="tr-session-stack" aria-label="Sesiones de la semana">
         {(selectedWeek?.sessions || []).map(session => (
@@ -117,6 +142,7 @@ export default function ProgramEditor({ programId }) {
             catalogue={catalogue}
             onToggle={() => setExpandedSessionId(current => current === session.id ? '' : session.id)}
             onChange={updateSession}
+            onDelete={() => deleteSession(session)}
           />
         ))}
         <button type="button" className="tr-add-session" onClick={addSession}>+ Añadir sesión</button>
