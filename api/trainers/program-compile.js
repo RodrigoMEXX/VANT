@@ -11,7 +11,7 @@ const slotLabel = session => session.slot === 'custom' ? session.slotLabel : ses
 
 function nativeExercise(program, week, session, row) {
   const custom = !row.exerciseId || row.personal;
-  const id = custom ? `tc_${hash(`${program.id}:${program.version}:${week.id}:${session.id}:${row.id}`)}` : row.exerciseId;
+  const id = custom ? `tc_${hash(`${program.id}:${week.id}:${session.id}:${row.id}`)}` : row.exerciseId;
   const ex = { id };
   for (const key of ['sets', 'reps', 'rpe', 'rir', 'restSec', 'tempo', 'note', 'mode', 'distance', 'duration', 'pace', 'speed', 'watts', 'height']) {
     if (row[key] != null && row[key] !== '') ex[key] = row[key];
@@ -32,13 +32,13 @@ export function compileTrainerProgram(raw, { trainer, startDate, initialWeek = 1
   const trainerId = String(trainer?.id || '');
   const trainerName = String(trainer?.name || '').slice(0, 60);
   const atWeek = Math.max(1, Math.min(program.weeks.length, Math.round(Number(initialWeek) || 1)));
-  const programmeId = `tp_${hash(`${trainerId}:${program.id}:${program.version}`)}`;
+  const programmeId = `tp_${hash(`${trainerId}:${program.id}`)}`;
   const routines = [], customExercises = [], nativeWeeks = [];
 
   for (const week of program.weeks) {
     const days = {};
     for (const session of week.sessions) {
-      const routineId = `tpr_${hash(`${trainerId}:${program.id}:${program.version}:${week.id}:${session.id}`)}`;
+      const routineId = `tpr_${hash(`${trainerId}:${program.id}:${week.id}:${session.id}`)}`;
       const built = session.exercises.map(row => nativeExercise(program, week, session, row));
       const routineOrigin = {
         kind: 'trainer-program', trainerId, trainerName, programId: program.id, version: program.version,

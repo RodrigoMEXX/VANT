@@ -31,8 +31,9 @@ export const OP_CATEGORY = {
   // the trainer's custom exercises the routine needs, and the routine put on a weekday.
   'custom.put': 'plans', 'week.add': 'plans',
   'program.install': 'plans',
+  'program.update': 'plans',
 };
-const INTERNAL = new Set(['custom.put', 'week.add', 'program.install']);
+const INTERNAL = new Set(['custom.put', 'week.add', 'program.install', 'program.update']);
 export const MAX_OPS = 20;
 
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -300,6 +301,56 @@ export function applyOps(S, ops, { by, t, rand = crypto.randomBytes } = {}) {
         S.rotation = null;
         S.queue = null;
         rec.summary = { kind: o.op, name: bundle.programme.name, id: programmeId };
+        break;
+      }
+      case 'program.update': {
+        const update = o.update;
+        if (!isMap(update) || !idOk(update.programmeId) || !isMap(update.programme) || !Array.isArray(update.routines)
+          || !Array.isArray(update.removeRoutineIds) || !Array.isArray(update.customExercises)) throw bad('bad compiled program update');
+        const current = isMap(S.programmes) ? S.programmes[update.programmeId] : null;
+        if (!current || current.src?.programId !== update.programId || Number(current.src?.version) !== Number(update.fromVersion)) {
+          throw new OpError(409, 'stale-version', 'the member no longer has that programme version');
+        }
+        const effective = Math.max(1, Math.round(Number(update.effectiveWeek) || 1));
+        const mergedWeeks = clone(Array.isArray(current.weeks) ? current.weeks : []);
+        for (let index = effective - 1; index < update.weekCount; index++) {
+          if (update.programme.weeks?.[index]) mergedWeeks[index] = clone(update.programme.weeks[index]);
+        }
+        mergedWeeks.length = update.weekCount;
+
+        for (const exercise of update.customExercises) {
+          if (!isMap(exercise) || !idOk(exercise.id)) throw bad('bad compiled custom exercise');
+          if (snapshot(S, 'customEx', exercise.id)) continue;
+          rec.inverse.push({ list: 'customEx', key: exercise.id, value: null });
+          putEntry(S, 'customEx', exercise.id, { ...clone(exercise), ...(label ? { _by: label } : {}) }, t);
+          rec.touched.push({ list: 'customEx', key: exercise.id });
+        }
+        for (const routineId of update.removeRoutineIds) {
+          if (!idOk(routineId)) throw bad('bad routine removal in program update');
+          const before = snapshot(S, 'routines', routineId);
+          if (!before) continue;
+          rec.inverse.push({ list: 'routines', key: routineId, value: before });
+          putEntry(S, 'routines', routineId, null, t);
+          rec.touched.push({ list: 'routines', key: routineId });
+        }
+        for (const routine of update.routines) {
+          if (!isMap(routine) || !idOk(routine.id) || !Array.isArray(routine.ex)) throw bad('bad routine in program update');
+          const before = snapshot(S, 'routines', routine.id);
+          rec.inverse.push({ list: 'routines', key: routine.id, value: before });
+          putEntry(S, 'routines', routine.id, { ...clone(routine), ...(label ? { _by: label } : {}) }, t);
+          rec.touched.push({ list: 'routines', key: routine.id });
+        }
+
+        rec.inverse.push({ list: 'programmes', key: update.programmeId, value: clone(current) });
+        const nextProgramme = { ...clone(update.programme), weeks: mergedWeeks, days: effective === 1 ? clone(update.programme.days || {}) : clone(current.days || {}), _ts: t, ...(label ? { _by: label } : {}) };
+        S.programmes = { ...S.programmes, [update.programmeId]: nextProgramme };
+        rec.touched.push({ list: 'programmes', key: update.programmeId });
+        if (S.programme?.id === update.programmeId && Number(S.programme.appliedWeek) >= effective) {
+          rec.inverse.push({ list: 'setting', key: 'week', value: clone(S.week ?? null) });
+          S.week = clone(mergedWeeks[Math.max(0, Number(S.programme.appliedWeek) - 1)]?.days || {});
+          rec.touched.push({ list: 'setting', key: 'week' });
+        }
+        rec.summary = { kind: o.op, name: nextProgramme.name, id: update.programmeId, fromVersion: update.fromVersion, toVersion: update.toVersion, effectiveWeek: effective };
         break;
       }
       case 'bodyweight.put': {

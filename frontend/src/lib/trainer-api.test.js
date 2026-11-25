@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 const apiMocks = vi.hoisted(() => ({ api: vi.fn(), apiBlob: vi.fn() }))
 vi.mock('./api.js', () => apiMocks)
-import { sortMembers, flagText, changeText, changeLines, assignOutcome, assignResult, showsDashboard, trainerRoles, trainerError, initials, attentionOf, assignProgram } from './trainer-api.js'
+import { sortMembers, flagText, changeText, changeLines, assignOutcome, assignResult, showsDashboard, trainerRoles, trainerError, initials, attentionOf, assignProgram, updateAssignedProgram } from './trainer-api.js'
 import { mergeStates } from './sync-merge.js'
 import { applyOps, cleanOps } from '../../../api/trainers/ops.js'
 
@@ -78,6 +78,13 @@ describe('assignProgram', () => {
     const payload = { memberIds: ['a'], programId: 'p1', version: 2, startDate: '2026-12-07', initialWeek: 2, message: 'Técnica' }
     await expect(assignProgram(payload)).resolves.toEqual({ ok: true })
     expect(apiMocks.api).toHaveBeenCalledWith('/api/trainer/program/assign', { method: 'POST', body: JSON.stringify(payload) })
+  })
+
+  it('posts a future-only update request to the programme endpoint', async () => {
+    apiMocks.api.mockResolvedValue({ ok: true, applied: 1 })
+    const payload = { programId: 'p1', fromVersion: 1, toVersion: 2, effectiveWeek: 3, memberIds: ['a'] }
+    await expect(updateAssignedProgram(payload)).resolves.toEqual({ ok: true, applied: 1 })
+    expect(apiMocks.api).toHaveBeenCalledWith('/api/trainer/program/update', { method: 'POST', body: JSON.stringify(payload) })
   })
 })
 

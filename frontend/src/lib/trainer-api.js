@@ -22,6 +22,7 @@ export const getMember = (id, before) => api('/api/trainer/member?' + q({ id, be
 export const sendOps = (memberId, ops, message) => post('/api/trainer/ops', { memberId, ops, message })
 export const assignRoutine = ({ memberIds, routineId, day, message }) => post('/api/trainer/assign', { memberIds, routineId, day, message })
 export const assignProgram = payload => post('/api/trainer/program/assign', payload)
+export const updateAssignedProgram = payload => post('/api/trainer/program/update', payload)
 export const commentOn = (memberId, workoutId, text) => post('/api/trainer/comment', { memberId, workoutId, text })
 export const makeCode = ({ gymId, maxUses, days }) => post('/api/trainer/codes', { gymId, maxUses, days })
 export const revokeCode = id => post('/api/trainer/codes/revoke', { id })

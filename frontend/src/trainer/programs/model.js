@@ -119,6 +119,8 @@ export function publishTrainerProgram(program, now = Date.now()) {
   const clean = normalizeTrainerProgram(program)
   if (!clean) return null
   const version = integer(clean.version, 0, Number.MAX_SAFE_INTEGER - 1, 0) + 1
+  const versions = isObject(clean.versions) ? clone(clean.versions) : {}
+  if (clean.published && clean.version > 0) versions[clean.version] = clone(clean.published)
   const published = deepFreeze({
     schema: TRAINER_PROGRAM_SCHEMA,
     version,
@@ -126,5 +128,5 @@ export function publishTrainerProgram(program, now = Date.now()) {
     name: clean.name,
     weeks: clone(clean.weeks),
   })
-  return { ...clean, version, status: 'published', updatedAt: time(now), published }
+  return { ...clean, version, status: 'published', updatedAt: time(now), versions, published }
 }

@@ -9,6 +9,7 @@ import { saveTrainerProgram } from './store.js'
 import WeekTabs from './WeekTabs.jsx'
 import SessionCard from './SessionCard.jsx'
 import AssignProgramSheet from './AssignProgramSheet.jsx'
+import PublishUpdateSheet from './PublishUpdateSheet.jsx'
 
 const clone = value => JSON.parse(JSON.stringify(value))
 
@@ -68,6 +69,16 @@ export default function ProgramEditor({ programId }) {
       useUI.getState().toast(trainerError(error))
     } finally { setAssignBusy(false) }
   }
+  const openPublication = async () => {
+    if (assignBusy) return
+    setAssignBusy(true)
+    try {
+      const overview = await getMembers()
+      const assignments = Object.values(useStore.getState().S.trainerProgramAssignments || {}).filter(item => item.programId === program.id)
+      useUI.getState().openSheet(close => <PublishUpdateSheet program={program} members={overview.members || []} assignments={assignments} close={close} />)
+    } catch (error) { useUI.getState().toast(trainerError(error)) }
+    finally { setAssignBusy(false) }
+  }
 
   return (
     <main className="tr-program-editor">
@@ -75,6 +86,7 @@ export default function ProgramEditor({ programId }) {
         <div><p className="trainer-eyebrow">Constructor de programa</p><h1>{program.name}</h1></div>
         <div className="tr-program-actions">
           <span className="tr-save-state">Guardado automático</span>
+          <button type="button" data-action="publish-program" disabled={assignBusy} onClick={openPublication}>{program.published ? 'Publicar cambios' : 'Publicar'}</button>
           <button type="button" data-action="open-assignment" disabled={!program.published || assignBusy} onClick={openAssignment} title={!program.published ? 'Publica una versión antes de asignarla' : ''}>
             {assignBusy ? 'Cargando…' : 'Asignar'}
           </button>

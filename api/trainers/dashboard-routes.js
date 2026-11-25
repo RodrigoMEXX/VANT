@@ -27,6 +27,7 @@ import { cleanOps, applyOps, applyRestores, fingerprintOf, OpError, OP_CATEGORY,
 import { originFor } from '../origin.js';
 import { cleanTrainerProgram } from './program-schema.js';
 import { compileTrainerProgram } from './program-compile.js';
+import { compileProgramUpdate } from './program-update.js';
 
 const DAY = 86400000;
 const isISO = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T00:00:00Z'));
@@ -331,6 +332,68 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
         S.trainerProgramAssignments = { ...current, ...Object.fromEntries(manifests.map(item => [item.id, item])) };
       });
       audit(req, 'trainer.program.assign', { user, msg: `${program.name} → ${manifests.length}` });
+      json(res, 200, { ok: true, results,
+        applied: results.filter(result => result.outcome === 'applied').length,
+        suggested: results.filter(result => result.outcome === 'suggested').length,
+        skipped: results.filter(result => result.outcome === 'skipped').length });
+    }),
+
+    'POST /api/trainer/program/update': guard('trainer.program', async (req, res, user) => {
+      const body = await readBody(req);
+      const own = state.read(user.id) || {};
+      const source = own.trainerPrograms && own.trainerPrograms[String(body.programId || '')];
+      const fromVersion = Math.round(Number(body.fromVersion) || 0), toVersion = Math.round(Number(body.toVersion) || 0);
+      if (!source?.published || Number(source.published.version) !== toVersion) return json(res, 409, { error: 'that published version is no longer current', code: 'stale-version' });
+      const previousSnapshot = source.versions?.[fromVersion];
+      if (!previousSnapshot || toVersion <= fromVersion) return json(res, 409, { error: 'the source version is not available', code: 'stale-version' });
+      let previous, next;
+      try {
+        previous = cleanTrainerProgram({ id: source.id, name: previousSnapshot.name, version: previousSnapshot.version, weeks: previousSnapshot.weeks });
+        next = cleanTrainerProgram({ id: source.id, name: source.published.name, version: source.published.version, weeks: source.published.weeks });
+      } catch (e) { if (opFail(res, e)) return; throw e; }
+      const allAssignments = Object.values(isMap(own.trainerProgramAssignments) ? own.trainerProgramAssignments : {})
+        .filter(item => item?.programId === previous.id && Number(item.version) === fromVersion && item.status !== 'ended');
+      const requested = body.memberIds == null ? null : [...new Set((Array.isArray(body.memberIds) ? body.memberIds : []).map(idOf).filter(Boolean))];
+      if (requested && (!requested.length || requested.length > 50)) return json(res, 400, { error: 'one to 50 unique members', code: 'members' });
+      const assignments = allAssignments.filter(item => !requested || requested.includes(item.memberId));
+      const effectiveWeek = Math.round(Number(body.effectiveWeek) || 0);
+      if (effectiveWeek < 1 || effectiveWeek > next.weeks.length) return json(res, 400, { error: 'effectiveWeek is outside the program', code: 'effective-week' });
+      const message = text(body.message, 300), by = label(user), results = [], succeeded = [];
+      for (const assignment of assignments) {
+        const mid = assignment.memberId, member = userById(mid);
+        const name = member && access(user, mid).any ? member.name : '';
+        if (!member || member.disabled) { results.push({ memberId: mid, name: '', outcome: 'skipped', reason: 'not-shared', assignmentId: assignment.id }); continue; }
+        if (!state.read(mid)) { results.push({ memberId: mid, name, outcome: 'skipped', reason: 'not-synced', assignmentId: assignment.id }); continue; }
+        if (budgets.take('trainer.ops', user.id)) { results.push({ memberId: mid, name, outcome: 'skipped', reason: 'rate-limited', assignmentId: assignment.id }); continue; }
+        const direct = perms.can(user, 'apply', { memberId: mid }, 'plans');
+        const allowed = direct.ok ? direct : perms.can(user, 'suggest', { memberId: mid }, 'plans');
+        if (!allowed.ok) { results.push({ memberId: mid, name, outcome: 'skipped', reason: allowed.status === 403 ? 'level' : 'not-shared', assignmentId: assignment.id }); continue; }
+        try {
+          const op = compileProgramUpdate(previous, next, {
+            trainer: user, effectiveWeek, startDate: assignment.startDate || new Date().toISOString().slice(0, 10),
+            initialWeek: assignment.initialWeek || 1, origin,
+          });
+          let outcome, actionId;
+          if (direct.ok) {
+            const applied = applyFor(member, [op], by, { grantId: direct.via });
+            outcome = 'applied'; actionId = applied.undo.id;
+            notify.push(mid, 'change', [user.name]);
+          } else {
+            const item = suggest(member, [op], by, allowed.via, message);
+            outcome = 'suggested'; actionId = item.id;
+          }
+          results.push({ memberId: mid, name, outcome, assignmentId: assignment.id, actionId });
+          succeeded.push({ ...assignment, version: toVersion, outcome, updatedAt: nowMs() });
+        } catch (e) {
+          if (!(e instanceof OpError || e instanceof OrgError)) throw e;
+          results.push({ memberId: mid, name, outcome: 'skipped', reason: e.code, assignmentId: assignment.id });
+        }
+      }
+      if (succeeded.length) state.write(user.id, S => {
+        const current = isMap(S.trainerProgramAssignments) ? S.trainerProgramAssignments : {};
+        S.trainerProgramAssignments = { ...current, ...Object.fromEntries(succeeded.map(item => [item.id, item])) };
+      });
+      audit(req, 'trainer.program.update', { user, msg: `${next.name} ${fromVersion}→${toVersion}: ${succeeded.length}` });
       json(res, 200, { ok: true, results,
         applied: results.filter(result => result.outcome === 'applied').length,
         suggested: results.filter(result => result.outcome === 'suggested').length,
