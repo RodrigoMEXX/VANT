@@ -1,4 +1,12 @@
 .trainer-workspace {
+  /* The trainer module uses semantic aliases so its light and dark surfaces stay in step with
+     openGym's existing design tokens. Keeping the bridge here also prevents a missing alias from
+     silently turning spreadsheet borders transparent. */
+  --text: var(--label);
+  --muted: var(--label-2);
+  --line: var(--sep);
+  --card: var(--surface);
+  --acc-text: var(--on-acc);
   min-height: 100dvh;
   color: var(--text);
   background: var(--bg);
@@ -50,6 +58,7 @@
 }
 
 .tr-program-editor {
+  --tr-grid-line: color-mix(in srgb, var(--text) 24%, var(--line));
   min-height: 100dvh;
   padding: 28px 20px 100px;
   color: var(--text);
@@ -71,18 +80,20 @@
 .tr-week-add { white-space: nowrap; }
 .tr-week-duplicate, .tr-week-delete { white-space: nowrap; }
 .tr-week-tabs button:disabled { cursor: not-allowed; opacity: .45; }
-.tr-session-stack { display: grid; gap: 14px; max-width: 1400px; margin: 0 auto; }
-.tr-session-card { overflow: visible; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.tr-program-workspace { display: grid; gap: 18px; max-width: 1400px; margin: 0 auto; align-items: start; }
+.tr-session-stack { min-width: 0; display: grid; gap: 14px; }
+.tr-session-card { min-width: 0; width: 100%; box-sizing: border-box; overflow: visible; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
 .tr-session-header { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; }
 .tr-session-toggle { min-width: 0; flex: 1; display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 0; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 700; text-align: left; }
 .tr-session-delete, .tr-exercise-actions button { min-height: 34px; padding: 6px 9px; border: 1px solid color-mix(in srgb, var(--red, #c62828) 45%, var(--line)); border-radius: 8px; background: transparent; color: var(--red, #c62828); font: inherit; font-size: 12px; }
-.tr-exercise-grid { overflow: auto; border-top: 1px solid var(--line); background: var(--card); border-radius: 0 0 16px 16px; }
-.tr-exercise-grid table { width: 100%; min-width: 940px; border-collapse: collapse; table-layout: fixed; }
-.tr-exercise-grid th { padding: 9px 8px; color: var(--muted); font-size: 12px; text-align: left; background: color-mix(in srgb, var(--card) 90%, var(--text)); }
+.tr-exercise-grid { min-width: 0; max-width: 100%; overflow: auto; border-top: 1px solid var(--tr-grid-line); background: var(--card); border-radius: 0 0 16px 16px; }
+.tr-exercise-grid table { width: 100%; min-width: 940px; border: 1px solid var(--tr-grid-line); border-collapse: collapse; table-layout: fixed; }
+.tr-exercise-grid th { padding: 9px 8px; border-right: 1px solid var(--tr-grid-line); border-bottom: 1px solid var(--tr-grid-line); color: var(--muted); font-size: 12px; text-align: left; background: color-mix(in srgb, var(--card) 90%, var(--text)); }
+.tr-exercise-grid th:last-child { border-right: 0; }
 .tr-exercise-grid th:first-child { width: 29%; }
 .tr-exercise-grid th:nth-last-child(2) { width: 20%; }
 .tr-exercise-grid th.tr-actions-heading { width: 82px; text-align: center; }
-.tr-exercise-grid td { position: relative; padding: 6px; border-top: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: top; }
+.tr-exercise-grid td { position: relative; padding: 6px; border-top: 1px solid var(--tr-grid-line); border-right: 1px solid var(--tr-grid-line); vertical-align: top; }
 .tr-exercise-grid td:last-child { border-right: 0; }
 .tr-exercise-grid input { width: 100%; min-height: 38px; padding: 7px 8px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text); font: inherit; }
 .tr-exercise-grid input:focus { outline: 2px solid color-mix(in srgb, var(--acc) 55%, transparent); border-color: var(--acc); background: var(--bg); }
@@ -104,6 +115,28 @@
 .tr-custom-dialog input { min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit; }
 .tr-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .tr-add-session { justify-self: start; }
+.tr-athlete-preview { min-width: 0; color: var(--text); }
+.tr-preview-label { margin: 0 0 8px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.tr-preview-phone { overflow: hidden; border: 1px solid var(--line); border-radius: 22px; background: var(--bg); box-shadow: 0 14px 40px color-mix(in srgb, #000 12%, transparent); }
+.tr-preview-header { padding: 18px 18px 15px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--card) 88%, var(--acc)); }
+.tr-preview-kicker { color: var(--acc); font-size: 11px; font-weight: 800; letter-spacing: .1em; }
+.tr-preview-header h2 { margin: 5px 0 3px; overflow-wrap: anywhere; font-size: 21px; }
+.tr-preview-header p { margin: 0; color: var(--muted); font-size: 12px; }
+.tr-preview-body { display: grid; gap: 10px; padding: 12px; }
+.tr-preview-exercise { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.tr-preview-exercise>header { display: flex; align-items: center; gap: 9px; padding: 12px; }
+.tr-preview-exercise h3 { min-width: 0; flex: 1; margin: 0; overflow-wrap: anywhere; font-size: 15px; }
+.tr-preview-number { width: 25px; height: 25px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--acc-soft, color-mix(in srgb, var(--acc) 16%, transparent)); color: var(--acc); font-size: 12px; font-weight: 800; }
+.tr-preview-play { width: 30px; height: 30px; flex: none; border: 1px solid var(--line); border-radius: 50%; background: var(--bg); color: var(--text); opacity: 1; }
+.tr-preview-prescription, .tr-preview-note { margin: 0; padding: 0 12px 10px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.tr-preview-note { color: var(--text); font-style: italic; }
+.tr-preview-set-head, .tr-preview-set { display: grid; grid-template-columns: 52px 1fr 1fr; gap: 6px; padding: 7px 12px; border-top: 1px solid var(--line); font-size: 12px; text-align: center; }
+.tr-preview-set-head { color: var(--muted); background: color-mix(in srgb, var(--card) 90%, var(--text)); font-size: 10px; font-weight: 700; text-transform: uppercase; }
+.tr-preview-set { color: var(--text); }
+.tr-preview-empty { display: grid; justify-items: center; gap: 7px; padding: 28px 18px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); text-align: center; }
+.tr-preview-empty>span { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--card); color: var(--acc); font-size: 22px; }
+.tr-preview-empty strong { color: var(--text); }
+.tr-preview-empty p { margin: 0; font-size: 12px; line-height: 1.45; }
 .tr-program-card { text-align: left; font: inherit; }
 .tr-assign-program { display: grid; gap: 16px; color: var(--text); }
 .tr-assign-program h2, .tr-assign-program p { margin: 0; }
@@ -152,8 +185,8 @@
   .tr-exercise-grid { overflow: visible; border-top: 0; background: var(--card); }
   .tr-exercise-grid table, .tr-exercise-grid tbody { display: block; min-width: 0; }
   .tr-exercise-grid thead { display: none; }
-  .tr-exercise-grid tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 10px 12px; padding: 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
-  .tr-exercise-grid td { display: grid; gap: 3px; padding: 0; border: 0; }
+  .tr-exercise-grid tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 10px 12px; padding: 11px; border: 1px solid var(--tr-grid-line); border-radius: 12px; background: var(--bg); }
+  .tr-exercise-grid td { display: grid; gap: 3px; padding: 6px; border: 1px solid var(--tr-grid-line); border-radius: 8px; }
   .tr-exercise-grid td::before { content: attr(data-label); color: var(--muted); font-size: 11px; }
   .tr-exercise-grid td:first-child, .tr-exercise-grid .tr-exercise-note, .tr-exercise-grid .tr-exercise-actions { grid-column: 1 / -1; }
   .tr-exercise-actions { justify-items: start; }
@@ -171,4 +204,9 @@
   .trainer-nav { flex-direction: column; overflow: visible; }
   .trainer-workspace-switch { margin-top: auto; }
   .trainer-home { padding-top: 44px; }
+}
+
+@media (min-width: 1100px) {
+  .tr-program-workspace { grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); }
+  .tr-athlete-preview { position: sticky; top: 20px; }
 }

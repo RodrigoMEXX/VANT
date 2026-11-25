@@ -1,0 +1,49 @@
+const videoOf = exercise => exercise?.video || exercise?.gif || exercise?.url || ''
+
+function prescription(exercise) {
+  const parts = []
+  if (exercise.sets != null || exercise.reps != null) parts.push(`${exercise.sets ?? '—'} × ${exercise.reps ?? '—'}`)
+  if (exercise.load != null && exercise.load !== '') parts.push(`${exercise.load} kg`)
+  if (exercise.rir != null && exercise.rir !== '') parts.push(`RIR ${exercise.rir}`)
+  if (exercise.restSec != null && exercise.restSec !== '') parts.push(`${exercise.restSec} s descanso`)
+  return parts.join(' · ') || 'El cliente registra sus series durante la sesión'
+}
+
+export default function AthletePreview({ weekNumber, session }) {
+  const exercises = session?.exercises || []
+  return (
+    <aside className="tr-athlete-preview" aria-label="Vista previa del cliente">
+      <div className="tr-preview-label">Vista del cliente</div>
+      <div className="tr-preview-phone">
+        <header className="tr-preview-header">
+          <span className="tr-preview-kicker">TU ENTRENAMIENTO</span>
+          <h2>{session?.name || 'Selecciona una sesión'}</h2>
+          {session && <p>Semana {weekNumber} · Día {session.weekday} · {session.slot === 'custom' ? (session.slotLabel || 'Sesión') : session.slot}</p>}
+        </header>
+        <div className="tr-preview-body">
+          {exercises.length ? exercises.map((exercise, index) => (
+            <article className="tr-preview-exercise" key={exercise.id || `${exercise.name}-${index}`}>
+              <header>
+                <span className="tr-preview-number">{index + 1}</span>
+                <h3>{exercise.name || 'Ejercicio'}</h3>
+                {videoOf(exercise) && <button type="button" className="tr-preview-play" aria-label={`Reproducir ${exercise.name}`} disabled>▶</button>}
+              </header>
+              <p className="tr-preview-prescription">{prescription(exercise)}</p>
+              {exercise.note && <p className="tr-preview-note">{exercise.note}</p>}
+              <div className="tr-preview-set-head"><span>Serie</span><span>Reps</span><span>Carga</span></div>
+              {Array.from({ length: Math.min(Math.max(Number(exercise.sets) || 1, 1), 6) }, (_, setIndex) => (
+                <div className="tr-preview-set" key={setIndex}>
+                  <span>{setIndex + 1}</span><span>{exercise.reps ?? '—'}</span><span>{exercise.load ?? '—'}</span>
+                </div>
+              ))}
+            </article>
+          )) : <div className="tr-preview-empty">
+            <span aria-hidden="true">＋</span>
+            <strong>Aún no hay ejercicios en esta sesión</strong>
+            <p>Cuando los añadas a la cuadrícula aparecerán aquí, tal como los verá el cliente.</p>
+          </div>}
+        </div>
+      </div>
+    </aside>
+  )
+}

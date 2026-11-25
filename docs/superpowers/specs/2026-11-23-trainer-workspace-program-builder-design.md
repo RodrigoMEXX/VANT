@@ -96,6 +96,7 @@ Assignment metadata records the trainer, source programme, programme version, so
 - Sessions appear as a vertical stack; multiple sessions may share a day (`Day 1 AM`, `Day 1 PM`).
 - One session is expanded for editing; the rest may be collapsed.
 - Desktop uses a spreadsheet grid. Narrow screens render the same fields as editable exercise cards.
+- Spreadsheet boundaries remain visibly delineated in light and dark themes; the narrow card layout preserves bordered fields instead of reducing the editor to an unstructured input.
 - All surfaces use openGym theme variables and work in light and dark themes.
 
 ### Smart trailing row
@@ -115,6 +116,7 @@ Assignment metadata records the trainer, source programme, programme version, so
 - The trainer can add a blank week, remove any non-final week, remove sessions and remove exercise rows. Destructive controls are visible beside the item they affect and ask for confirmation before removing a week or session.
 - Column visibility adapts to strength, conditioning, running, power and isometric prescriptions.
 - A native athlete preview shows the exact exercise-card result before assignment.
+- The preview follows the currently expanded session, sits beside the spreadsheet when space permits, and moves below it on narrow screens. Trainer-only state such as `Ficha pendiente` never appears in the athlete preview.
 
 ## 5. Assignment, Consent and Updates
 

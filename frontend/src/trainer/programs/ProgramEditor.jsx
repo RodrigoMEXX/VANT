@@ -10,6 +10,7 @@ import WeekTabs from './WeekTabs.jsx'
 import SessionCard from './SessionCard.jsx'
 import AssignProgramSheet from './AssignProgramSheet.jsx'
 import PublishUpdateSheet from './PublishUpdateSheet.jsx'
+import AthletePreview from './AthletePreview.jsx'
 
 const clone = value => JSON.parse(JSON.stringify(value))
 
@@ -21,6 +22,7 @@ export default function ProgramEditor({ programId }) {
   const [selectedWeekId, setSelectedWeekId] = useState(program?.weeks?.[0]?.id || '')
   const selectedWeek = program?.weeks?.find(week => week.id === selectedWeekId) || program?.weeks?.[0]
   const [expandedSessionId, setExpandedSessionId] = useState(selectedWeek?.sessions?.[0]?.id || '')
+  const previewSession = selectedWeek?.sessions?.find(session => session.id === expandedSessionId) || selectedWeek?.sessions?.[0] || null
   const [assignBusy, setAssignBusy] = useState(false)
 
   useEffect(() => {
@@ -133,20 +135,23 @@ export default function ProgramEditor({ programId }) {
         duplicateDisabled={program.weeks.length >= MAX_PROGRAM_WEEKS}
         deleteDisabled={program.weeks.length <= 1}
       />
-      <section className="tr-session-stack" aria-label="Sesiones de la semana">
-        {(selectedWeek?.sessions || []).map(session => (
-          <SessionCard
-            key={session.id}
-            session={session}
-            expanded={session.id === expandedSessionId}
-            catalogue={catalogue}
-            onToggle={() => setExpandedSessionId(current => current === session.id ? '' : session.id)}
-            onChange={updateSession}
-            onDelete={() => deleteSession(session)}
-          />
-        ))}
-        <button type="button" className="tr-add-session" onClick={addSession}>+ Añadir sesión</button>
-      </section>
+      <div className="tr-program-workspace">
+        <section className="tr-session-stack" aria-label="Sesiones de la semana">
+          {(selectedWeek?.sessions || []).map(session => (
+            <SessionCard
+              key={session.id}
+              session={session}
+              expanded={session.id === expandedSessionId}
+              catalogue={catalogue}
+              onToggle={() => setExpandedSessionId(current => current === session.id ? '' : session.id)}
+              onChange={updateSession}
+              onDelete={() => deleteSession(session)}
+            />
+          ))}
+          <button type="button" className="tr-add-session" onClick={addSession}>+ Añadir sesión</button>
+        </section>
+        <AthletePreview weekNumber={Math.max(1, program.weeks.findIndex(week => week.id === selectedWeek?.id) + 1)} session={previewSession} />
+      </div>
     </main>
   )
 }

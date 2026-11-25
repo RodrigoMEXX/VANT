@@ -118,6 +118,25 @@ describe('ProgramEditor', () => {
     expect(actions.querySelector('[data-action="delete-week"]')).not.toBeNull()
   })
 
+  it('previews the expanded session exactly as client-facing exercise cards', () => {
+    const host = mount()
+    let preview = host.querySelector('.tr-athlete-preview')
+    expect(preview).not.toBeNull()
+    expect(preview.textContent).toContain('Vista del cliente')
+    expect(preview.textContent).toContain('Día 1 AM')
+    expect(preview.textContent).toContain('Press banca')
+    expect(preview.textContent).toContain('3 × 8')
+    expect(preview.textContent).toContain('Mi ejercicio')
+    expect(preview.textContent).not.toContain('Ficha pendiente')
+    expect(preview.querySelectorAll('[aria-label^="Reproducir"]')).toHaveLength(1)
+
+    click(host.querySelector('[data-session-id="pm"] .tr-session-toggle'))
+    preview = host.querySelector('.tr-athlete-preview')
+    expect(preview.textContent).toContain('Día 1 PM')
+    expect(preview.textContent).toContain('Aún no hay ejercicios en esta sesión')
+    expect(preview.textContent).not.toContain('Press banca')
+  })
+
   it('deletes one exercise row while preserving the smart trailing row', () => {
     const host = mount()
     click(host.querySelector('[data-exercise-row="e1"] [data-action="delete-exercise"]'))
@@ -231,5 +250,16 @@ describe('ProgramEditor', () => {
     expect(css).toMatch(/color:\s*var\(--text\)/)
     expect(css).toMatch(/border[^;]*var\(--line\)/)
     expect(css).toMatch(/@media\s*\(max-width:\s*700px\)[\s\S]*\.tr-exercise-grid/)
+  })
+
+  it('keeps spreadsheet boundaries visible across themes and narrow fields', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/trainer/trainer.css'), 'utf8')
+    expect(css).toMatch(/\.trainer-workspace[^{]*\{[^}]*--text:\s*var\(--label\)[^}]*--muted:\s*var\(--label-2\)[^}]*--line:\s*var\(--sep\)[^}]*--card:\s*var\(--surface\)/s)
+    expect(css).toMatch(/--tr-grid-line:\s*color-mix\([^;]+var\(--text\)[^;]+var\(--line\)[^;]*\)/)
+    expect(css).toMatch(/\.tr-session-card[^{]*\{[^}]*min-width:\s*0[^}]*width:\s*100%/s)
+    expect(css).toMatch(/\.tr-exercise-grid[^{]*\{[^}]*min-width:\s*0[^}]*max-width:\s*100%/s)
+    expect(css).toMatch(/\.tr-exercise-grid table[^{]*\{[^}]*border:\s*1px solid var\(--tr-grid-line\)/s)
+    expect(css).toMatch(/\.tr-exercise-grid td[^{]*\{[^}]*border-top:\s*1px solid var\(--tr-grid-line\)[^}]*border-right:\s*1px solid var\(--tr-grid-line\)/s)
+    expect(css).toMatch(/@media\s*\(max-width:\s*700px\)[\s\S]*\.tr-exercise-grid td[^{]*\{[^}]*border:\s*1px solid var\(--tr-grid-line\)/s)
   })
 })
