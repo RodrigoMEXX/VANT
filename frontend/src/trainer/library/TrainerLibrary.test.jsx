@@ -75,6 +75,7 @@ describe('TrainerLibrary', () => {
     expect(host.textContent).toContain('Nuevo ejercicio')
     expect(host.textContent).toContain('Mis ejercicios')
     expect(host.textContent).toContain('Catálogo')
+    expect(host.querySelector('#tr-catalogue-exercises').textContent).toBe('Catálogo de openGym')
     const rows = [...host.querySelectorAll('[data-library-exercise]')]
     expect(rows.map(row => row.dataset.libraryExercise)).toEqual(['custom-a', 'custom-b', 'bench', 'row', 'squat'])
     expect(rows.slice(0, 2).every(row => row.dataset.source === 'own')).toBe(true)

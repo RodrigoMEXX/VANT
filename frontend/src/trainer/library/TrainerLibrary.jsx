@@ -76,7 +76,7 @@ export default function TrainerLibrary() {
     </section>}
 
     {(source === 'all' || source === 'catalogue') && <section className="tr-library-section" aria-labelledby="tr-catalogue-exercises">
-      <h2 id="tr-catalogue-exercises">{t('openGym catalogue')}</h2>
+      <h2 id="tr-catalogue-exercises">Catálogo de openGym</h2>
       {result.catalogue.length === 0 && <div className="tr-library-empty"><strong>No hay ejercicios del catálogo que coincidan</strong></div>}
       <div className="tr-library-list">{result.catalogue.map(exercise => <ExerciseRow key={exercise.id} exercise={exercise} source="catalogue" />)}</div>
     </section>}
