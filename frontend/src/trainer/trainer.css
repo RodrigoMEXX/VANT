@@ -189,36 +189,8 @@
 .trainer-agenda-list a>span:last-child { display: grid; gap: 3px; }
 .trainer-slot { min-width: 44px; padding: 5px 7px; border-radius: 8px; color: var(--acc); background: var(--card); background: color-mix(in srgb, var(--acc) 13%, var(--card)); font-size: 12px; font-weight: 700; text-align: center; }
 
-.tr-library { width: min(1120px, 100%); margin: 0 auto; padding: 34px 24px 80px; color: var(--text); }
-.tr-library-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
-.tr-library-heading h1 { margin: 3px 0 5px; font-size: clamp(28px, 4vw, 40px); }
-.tr-library-heading p { max-width: 680px; margin: 0; color: var(--muted); }
-.tr-library-kicker { color: var(--acc) !important; font-size: 12px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
-.tr-library-heading .primary, .tr-library-more { min-height: 42px; padding: 9px 15px; border: 1px solid var(--acc); border-radius: 10px; background: var(--acc); color: var(--on-acc, #111); font: inherit; font-weight: 700; white-space: nowrap; }
-.tr-library-tools { display: grid; grid-template-columns: minmax(240px, 1.5fr) repeat(2, minmax(150px, .75fr)); gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
-.tr-library-tools label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
-.tr-library-tools input, .tr-library-tools select { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit; }
-.tr-library-sources { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 7px; }
-.tr-library-sources button, .tr-library-row-actions button { min-height: 34px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
-.tr-library-sources button.active { border-color: var(--acc); background: var(--acc-soft, var(--card)); background: color-mix(in srgb, var(--acc) 15%, var(--card)); color: var(--acc); }
-.tr-library-count { margin: 13px 2px 4px; color: var(--muted); font-size: 12px; }
-.tr-library-section { margin-top: 22px; }
-.tr-library-section h2 { margin: 0 0 10px; font-size: 17px; }
-.tr-library-list { display: grid; gap: 8px; }
-.tr-library-row { display: flex; align-items: center; gap: 16px; min-height: 66px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
-.tr-library-row-main { min-width: 0; flex: 1; display: grid; gap: 4px; }
-.tr-library-row-main strong { overflow-wrap: anywhere; }
-.tr-library-row-main span, .tr-library-empty span { color: var(--muted); font-size: 12px; }
-.tr-library-row-actions { display: flex; gap: 7px; }
-.tr-library-row-actions button.danger { color: var(--red, #c62828); border-color: var(--line); border-color: color-mix(in srgb, var(--red, #c62828) 45%, var(--line)); }
-.tr-library-empty { display: grid; gap: 4px; padding: 18px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); background: var(--card); }
-.tr-library-empty strong { color: var(--text); }
-.tr-library-more { display: block; margin: 22px auto 0; }
-
 @supports not (color: color-mix(in srgb, red 50%, blue)) {
   .tr-program-editor { --tr-grid-line: var(--line); }
-  .tr-library-sources button.active { background: var(--card); }
-  .tr-library-row-actions button.danger { border-color: var(--line); }
 }
 .trainer-calendar-days { display: grid; gap: 20px; }
 .trainer-calendar-days article>h2 { margin: 0 0 9px; font-size: 16px; text-transform: capitalize; }
@@ -246,13 +218,6 @@
   .tr-assignment-fields .wide { grid-column: auto; }
   .trainer-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .trainer-dashboard-columns { grid-template-columns: 1fr; }
-  .tr-library { padding: 22px 14px 80px; }
-  .tr-library-heading { align-items: flex-start; flex-direction: column; }
-  .tr-library-tools { grid-template-columns: 1fr; }
-  .tr-library-sources { grid-column: auto; }
-  .tr-library-row { align-items: flex-start; flex-direction: column; }
-  .tr-library-row-actions { width: 100%; }
-  .tr-library-row-actions button { flex: 1; }
 }
 
 @media (min-width: 900px) {

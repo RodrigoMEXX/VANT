@@ -1,5 +1,9 @@
 # Trainer exercise library design
 
+> **Updated 2026-11-25:** The trainer route reuses the original openGym `views/Library.jsx`
+> screen directly. The separate trainer presentation described below was removed so search,
+> filters, media, personal exercises and future upstream improvements have one implementation.
+
 ## Intent
 
 Turn the trainer Library route from a placeholder into the reusable exercise source for programme
@@ -39,9 +43,10 @@ still be able to capture an unstructured name without interrupting fast spreadsh
 
 ## Approaches considered
 
-1. **Integrated library (chosen).** Catalogue plus synced native custom exercises. Detailed creation
-   is reusable; fast name-only capture remains local. This has one source of truth and immediately
-   works with the existing builder lookup.
+1. **Original openGym Library component (chosen).** `#/trainer/library` renders the existing
+   screen directly. Catalogue plus synced native custom exercises, detailed creation and every
+   upstream improvement stay in one implementation; fast name-only capture remains local to the
+   programme builder.
 2. **Per-programme exercises.** Simpler storage but creates duplicate fichas and makes corrections
    inconsistent across programmes.
 3. **Separate trainer database.** Creates a clean future commercial boundary, but duplicates the
@@ -49,11 +54,9 @@ still be able to capture an unstructured name without interrupting fast spreadsh
 
 ## Experience
 
-`#/trainer/library` opens inside the trainer shell. The header has a search field, a “Nuevo
-ejercicio” action and compact filters for source, muscle group and equipment. Results show the
-trainer's exercises first, then catalogue matches. Custom rows expose Edit and Delete; catalogue
-rows are view-only. Empty search shows the trainer's own exercises followed by commonly useful
-catalogue entries rather than rendering the entire catalogue at once.
+`#/trainer/library` opens the original openGym Exercises screen inside the trainer shell, including
+its search, filters, body-part chips, list/card toggle, media, exercise details and native custom
+exercise creation. No trainer-only presentation layer sits between the route and that component.
 
 Creating or editing opens a focused form for name, muscle group, equipment and video. Saving writes
 through the existing synced store. Deleting uses openGym's existing confirmation and history

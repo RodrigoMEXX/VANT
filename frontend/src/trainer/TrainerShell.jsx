@@ -6,7 +6,7 @@ import TrainerHome, { TrainerSection } from './TrainerHome.jsx'
 import ProgramList from './programs/ProgramList.jsx'
 import ProgramEditor from './programs/ProgramEditor.jsx'
 import TrainerCalendar from './calendar/TrainerCalendar.jsx'
-import TrainerLibrary from './library/TrainerLibrary.jsx'
+import Library from '../views/Library.jsx'
 import './trainer.css'
 
 const NAV = [
@@ -77,7 +77,7 @@ export function TrainerWorkspaceRoutes({ TrainerView }) {
         <Route path="programs" element={<ProgramList />} />
         <Route path="programs/:id" element={<ProgramEditorRoute />} />
         <Route path="calendar" element={<TrainerCalendar />} />
-        <Route path="library" element={<TrainerLibrary />} />
+        <Route path="library" element={<Library />} />
         <Route path="settings" element={<TrainerSection title="Settings" />} />
         <Route path="m/:id" element={<LegacyMemberRedirect />} />
       </Route>

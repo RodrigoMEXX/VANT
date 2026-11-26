@@ -14,6 +14,9 @@ const state = vi.hoisted(() => ({
 vi.mock('./store/useStore.js', () => ({
   useStore: selector => selector({ config: state.config, S: state.S, update: mut => mut(state.S) }),
 }))
+vi.mock('./views/Library.jsx', () => ({
+  default: () => <div data-original-exercise-library>Original exercise library</div>,
+}))
 
 const mounted = []
 function Location() {
@@ -64,11 +67,16 @@ describe('trainer workspace routes', () => {
       ['/trainer/athletes', 'Existing trainer athlete view'],
       ['/trainer/programs', 'Programs'],
       ['/trainer/calendar', 'Calendar'],
-      ['/trainer/library', 'Library'],
+      ['/trainer/library', 'Original exercise library'],
       ['/trainer/settings', 'Settings'],
     ]) {
       const host = render(path)
       expect(host.textContent).toContain(text)
     }
+  })
+
+  it('reuses the original openGym exercise library inside the trainer workspace', () => {
+    const host = render('/trainer/library')
+    expect(host.querySelector('[data-original-exercise-library]')).not.toBeNull()
   })
 })
