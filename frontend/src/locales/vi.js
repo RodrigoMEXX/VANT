@@ -1,5 +1,7 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "{0}% intensity": "Cường độ {0}%",
+  "{0}% velocity loss": "Giảm tốc độ {0}%",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Đồng hồ",
   "Set once": "Đặt một lần",

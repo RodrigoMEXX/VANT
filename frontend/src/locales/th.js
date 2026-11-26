@@ -1,5 +1,7 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0}% intensity": "ความหนัก {0}%",
+  "{0}% velocity loss": "ความเร็วลดลง {0}%",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "นาฬิกา",
   "Set once": "ตั้งครั้งเดียว",

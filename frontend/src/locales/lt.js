@@ -1,5 +1,7 @@
 // Lithuanian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0}% intensity": "{0} % intensyvumas",
+  "{0}% velocity loss": "{0} % greičio sumažėjimas",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Laikrodžiai",
   "Set once": "Nustatoma kartą",

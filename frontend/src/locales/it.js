@@ -2,6 +2,8 @@
 export const metadata = { description: 'Diario personale di allenamento e peso corporeo' }
 
 export default {
+  "{0}% intensity": "Intensità del {0}%",
+  "{0}% velocity loss": "Perdita di velocità del {0}%",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Orologi",
   "Set once": "Da impostare una volta",

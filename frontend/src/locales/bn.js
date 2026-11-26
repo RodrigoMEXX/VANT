@@ -1,5 +1,7 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0}% intensity": "{0}% তীব্রতা",
+  "{0}% velocity loss": "গতিতে {0}% হ্রাস",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "ঘড়ি",
   "Set once": "একবার সেট করুন",

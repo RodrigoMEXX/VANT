@@ -1,5 +1,7 @@
 // Russian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0}% intensity": "Интенсивность {0}%",
+  "{0}% velocity loss": "Снижение скорости на {0}%",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Часы",
   "Set once": "Настраивается один раз",

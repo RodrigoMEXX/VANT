@@ -1,5 +1,7 @@
 // Indonesian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0}% intensity": "Intensitas {0}%",
+  "{0}% velocity loss": "Penurunan kecepatan {0}%",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Jam tangan",
   "Set once": "Atur sekali",

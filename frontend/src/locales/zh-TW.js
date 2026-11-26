@@ -1,4 +1,6 @@
 export default {
+  "{0}% intensity": "強度 {0}%",
+  "{0}% velocity loss": "速度下降 {0}%",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "手錶",
   "Set once": "設定一次",
