@@ -246,10 +246,15 @@ describe('ProgramEditor', () => {
     expect(first.querySelector('[data-action="move-exercise-down"]')).toBeNull()
     expect(first.querySelector('[data-action="delete-exercise"]')).toBeNull()
     expect(first.querySelector('.tr-exercise-name-line')).not.toBeNull()
-    expect(first.querySelector('[data-action="select-exercise"]').getAttribute('draggable')).toBe('true')
+    const firstCheck = first.querySelector('[data-action="select-exercise"]')
+    expect(firstCheck.getAttribute('role')).toBe('checkbox')
+    expect(firstCheck.getAttribute('aria-checked')).toBe('false')
+    expect(first.getAttribute('draggable')).toBe('false')
 
-    click(first.querySelector('[data-action="select-exercise"]'))
+    click(firstCheck)
     click(second.querySelector('[data-action="select-exercise"]'))
+    expect(firstCheck.getAttribute('aria-checked')).toBe('true')
+    expect(first.getAttribute('draggable')).toBe('true')
     expect(host.querySelector('.tr-selection-toolbar').textContent).toContain('2 seleccionados')
     expect(host.querySelector('[data-action="copy-exercises"]')).not.toBeNull()
     expect(host.querySelector('[data-action="delete-exercises"]')).not.toBeNull()
@@ -277,7 +282,7 @@ describe('ProgramEditor', () => {
     expect([...preview.querySelectorAll('.tr-preview-group')].map(node => node.textContent)).toEqual(['A1', 'A2'])
   })
 
-  it('uses the six-dot handle only for reordering and keeps mobile long-press plus tap selection', () => {
+  it('selects with checkboxes or a sustained sweep, then drags only the selected rows', () => {
     vi.useFakeTimers()
     try {
       const host = mount()
@@ -292,27 +297,41 @@ describe('ProgramEditor', () => {
         return event
       }
 
-      act(() => firstHandle.dispatchEvent(drag('dragstart')))
-      act(() => second.dispatchEvent(drag('dragenter')))
+      click(firstHandle)
+      act(() => first.dispatchEvent(drag('dragstart')))
       act(() => second.dispatchEvent(drag('drop')))
-      expect(firstHandle.getAttribute('aria-pressed')).toBe('false')
-      expect(secondHandle.getAttribute('aria-pressed')).toBe('false')
-      expect(host.querySelector('.tr-selection-toolbar')).toBeNull()
+      expect(firstHandle.getAttribute('aria-checked')).toBe('true')
+      expect(secondHandle.getAttribute('aria-checked')).toBe('false')
       expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises.map(row => row.id)).toEqual(['e2', 'e1'])
 
-      const pointer = type => {
+      click(firstHandle)
+      const pointer = (type, pointerType = 'mouse') => {
         const event = new Event(type, { bubbles: true, cancelable: true })
-        Object.defineProperties(event, { pointerType: { value: 'touch' }, clientX: { value: 20 }, clientY: { value: 20 } })
+        Object.defineProperties(event, { pointerType: { value: pointerType }, clientX: { value: 20 }, clientY: { value: 20 }, button: { value: 0 } })
         return event
       }
-      act(() => firstHandle.dispatchEvent(pointer('pointerdown')))
-      act(() => vi.advanceTimersByTime(430))
-      expect(firstHandle.getAttribute('aria-pressed')).toBe('true')
-      act(() => firstHandle.dispatchEvent(pointer('pointerup')))
-      click(firstHandle)
-      click(secondHandle)
-      expect(secondHandle.getAttribute('aria-pressed')).toBe('true')
+      act(() => second.dispatchEvent(pointer('pointerdown')))
+      act(() => vi.advanceTimersByTime(320))
+      act(() => first.dispatchEvent(pointer('pointerover')))
+      act(() => first.dispatchEvent(pointer('pointerup')))
+      expect(firstHandle.getAttribute('aria-checked')).toBe('true')
+      expect(secondHandle.getAttribute('aria-checked')).toBe('true')
     } finally { vi.useRealTimers() }
+  })
+
+  it('copies selected rows with the keyboard and pastes independent copies at the bottom', () => {
+    const host = mount()
+    click(host.querySelector('[data-exercise-row="e1"] [data-action="select-exercise"]'))
+    click(host.querySelector('[data-exercise-row="e2"] [data-action="select-exercise"]'))
+    const field = host.querySelector('[data-exercise-row="e1"] [data-field="name"]')
+
+    key(field, 'c', { ctrlKey: true })
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises).toHaveLength(2)
+    key(field, 'v', { ctrlKey: true })
+
+    const rows = useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises
+    expect(rows.map(row => row.name)).toEqual(['Press banca', 'Mi ejercicio', 'Press banca', 'Mi ejercicio'])
+    expect(new Set(rows.map(row => row.id)).size).toBe(4)
   })
 
   it('keeps fast-save local and sends a completed exercise through the reusable native library', () => {
@@ -391,18 +410,22 @@ describe('ProgramEditor', () => {
     expect(sets.value).toBe(originalSets)
   })
 
-  it('commits a cell with Enter and moves vertically like a spreadsheet', () => {
+  it('commits with Enter, advances across the row, then wraps to the next row', () => {
     const host = mount()
     const firstName = host.querySelector('[data-exercise-row="e1"] [data-field="name"]')
+    const firstSets = host.querySelector('[data-exercise-row="e1"] [data-field="sets"]')
+    const firstNote = host.querySelector('[data-exercise-row="e1"] [data-field="note"]')
     const secondName = host.querySelector('[data-exercise-row="e2"] [data-field="name"]')
 
     input(firstName, 'Press banca editado')
     key(firstName, 'Enter')
     expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0].name).toBe('Press banca editado')
-    expect(document.activeElement).toBe(secondName)
+    expect(document.activeElement).toBe(firstSets)
 
+    key(firstNote, 'Enter')
+    expect(document.activeElement).toBe(secondName)
     key(secondName, 'Enter', { shiftKey: true })
-    expect(document.activeElement).toBe(firstName)
+    expect(document.activeElement).toBe(firstNote)
   })
 
   it('uses shared theme variables and turns the grid into cards at the narrow breakpoint', () => {

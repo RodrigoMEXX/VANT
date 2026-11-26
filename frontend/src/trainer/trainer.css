@@ -105,9 +105,9 @@
 .tr-exercise-name-cell { min-width: 0; }
 .tr-exercise-name-line { min-width: 0; display: flex; align-items: center; gap: 6px; }
 .tr-exercise-name-line>input { min-width: 72px; flex: 1; }
-.tr-row-handle { width: 28px; height: 28px; display: inline-grid; place-items: center; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--muted); font: inherit; }
-.tr-row-handle { cursor: grab; touch-action: none; font-size: 17px; }
-.tr-row-handle[aria-pressed="true"] { border-color: var(--acc); background: var(--acc-soft); color: var(--acc); }
+.tr-row-select { width: 25px; height: 25px; display: inline-grid; place-items: center; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: transparent; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; touch-action: none; }
+.tr-row-select[aria-checked="true"] { border-color: var(--acc); background: var(--acc); color: var(--on-acc, #111); }
+.tr-exercise-grid tr[draggable="true"] { cursor: grab; }
 .tr-group-badge, .tr-preview-group { display: inline-grid; place-items: center; min-width: 25px; height: 23px; padding: 0 6px; border-radius: 999px; background: var(--acc); color: var(--on-acc); font-size: 11px; font-weight: 800; }
 .tr-pending-badge { display: inline-block; flex: none; margin: 0; padding: 2px 7px; border-radius: 999px; background: rgba(255, 149, 0, .18); background: color-mix(in srgb, var(--orange, #ff9500) 18%, transparent); color: var(--orange, #b45309); font-size: 11px; white-space: nowrap; }
 .tr-play { position: static; width: 30px; height: 30px; flex: none; border: 1px solid var(--line); border-radius: 50%; background: var(--bg); color: var(--text); }
