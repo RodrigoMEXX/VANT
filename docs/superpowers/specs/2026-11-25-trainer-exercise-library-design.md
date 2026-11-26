@@ -32,8 +32,9 @@ still be able to capture an unstructured name without interrupting fast spreadsh
 - Preserve catalogue exercises as read-only.
 - A reusable custom exercise uses the native custom-exercise shape so existing sync, backup and
   exercise lookup keep working.
-- A custom exercise referenced by published or assigned programmes may be removed from the
-  trainer's library, but existing programme snapshots must keep their embedded name and metadata.
+- Deletion follows openGym's native custom-exercise safety rules for the trainer's own athlete
+  routines and history. Existing trainer programme rows and published snapshots keep their
+  embedded name and metadata and are not rewritten.
 - Video links accept only safe HTTPS URLs; no false play button appears when no video exists.
 
 ## Approaches considered
@@ -55,8 +56,8 @@ rows are view-only. Empty search shows the trainer's own exercises followed by c
 catalogue entries rather than rendering the entire catalogue at once.
 
 Creating or editing opens a focused form for name, muscle group, equipment and video. Saving writes
-through the existing synced store. Deleting asks for confirmation and removes only the reusable
-library entry; programme rows and published snapshots are not rewritten.
+through the existing synced store. Deleting uses openGym's existing confirmation and history
+safety behavior; trainer programme rows and published snapshots are not rewritten.
 
 In the spreadsheet builder, selecting a reusable custom exercise behaves like selecting a catalogue
 exercise. Completing the detailed form first saves the exercise to `S.customEx`, then inserts its id
