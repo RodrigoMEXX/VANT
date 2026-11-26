@@ -37,6 +37,7 @@ function nativeExercise(program, week, session, row) {
   }
   if (row.group) ex.sg = row.group;
   if (row.load != null) ex.weight = row.load;
+  if (row.loadUnit) ex.loadUnit = row.loadUnit;
   if (row.pct1rm != null) ex.pct = row.pct1rm;
   if (row.kind === 'strength') ex.mode = 'reps';
   if ((row.kind && row.kind !== 'strength') || row.variableSets || row.groupKind === 'circuit') {
@@ -46,6 +47,8 @@ function nativeExercise(program, week, session, row) {
     ex.prog = 'off';
     if (row.kind) ex.prescriptionKind = row.kind;
     if (row.distanceUnit) ex.distanceUnit = row.distanceUnit;
+    if (row.durationUnit) ex.durationUnit = row.durationUnit;
+    if (row.durationDisplayUnit) ex.durationDisplayUnit = row.durationDisplayUnit;
     if (row.variableSets) ex.variablePrescription = true;
     for (const key of ['targetRpe', 'targetRir', 'intensityPct', 'velocityLossPct', 'sec', 'm', 'min', 'speed']) {
       if (base[key] != null) ex[key] = base[key];

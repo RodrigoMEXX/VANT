@@ -10,7 +10,7 @@ export const EXERCISE_KINDS = {
 }
 
 export const DOSE_LABELS = {
-  sets: 'Series', reps: 'Reps', duration: 'Duración (s)', distance: 'Distancia',
+  sets: 'Series', reps: 'Reps', dose: 'Dosis', duration: 'Duración', distance: 'Distancia',
   distanceUnit: 'Unidad', load: 'Carga (kg)', intensityPct: 'Intensidad (%)',
   velocityLossPct: 'Pérdida de velocidad (%)', rir: 'RIR', rpe: 'RPE', restSec: 'Descanso (s)', speed: 'Velocidad',
 }
@@ -25,6 +25,33 @@ const fields = {
 }
 
 export const doseFields = kind => fields[kind] ?? fields.strength
+
+const doseFieldSet = new Set(Object.values(fields).flat())
+
+export function withExerciseKind(row, kind) {
+  const allowed = new Set(doseFields(kind))
+  const next = { ...row, kind }
+  for (const field of doseFieldSet) if (!allowed.has(field)) delete next[field]
+  const hasLoad = next.load != null || next.variableSets?.some(set => set.load != null)
+  if (allowed.has('load') && hasLoad) next.loadUnit = 'kg'
+  else delete next.loadUnit
+  if (['running', 'sprint', 'distance'].includes(kind)) next.distanceUnit = kind === 'running' ? next.distanceUnit || 'm' : 'm'
+  else delete next.distanceUnit
+  if (kind === 'cardio') {
+    next.durationUnit = 's'
+    next.durationDisplayUnit ||= row.durationUnit === 'min' ? 'min' : 's'
+  } else if (kind === 'isometric') {
+    next.durationUnit = 's'
+    delete next.durationDisplayUnit
+  } else {
+    delete next.durationUnit
+    delete next.durationDisplayUnit
+  }
+  if (next.variableSets) next.variableSets = next.variableSets.map(set => Object.fromEntries(
+    Object.entries(set).filter(([field]) => allowed.has(field)),
+  ))
+  return next
+}
 
 export function exerciseKind(row, exercise) {
   if (Object.hasOwn(EXERCISE_KINDS, row.kind || '')) return row.kind
@@ -50,13 +77,20 @@ export function distanceWithUnit(row, unit) {
   }
 }
 
+export const durationUnit = row => row.kind === 'cardio' && (row.durationDisplayUnit === 'min' || (!row.durationDisplayUnit && row.durationUnit === 'min')) ? 'min' : 's'
+export const durationForDisplay = (seconds, unit) => seconds == null ? '' : unit === 'min' ? Number((seconds / 60).toFixed(6)) : seconds
+export const durationFromDisplay = (value, unit) => value === '' ? null : Number(value) * (unit === 'min' ? 60 : 1)
+
 export function describeDose(row, dose = row) {
   const kind = exerciseKind(row)
   const value = key => Object.hasOwn(dose, key) ? dose[key] : row[key]
   const parts = []
   if (dose === row && row.sets != null) parts.push(`${row.sets} series`)
   if (doseFields(kind).includes('reps') && value('reps') != null) parts.push(`${value('reps')} reps`)
-  if (doseFields(kind).includes('duration') && value('duration') != null) parts.push(`${value('duration')} s`)
+  if (doseFields(kind).includes('duration') && value('duration') != null) {
+    const unit = durationUnit(row)
+    parts.push(`${durationForDisplay(value('duration'), unit)} ${unit}`)
+  }
   if (kind === 'cardio' && value('speed') != null) parts.push(`${value('speed')} velocidad`)
   if (['sprint', 'running', 'distance'].includes(kind) && value('distance') != null) parts.push(`${value('distance')} ${kind === 'running' ? row.distanceUnit || 'm' : 'm'}`)
   if (doseFields(kind).includes('load') && value('load') != null) parts.push(`${value('load')} kg`)

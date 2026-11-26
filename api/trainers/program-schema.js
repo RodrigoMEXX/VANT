@@ -46,6 +46,14 @@ const NUMBER_FIELDS = {
   distance: [0, 1e7], duration: [0, 86400], pace: [0, 1e5], speed: [0, 500], watts: [0, 5000], height: [0, 1000],
   intensityPct: [0, 100], velocityLossPct: [0, 100],
 };
+const DOSE_FIELDS = {
+  strength: ['sets', 'reps', 'load', 'pct1rm', 'rir', 'restSec'],
+  isometric: ['sets', 'duration', 'load', 'rpe', 'restSec'],
+  sprint: ['sets', 'reps', 'distance', 'load', 'intensityPct', 'velocityLossPct', 'restSec'],
+  running: ['sets', 'distance', 'rpe', 'restSec'],
+  distance: ['sets', 'distance', 'load', 'rpe', 'restSec'],
+  cardio: ['sets', 'duration', 'speed', 'rpe', 'restSec'],
+};
 
 function cleanDose(raw, { set = false } = {}) {
   const out = {};
@@ -72,18 +80,36 @@ function cleanExercise(raw) {
   }
   Object.assign(out, cleanDose(raw));
   if (['strength', 'isometric', 'sprint', 'running', 'distance', 'cardio'].includes(raw.kind)) out.kind = raw.kind;
+  if (out.kind) {
+    const allowed = new Set(DOSE_FIELDS[out.kind]);
+    for (const key of Object.keys(NUMBER_FIELDS)) if (!allowed.has(key)) delete out[key];
+  }
+  if (out.load != null) out.loadUnit = 'kg';
   if (out.kind === 'running' && out.distance > (raw.distanceUnit === 'km' ? 10000 : 1e7)) out.distance = 10000;
   if (out.kind === 'running' && ['m', 'km'].includes(raw.distanceUnit)) out.distanceUnit = raw.distanceUnit;
+  if (['sprint', 'distance'].includes(out.kind) && out.distance != null) out.distanceUnit = 'm';
+  if (out.kind === 'cardio') {
+    out.durationUnit = 's';
+    if (raw.durationDisplayUnit === 'min' || raw.durationUnit === 'min') out.durationDisplayUnit = 'min';
+  }
+  if (out.kind === 'isometric') out.durationUnit = 's';
   if (out.group && raw.groupKind === 'circuit') out.groupKind = 'circuit';
   if (raw.variableSets != null) {
     if (!Array.isArray(raw.variableSets) || raw.variableSets.length > 20 || !raw.variableSets.every(isMap)) {
       throw bad('variable series must contain at most 20 set objects');
     }
     if (raw.variableSets.length) {
-      out.variableSets = raw.variableSets.map(set => cleanDose(set, { set: true }));
+      const allowed = out.kind ? new Set(DOSE_FIELDS[out.kind]) : null;
+      out.variableSets = raw.variableSets.map(set => {
+        const clean = cleanDose(set, { set: true });
+        if (allowed) for (const key of Object.keys(clean)) if (!allowed.has(key)) delete clean[key];
+        return clean;
+      });
       if (out.distanceUnit === 'km') for (const set of out.variableSets) {
         if (set.distance > 10000) set.distance = 10000;
       }
+      if (out.variableSets.some(set => set.load != null)) out.loadUnit = 'kg';
+      if (['sprint', 'distance'].includes(out.kind) && out.variableSets.some(set => set.distance != null)) out.distanceUnit = 'm';
       out.sets = out.variableSets.length;
     }
   }

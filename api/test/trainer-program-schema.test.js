@@ -109,6 +109,43 @@ test('compiles holds, running distances and variable sprint sets into native rou
   ]);
 });
 
+test('keeps typed dose fields and display units separate at the trainer boundary', () => {
+  const input = fixture();
+  input.weeks[0].sessions[0].exercises = [
+    row('press', 'Press', { kind: 'strength', load: 10 }),
+    row('hold', 'Plancha', { kind: 'isometric', duration: 10, durationUnit: 's' }),
+    row('bike', 'Bicicleta', { kind: 'cardio', duration: 120, durationUnit: 's', durationDisplayUnit: 'min' }),
+    row('run', 'Running', { kind: 'running', distance: 5, distanceUnit: 'km' }),
+  ];
+  const clean = cleanTrainerProgram(input).weeks[0].sessions[0].exercises;
+  assert.equal(clean[1].reps, undefined);
+  assert.equal(clean[2].load, undefined);
+  assert.equal(clean[3].load, undefined);
+  assert.equal(clean[3].duration, undefined);
+  assert.deepEqual(clean.map(exercise => ({
+    kind: exercise.kind,
+    load: exercise.load,
+    loadUnit: exercise.loadUnit,
+    duration: exercise.duration,
+    durationUnit: exercise.durationUnit,
+    durationDisplayUnit: exercise.durationDisplayUnit,
+    distance: exercise.distance,
+    distanceUnit: exercise.distanceUnit,
+    dose: exercise.dose,
+  })), [
+    { kind: 'strength', load: 10, loadUnit: 'kg', duration: undefined, durationUnit: undefined, durationDisplayUnit: undefined, distance: undefined, distanceUnit: undefined, dose: undefined },
+    { kind: 'isometric', load: undefined, loadUnit: undefined, duration: 10, durationUnit: 's', durationDisplayUnit: undefined, distance: undefined, distanceUnit: undefined, dose: undefined },
+    { kind: 'cardio', load: undefined, loadUnit: undefined, duration: 120, durationUnit: 's', durationDisplayUnit: 'min', distance: undefined, distanceUnit: undefined, dose: undefined },
+    { kind: 'running', load: undefined, loadUnit: undefined, duration: undefined, durationUnit: undefined, durationDisplayUnit: undefined, distance: 5, distanceUnit: 'km', dose: undefined },
+  ]);
+  const { routines } = compileTrainerProgram(input, { startDate: '2026-11-23' });
+  assert.equal(routines[0].ex[1].durationUnit, 's');
+  assert.equal(routines[0].ex[2].durationUnit, 's');
+  assert.equal(routines[0].ex[2].durationDisplayUnit, 'min');
+  assert.equal(routines[0].ex[0].loadUnit, 'kg');
+  assert.equal(routines[0].ex[3].distanceUnit, 'km');
+});
+
 test('compiles a named circuit using native group metadata while retaining each station dose', () => {
   const input = fixture();
   const [press, pull] = input.weeks[0].sessions[0].exercises;

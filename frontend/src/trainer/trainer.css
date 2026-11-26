@@ -97,6 +97,7 @@
 .tr-exercise-grid th { padding: 9px 8px; border-right: 1px solid var(--tr-grid-line); border-bottom: 1px solid var(--tr-grid-line); color: var(--muted); font-size: 12px; text-align: left; background: var(--card); background: color-mix(in srgb, var(--card) 90%, var(--text)); }
 .tr-exercise-grid th:last-child { border-right: 0; }
 .tr-exercise-grid th:first-child { width: 29%; }
+.tr-dose-table th:nth-child(2) { width: 84px; }
 .tr-exercise-grid th:last-child { width: 20%; }
 .tr-exercise-grid td { position: relative; padding: 6px; border-top: 1px solid var(--tr-grid-line); border-right: 1px solid var(--tr-grid-line); vertical-align: top; }
 .tr-exercise-grid td:last-child { border-right: 0; }
@@ -120,6 +121,13 @@
 .tr-variable-sets th:first-child, .tr-variable-sets th:last-child { width: 54px; }
 .tr-variable-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .tr-variable-actions button, .tr-variable-link, .tr-variable-sets td button { padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); }
+.tr-variable-link { max-width: 100%; min-height: 30px; display: inline-flex; align-items: center; justify-content: center; padding: 4px 6px; white-space: nowrap; font-size: 11px; line-height: 1; }
+.tr-dose-column { width: 190px; }
+.tr-dose-pack { min-width: 0; display: flex; align-items: center; flex-wrap: nowrap; gap: 4px; }
+.tr-dose-control { min-width: 0; flex: 1 1 74px; display: flex; align-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+.tr-dose-control input { min-width: 34px; min-height: 34px; flex: 1; padding: 5px 4px 5px 7px; }
+.tr-dose-control span { flex: none; padding: 0 6px 0 2px; color: var(--muted); font-size: 11px; }
+.tr-dose-control select { width: auto !important; min-height: 34px !important; flex: none; padding: 2px 3px; border: 0; border-left: 1px solid var(--line); border-radius: 0; font-size: 11px; }
 .tr-exercise-grid input { width: 100%; min-height: 38px; padding: 7px 8px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text); font: inherit; }
 .tr-exercise-grid input:focus { outline: 2px solid var(--acc); outline: 2px solid color-mix(in srgb, var(--acc) 55%, transparent); border-color: var(--acc); background: var(--bg); }
 .tr-exercise-name-cell { min-width: 0; }

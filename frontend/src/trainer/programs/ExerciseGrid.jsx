@@ -4,11 +4,13 @@ import { trainerProgrammeRow } from '../library/model.js'
 import ExerciseAutocomplete, { matchingExercises } from './ExerciseAutocomplete.jsx'
 import { exerciseGroupLabels } from './AthletePreview.jsx'
 import { parseExercisePaste } from './paste.js'
-import { DOSE_LABELS, EXERCISE_KINDS, distanceWithUnit, doseFields, exerciseKind } from './dosage.js'
+import AdaptiveDoseCell from './AdaptiveDoseCell.jsx'
+import { DOSE_LABELS, EXERCISE_KINDS, doseFields, exerciseKind, withExerciseKind } from './dosage.js'
+import { moveGridFocus, moveSequentialFocus, onGridFieldKeyDown } from './grid-navigation.js'
 import VariableSets from './VariableSets.jsx'
 
 const COLUMNS = ['name', 'sets', 'reps', 'load', 'rir', 'restSec', 'note']
-const GRID_FIELDS = ['reps', 'duration', 'distance', 'distanceUnit', 'load', 'speed', 'intensityPct', 'velocityLossPct', 'rir', 'rpe', 'restSec']
+const GRID_FIELDS = ['reps', 'intensityPct', 'velocityLossPct', 'rir', 'rpe', 'restSec']
 const defaults = row => {
   const kind = exerciseKind(row)
   const dose = kind === 'strength' ? { reps: 10, rir: 2 } : kind === 'sprint' ? { reps: 1 } : {}
@@ -92,7 +94,9 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
   const groupLabels = useMemo(() => exerciseGroupLabels(exercises), [exercises])
   const catalogueById = useMemo(() => new Map((catalogue || []).map(exercise => [String(exercise.id), exercise])), [catalogue])
   const rows = exercises.map(row => ({ ...row, kind: exerciseKind(row, catalogueById.get(row.exerciseId)) }))
-  const shownFields = GRID_FIELDS.filter(field => (rows.length ? rows : [{ kind: 'strength' }]).some(row => doseFields(row.kind).includes(field)))
+  const activeRows = rows.length ? rows : [{ kind: 'strength' }]
+  const secondaryFields = GRID_FIELDS.filter(field => activeRows.some(row => doseFields(row.kind).includes(field)))
+  const shownFields = [...(secondaryFields.includes('reps') ? ['reps'] : []), 'dose', ...secondaryFields.filter(field => field !== 'reps')]
   const variableRow = rows.find(row => row.id === variableRowId)
 
   useEffect(() => {
@@ -126,10 +130,18 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     onCreateReusable(name, row => { if (row) add(row) })
   }
   const editRow = (index, edit) => onChange(exercises.map((row, at) => at === index ? edit(row) : row))
-  const update = (index, key, value) => editRow(index, row => ({
-    ...row, [key]: value,
-    ...(key !== 'name' && rows[index].kind !== 'strength' ? { kind: rows[index].kind } : {}),
-  }))
+  const update = (index, key, value) => editRow(index, row => {
+    const next = {
+      ...row, [key]: value,
+      ...(key !== 'name' && rows[index].kind !== 'strength' ? { kind: rows[index].kind } : {}),
+    }
+    if (key === 'load') {
+      if (value == null && !row.variableSets?.some(set => set.load != null)) delete next.loadUnit
+      else next.loadUnit = 'kg'
+    }
+    if (key === 'duration') next.durationUnit = 's'
+    return next
+  })
   const changeSelection = updater => {
     const next = updater(selectedRef.current)
     selectedRef.current = next
@@ -175,42 +187,14 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     const at = rows.findIndex(row => row.id === variableRowId)
     if (at >= 0) editRow(at, row => {
       const { variableSets: _previous, ...base } = row
-      return series ? { ...base, kind: rows[at].kind, sets: series.length, variableSets: series } : base
+      return series ? {
+        ...base, kind: rows[at].kind, sets: series.length, variableSets: series,
+        ...(series.some(set => set.load != null) ? { loadUnit: 'kg' } : {}),
+      } : base
     })
     setVariableRowId(null)
   }
-  const moveFocus = (event, direction) => {
-    const fields = [...event.currentTarget.closest('.tr-exercise-grid').querySelectorAll('[data-grid-input]')]
-    const at = fields.indexOf(event.currentTarget)
-    const next = fields[at + direction]
-    if (event.key === 'Tab' && !next) return
-    event.preventDefault()
-    next?.focus()
-  }
-  const moveGridFocus = (event, rowDelta, columnDelta) => {
-    event.preventDefault()
-    const grid = event.currentTarget.closest('.tr-exercise-grid')
-    const row = event.currentTarget.closest('tr')
-    const rows = [...grid.querySelectorAll('tbody tr')].filter(item => item.querySelector('[data-grid-input]'))
-    const rowIndex = rows.indexOf(row)
-    const fields = [...row.querySelectorAll('[data-grid-input]')]
-    const columnIndex = fields.indexOf(event.currentTarget)
-    const targetRow = rows[Math.max(0, Math.min(rows.length - 1, rowIndex + rowDelta))]
-    const targetFields = [...targetRow.querySelectorAll('[data-grid-input]')]
-    const sameField = rowDelta && targetFields.find(field => field.dataset.field === event.currentTarget.dataset.field)
-    const targetColumn = Math.max(0, Math.min(targetFields.length - 1, columnIndex + columnDelta))
-    const targetField = sameField || targetFields[targetColumn]
-    targetField?.focus()
-  }
-  const onFieldKeyDown = event => {
-    if (event.key === 'Enter') moveFocus(event, event.shiftKey ? -1 : 1)
-    else if (event.key === 'Tab') moveFocus(event, event.shiftKey ? -1 : 1)
-    else if (event.currentTarget.tagName === 'SELECT') return
-    else if (event.key === 'ArrowUp') moveGridFocus(event, -1, 0)
-    else if (event.key === 'ArrowDown') moveGridFocus(event, 1, 0)
-    else if (event.key === 'ArrowLeft') moveGridFocus(event, 0, -1)
-    else if (event.key === 'ArrowRight') moveGridFocus(event, 0, 1)
-  }
+  const onFieldKeyDown = onGridFieldKeyDown
   const onSmartKeyDown = event => {
     if (event.key === 'Escape') { event.preventDefault(); setClosed(true); setActiveMatch(-1); return }
     if (event.key === 'ArrowDown' && query.trim() && matches.length) { event.preventDefault(); setActiveMatch(index => Math.min(matches.length - 1, index + 1)); return }
@@ -220,7 +204,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
       if (activeMatch >= 0 && matches[activeMatch]) addCatalogue(matches[activeMatch])
       return
     }
-    if (event.key === 'Tab') moveFocus(event, event.shiftKey ? -1 : 1)
+    if (event.key === 'Tab') moveSequentialFocus(event, event.shiftKey ? -1 : 1)
     else if (event.key === 'ArrowUp') moveGridFocus(event, -1, 0)
     else if (event.key === 'ArrowDown') moveGridFocus(event, 1, 0)
     else if (event.key === 'ArrowLeft') moveGridFocus(event, 0, -1)
@@ -307,7 +291,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
   }
 
   return (
-    <div className="tr-exercise-grid" onKeyDownCapture={onGridKeyDown}>
+    <div className="tr-exercise-grid" data-grid-navigation onKeyDownCapture={onGridKeyDown}>
       {selected.size > 0 && <div className="tr-selection-toolbar" role="toolbar" aria-label="Acciones de ejercicios seleccionados">
         <strong>{selected.size} {selected.size === 1 ? 'seleccionado' : 'seleccionados'}</strong>
         <button type="button" data-action="copy-exercises" onClick={copySelected}>Copiar</button>
@@ -318,8 +302,8 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
         <button type="button" data-action="ungroup-exercises" onClick={ungroupSelected}>{rows.some(row => selected.has(row.id) && row.groupKind === 'circuit') ? 'Quitar agrupación' : 'Quitar superserie'}</button>
         <button type="button" data-action="clear-selection" onClick={clearSelection}>Cancelar</button>
       </div>}
-      <table className="tr-dose-table" style={{ '--tr-dose-width': `${940 + Math.max(0, shownFields.length - 4) * 85}px` }}>
-        <thead><tr><th>Ejercicio</th><th>Series</th>{shownFields.map(field => <th key={field}>{DOSE_LABELS[field]}</th>)}<th>Notas</th></tr></thead>
+      <table className="tr-dose-table" style={{ '--tr-dose-width': `${860 + Math.max(0, shownFields.length - 4) * 78}px` }}>
+        <thead><tr><th>Ejercicio</th><th>Series</th>{shownFields.map(field => <th key={field} className={field === 'dose' ? 'tr-dose-column' : undefined}>{DOSE_LABELS[field]}</th>)}<th>Notas</th></tr></thead>
         <tbody>
           {rows.map((row, index) => (
             <tr key={row.id} data-exercise-row={row.id} data-selected={selected.has(row.id) || undefined} aria-selected={selected.has(row.id)}
@@ -342,27 +326,20 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
                   {videoOf(row) && <button type="button" className="tr-play" aria-label={`Reproducir ${row.name}`}
                     onClick={() => onOpenExercise?.(catalogueById.get(row.exerciseId) || { id: row.exerciseId || row.id, n: row.name, gif: row.video, custom: true })}>▶</button>}
                   <select className="tr-kind-select" data-field="kind" aria-label={`Tipo de ejercicio · ${row.name}`} value={row.kind}
-                    onChange={event => {
-                      const kind = event.target.value
-                      editRow(index, current => ({
-                        ...(kind !== 'running' && rows[index].kind === 'running' ? distanceWithUnit(current, 'm') : current),
-                        kind,
-                      }))
-                    }}>
+                    onChange={event => editRow(index, current => withExerciseKind(current, event.target.value))}>
                     {Object.entries(EXERCISE_KINDS).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
                   </select>
                 </div>
               </td>
               {['sets', ...shownFields].map(field => {
-                const label = DOSE_LABELS[field] + (field === 'distance' ? ` (${row.kind === 'running' ? row.distanceUnit || 'm' : 'm'})` : '')
-                if (field !== 'sets' && !doseFields(row.kind).includes(field)) return <td key={field} data-inactive="true" aria-hidden="true" />
-                if (field === 'distanceUnit') return <td key={field} data-label={label}>
-                  <select data-grid-input data-field={field} aria-label={label} value={row.distanceUnit || 'm'}
-                    onChange={event => { const unit = event.target.value; editRow(index, current => distanceWithUnit(current, unit)) }}
-                    onKeyDown={onFieldKeyDown}><option value="m">m</option><option value="km">km</option></select>
-                </td>
+                const label = DOSE_LABELS[field]
+                if (field !== 'sets' && field !== 'dose' && !doseFields(row.kind).includes(field)) return <td key={field} data-inactive="true" aria-hidden="true" />
                 if (row.variableSets) return <td key={field} data-label={label}>
                   {field === 'sets' && <button type="button" className="tr-variable-link" onClick={() => setVariableRowId(row.id)}>{row.variableSets.length} variables</button>}
+                </td>
+                if (field === 'dose') return <td key={field} data-label={label} className="tr-dose-column">
+                  <AdaptiveDoseCell row={row} onUpdate={(key, value) => update(index, key, value)}
+                    onReplace={next => editRow(index, () => next)} onKeyDown={onFieldKeyDown} />
                 </td>
                 return <td key={field} data-label={label}><input data-grid-input data-field={field} type="number" step="any" min={0} aria-label={label}
                   value={row[field] ?? ''} onInput={event => update(index, field, event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /></td>

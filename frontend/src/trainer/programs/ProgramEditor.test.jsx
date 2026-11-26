@@ -150,6 +150,51 @@ describe('ProgramEditor', () => {
       .toMatchObject({ kind: 'running', distance: 1.5, distanceUnit: 'km' })
   })
 
+  it('condenses physical dose fields into one typed cell without losing their meaning', () => {
+    const host = mount()
+    const row = host.querySelector('[data-exercise-row="e1"]')
+    const type = row.querySelector('[data-field="kind"]')
+    const select = (field, value) => act(() => {
+      field.value = value
+      field.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const headings = [...host.querySelectorAll('.tr-dose-table thead th')].map(cell => cell.textContent.trim())
+    expect(headings).toContain('Dosis')
+    expect(headings).not.toEqual(expect.arrayContaining(['Duración (s)', 'Distancia', 'Unidad', 'Carga (kg)', 'Velocidad']))
+
+    const strengthLoad = row.querySelector('[data-dose-field="load"]')
+    expect(strengthLoad.placeholder).toBe('10')
+    expect(strengthLoad.closest('[data-dose-control]').textContent).toContain('kg')
+    input(strengthLoad, '10')
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0])
+      .toMatchObject({ load: 10, loadUnit: 'kg' })
+
+    select(type, 'isometric')
+    expect(row.querySelector('[data-dose-field="duration"]').placeholder).toBe('10')
+    expect(row.querySelector('[data-dose-field="duration"]').closest('[data-dose-control]').textContent).toContain('s')
+
+    select(type, 'cardio')
+    const duration = row.querySelector('[data-dose-field="duration"]')
+    const durationUnit = row.querySelector('[data-dose-unit="duration"]')
+    select(durationUnit, 'min')
+    input(duration, '2')
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0])
+      .toMatchObject({ kind: 'cardio', duration: 120, durationUnit: 's', durationDisplayUnit: 'min' })
+    select(durationUnit, 's')
+    expect(row.querySelector('[data-dose-field="duration"]').value).toBe('120')
+
+    select(type, 'running')
+    input(row.querySelector('[data-dose-field="distance"]'), '1500')
+    select(row.querySelector('[data-dose-unit="distance"]'), 'km')
+    const saved = useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0]
+    expect(saved).toMatchObject({ kind: 'running', distance: 1.5, distanceUnit: 'km' })
+    expect(saved.dose).toBeUndefined()
+    expect(saved.load).toBeUndefined()
+    expect(saved.loadUnit).toBeUndefined()
+    expect(saved.duration).toBeUndefined()
+    expect(saved.durationDisplayUnit).toBeUndefined()
+  })
+
   it('saves separate series including RIR zero and marks selected stations as one circuit', () => {
     const host = mount()
     const select = id => click(host.querySelector(`[data-exercise-row="${id}"] [data-action="select-exercise"]`))
@@ -519,6 +564,29 @@ describe('ProgramEditor', () => {
     expect(document.activeElement).toBe(firstNote)
   })
 
+  it('uses the same arrow and Enter navigation inside the variable-series editor', () => {
+    const host = mount()
+    click(host.querySelector('[data-exercise-row="e1"] [data-action="select-exercise"]'))
+    click(host.querySelector('[data-action="variable-sets"]'))
+    const first = host.querySelector('[data-variable-set="1"]')
+    const second = host.querySelector('[data-variable-set="2"]')
+    const firstReps = first.querySelector('[data-field="reps"]')
+    const firstLoad = first.querySelector('[data-field="load"]')
+    const firstRest = first.querySelector('[data-field="restSec"]')
+    const secondReps = second.querySelector('[data-field="reps"]')
+    const secondLoad = second.querySelector('[data-field="load"]')
+
+    act(() => firstReps.focus())
+    key(firstReps, 'ArrowRight')
+    expect(document.activeElement).toBe(firstLoad)
+    key(firstLoad, 'ArrowDown')
+    expect(document.activeElement).toBe(secondLoad)
+    key(firstRest, 'Enter')
+    expect(document.activeElement).toBe(secondReps)
+    key(secondReps, 'Enter', { shiftKey: true })
+    expect(document.activeElement).toBe(firstRest)
+  })
+
   it('uses shared theme variables and turns the grid into cards at the narrow breakpoint', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/trainer/trainer.css'), 'utf8')
     expect(css).toMatch(/\.tr-program-editor[^{]*\{[^}]*background:\s*var\(--bg\)/s)
@@ -537,5 +605,8 @@ describe('ProgramEditor', () => {
     expect(css).toMatch(/\.tr-exercise-grid table[^{]*\{[^}]*border:\s*1px solid var\(--tr-grid-line\)/s)
     expect(css).toMatch(/\.tr-exercise-grid td[^{]*\{[^}]*border-top:\s*1px solid var\(--tr-grid-line\)[^}]*border-right:\s*1px solid var\(--tr-grid-line\)/s)
     expect(css).toMatch(/@media\s*\(max-width:\s*700px\)[\s\S]*\.tr-exercise-grid td[^{]*\{[^}]*border:\s*1px solid var\(--tr-grid-line\)/s)
+    expect(css).toMatch(/\.tr-variable-link[^{]*\{[^}]*white-space:\s*nowrap/s)
+    expect(css).toMatch(/\.tr-dose-table th:nth-child\(2\)[^{]*\{[^}]*width:\s*8\dpx/s)
+    expect(css).toMatch(/\.tr-dose-pack[^{]*\{[^}]*flex-wrap:\s*nowrap/s)
   })
 })
