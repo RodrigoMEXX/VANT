@@ -71,6 +71,10 @@ afterEach(() => { for (const root of mounted.splice(0)) act(() => root.unmount()
 describe('TrainerLibrary', () => {
   it('shows personal exercises before the read-only catalogue and opens native actions only for personal rows', () => {
     const host = render()
+    expect(host.textContent).toContain('Biblioteca del entrenador')
+    expect(host.textContent).toContain('Nuevo ejercicio')
+    expect(host.textContent).toContain('Mis ejercicios')
+    expect(host.textContent).toContain('Catálogo')
     const rows = [...host.querySelectorAll('[data-library-exercise]')]
     expect(rows.map(row => row.dataset.libraryExercise)).toEqual(['custom-a', 'custom-b', 'bench', 'row', 'squat'])
     expect(rows.slice(0, 2).every(row => row.dataset.source === 'own')).toBe(true)
