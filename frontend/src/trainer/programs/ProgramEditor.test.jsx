@@ -277,7 +277,7 @@ describe('ProgramEditor', () => {
     expect([...preview.querySelectorAll('.tr-preview-group')].map(node => node.textContent)).toEqual(['A1', 'A2'])
   })
 
-  it('supports desktop sweep selection, selected-block dragging, and mobile long-press plus tap selection', () => {
+  it('uses the six-dot handle only for reordering and keeps mobile long-press plus tap selection', () => {
     vi.useFakeTimers()
     try {
       const host = mount()
@@ -295,15 +295,11 @@ describe('ProgramEditor', () => {
       act(() => firstHandle.dispatchEvent(drag('dragstart')))
       act(() => second.dispatchEvent(drag('dragenter')))
       act(() => second.dispatchEvent(drag('drop')))
-      expect(firstHandle.getAttribute('aria-pressed')).toBe('true')
-      expect(secondHandle.getAttribute('aria-pressed')).toBe('true')
-      expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises.map(row => row.id)).toEqual(['e1', 'e2'])
+      expect(firstHandle.getAttribute('aria-pressed')).toBe('false')
+      expect(secondHandle.getAttribute('aria-pressed')).toBe('false')
+      expect(host.querySelector('.tr-selection-toolbar')).toBeNull()
+      expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises.map(row => row.id)).toEqual(['e2', 'e1'])
 
-      act(() => firstHandle.dispatchEvent(drag('dragstart')))
-      act(() => second.dispatchEvent(drag('drop')))
-      expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises.map(row => row.id)).toEqual(['e1', 'e2'])
-
-      click(host.querySelector('[data-action="clear-selection"]'))
       const pointer = type => {
         const event = new Event(type, { bubbles: true, cancelable: true })
         Object.defineProperties(event, { pointerType: { value: 'touch' }, clientX: { value: 20 }, clientY: { value: 20 } })
@@ -393,6 +389,20 @@ describe('ProgramEditor', () => {
     key(name, 'ArrowUp')
     expect(document.activeElement).toBe(name)
     expect(sets.value).toBe(originalSets)
+  })
+
+  it('commits a cell with Enter and moves vertically like a spreadsheet', () => {
+    const host = mount()
+    const firstName = host.querySelector('[data-exercise-row="e1"] [data-field="name"]')
+    const secondName = host.querySelector('[data-exercise-row="e2"] [data-field="name"]')
+
+    input(firstName, 'Press banca editado')
+    key(firstName, 'Enter')
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0].name).toBe('Press banca editado')
+    expect(document.activeElement).toBe(secondName)
+
+    key(secondName, 'Enter', { shiftKey: true })
+    expect(document.activeElement).toBe(firstName)
   })
 
   it('uses shared theme variables and turns the grid into cards at the narrow breakpoint', () => {

@@ -113,7 +113,6 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     return next
   })
   const clearSelection = () => changeSelection(() => new Set())
-  const selectOnly = id => changeSelection(() => new Set([id]))
   const addSelected = id => changeSelection(current => new Set([...current, id]))
   const copySelected = () => {
     const copiedIds = []
@@ -175,7 +174,8 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     targetFields[targetColumn]?.focus()
   }
   const onFieldKeyDown = event => {
-    if (event.key === 'Tab') moveFocus(event, event.shiftKey ? -1 : 1)
+    if (event.key === 'Enter') moveGridFocus(event, event.shiftKey ? -1 : 1, 0)
+    else if (event.key === 'Tab') moveFocus(event, event.shiftKey ? -1 : 1)
     else if (event.key === 'ArrowUp') moveGridFocus(event, -1, 0)
     else if (event.key === 'ArrowDown') moveGridFocus(event, 1, 0)
     else if (event.key === 'ArrowLeft') moveGridFocus(event, 0, -1)
@@ -239,23 +239,15 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     }
   }
   const dragStart = (event, id) => {
-    const mode = selectedRef.current.has(id) ? 'reorder' : 'select'
-    dragRef.current = { id, mode }
-    if (mode === 'select') selectOnly(id)
+    dragRef.current = { id }
     event.dataTransfer?.setData('text/plain', id)
-  }
-  const dragEnter = id => {
-    if (dragRef.current?.mode === 'select') addSelected(id)
   }
   const drop = (event, targetId) => {
     event.preventDefault()
     const drag = dragRef.current
     if (!drag) return
-    if (drag.mode === 'select') addSelected(targetId)
-    else {
-      const moving = selectedRef.current.has(drag.id) ? selectedRef.current : new Set([drag.id])
-      onChange(reorderExerciseBlock(exercises, moving, targetId))
-    }
+    const moving = selectedRef.current.has(drag.id) ? selectedRef.current : new Set([drag.id])
+    onChange(reorderExerciseBlock(exercises, moving, targetId))
     dragRef.current = null
   }
 
@@ -274,7 +266,6 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
         <tbody>
           {exercises.map((row, index) => (
             <tr key={row.id} data-exercise-row={row.id} data-selected={selected.has(row.id) || undefined} aria-selected={selected.has(row.id)}
-              onDragEnter={() => dragEnter(row.id)}
               onDragOver={event => event.preventDefault()}
               onDrop={event => drop(event, row.id)}>
               <td data-label="Ejercicio" className="tr-exercise-name-cell">
