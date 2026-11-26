@@ -207,12 +207,26 @@ A trainer lands in the dedicated workspace instead of the member Home screen. It
 | `#/trainer/athletes` | Connected clients and the information each client consented to share. |
 | `#/trainer/programs` | Versioned programme library and spreadsheet-style programme builder. |
 | `#/trainer/calendar` | Upcoming sessions derived from active programme assignments. |
+| `#/trainer/library` | Personal reusable exercises followed by the read-only openGym catalogue. |
 
 The builder keeps each week independent. A trainer can start with a blank week or duplicate an
 existing one, add any number of AM/PM sessions, enter exercises continuously in the last blank row,
 reorder rows, and combine selected exercises into a superset. The right-side athlete preview is
 collapsible and renders the same session shape the member receives; draft-only blank rows and
 trainer-only status labels are never compiled into the member plan.
+
+The trainer exercise library uses the same synced `customEx` collection as the rest of openGym;
+there is no second trainer-only exercise database. A detailed exercise created from the Library or
+with **Complete details** in the programme builder is immediately reusable everywhere and may carry
+body-part, equipment and validated video metadata. The faster **Save name only** path deliberately
+stays inside that programme row and is labelled as pending until its details are completed.
+
+Editing a reusable personal exercise changes future selections, not rows already embedded in a
+programme or an immutable published version. Deleting it follows openGym's normal custom-exercise
+safety rules and likewise leaves existing trainer programme rows and published snapshots intact;
+their embedded name and metadata still compile into the member's ordinary session. Built-in
+catalogue exercises are always read-only. Publishing personal exercises to a gym-wide or public
+marketplace is intentionally deferred from this first web module.
 
 Programmes follow a deliberate lifecycle:
 
