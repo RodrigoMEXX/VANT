@@ -5,5 +5,12 @@ export function workspaceMode(config, preferred) {
   return preferred === 'athlete' ? 'athlete' : 'trainer'
 }
 
-export const trainerLandingPath = (config, preferred) =>
-  workspaceMode(config, preferred) === 'trainer' ? '/trainer/home' : '/home'
+// The saved profile already stays available offline. Restrict this fallback to its own drafts.
+export const hasOfflineTrainerDrafts = (config, user, sync, programs) =>
+  !config && !!user?.id && sync?.offline === true && !sync.auth && Object.keys(programs || {}).length > 0
+
+export const trainerLandingPath = (config, preferred, offlineDrafts = false) => {
+  if (preferred === 'athlete') return '/home'
+  if (offlineDrafts) return '/trainer/programs'
+  return workspaceMode(config, preferred) === 'trainer' ? '/trainer/home' : '/home'
+}

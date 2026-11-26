@@ -22,6 +22,17 @@ export function saveTrainerProgram(program) {
   return saved
 }
 
+// Assignment and updates read the immutable published copy from the server.
+export async function syncPublishedProgram() {
+  const store = useStore.getState()
+  if (!store.user) return
+  await store.pushState()
+  const { user, sync } = useStore.getState()
+  if (user?.id !== store.user.id || sync.offline || sync.auth || sync.pending || sync.held || sync.lastError) {
+    throw new Error('El programa sigue guardado en este dispositivo. Vuelve a sincronizar antes de enviarlo.')
+  }
+}
+
 const assignmentRef = raw => {
   if (!isObject(raw) || !String(raw.id || '').trim() || !String(raw.programId || '').trim()) return null
   const fields = ['id', 'programId', 'version', 'memberId', 'assignedAt', 'status', 'startDate', 'initialWeek', 'outcome']

@@ -18,6 +18,42 @@
 import crypto from 'node:crypto';
 import { stampEntry } from '../sync-stamps.js';
 
+// The trainer grid enters kg. Routine and set values in a member profile use that profile's unit.
+function programRoutineForMember(routine, unit) {
+  const installed = clone(routine);
+  if (unit !== 'lb') return installed;
+  const toPounds = kg => Math.round(kg * 2.2046226218 * 10000) / 10000;
+  for (const ex of installed.ex) {
+    if (ex.weight != null) ex.weight = toPounds(ex.weight);
+    for (const set of ex.prescribedSets || []) if (set.w != null) set.w = toPounds(set.w);
+  }
+  return installed;
+}
+
+function memberISODate(state, stamp) {
+  const date = new Date(Number.isFinite(stamp) ? stamp : Date.now());
+  const iso = date.toISOString().slice(0, 10);
+  const zone = state.reminder?.tz;
+  if (!zone) return iso;
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  } catch { return iso; }
+}
+
+function activeTrainerWeek(state, stamp) {
+  const run = state.programme;
+  if (!run?.startsOn) return 0;
+  const today = memberISODate(state, stamp);
+  if (today < run.startsOn) return 0;
+  const at = run.pausedOn && run.pausedOn < today ? run.pausedOn : today;
+  const weekStart = state.weekStart === 0 ? 0 : 1;
+  const weekOf = iso => {
+    const date = new Date(`${iso}T12:00:00Z`);
+    return +date - ((date.getUTCDay() - weekStart + 7) % 7) * 86400000;
+  };
+  return Math.max(Number(run.appliedWeek) || 0, 1 + Math.round((weekOf(at) - weekOf(run.startedOn)) / 604800000));
+}
+
 export class OpError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
@@ -281,7 +317,7 @@ export function applyOps(S, ops, { by, t, rand = crypto.randomBytes } = {}) {
           if (!isMap(routine) || !idOk(routine.id) || !Array.isArray(routine.ex)) throw bad('bad compiled routine');
           const before = snapshot(S, 'routines', routine.id);
           rec.inverse.push({ list: 'routines', key: routine.id, value: before });
-          putEntry(S, 'routines', routine.id, { ...clone(routine), ...(label ? { _by: label } : {}) }, t);
+          putEntry(S, 'routines', routine.id, { ...programRoutineForMember(routine, S.unit), ...(label ? { _by: label } : {}) }, t);
           rec.touched.push({ list: 'routines', key: routine.id });
         }
         if (!isMap(S.programmes)) S.programmes = {};
@@ -295,11 +331,14 @@ export function applyOps(S, ops, { by, t, rand = crypto.randomBytes } = {}) {
           rec.touched.push({ list: 'setting', key });
         }
         const initial = Math.max(1, Math.min(bundle.programme.weeks?.length || 1, Math.round(Number(bundle.run.initialWeek) || 1)));
-        S.programme = { ...clone(bundle.run), saved };
-        S.week = clone(bundle.programme.weeks?.[initial - 1]?.days || bundle.programme.days || {});
-        S.scheduleMode = 'week';
-        S.rotation = null;
-        S.queue = null;
+        const pending = bundle.run.startsOn && memberISODate(S, t) < bundle.run.startsOn;
+        S.programme = { ...clone(bundle.run), ...(pending ? { appliedWeek: 0 } : {}), saved };
+        if (!pending) {
+          S.week = clone(bundle.programme.weeks?.[initial - 1]?.days || bundle.programme.days || {});
+          S.scheduleMode = 'week';
+          S.rotation = null;
+          S.queue = null;
+        }
         rec.summary = { kind: o.op, name: bundle.programme.name, id: programmeId };
         break;
       }
@@ -312,6 +351,20 @@ export function applyOps(S, ops, { by, t, rand = crypto.randomBytes } = {}) {
           throw new OpError(409, 'stale-version', 'the member no longer has that programme version');
         }
         const effective = Math.max(1, Math.round(Number(update.effectiveWeek) || 1));
+        if (S.programme?.id === update.programmeId && (
+          effective < Number(S.programme.appliedWeek) || effective <= activeTrainerWeek(S, t)
+        )) {
+          throw new OpError(409, 'past-week', 'the member has already started that week');
+        }
+        const replacing = new Set([...update.removeRoutineIds, ...update.routines.map(routine => routine?.id)].filter(Boolean));
+        const usesReplacedRoutine = workout => workout && (
+          replacing.has(workout.routineId) ||
+          (Array.isArray(workout.routineIds) && workout.routineIds.some(id => replacing.has(id))) ||
+          (Array.isArray(workout.entries) && workout.entries.some(entry => replacing.has(entry?.rid)))
+        );
+        if ((Array.isArray(S.workouts) && S.workouts.some(usesReplacedRoutine)) || usesReplacedRoutine(S.active)) {
+          throw new OpError(409, 'completed-session', 'the member has already started or logged a session in this update');
+        }
         const mergedWeeks = clone(Array.isArray(current.weeks) ? current.weeks : []);
         for (let index = effective - 1; index < update.weekCount; index++) {
           if (update.programme.weeks?.[index]) mergedWeeks[index] = clone(update.programme.weeks[index]);
@@ -337,7 +390,7 @@ export function applyOps(S, ops, { by, t, rand = crypto.randomBytes } = {}) {
           if (!isMap(routine) || !idOk(routine.id) || !Array.isArray(routine.ex)) throw bad('bad routine in program update');
           const before = snapshot(S, 'routines', routine.id);
           rec.inverse.push({ list: 'routines', key: routine.id, value: before });
-          putEntry(S, 'routines', routine.id, { ...clone(routine), ...(label ? { _by: label } : {}) }, t);
+          putEntry(S, 'routines', routine.id, { ...programRoutineForMember(routine, S.unit), ...(label ? { _by: label } : {}) }, t);
           rec.touched.push({ list: 'routines', key: routine.id });
         }
 

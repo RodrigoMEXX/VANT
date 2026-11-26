@@ -1,12 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { uid } from '../../lib/format.js'
+import { trainerProgrammeRow } from '../library/model.js'
 import ExerciseAutocomplete, { matchingExercises } from './ExerciseAutocomplete.jsx'
 import { exerciseGroupLabels } from './AthletePreview.jsx'
 import { parseExercisePaste } from './paste.js'
+import { DOSE_LABELS, EXERCISE_KINDS, distanceWithUnit, doseFields, exerciseKind } from './dosage.js'
+import VariableSets from './VariableSets.jsx'
 
 const COLUMNS = ['name', 'sets', 'reps', 'load', 'rir', 'restSec', 'note']
-const defaults = row => ({ sets: 3, reps: 10, rir: 2, ...row, id: row.id || uid() })
-const exerciseName = exercise => exercise?.n || exercise?.name || ''
+const GRID_FIELDS = ['reps', 'duration', 'distance', 'distanceUnit', 'load', 'speed', 'intensityPct', 'velocityLossPct', 'rir', 'rpe', 'restSec']
+const defaults = row => {
+  const kind = exerciseKind(row)
+  const dose = kind === 'strength' ? { reps: 10, rir: 2 } : kind === 'sprint' ? { reps: 1 } : {}
+  return { sets: ['running', 'cardio'].includes(kind) ? 1 : 3, ...dose, ...row, kind, id: row.id || uid() }
+}
 const videoOf = exercise => exercise?.video || exercise?.gif || exercise?.url || ''
 
 export function reorderExerciseRows(rows, fromId, toId) {
@@ -14,13 +21,17 @@ export function reorderExerciseRows(rows, fromId, toId) {
 }
 
 export function reorderExerciseBlock(rows, selectedIds, targetId) {
-  const selected = selectedIds instanceof Set ? selectedIds : new Set(selectedIds || [])
+  const selected = new Set(selectedIds || [])
+  const circuits = new Set(rows.filter(row => row.groupKind === 'circuit' && selected.has(row.id)).map(row => row.group))
+  for (const row of rows) if (circuits.has(row.group)) selected.add(row.id)
   const picked = rows.filter(row => selected.has(row.id))
   const first = rows.findIndex(row => selected.has(row.id))
   const target = rows.findIndex(row => row.id === targetId)
   if (!picked.length || first < 0 || target < 0 || selected.has(targetId)) return rows
   const remaining = rows.filter(row => !selected.has(row.id))
-  const targetInRemaining = remaining.findIndex(row => row.id === targetId)
+  const targetRow = rows[target]
+  const isTarget = row => targetRow.groupKind === 'circuit' ? row.group === targetRow.group : row.id === targetId
+  const targetInRemaining = target > first ? remaining.findLastIndex(isTarget) : remaining.findIndex(isTarget)
   const insertAt = target > first ? targetInRemaining + 1 : targetInRemaining
   return [...remaining.slice(0, insertAt), ...picked, ...remaining.slice(insertAt)]
 }
@@ -30,11 +41,11 @@ const withoutOrphanGroups = rows => {
   for (const row of rows) if (row.group) counts.set(row.group, (counts.get(row.group) || 0) + 1)
   return rows.map(row => {
     if (!row.group || counts.get(row.group) > 1) return row
-    const next = { ...row }
-    delete next.group
-    return next
+    return ungroup(row)
   })
 }
+
+const ungroup = ({ group: _group, groupKind: _kind, ...row }) => row
 
 export function cloneExerciseSelection(rows, selectedIds, makeId = () => uid()) {
   const selected = selectedIds instanceof Set ? selectedIds : new Set(selectedIds || [])
@@ -44,11 +55,11 @@ export function cloneExerciseSelection(rows, selectedIds, makeId = () => uid()) 
   for (const row of picked) if (row.group) groupCounts.set(row.group, (groupCounts.get(row.group) || 0) + 1)
   const copiedGroups = new Map()
   return picked.map(row => {
-    const copy = { ...row, id: makeId(row.id, 'exercise') }
+    const copy = { ...row, id: makeId(row.id, 'exercise'), ...(row.variableSets ? { variableSets: row.variableSets.map(set => ({ ...set })) } : {}) }
     if (row.group && groupCounts.get(row.group) > 1) {
       if (!copiedGroups.has(row.group)) copiedGroups.set(row.group, makeId(row.group, 'group'))
       copy.group = copiedGroups.get(row.group)
-    } else delete copy.group
+    } else return ungroup(copy)
     return copy
   })
 }
@@ -57,16 +68,19 @@ export function copyExerciseRows(rows, selectedIds, makeId = () => uid()) {
   const selected = selectedIds instanceof Set ? selectedIds : new Set(selectedIds || [])
   const copies = cloneExerciseSelection(rows, selected, makeId)
   if (!copies.length) return rows
-  const insertAt = Math.max(...rows.map((row, index) => selected.has(row.id) ? index : -1)) + 1
+  const last = rows.findLastIndex(row => selected.has(row.id))
+  const anchor = rows[last]
+  const insertAt = (anchor.groupKind === 'circuit' ? rows.findLastIndex(row => row.group === anchor.group) : last) + 1
   return [...rows.slice(0, insertAt), ...copies, ...rows.slice(insertAt)]
 }
 
-export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateReusable }) {
+export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateReusable, onOpenExercise }) {
   const [query, setQuery] = useState('')
   const [closed, setClosed] = useState(false)
   const [activeMatch, setActiveMatch] = useState(-1)
   const [focusBlank, setFocusBlank] = useState(false)
   const [selected, setSelected] = useState(() => new Set())
+  const [variableRowId, setVariableRowId] = useState(null)
   const blankRef = useRef(null)
   const pressRef = useRef(null)
   const sweepRef = useRef(false)
@@ -76,6 +90,10 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
   const suppressClickRef = useRef(false)
   const matches = useMemo(() => matchingExercises(catalogue, query), [catalogue, query])
   const groupLabels = useMemo(() => exerciseGroupLabels(exercises), [exercises])
+  const catalogueById = useMemo(() => new Map((catalogue || []).map(exercise => [String(exercise.id), exercise])), [catalogue])
+  const rows = exercises.map(row => ({ ...row, kind: exerciseKind(row, catalogueById.get(row.exerciseId)) }))
+  const shownFields = GRID_FIELDS.filter(field => (rows.length ? rows : [{ kind: 'strength' }]).some(row => doseFields(row.kind).includes(field)))
+  const variableRow = rows.find(row => row.id === variableRowId)
 
   useEffect(() => {
     const live = new Set(exercises.map(row => row.id))
@@ -97,18 +115,21 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     setActiveMatch(-1)
     setFocusBlank(true)
   }
-  const addCatalogue = exercise => add({
-    exerciseId: exercise.id,
-    name: exerciseName(exercise),
-    ...(videoOf(exercise) ? { video: videoOf(exercise) } : {}),
-  })
+  const addCatalogue = exercise => {
+    const row = trainerProgrammeRow(exercise, uid())
+    add({ ...row, kind: exerciseKind(row, exercise) })
+  }
   const addFast = () => add({ name: query.trim(), pending: true, personal: true })
   const addDetailed = () => {
     const name = query.trim()
     if (!name || !onCreateReusable) return
     onCreateReusable(name, row => { if (row) add(row) })
   }
-  const update = (index, key, value) => onChange(exercises.map((row, at) => at === index ? { ...row, [key]: value } : row))
+  const editRow = (index, edit) => onChange(exercises.map((row, at) => at === index ? edit(row) : row))
+  const update = (index, key, value) => editRow(index, row => ({
+    ...row, [key]: value,
+    ...(key !== 'name' && rows[index].kind !== 'strength' ? { kind: rows[index].kind } : {}),
+  }))
   const changeSelection = updater => {
     const next = updater(selectedRef.current)
     selectedRef.current = next
@@ -136,37 +157,35 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     onChange(withoutOrphanGroups(exercises.filter(row => !selectedRef.current.has(row.id))))
     clearSelection()
   }
-  const groupSelected = () => {
+  const groupSelected = (kind) => {
     if (selected.size < 2) return
     const group = `sg-${uid()}`
-    const picked = exercises.filter(row => selected.has(row.id)).map(row => ({ ...row, group }))
-    const replacedGroups = new Set(picked.map(row => exercises.find(item => item.id === row.id)?.group).filter(Boolean))
-    const source = exercises.map(row => {
-      if (selected.has(row.id) || !row.group || !replacedGroups.has(row.group)) return row
-      const next = { ...row }
-      delete next.group
-      return next
-    })
-    const next = []
-    let inserted = false
-    for (const row of source) {
-      if (selected.has(row.id)) {
-        if (!inserted) { next.push(...picked); inserted = true }
-      } else next.push(row)
-    }
-    onChange(next)
+    const picked = rows.filter(row => selected.has(row.id)).map(row => ({ ...ungroup(row), group, ...(kind === 'circuit' ? { groupKind: kind } : {}) }))
+    const first = exercises.findIndex(row => selected.has(row.id))
+    const previousGroup = exercises[first]?.group
+    const anchor = previousGroup ? exercises.findIndex(row => row.group === previousGroup) : first
+    const next = [...exercises.slice(0, anchor), ...picked, ...exercises.slice(anchor).filter(row => !selected.has(row.id))]
+    onChange(withoutOrphanGroups(next))
   }
   const ungroupSelected = () => onChange(withoutOrphanGroups(exercises.map(row => {
     if (!selected.has(row.id) || !row.group) return row
-    const next = { ...row }
-    delete next.group
-    return next
+    return ungroup(row)
   })))
+  const saveVariableSets = series => {
+    const at = rows.findIndex(row => row.id === variableRowId)
+    if (at >= 0) editRow(at, row => {
+      const { variableSets: _previous, ...base } = row
+      return series ? { ...base, kind: rows[at].kind, sets: series.length, variableSets: series } : base
+    })
+    setVariableRowId(null)
+  }
   const moveFocus = (event, direction) => {
-    event.preventDefault()
     const fields = [...event.currentTarget.closest('.tr-exercise-grid').querySelectorAll('[data-grid-input]')]
     const at = fields.indexOf(event.currentTarget)
-    fields[Math.max(0, Math.min(fields.length - 1, at + direction))]?.focus()
+    const next = fields[at + direction]
+    if (event.key === 'Tab' && !next) return
+    event.preventDefault()
+    next?.focus()
   }
   const moveGridFocus = (event, rowDelta, columnDelta) => {
     event.preventDefault()
@@ -178,12 +197,15 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     const columnIndex = fields.indexOf(event.currentTarget)
     const targetRow = rows[Math.max(0, Math.min(rows.length - 1, rowIndex + rowDelta))]
     const targetFields = [...targetRow.querySelectorAll('[data-grid-input]')]
-    const targetColumn = rowDelta ? Math.min(columnIndex, targetFields.length - 1) : Math.max(0, Math.min(targetFields.length - 1, columnIndex + columnDelta))
-    targetFields[targetColumn]?.focus()
+    const sameField = rowDelta && targetFields.find(field => field.dataset.field === event.currentTarget.dataset.field)
+    const targetColumn = Math.max(0, Math.min(targetFields.length - 1, columnIndex + columnDelta))
+    const targetField = sameField || targetFields[targetColumn]
+    targetField?.focus()
   }
   const onFieldKeyDown = event => {
     if (event.key === 'Enter') moveFocus(event, event.shiftKey ? -1 : 1)
     else if (event.key === 'Tab') moveFocus(event, event.shiftKey ? -1 : 1)
+    else if (event.currentTarget.tagName === 'SELECT') return
     else if (event.key === 'ArrowUp') moveGridFocus(event, -1, 0)
     else if (event.key === 'ArrowDown') moveGridFocus(event, 1, 0)
     else if (event.key === 'ArrowLeft') moveGridFocus(event, 0, -1)
@@ -290,15 +312,18 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
         <strong>{selected.size} {selected.size === 1 ? 'seleccionado' : 'seleccionados'}</strong>
         <button type="button" data-action="copy-exercises" onClick={copySelected}>Copiar</button>
         <button type="button" data-action="delete-exercises" className="danger" onClick={deleteSelected}>Eliminar</button>
-        <button type="button" data-action="group-exercises" disabled={selected.size < 2} onClick={groupSelected}>Crear superserie</button>
-        <button type="button" data-action="ungroup-exercises" onClick={ungroupSelected}>Quitar superserie</button>
+        <button type="button" data-action="group-exercises" disabled={selected.size < 2} onClick={() => groupSelected('superset')}>Crear superserie</button>
+        <button type="button" data-action="create-circuit" disabled={selected.size < 2} onClick={() => groupSelected('circuit')}>Crear circuito</button>
+        <button type="button" data-action="variable-sets" disabled={selected.size !== 1} onClick={() => setVariableRowId([...selected][0])}>Series variables</button>
+        <button type="button" data-action="ungroup-exercises" onClick={ungroupSelected}>{rows.some(row => selected.has(row.id) && row.groupKind === 'circuit') ? 'Quitar agrupación' : 'Quitar superserie'}</button>
         <button type="button" data-action="clear-selection" onClick={clearSelection}>Cancelar</button>
       </div>}
-      <table>
-        <thead><tr><th>Ejercicio</th><th>Series</th><th>Reps</th><th>Carga</th><th>RIR</th><th>Descanso</th><th>Notas</th></tr></thead>
+      <table className="tr-dose-table" style={{ '--tr-dose-width': `${940 + Math.max(0, shownFields.length - 4) * 85}px` }}>
+        <thead><tr><th>Ejercicio</th><th>Series</th>{shownFields.map(field => <th key={field}>{DOSE_LABELS[field]}</th>)}<th>Notas</th></tr></thead>
         <tbody>
-          {exercises.map((row, index) => (
+          {rows.map((row, index) => (
             <tr key={row.id} data-exercise-row={row.id} data-selected={selected.has(row.id) || undefined} aria-selected={selected.has(row.id)}
+              data-circuit={row.groupKind === 'circuit' || undefined} data-circuit-tone={row.groupKind === 'circuit' ? Number(groupLabels.get(row.id)?.split(' ').at(-1)) % 3 : undefined}
               draggable={selected.has(row.id)}
               onDragStart={event => dragStart(event, row.id)} onDragEnd={() => { dragRef.current = null }}
               onDragOver={event => event.preventDefault()}
@@ -314,12 +339,34 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
                   {groupLabels.has(row.id) && <span className="tr-group-badge">{groupLabels.get(row.id)}</span>}
                   <input data-grid-input data-field="name" value={row.name || ''} onInput={event => update(index, 'name', event.currentTarget.value)} onKeyDown={onFieldKeyDown} />
                   {row.pending && <span className="tr-pending-badge">Ficha pendiente</span>}
-                  {videoOf(row) && <button type="button" className="tr-play" aria-label={`Reproducir ${row.name}`}>▶</button>}
+                  {videoOf(row) && <button type="button" className="tr-play" aria-label={`Reproducir ${row.name}`}
+                    onClick={() => onOpenExercise?.(catalogueById.get(row.exerciseId) || { id: row.exerciseId || row.id, n: row.name, gif: row.video, custom: true })}>▶</button>}
+                  <select className="tr-kind-select" data-field="kind" aria-label={`Tipo de ejercicio · ${row.name}`} value={row.kind}
+                    onChange={event => {
+                      const kind = event.target.value
+                      editRow(index, current => ({
+                        ...(kind !== 'running' && rows[index].kind === 'running' ? distanceWithUnit(current, 'm') : current),
+                        kind,
+                      }))
+                    }}>
+                    {Object.entries(EXERCISE_KINDS).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+                  </select>
                 </div>
               </td>
-              {['sets', 'reps', 'load', 'rir', 'restSec'].map(field => (
-                <td key={field} data-label={field}><input data-grid-input data-field={field} type="number" value={row[field] ?? ''} onInput={event => update(index, field, event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /></td>
-              ))}
+              {['sets', ...shownFields].map(field => {
+                const label = DOSE_LABELS[field] + (field === 'distance' ? ` (${row.kind === 'running' ? row.distanceUnit || 'm' : 'm'})` : '')
+                if (field !== 'sets' && !doseFields(row.kind).includes(field)) return <td key={field} data-inactive="true" aria-hidden="true" />
+                if (field === 'distanceUnit') return <td key={field} data-label={label}>
+                  <select data-grid-input data-field={field} aria-label={label} value={row.distanceUnit || 'm'}
+                    onChange={event => { const unit = event.target.value; editRow(index, current => distanceWithUnit(current, unit)) }}
+                    onKeyDown={onFieldKeyDown}><option value="m">m</option><option value="km">km</option></select>
+                </td>
+                if (row.variableSets) return <td key={field} data-label={label}>
+                  {field === 'sets' && <button type="button" className="tr-variable-link" onClick={() => setVariableRowId(row.id)}>{row.variableSets.length} variables</button>}
+                </td>
+                return <td key={field} data-label={label}><input data-grid-input data-field={field} type="number" step="any" min={0} aria-label={label}
+                  value={row[field] ?? ''} onInput={event => update(index, field, event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /></td>
+              })}
               <td data-label="Notas" className="tr-exercise-note"><input data-grid-input data-field="note" value={row.note || ''} onInput={event => update(index, 'note', event.currentTarget.value)} onKeyDown={onFieldKeyDown} /></td>
             </tr>
           ))}
@@ -332,10 +379,12 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
               <ExerciseAutocomplete exercises={catalogue} query={query} open={!!query.trim() && !closed} activeIndex={activeMatch} onActiveIndex={setActiveMatch}
                 onSelect={addCatalogue} onFastSave={addFast} onComplete={addDetailed} />
             </td>
-            {COLUMNS.slice(1).map(field => <td key={field} aria-hidden="true" />)}
+            {['sets', ...shownFields, 'note'].map(field => <td key={field} aria-hidden="true" />)}
           </tr>
         </tbody>
       </table>
+      {variableRow && <VariableSets key={`${variableRow.id}:${variableRow.kind}:${variableRow.distanceUnit}`} row={variableRow}
+        onSave={saveVariableSets} onClose={() => setVariableRowId(null)} />}
     </div>
   )
 }

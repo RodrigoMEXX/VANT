@@ -35,7 +35,7 @@ function harness({ rateLimited = false } = {}) {
       if (id === 'bad') throw new OpError(409, 'bad-profile', 'profile cannot be updated');
       const current = states.get(id);
       if (!current) throw new OpError(409, 'not-synced', 'profile has not synced');
-      const result = fn(current, 1000 + serial++);
+      const result = fn(current, Date.parse('2026-11-09T12:00:00Z') + serial++);
       states.set(id, current);
       return result;
     },
@@ -106,7 +106,7 @@ test('programme assignment applies or suggests per member, hides strangers, surv
   assert.equal(JSON.stringify(manifest).includes('Ana'), false);
   assert.equal(JSON.stringify(manifest).includes('Semana de entrada'), false);
 
-  applyRestores(applied, h.undos[0].inverse, { t: 9000 });
+  applyRestores(applied, h.undos[0].inverse, { t: Date.parse('2026-11-09T12:01:00Z') });
   assert.equal(applied.routines.length, 0);
   assert.equal(applied.programme, null);
   assert.deepEqual(applied.week, {});

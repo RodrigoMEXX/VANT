@@ -44,7 +44,19 @@ const STRING_FIELDS = { note: 500, tempo: 40, group: 40, muscle: 80, equipment: 
 const NUMBER_FIELDS = {
   sets: [1, 20, true], reps: [0, 999, true], load: [0, 2000], pct1rm: [0, 150], rpe: [1, 10], rir: [0, 10, true], restSec: [0, 3600, true],
   distance: [0, 1e7], duration: [0, 86400], pace: [0, 1e5], speed: [0, 500], watts: [0, 5000], height: [0, 1000],
+  intensityPct: [0, 100], velocityLossPct: [0, 100],
 };
+
+function cleanDose(raw, { set = false } = {}) {
+  const out = {};
+  for (const [key, [min, max, whole]] of Object.entries(NUMBER_FIELDS)) {
+    if (set && key === 'sets') continue;
+    if (set && raw[key] === null) { out[key] = null; continue; }
+    const value = whole ? integer(raw[key], min, max) : number(raw[key], min, max);
+    if (value != null) out[key] = value;
+  }
+  return out;
+}
 
 function cleanExercise(raw) {
   if (!isMap(raw)) throw bad('every exercise row must be an object');
@@ -58,9 +70,22 @@ function cleanExercise(raw) {
     const value = text(raw[key], max);
     if (value) out[key] = value;
   }
-  for (const [key, [min, max, whole]] of Object.entries(NUMBER_FIELDS)) {
-    const value = whole ? integer(raw[key], min, max) : number(raw[key], min, max);
-    if (value != null) out[key] = value;
+  Object.assign(out, cleanDose(raw));
+  if (['strength', 'isometric', 'sprint', 'running', 'distance', 'cardio'].includes(raw.kind)) out.kind = raw.kind;
+  if (out.kind === 'running' && out.distance > (raw.distanceUnit === 'km' ? 10000 : 1e7)) out.distance = 10000;
+  if (out.kind === 'running' && ['m', 'km'].includes(raw.distanceUnit)) out.distanceUnit = raw.distanceUnit;
+  if (out.group && raw.groupKind === 'circuit') out.groupKind = 'circuit';
+  if (raw.variableSets != null) {
+    if (!Array.isArray(raw.variableSets) || raw.variableSets.length > 20 || !raw.variableSets.every(isMap)) {
+      throw bad('variable series must contain at most 20 set objects');
+    }
+    if (raw.variableSets.length) {
+      out.variableSets = raw.variableSets.map(set => cleanDose(set, { set: true }));
+      if (out.distanceUnit === 'km') for (const set of out.variableSets) {
+        if (set.distance > 10000) set.distance = 10000;
+      }
+      out.sets = out.variableSets.length;
+    }
   }
   const video = safeVideo(raw.video);
   if (video) out.video = video;

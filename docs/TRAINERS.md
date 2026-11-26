@@ -207,6 +207,7 @@ A trainer lands in the dedicated workspace instead of the member Home screen. It
 | `#/trainer/athletes` | Connected clients and the information each client consented to share. |
 | `#/trainer/programs` | Versioned programme library and spreadsheet-style programme builder. |
 | `#/trainer/calendar` | Upcoming sessions derived from active programme assignments. |
+| `#/trainer/settings` | Shortcuts to the existing account, appearance and sharing settings. |
 | `#/trainer/library` | The original openGym Exercises screen, reused directly inside the trainer workspace. |
 
 The builder keeps each week independent. A trainer can start with a blank week or duplicate an
@@ -214,6 +215,15 @@ existing one, add any number of AM/PM sessions, enter exercises continuously in 
 reorder rows, and combine selected exercises into a superset. The right-side athlete preview is
 collapsible and renders the same session shape the member receives; draft-only blank rows and
 trainer-only status labels are never compiled into the member plan.
+
+The exercise type controls the spreadsheet fields. Holds use seconds, optional load and RPE.
+Sprints can combine repetitions and metres with load, intensity and velocity loss. A running row
+can switch between metres and kilometres without changing its distance. The builder enters loads
+in kg and assigns them in the member's weight unit. Select one exercise and choose **Series
+variables** to specify each set separately. Select two or more exercises and choose **Crear
+circuito** to group coloured stations. The native circuit player follows each station's own set
+count and rest. Targets for effort and sprint intensity are shown as guidance during training and
+are not recorded as perceived exertion.
 
 The trainer route renders openGym's original `views/Library.jsx` component directly; it does not
 maintain a trainer-specific copy of the screen or a second exercise database. A detailed exercise created from the Library or
@@ -236,6 +246,11 @@ Programmes follow a deliberate lifecycle:
    applies or suggests the programme according to each client's current `plans` consent.
 4. **Publish changes:** creates a new version and offers it only for future weeks of active
    assignments. Completed training and earlier weeks are never rewritten.
+
+If the PWA has already loaded on a signed-in trainer's device, their existing local drafts can
+reopen when the server is unavailable. Assignment and update actions require a synced published
+version and an active connection. Keep future weeks on the future side of the effective week
+when reordering weeks in a programme clients are already using.
 
 The current programme boundary is the first schema used by this workspace: `{ id, name, version,
 weeks[] }`, with each week containing `{ id, sessions[] }` and each session containing its weekday,

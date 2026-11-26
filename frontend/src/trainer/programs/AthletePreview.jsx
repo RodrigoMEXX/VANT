@@ -1,3 +1,5 @@
+import { describeDose, exerciseKind } from './dosage.js'
+
 const videoOf = exercise => exercise?.video || exercise?.gif || exercise?.url || ''
 
 const groupLetter = index => {
@@ -17,8 +19,14 @@ export function exerciseGroupLabels(exercises = []) {
   const groups = new Map()
   const positions = new Map()
   const labels = new Map()
+  const circuits = new Map()
   for (const exercise of exercises) {
     if (!exercise?.group || counts.get(exercise.group) < 2) continue
+    if (exercise.groupKind === 'circuit') {
+      if (!circuits.has(exercise.group)) circuits.set(exercise.group, circuits.size + 1)
+      labels.set(exercise.id, `Circuito ${circuits.get(exercise.group)}`)
+      continue
+    }
     if (!groups.has(exercise.group)) groups.set(exercise.group, groupLetter(groups.size))
     const position = (positions.get(exercise.group) || 0) + 1
     positions.set(exercise.group, position)
@@ -49,24 +57,28 @@ export default function AthletePreview({ weekNumber, session, onClose }) {
           {session && <p>Semana {weekNumber} · Día {session.weekday} · {session.slot === 'custom' ? (session.slotLabel || 'Sesión') : session.slot}</p>}
         </header>
         <div className="tr-preview-body">
-          {exercises.length ? exercises.map((exercise, index) => (
+          {exercises.length ? exercises.map((exercise, index) => {
+            const adaptive = exerciseKind(exercise) !== 'strength' || !!exercise.variableSets
+            return (
             <article className="tr-preview-exercise" key={exercise.id || `${exercise.name}-${index}`}>
               <header>
-                <span className="tr-preview-number">{index + 1}</span>
+                {exercise.groupKind !== 'circuit' && <span className="tr-preview-number">{index + 1}</span>}
                 {groupLabels.has(exercise.id) && <span className="tr-preview-group">{groupLabels.get(exercise.id)}</span>}
                 <h3>{exercise.name || 'Ejercicio'}</h3>
                 {videoOf(exercise) && <button type="button" className="tr-preview-play" aria-label={`Reproducir ${exercise.name}`} disabled>▶</button>}
               </header>
-              <p className="tr-preview-prescription">{prescription(exercise)}</p>
+              <p className="tr-preview-prescription">{exercise.variableSets ? `${exercise.variableSets.length} series variables` : adaptive ? describeDose(exercise) : prescription(exercise)}</p>
               {exercise.note && <p className="tr-preview-note">{exercise.note}</p>}
-              <div className="tr-preview-set-head"><span>Serie</span><span>Reps</span><span>Carga</span></div>
+              {adaptive ? exercise.variableSets?.map((set, setIndex) => (
+                <div className="tr-preview-set tr-preview-dose" key={setIndex}><span>{setIndex + 1}</span><span>{describeDose(exercise, set) || '–'}</span></div>
+              )) : <><div className="tr-preview-set-head"><span>Serie</span><span>Reps</span><span>Carga</span></div>
               {Array.from({ length: Math.min(Math.max(Number(exercise.sets) || 1, 1), 6) }, (_, setIndex) => (
                 <div className="tr-preview-set" key={setIndex}>
                   <span>{setIndex + 1}</span><span>{exercise.reps ?? '–'}</span><span>{exercise.load ?? '–'}</span>
                 </div>
-              ))}
+              ))}</>}
             </article>
-          )) : <div className="tr-preview-empty">
+          )}) : <div className="tr-preview-empty">
             <span aria-hidden="true">＋</span>
             <strong>Aún no hay ejercicios en esta sesión</strong>
             <p>Cuando los añadas a la cuadrícula aparecerán aquí, tal como los verá el cliente.</p>

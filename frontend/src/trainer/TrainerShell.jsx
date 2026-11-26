@@ -1,4 +1,5 @@
-import { Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { t } from '../lib/i18n.js'
 import { showsDashboard } from '../lib/trainer-api.js'
 import { useStore } from '../store/useStore.js'
@@ -7,6 +8,7 @@ import ProgramList from './programs/ProgramList.jsx'
 import ProgramEditor from './programs/ProgramEditor.jsx'
 import TrainerCalendar from './calendar/TrainerCalendar.jsx'
 import Library from '../views/Library.jsx'
+import { hasOfflineTrainerDrafts } from './workspace.js'
 import './trainer.css'
 
 const NAV = [
@@ -21,10 +23,26 @@ const NAV = [
 export default function TrainerShell() {
   const config = useStore(state => state.config)
   const update = useStore(state => state.update)
+  const user = useStore(state => state.user)
+  const sync = useStore(state => state.sync)
+  const programs = useStore(state => state.S.trainerPrograms)
+  const refreshConfig = useStore(state => state.refreshConfig)
+  const location = useLocation()
   const navigate = useNavigate()
 
-  if (!config) return <p className="muted small tr-pad">{t('Loading…')}</p>
-  if (!showsDashboard(config)) return <Navigate to="/home" replace />
+  useEffect(() => {
+    if (!user || !refreshConfig) return
+    const refresh = () => { refreshConfig() }
+    if (!config && sync?.offline === false) refresh()
+    window.addEventListener('online', refresh)
+    return () => window.removeEventListener('online', refresh)
+  }, [config, sync?.offline, user, refreshConfig])
+
+  const offlineDrafts = hasOfflineTrainerDrafts(config, user, sync, programs)
+  if (offlineDrafts && !/^\/trainer\/programs(?:\/[^/]+)?\/?$/.test(location.pathname)) return <Navigate to="/trainer/programs" replace />
+  const navItems = offlineDrafts ? NAV.filter(([to]) => to === '/trainer/programs') : NAV
+  if (!config && !offlineDrafts) return <p className="muted small tr-pad">{t('Loading…')}</p>
+  if (!offlineDrafts && !showsDashboard(config)) return <Navigate to="/home" replace />
 
   const openAthleteWorkspace = () => {
     update(state => { state.workspaceMode = 'athlete' })
@@ -39,7 +57,7 @@ export default function TrainerShell() {
           <span>{t('Workspace')}</span>
         </div>
         <nav className="trainer-nav" aria-label={t('Trainer')}>
-          {NAV.map(([to, label]) => (
+          {navItems.map(([to, label]) => (
             <NavLink key={to} to={to} className={({ isActive }) => isActive ? 'active' : ''}>
               {t(label)}
             </NavLink>
@@ -65,6 +83,17 @@ function ProgramEditorRoute() {
   return <ProgramEditor programId={id} />
 }
 
+function TrainerSettings() {
+  return <main className="trainer-home">
+    <h1>{t('Settings')}</h1>
+    <div className="trainer-attention-list">
+      <Link to="/settings/account">{t('Account')}</Link>
+      <Link to="/settings/look">{t('Look & Home')}</Link>
+      <Link to="/settings/trainer">{t('Trainer & gym')}</Link>
+    </div>
+  </main>
+}
+
 export function TrainerWorkspaceRoutes({ TrainerView }) {
   const Athletes = TrainerView || (() => <TrainerSection title="Athletes" />)
   return (
@@ -78,7 +107,7 @@ export function TrainerWorkspaceRoutes({ TrainerView }) {
         <Route path="programs/:id" element={<ProgramEditorRoute />} />
         <Route path="calendar" element={<TrainerCalendar />} />
         <Route path="library" element={<Library />} />
-        <Route path="settings" element={<TrainerSection title="Settings" />} />
+        <Route path="settings" element={<TrainerSettings />} />
         <Route path="m/:id" element={<LegacyMemberRedirect />} />
       </Route>
     </Routes>

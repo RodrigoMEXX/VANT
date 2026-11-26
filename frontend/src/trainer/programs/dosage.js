@@ -1,0 +1,69 @@
+import { isCardio, isDistanceEx, isHold } from '../../lib/exercises.js'
+
+export const EXERCISE_KINDS = {
+  strength: 'Fuerza',
+  isometric: 'Isométrico',
+  sprint: 'Sprint',
+  running: 'Running',
+  distance: 'Por distancia',
+  cardio: 'Cardio',
+}
+
+export const DOSE_LABELS = {
+  sets: 'Series', reps: 'Reps', duration: 'Duración (s)', distance: 'Distancia',
+  distanceUnit: 'Unidad', load: 'Carga (kg)', intensityPct: 'Intensidad (%)',
+  velocityLossPct: 'Pérdida de velocidad (%)', rir: 'RIR', rpe: 'RPE', restSec: 'Descanso (s)', speed: 'Velocidad',
+}
+
+const fields = {
+  strength: ['reps', 'load', 'rir', 'restSec'],
+  isometric: ['duration', 'load', 'rpe', 'restSec'],
+  sprint: ['reps', 'distance', 'load', 'intensityPct', 'velocityLossPct', 'restSec'],
+  running: ['distance', 'distanceUnit', 'rpe', 'restSec'],
+  distance: ['distance', 'load', 'rpe', 'restSec'],
+  cardio: ['duration', 'speed', 'rpe', 'restSec'],
+}
+
+export const doseFields = kind => fields[kind] ?? fields.strength
+
+export function exerciseKind(row, exercise) {
+  if (Object.hasOwn(EXERCISE_KINDS, row.kind || '')) return row.kind
+  const name = [row.name, exercise?.n].filter(Boolean).join(' ').toLowerCase()
+  if (row.mode === 'time' || isHold(exercise) || isHold(row.exerciseId) || /\b(?:isom[ée]tric\w*|planks?|planchas?|wall sit)\b/i.test(name)) return 'isometric'
+  if (/\b(?:sprints?|aceleraci[oó]n|acceleration)\b/i.test(name)) return 'sprint'
+  if (/\b(?:run|running|jogging|trote|correr|carrera)\b/i.test(name)) return 'running'
+  if (row.mode === 'distance' || isDistanceEx(exercise) || isDistanceEx(row.exerciseId)) return 'distance'
+  if (row.mode === 'cardio' || isCardio(exercise || row.exerciseId)) return 'cardio'
+  return 'strength'
+}
+
+export function distanceWithUnit(row, unit) {
+  if ((row.distanceUnit || 'm') === unit) return row
+  const convert = value => value == null ? value : Number((unit === 'km' ? value / 1000 : value * 1000).toFixed(6))
+  return {
+    ...row,
+    distanceUnit: unit,
+    ...(row.distance != null ? { distance: convert(row.distance) } : {}),
+    ...(row.variableSets ? {
+      variableSets: row.variableSets.map(set => set.distance == null ? set : { ...set, distance: convert(set.distance) }),
+    } : {}),
+  }
+}
+
+export function describeDose(row, dose = row) {
+  const kind = exerciseKind(row)
+  const value = key => Object.hasOwn(dose, key) ? dose[key] : row[key]
+  const parts = []
+  if (dose === row && row.sets != null) parts.push(`${row.sets} series`)
+  if (doseFields(kind).includes('reps') && value('reps') != null) parts.push(`${value('reps')} reps`)
+  if (doseFields(kind).includes('duration') && value('duration') != null) parts.push(`${value('duration')} s`)
+  if (kind === 'cardio' && value('speed') != null) parts.push(`${value('speed')} velocidad`)
+  if (['sprint', 'running', 'distance'].includes(kind) && value('distance') != null) parts.push(`${value('distance')} ${kind === 'running' ? row.distanceUnit || 'm' : 'm'}`)
+  if (doseFields(kind).includes('load') && value('load') != null) parts.push(`${value('load')} kg`)
+  if (kind === 'strength' && value('rir') != null) parts.push(`RIR ${value('rir')}`)
+  if (doseFields(kind).includes('rpe') && value('rpe') != null) parts.push(`RPE ${value('rpe')}`)
+  if (kind === 'sprint' && value('intensityPct') != null) parts.push(`${value('intensityPct')} % intensidad`)
+  if (kind === 'sprint' && value('velocityLossPct') != null) parts.push(`${value('velocityLossPct')} % pérdida de velocidad`)
+  if (value('restSec') != null) parts.push(`${value('restSec')} s descanso`)
+  return parts.join(' · ')
+}

@@ -10,9 +10,11 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const state = vi.hoisted(() => ({
   config: { trainers: { on: true, roles: { trainer: true, lead: false } } },
   S: {},
+  user: null,
+  sync: {},
 }))
 vi.mock('./store/useStore.js', () => ({
-  useStore: selector => selector({ config: state.config, S: state.S, update: mut => mut(state.S) }),
+  useStore: selector => selector({ ...state, refreshConfig: async () => {}, update: mut => mut(state.S) }),
 }))
 vi.mock('./views/Library.jsx', () => ({
   default: () => <div data-original-exercise-library>Original exercise library</div>,
@@ -45,6 +47,8 @@ function render(path) {
 beforeEach(() => {
   state.config = { trainers: { on: true, roles: { trainer: true, lead: false } } }
   state.S = {}
+  state.user = null
+  state.sync = {}
   document.body.innerHTML = ''
 })
 afterEach(() => { for (const root of mounted.splice(0)) act(() => root.unmount()) })
@@ -78,5 +82,16 @@ describe('trainer workspace routes', () => {
   it('reuses the original openGym exercise library inside the trainer workspace', () => {
     const host = render('/trainer/library')
     expect(host.querySelector('[data-original-exercise-library]')).not.toBeNull()
+  })
+
+  it('opens an offline owner’s saved drafts without mounting any athlete projections', () => {
+    state.config = null
+    state.user = { id: 'coach' }
+    state.sync = { offline: true }
+    state.S = { trainerPrograms: { p1: { id: 'p1', name: 'Plan guardado', weeks: [{ id: 'w1' }] } } }
+    const host = render('/trainer/athletes')
+    expect(host.textContent).toContain('Plan guardado')
+    expect(host.textContent).not.toContain('Existing trainer athlete view')
+    expect(host.querySelector('[data-testid="location"]').textContent).toBe('/trainer/programs')
   })
 })

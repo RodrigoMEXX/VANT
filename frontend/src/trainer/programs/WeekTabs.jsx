@@ -5,6 +5,9 @@ export default function WeekTabs({
   onAdd,
   onDuplicate,
   onDelete,
+  onMove,
+  canMoveBack,
+  canMoveForward,
   addDisabled = false,
   duplicateDisabled = false,
   deleteDisabled = false,
@@ -35,6 +38,8 @@ export default function WeekTabs({
         <button type="button" className="tr-week-delete" data-action="delete-week" disabled={deleteDisabled} onClick={onDelete}>
           Eliminar semana
         </button>
+        {canMoveBack && <button type="button" onClick={() => onMove(-1)}>Adelantar semana</button>}
+        {canMoveForward && <button type="button" onClick={() => onMove(1)}>Atrasar semana</button>}
       </div>
     </div>
   )

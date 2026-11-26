@@ -4,7 +4,7 @@ import { uid } from '../../lib/format.js'
 import { useStore } from '../../store/useStore.js'
 import { useUI } from '../../store/useUI.js'
 import { getMembers, trainerError } from '../../lib/trainer-api.js'
-import { customExSheet } from '../../sheets.jsx'
+import { customExSheet, exerciseDetailSheet } from '../../sheets.jsx'
 import { trainerProgrammeRow } from '../library/model.js'
 import { createBlankTrainerWeek, duplicateTrainerWeek, MAX_PROGRAM_WEEKS } from './model.js'
 import { saveTrainerProgram } from './store.js'
@@ -13,6 +13,7 @@ import SessionCard from './SessionCard.jsx'
 import AssignProgramSheet from './AssignProgramSheet.jsx'
 import PublishUpdateSheet from './PublishUpdateSheet.jsx'
 import AthletePreview from './AthletePreview.jsx'
+import DraftLabel from './DraftLabel.jsx'
 
 const clone = value => JSON.parse(JSON.stringify(value))
 
@@ -20,6 +21,7 @@ export default function ProgramEditor({ programId }) {
   const program = useStore(state => state.S.trainerPrograms?.[programId] || null)
   const customEx = useStore(state => state.S.customEx)
   const exMerged = useStore(state => state.S.exMerged)
+  const sync = useStore(state => state.sync)
   const catalogue = useMemo(() => allExercises({ customEx, exMerged }), [customEx, exMerged])
   const [selectedWeekId, setSelectedWeekId] = useState(program?.weeks?.[0]?.id || '')
   const selectedWeek = program?.weeks?.find(week => week.id === selectedWeekId) || program?.weeks?.[0]
@@ -43,6 +45,11 @@ export default function ProgramEditor({ programId }) {
     next.updatedAt = Date.now()
     saveTrainerProgram(next)
   }
+  const moveWeek = offset => persist(next => {
+    const at = next.weeks.findIndex(week => week.id === selectedWeek.id)
+    const to = at + offset
+    if (at >= 0 && to >= 0 && to < next.weeks.length) next.weeks.splice(to, 0, ...next.weeks.splice(at, 1))
+  })
   const duplicateWeek = () => {
     if (program.weeks.length >= MAX_PROGRAM_WEEKS) return
     const newWeekId = uid()
@@ -77,11 +84,27 @@ export default function ProgramEditor({ programId }) {
     const id = uid()
     persist(next => {
       const week = next.weeks.find(item => item.id === selectedWeek.id)
-      const weekday = Math.min(6, Math.max(1, week.sessions.length + 1))
+      const weekday = (week.sessions.length + 1) % 7
       week.sessions.push({ id, weekday, slot: 'AM', name: `Día ${weekday} AM`, exercises: [] })
     })
     setExpandedSessionId(id)
   }
+  const duplicateSession = session => {
+    const id = uid()
+    persist(next => {
+      const week = next.weeks.find(item => item.id === selectedWeek.id)
+      const at = week.sessions.findIndex(item => item.id === session.id)
+      const exercises = clone(session.exercises).map(exercise => ({ ...exercise, id: uid() }))
+      week.sessions.splice(at + 1, 0, { ...session, id, exercises })
+    })
+    setExpandedSessionId(id)
+  }
+  const moveSession = (id, offset) => persist(next => {
+    const week = next.weeks.find(item => item.id === selectedWeek.id)
+    const at = week.sessions.findIndex(session => session.id === id)
+    const to = at + offset
+    if (at >= 0 && to >= 0 && to < week.sessions.length) week.sessions.splice(to, 0, ...week.sessions.splice(at, 1))
+  })
   const deleteSession = session => {
     if (!selectedWeek || !window.confirm(`¿Eliminar la sesión “${session.name}” y sus ejercicios?`)) return
     const at = selectedWeek.sessions.findIndex(item => item.id === session.id)
@@ -102,7 +125,8 @@ export default function ProgramEditor({ programId }) {
     try {
       const overview = await getMembers()
       const published = { id: program.id, name: program.published.name, version: program.published.version, weeks: program.published.weeks }
-      useUI.getState().openSheet(close => <AssignProgramSheet program={published} members={overview.members || []} close={close} />)
+      useUI.getState().openSheet(close => <AssignProgramSheet program={published} members={overview.members || []} close={close}
+        done={() => { void useStore.getState().pullState() }} />)
     } catch (error) {
       useUI.getState().toast(trainerError(error))
     } finally { setAssignBusy(false) }
@@ -111,22 +135,32 @@ export default function ProgramEditor({ programId }) {
     if (assignBusy) return
     setAssignBusy(true)
     try {
-      const overview = await getMembers()
       const assignments = Object.values(useStore.getState().S.trainerProgramAssignments || {}).filter(item => item.programId === program.id)
-      useUI.getState().openSheet(close => <PublishUpdateSheet program={program} members={overview.members || []} assignments={assignments} close={close} />)
+      const overview = assignments.length && !sync?.offline ? await getMembers() : {}
+      useUI.getState().openSheet(close => <PublishUpdateSheet program={program} members={overview.members || []} assignments={assignments} close={close}
+        done={() => { void useStore.getState().pullState() }} />)
     } catch (error) { useUI.getState().toast(trainerError(error)) }
     finally { setAssignBusy(false) }
   }
 
+  const weekIndex = program.weeks.findIndex(week => week.id === selectedWeek?.id)
+  const changed = program.published && (program.published.name !== program.name || JSON.stringify(program.published.weeks) !== JSON.stringify(program.weeks))
+  const saveState = sync?.offline ? 'Sin conexión · guardado aquí'
+    : sync?.lastError || sync?.auth || sync?.held ? 'Guardado aquí · sincronización pendiente'
+    : sync?.pending ? 'Guardando…' : 'Guardado'
+  const versionState = !program.published ? 'Borrador' : changed ? 'Cambios sin publicar' : `Publicado · versión ${program.version}`
   return (
     <main className="tr-program-editor">
       <header className="tr-program-heading">
-        <div><p className="trainer-eyebrow">Constructor de programa</p><h1>{program.name}</h1></div>
+        <div><p className="trainer-eyebrow">Constructor de programa</p><h1>
+          <DraftLabel className="tr-program-name" aria-label="Nombre del programa" value={program.name} maxLength={120}
+            onSave={name => persist(next => { next.name = name })} />
+        </h1></div>
         <div className="tr-program-actions">
-          <span className="tr-save-state">Guardado automático</span>
+          <span className="tr-save-state" role="status">{versionState} · {saveState}</span>
           <button type="button" data-action="toggle-preview" aria-expanded={previewOpen} onClick={() => setPreviewOpen(open => !open)}>Vista del cliente</button>
           <button type="button" data-action="publish-program" disabled={assignBusy} onClick={openPublication}>{program.published ? 'Publicar cambios' : 'Publicar'}</button>
-          <button type="button" data-action="open-assignment" disabled={!program.published || assignBusy} onClick={openAssignment} title={!program.published ? 'Publica una versión antes de asignarla' : ''}>
+          <button type="button" data-action="open-assignment" disabled={!program.published || assignBusy || sync?.offline} onClick={openAssignment} title={!program.published ? 'Publica una versión antes de asignarla' : ''}>
             {assignBusy ? 'Cargando…' : 'Asignar'}
           </button>
         </div>
@@ -138,13 +172,16 @@ export default function ProgramEditor({ programId }) {
         onAdd={addWeek}
         onDuplicate={duplicateWeek}
         onDelete={deleteWeek}
+        onMove={moveWeek}
+        canMoveBack={weekIndex > 0}
+        canMoveForward={weekIndex >= 0 && weekIndex < program.weeks.length - 1}
         addDisabled={program.weeks.length >= MAX_PROGRAM_WEEKS}
         duplicateDisabled={program.weeks.length >= MAX_PROGRAM_WEEKS}
         deleteDisabled={program.weeks.length <= 1}
       />
       <div className="tr-program-workspace">
         <section className="tr-session-stack" aria-label="Sesiones de la semana">
-          {(selectedWeek?.sessions || []).map(session => (
+          {(selectedWeek?.sessions || []).map((session, index) => (
             <SessionCard
               key={session.id}
               session={session}
@@ -153,10 +190,15 @@ export default function ProgramEditor({ programId }) {
               onToggle={() => setExpandedSessionId(current => current === session.id ? '' : session.id)}
               onChange={updateSession}
               onDelete={() => deleteSession(session)}
+              onDuplicate={selectedWeek.sessions.length < 40 ? () => duplicateSession(session) : undefined}
+              onMove={offset => moveSession(session.id, offset)}
+              canMoveUp={index > 0}
+              canMoveDown={index + 1 < selectedWeek.sessions.length}
               onCreateReusable={createReusableExercise}
+              onOpenExercise={exerciseDetailSheet}
             />
           ))}
-          <button type="button" className="tr-add-session" onClick={addSession}>+ Añadir sesión</button>
+          <button type="button" className="tr-add-session" onClick={addSession} disabled={(selectedWeek?.sessions.length || 0) >= 40}>+ Añadir sesión</button>
         </section>
       </div>
       {previewOpen && <div className="tr-preview-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setPreviewOpen(false) }}>

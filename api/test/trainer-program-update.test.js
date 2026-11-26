@@ -68,3 +68,22 @@ test('applying an update rejects a stale source version', () => {
   state.programmes[installed.programme.id].src.version = 99;
   assert.throws(() => applyOps(state, [update], { by: options.trainer, t: 20 }), error => error.code === 'stale-version');
 });
+
+test('an update refuses to move an already preserved week into the future', () => {
+  const old = version(1);
+  const next = version(2);
+  [next.weeks[0], next.weeks[1]] = [next.weeks[1], next.weeks[0]];
+  assert.throws(() => compileProgramUpdate(old, next, { ...options, effectiveWeek: 2 }), error => error.code === 'past-week');
+});
+
+test('a completed workout prevents changing or removing its assigned session', () => {
+  const previous = version(1), next = version(2);
+  const installed = compileTrainerProgram(previous, options);
+  const changed = installed.routines.find(routine => routine.origin.sessionId === 'changed');
+  const state = { routines: [], customEx: [], week: {}, workouts: [{ d: '2026-11-18', routineIds: [changed.id] }] };
+  applyOps(state, [{ op: 'program.install', bundle: installed }], { by: options.trainer, t: 10 });
+  const before = JSON.stringify(state);
+  const update = compileProgramUpdate(previous, next, { ...options, effectiveWeek: 3 });
+  assert.throws(() => applyOps(state, [update], { by: options.trainer, t: 20 }), error => error.code === 'completed-session');
+  assert.equal(JSON.stringify(state), before);
+});

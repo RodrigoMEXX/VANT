@@ -56,7 +56,7 @@ import { exitWorkoutEdit, startFlow, beginWorkout, bwSheet, finishWorkoutNow, co
 import { BrandMark } from './components/BrandLogo.jsx'
 import TabBar from './components/TabBar.jsx'
 import { TrainerWorkspaceRoutes } from './trainer/TrainerShell.jsx'
-import { trainerLandingPath } from './trainer/workspace.js'
+import { hasOfflineTrainerDrafts, trainerLandingPath } from './trainer/workspace.js'
 import { startOrPreview, startPickerSheet } from './components/StartSheets.jsx'
 import ScrollTopButton from './components/ScrollTopButton.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
@@ -270,6 +270,8 @@ function Shell() {
   // A profile that never picked a language follows the instance default or the browser (#303) —
   // worked out here, on this device, and never written into the synced state (lib/default-lang.js).
   const config = useStore(s => s.config)
+  const sync = useStore(s => s.sync)
+  const trainerHome = trainerLandingPath(config, S.workspaceMode, hasOfflineTrainerDrafts(config, user, sync, S.trainerPrograms))
   const lang = effectiveLang(S, config)
   useEffect(() => { setLang(lang, S.enParens?.[baseLang(lang)] ?? true, S.enOnly?.[baseLang(lang)] === true) }, [lang, S.enParens, S.enOnly])
   // Same shape as the language: a module-level display setting, pushed when it changes (#139).
@@ -420,7 +422,7 @@ function Shell() {
 
   const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
     <Routes location={l}>
-      <Route path="/home" element={trainerLandingPath(config, S.workspaceMode) === '/trainer/home' ? <Navigate to="/trainer/home" replace /> : <Home />} />
+      <Route path="/home" element={trainerHome !== '/home' ? <Navigate to={trainerHome} replace /> : <Home />} />
       {/* A module switched off (Settings → Modules, lib/modules.js) takes its screens with it: the
           route falls through to the catch-all redirect below. The data stays where it is. */}
       {isOn(S, 'checkin') && <Route path="/checkin" element={<CheckIn />} />}

@@ -1,0 +1,13 @@
+import { fmtNum } from './format.js'
+import { t, tn } from './i18n.js'
+
+export function prescribedSetDetails(set) {
+  const details = []
+  if (set.targetReps != null) details.push(tn('{0} rep', '{0} reps', set.targetReps))
+  if (set.targetRir != null) details.push(`RIR ${fmtNum(set.targetRir)}`)
+  if (set.targetRpe != null) details.push(`RPE ${fmtNum(set.targetRpe)}`)
+  if (set.intensityPct != null) details.push(t('{0}% intensity', fmtNum(set.intensityPct)))
+  if (set.velocityLossPct != null) details.push(t('{0}% velocity loss', fmtNum(set.velocityLossPct)))
+  if (set.restSec != null) details.push(set.restSec ? t('{0} rest', `${fmtNum(set.restSec)} s`) : t('No rest timer'))
+  return details.join(' · ')
+}

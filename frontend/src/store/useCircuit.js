@@ -70,7 +70,7 @@ function writeEvents(run, events) {
     const A = s.active
     if (!A || (run.wid != null && A.id !== run.wid)) return
     for (const e of work) {
-      const st = run.stations[e.m]
+      const st = stationNow(run, e.m, e.r)
       if (!st) continue
       logStation(A.entries, st, e.r, { reps: e.reps, w: e.w ?? st.w, sec: e.sec, at: e.to })
     }
@@ -212,10 +212,11 @@ export const useCircuit = create((set, get) => ({
     const run = get().run
     if (!run) return
     const cur = stationNow(run, m) || {}
-    const next = { ...run, adj: { ...run.adj, [m]: { ...(run.adj?.[m] || {}), ...patch } } }
-    if (patch.reps != null) next.adj[m].reps = Math.max(0, Math.min(999, Math.round(patch.reps)))
-    if (patch.w != null) next.adj[m].w = Math.max(0, Math.round(patch.w * 100) / 100)
-    if (cur.reps === next.adj[m].reps && cur.w === next.adj[m].w && patch.reps == null && patch.w == null) return
+    const key = run.cfg.stationDoses ? `${m}:${runStep(run)?.r ?? 0}` : m
+    const next = { ...run, adj: { ...run.adj, [key]: { ...(run.adj?.[key] || {}), ...patch } } }
+    if (patch.reps != null) next.adj[key].reps = Math.max(0, Math.min(999, Math.round(patch.reps)))
+    if (patch.w != null) next.adj[key].w = Math.max(0, Math.round(patch.w * 100) / 100)
+    if (cur.reps === next.adj[key].reps && cur.w === next.adj[key].w && patch.reps == null && patch.w == null) return
     set({ run: next }); save(next)
   },
 

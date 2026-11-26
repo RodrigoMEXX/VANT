@@ -16,6 +16,7 @@ import { setOverlayBack } from '../lib/back.js'
 import { circuitUnitAt } from '../store/useCircuit.js'
 import { stationsOf } from '../lib/circuit.js'
 import { modeOf, fmtMetres } from '../lib/history.js'
+import { prescribedSetDetails } from '../lib/prescribed-set.js'
 import Media, { Thumb } from './Media.jsx'
 import Icon from './Icon.jsx'
 import { Button } from './ui.jsx'
@@ -26,11 +27,14 @@ const nameOf = id => (EXIDX[id] ? exerciseNameText(EXIDX[id]) : String(id ?? '')
 function targetLine(S, st, now) {
   if (!st) return ''
   const s = now || st
-  if (st.mode === 'time') return st.sec > 0 ? fmtClock(st.sec) : ''
-  if (st.mode === 'cardio') return ''
-  const parts = [st.mode === 'distance' ? fmtMetres(st.m) : tn('{0} rep', '{0} reps', s.reps)].filter(Boolean)
+  if (st.mode === 'cardio' && !st.doses) return ''
+  const base = st.mode === 'time' || st.mode === 'cardio' ? (s.sec > 0 ? fmtClock(s.sec) : '')
+    : st.mode === 'distance' ? fmtMetres(s.m) : tn('{0} rep', '{0} reps', s.reps)
+  if (st.mode === 'time' && !st.doses) return base
+  const parts = [base].filter(Boolean)
   if (s.w > 0) parts.push(`${fmtNum(viewRow(S, st.id, { w: s.w }).w)} ${exUnitOf(S, st.id)}`)
-  return parts.join(' · ')
+  if (st.doses) parts.push(prescribedSetDetails(s))
+  return parts.filter(Boolean).join(' · ')
 }
 
 // The ring: a full circle is the step, the arc what is left of it. Updated with the clock.
@@ -171,7 +175,7 @@ function Running({ S, run, close }) {
   // In a rest (an EMOM interval you finished counts as one) the screen is about what comes next.
   const ahead = showRest
   const focus = ahead ? upNext || step : step
-  const focusSt = stationNow(run, focus.m)
+  const focusSt = stationNow(run, focus.m, focus.r)
   const ex = EXIDX[focusSt?.id]
   const after = ahead ? (upNext ? nextWorkAfter(run.cfg, run.stations, stepIndexOf(run, upNext)) : null) : upNext
   const total = step.sec
@@ -207,7 +211,7 @@ function Running({ S, run, close }) {
         <button type="button" className="cp-round-btn" aria-label={t('Fewer reps')} onClick={() => c.adjust(step.m, { reps: (st.reps || 0) - 1 })}><Icon name="minus" /></button>
         <span className="cp-target">{targetLine(S, base, st)}</span>
         <button type="button" className="cp-round-btn" aria-label={t('More reps')} onClick={() => c.adjust(step.m, { reps: (st.reps || 0) + 1 })}><Icon name="plus" /></button>
-      </div> : <span className="cp-target">{focus.k === 'work' && focus.sec != null && focusSt?.mode !== 'reps' ? fmtClock(focus.sec) : targetLine(S, run.stations[focus.m], focusSt)}</span>}
+      </div> : <span className="cp-target">{focus.k === 'work' && focus.sec != null && focusSt?.mode !== 'reps' && !focusSt?.doses ? fmtClock(focus.sec) : targetLine(S, run.stations[focus.m], focusSt)}</span>}
       {emomDone && <span className="cp-cap">{t('Nice. The rest of the minute is yours.')}</span>}
     </section>
     {after && <div className="cp-after"><span className="cp-kicker">{t('Then')}</span><span>{nameOf(run.stations[after.m]?.id)}</span></div>}

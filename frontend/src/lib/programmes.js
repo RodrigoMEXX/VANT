@@ -202,6 +202,9 @@ export function programmeStatus(S, today = todayISO()) {
   if (!isMap(run) || !isISO(run.startedOn)) return null
   const p = programmeById(S, run.id)
   if (!p) return null
+  if (isISO(run.startsOn) && today < run.startsOn) {
+    return { programme: p, run, week: run.initialWeek || 1, weeks: p.weeks.length, pending: true, done: false, current: null }
+  }
   const ws = wsOf(S)
   const at = isISO(run.pausedOn) && run.pausedOn < today ? run.pausedOn : today
   const week = Math.max(1, weeksBetween(run.startedOn, at, ws) + 1)
@@ -265,7 +268,7 @@ export function startProgramme(s, id, today = todayISO(), now = Date.now(), { cy
  * its one shared schedule; a paused programme keeps the week in which it was paused. */
 export function programmeScheduleFor(S, iso = todayISO()) {
   const status = programmeStatus(S, iso)
-  if (!status) return cleanDays(S?.week)
+  if (!status || status.pending) return cleanDays(S?.week)
   const week = status.programme.weeks[Math.max(0, status.week - 1)]
   return clone(isMap(week?.days) ? week.days : status.programme.days || {})
 }
@@ -274,11 +277,17 @@ export function programmeScheduleFor(S, iso = todayISO()) {
  * else. The caller wraps this mutation in store.update; repeated calls in one week are no-ops. */
 export function reconcileProgrammeSchedule(s, iso = todayISO(), now = Date.now()) {
   const status = programmeStatus(s, iso)
-  if (!status || !isMap(status.programme.weeks[Math.max(0, status.week - 1)]?.days)) return false
+  if (!status || status.pending || !isMap(status.programme.weeks[Math.max(0, status.week - 1)]?.days)) return false
   const schedule = programmeScheduleFor(s, iso)
   const have = new Set((s.routines || []).map(routine => routine.id))
   const applicable = Object.fromEntries(Object.entries(schedule).map(([day, ids]) => [day, ids.filter(id => have.has(id))]).filter(([, ids]) => ids.length))
   if (s.programme?.appliedWeek === status.week && JSON.stringify(cleanDays(s.week)) === JSON.stringify(applicable)) return false
+  if (isISO(s.programme.startsOn) && s.programme.appliedWeek === 0) {
+    s.programme.saved = snapshot(s)
+    s.scheduleMode = 'week'
+    s.rotation = null
+    s.queue = null
+  }
   s.week = applicable
   s.programme = { ...s.programme, appliedWeek: status.week }
   return true
@@ -332,6 +341,7 @@ export function repeatProgramme(s, today = todayISO(), bump = 0, now = Date.now(
 export function programmeChip(S, today = todayISO()) {
   const st = programmeStatus(S, today)
   if (!st) return null
+  if (st.pending) return t('Starts {0}.', st.run.startsOn)
   if (st.done) return t('Programme done')
   if (st.paused) return t('{0}, paused', st.programme.name || t('Programme'))
   return t('Week {0} of {1}', st.week, st.weeks)

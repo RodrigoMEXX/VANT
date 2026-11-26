@@ -7,6 +7,13 @@ const weekday = value => new Date(atNoon(value)).getUTCDay()
 const mondayOf = value => addDays(value, -((weekday(value) + 6) % 7))
 const slotRank = slot => ({ AM: 0, PM: 1, custom: 2 }[slot] ?? 3)
 
+export function assignmentWeek(assignment, date) {
+  const start = assignment?.startDate
+  if (!isISO(start) || !isISO(date) || date < start) return 0
+  const initial = Math.max(1, Math.round(Number(assignment.initialWeek) || 1))
+  return initial + Math.floor(daysBetween(mondayOf(start), date) / 7)
+}
+
 const asMap = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {}
 const asList = value => Array.isArray(value) ? value : []
 

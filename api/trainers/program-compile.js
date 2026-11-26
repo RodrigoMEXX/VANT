@@ -9,6 +9,25 @@ const addDays = (iso, days) => {
 };
 const slotLabel = session => session.slot === 'custom' ? session.slotLabel : session.slot;
 
+const nativeMode = { strength: 'reps', isometric: 'time', sprint: 'distance', running: 'distance', distance: 'distance', cardio: 'cardio' };
+function nativeDose(dose, row, mode) {
+  const fields = { restSec: 'restSec' };
+  if (row.kind !== 'running' && mode !== 'cardio') fields.load = 'w';
+  if (!row.kind || row.kind === 'strength') fields.rir = 'targetRir';
+  if (row.kind !== 'sprint') fields.rpe = 'targetRpe';
+  if (mode === 'time') fields.duration = 'sec';
+  if (mode === 'cardio') Object.assign(fields, { duration: 'min', speed: 'speed' });
+  if (mode === 'reps' || row.kind === 'sprint') fields.reps = 'r';
+  if (mode === 'distance') fields.distance = 'm';
+  if (row.kind === 'sprint') Object.assign(fields, { intensityPct: 'intensityPct', velocityLossPct: 'velocityLossPct' });
+  return Object.fromEntries(Object.entries(fields).flatMap(([key, native]) => {
+    const value = Object.hasOwn(dose, key) ? dose[key] : row[key];
+    if (value == null) return [];
+    if (native === 'min') return [[native, value / 60]];
+    return [[native, key === 'distance' && row.distanceUnit === 'km' ? Math.round(value * 1e6) / 1e3 : value]];
+  }));
+}
+
 function nativeExercise(program, week, session, row) {
   const custom = !row.exerciseId || row.personal;
   const id = custom ? `tc_${hash(`${program.id}:${week.id}:${session.id}:${row.id}`)}` : row.exerciseId;
@@ -19,6 +38,27 @@ function nativeExercise(program, week, session, row) {
   if (row.group) ex.sg = row.group;
   if (row.load != null) ex.weight = row.load;
   if (row.pct1rm != null) ex.pct = row.pct1rm;
+  if (row.kind === 'strength') ex.mode = 'reps';
+  if ((row.kind && row.kind !== 'strength') || row.variableSets || row.groupKind === 'circuit') {
+    const mode = nativeMode[row.kind] || row.mode || 'reps';
+    const base = nativeDose(row, row, mode);
+    ex.mode = mode;
+    ex.prog = 'off';
+    if (row.kind) ex.prescriptionKind = row.kind;
+    if (row.distanceUnit) ex.distanceUnit = row.distanceUnit;
+    if (row.variableSets) ex.variablePrescription = true;
+    for (const key of ['targetRpe', 'targetRir', 'intensityPct', 'velocityLossPct', 'sec', 'm', 'min', 'speed']) {
+      if (base[key] != null) ex[key] = base[key];
+    }
+    ex.prescribedSets = row.variableSets
+      ? row.variableSets.map(set => nativeDose(set, row, mode))
+      : Array.from({ length: row.sets || 1 }, () => base);
+    if (row.kind && mode !== 'reps') {
+      delete ex.reps;
+      delete ex.rir;
+      if (row.kind === 'running') delete ex.weight;
+    }
+  }
   return { ex, custom: custom ? {
     id, n: row.name, custom: true,
     ...(row.muscle ? { bp: row.muscle } : {}),
@@ -41,6 +81,21 @@ export function compileTrainerProgram(raw, { trainer, startDate, initialWeek = 1
     for (const session of week.sessions) {
       const routineId = `tpr_${hash(`${trainerId}:${program.id}:${week.id}:${session.id}`)}`;
       const built = session.exercises.map(row => nativeExercise(program, week, session, row));
+      const circuits = new Map();
+      session.exercises.forEach((row, index) => {
+        if (!row.group || row.groupKind !== 'circuit') return;
+        if (!circuits.has(row.group)) circuits.set(row.group, []);
+        circuits.get(row.group).push(built[index].ex);
+      });
+      let circuitNumber = 0;
+      for (const stations of circuits.values()) {
+        const rounds = Math.max(...stations.map(ex => ex.prescribedSets.length));
+        const name = `Circuito ${++circuitNumber}`;
+        for (const ex of stations) {
+          ex.sgName = name;
+          ex.sgCircuit = { mode: 'circuit', rounds, gap: 0, stationDoses: true };
+        }
+      }
       const routineOrigin = {
         kind: 'trainer-program', trainerId, trainerName, programId: program.id, version: program.version,
         weekId: week.id, sessionId: session.id, origin: String(origin || ''),
@@ -67,6 +122,6 @@ export function compileTrainerProgram(raw, { trainer, startDate, initialWeek = 1
     src: { kind: 'trainer-program', trainerId, programId: program.id, version: program.version, origin: String(origin || '') },
   };
   const startedOn = addDays(startDate, -(atWeek - 1) * 7);
-  const run = { id: programmeId, startedOn, initialWeek: atWeek, cycle: 1, bump: 0, appliedWeek: atWeek };
+  const run = { id: programmeId, startsOn: startDate, startedOn, initialWeek: atWeek, cycle: 1, bump: 0, appliedWeek: atWeek };
   return { customExercises, routines, programme, run };
 }

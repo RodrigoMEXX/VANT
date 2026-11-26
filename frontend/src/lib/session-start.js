@@ -99,7 +99,32 @@ export function buildPlannedEntry(stored, cfg, routine, opts) {
   return inExUnit(stored, cfg, (st, c) => planEntry(st, c, routine, opts))
 }
 
+function prescribedEntry(cfg) {
+  const mode = modeOf(cfg)
+  const sets = cfg.prescribedSets.slice(0, 20).map(set => {
+    const { r, sec, m, ...dose } = set || {}
+    const row = { w: 0, ...dose, done: false }
+    if (mode === 'time') row.sec = sec ?? 45
+    else if (mode === 'distance') {
+      row.m = m ?? 20
+      if (cfg.prescriptionKind === 'sprint' && r != null) row.targetReps = r
+    } else if (mode === 'cardio') {
+      delete row.w
+      row.min = dose.min ?? cfg.min ?? 20
+      row.speed = dose.speed ?? cfg.speed ?? 8
+    } else row.r = r ?? 0
+    return row
+  })
+  const first = sets[0]
+  const target = { ...cfg, sets: sets.length }
+  if (first.sec != null) target.sec = first.sec
+  if (first.m != null) target.m = first.m
+  if (first.r != null) target.reps = first.r
+  return { target, plan: { policy: 'off', kind: 'off' }, sets, planned: plannedOf(target) }
+}
+
 function planEntry(stored, cfg, routine, { noProg = false } = {}) {
+  if (Array.isArray(cfg.prescribedSets) && cfg.prescribedSets.length) return prescribedEntry(cfg)
   // What a dumbbell weight means for this exercise today (lib/dumbbells.js): the history it
   // progresses from is read in that meaning, so a switch from "40 total" to per bell opens at
   // 20, not at 40 a hand. Only a switch between the two explicit meanings converts anything.

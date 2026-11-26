@@ -93,6 +93,7 @@
 .tr-selection-toolbar button.danger { border-color: var(--line); border-color: color-mix(in srgb, var(--red, #c62828) 45%, var(--line)); color: var(--red, #c62828); }
 .tr-selection-toolbar button:disabled { opacity: .45; }
 .tr-exercise-grid table { width: 100%; min-width: 940px; border: 1px solid var(--tr-grid-line); border-collapse: collapse; table-layout: fixed; }
+.tr-exercise-grid .tr-dose-table { min-width: var(--tr-dose-width, 940px); }
 .tr-exercise-grid th { padding: 9px 8px; border-right: 1px solid var(--tr-grid-line); border-bottom: 1px solid var(--tr-grid-line); color: var(--muted); font-size: 12px; text-align: left; background: var(--card); background: color-mix(in srgb, var(--card) 90%, var(--text)); }
 .tr-exercise-grid th:last-child { border-right: 0; }
 .tr-exercise-grid th:first-child { width: 29%; }
@@ -100,6 +101,25 @@
 .tr-exercise-grid td { position: relative; padding: 6px; border-top: 1px solid var(--tr-grid-line); border-right: 1px solid var(--tr-grid-line); vertical-align: top; }
 .tr-exercise-grid td:last-child { border-right: 0; }
 .tr-exercise-grid tr[data-selected="true"] td { background: var(--card); background: color-mix(in srgb, var(--acc) 11%, var(--card)); }
+.tr-exercise-grid tr[data-circuit="true"] { --tr-circuit: #7676e6; }
+.tr-exercise-grid tr[data-circuit-tone="2"] { --tr-circuit: #21a38e; }
+.tr-exercise-grid tr[data-circuit-tone="0"] { --tr-circuit: #cd853a; }
+.tr-exercise-grid tr[data-circuit="true"] td { background: var(--surface-2); background: color-mix(in srgb, var(--tr-circuit) 18%, var(--card)); }
+.tr-exercise-grid tr[data-circuit="true"][data-selected="true"] td { background: color-mix(in srgb, var(--tr-circuit) 28%, var(--card)); }
+.tr-exercise-grid tr[data-circuit="true"] td:first-child { box-shadow: inset 3px 0 var(--tr-circuit); }
+.tr-exercise-grid select { max-width: 100%; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); font: inherit; }
+.tr-exercise-grid select[data-grid-input] { width: 100%; min-height: 38px; }
+.tr-program-name { width: 100%; min-width: 0; padding: 0 4px; border: 1px solid transparent; border-bottom-color: var(--line); border-radius: 5px; background: transparent; color: var(--text); font: inherit; }
+.tr-session-settings { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+.tr-session-settings label { display: grid; gap: 3px; min-width: 0; color: var(--muted); font-size: 12px; }
+.tr-session-settings input, .tr-session-settings select, .tr-session-tools button, .tr-week-actions button { min-height: 34px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); font: inherit; }
+.tr-session-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; font-size: 12px; }
+.tr-kind-select { flex: 0 1 7.5em; min-width: 0; padding: 5px 2px; font-size: 12px !important; }
+.tr-variable-sets { padding: 14px; }
+.tr-variable-sets table { min-width: 0; }
+.tr-variable-sets th:first-child, .tr-variable-sets th:last-child { width: 54px; }
+.tr-variable-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.tr-variable-actions button, .tr-variable-link, .tr-variable-sets td button { padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); }
 .tr-exercise-grid input { width: 100%; min-height: 38px; padding: 7px 8px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text); font: inherit; }
 .tr-exercise-grid input:focus { outline: 2px solid var(--acc); outline: 2px solid color-mix(in srgb, var(--acc) 55%, transparent); border-color: var(--acc); background: var(--bg); }
 .tr-exercise-name-cell { min-width: 0; }
@@ -147,6 +167,7 @@
 .tr-preview-set-head, .tr-preview-set { display: grid; grid-template-columns: 52px 1fr 1fr; gap: 6px; padding: 7px 12px; border-top: 1px solid var(--line); font-size: 12px; text-align: center; }
 .tr-preview-set-head { color: var(--muted); background: var(--card); background: color-mix(in srgb, var(--card) 90%, var(--text)); font-size: 10px; font-weight: 700; text-transform: uppercase; }
 .tr-preview-set { color: var(--text); }
+.tr-preview-dose { grid-template-columns: 36px minmax(0, 1fr); text-align: start; }
 .tr-preview-empty { display: grid; justify-items: center; gap: 7px; padding: 28px 18px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); text-align: center; }
 .tr-preview-empty>span { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--card); color: var(--acc); font-size: 22px; }
 .tr-preview-empty strong { color: var(--text); }
@@ -205,10 +226,12 @@
   .tr-week-actions { justify-content: flex-start; }
   .tr-exercise-grid { overflow: visible; border-top: 0; background: var(--card); }
   .tr-exercise-grid table, .tr-exercise-grid tbody { display: block; min-width: 0; }
+  .tr-exercise-grid .tr-dose-table { min-width: 0; }
   .tr-exercise-grid thead { display: none; }
   .tr-exercise-grid tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 10px 12px; padding: 11px; border: 1px solid var(--tr-grid-line); border-radius: 12px; background: var(--bg); }
   .tr-exercise-grid td { display: grid; gap: 3px; padding: 6px; border: 1px solid var(--tr-grid-line); border-radius: 8px; }
   .tr-exercise-grid td::before { content: attr(data-label); color: var(--muted); font-size: 11px; }
+  .tr-exercise-grid td[data-inactive] { display: none; }
   .tr-exercise-grid td:first-child, .tr-exercise-grid .tr-exercise-note { grid-column: 1 / -1; }
   .tr-exercise-grid .tr-exercise-name-cell { display: block; }
   .tr-exercise-grid .tr-exercise-name-cell::before { display: none; }

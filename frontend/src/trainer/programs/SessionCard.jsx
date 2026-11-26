@@ -1,6 +1,10 @@
 import ExerciseGrid from './ExerciseGrid.jsx'
+import DraftLabel from './DraftLabel.jsx'
 
-export default function SessionCard({ session, expanded, catalogue, onToggle, onChange, onDelete, onCreateReusable }) {
+const DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+
+export default function SessionCard({ session, expanded, catalogue, onToggle, onChange, onDelete, onCreateReusable, onOpenExercise, onDuplicate, onMove, canMoveUp, canMoveDown }) {
+  const edit = fields => onChange({ ...session, ...fields })
   return (
     <article className={'tr-session-card' + (expanded ? ' expanded' : '')} data-session-id={session.id}>
       <header className="tr-session-header">
@@ -12,7 +16,26 @@ export default function SessionCard({ session, expanded, catalogue, onToggle, on
           Eliminar
         </button>
       </header>
-      {expanded && <ExerciseGrid exercises={session.exercises || []} catalogue={catalogue} onChange={rows => onChange({ ...session, exercises: rows })} onCreateReusable={onCreateReusable} />}
+      {expanded && <>
+        <div className="tr-session-settings">
+          <label>Nombre<DraftLabel data-field="session-name" value={session.name} maxLength={80} onSave={name => edit({ name })} /></label>
+          <label>Día<select data-field="weekday" value={session.weekday} onChange={event => edit({ weekday: Number(event.target.value) })}>
+            {[1, 2, 3, 4, 5, 6, 0].map(day => <option key={day} value={day}>{DAYS[day]}</option>)}
+          </select></label>
+          <label>Turno<select data-field="slot" value={session.slot} onChange={event => edit({ slot: event.target.value })}>
+            <option value="AM">AM</option><option value="PM">PM</option><option value="custom">Personalizado</option>
+          </select></label>
+          {session.slot === 'custom' && <label>Nombre del turno<DraftLabel value={session.slotLabel || ''} maxLength={40}
+            onSave={slotLabel => edit({ slotLabel })} /></label>}
+          <div className="tr-session-tools">
+            {onDuplicate && <button type="button" onClick={onDuplicate}>Duplicar sesión</button>}
+            {canMoveUp && <button type="button" onClick={() => onMove(-1)}>Subir sesión</button>}
+            {canMoveDown && <button type="button" onClick={() => onMove(1)}>Bajar sesión</button>}
+          </div>
+        </div>
+        <ExerciseGrid exercises={session.exercises || []} catalogue={catalogue} onChange={rows => edit({ exercises: rows })}
+          onCreateReusable={onCreateReusable} onOpenExercise={onOpenExercise} />
+      </>}
     </article>
   )
 }

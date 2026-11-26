@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { todayISO } from '../../lib/format.js'
 import { assignOutcome, assignProgram, trainerError } from '../../lib/trainer-api.js'
+import { syncPublishedProgram } from './store.js'
 
 const preflightText = outcome => ({
   applied: 'Se aplicará directamente',
@@ -31,6 +32,7 @@ export default function AssignProgramSheet({ program, members = [], close = () =
   const submit = async () => {
     setBusy(true); setError('')
     try {
+      await syncPublishedProgram()
       const response = await assignProgram({
         memberIds: members.map(member => member.member.id).filter(id => selected.has(id)),
         programId: program.id,

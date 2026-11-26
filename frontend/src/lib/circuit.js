@@ -57,7 +57,10 @@ const clampInt = (v, [lo, hi, def]) => {
 export function cleanCircuit(c) {
   if (!c || typeof c !== 'object' || !CIRCUIT_MODES.includes(c.mode)) return null
   const mode = c.mode
-  if (mode === 'circuit') return { mode, rounds: clampInt(c.rounds, LIMITS.rounds), gap: clampInt(c.gap, LIMITS.gap) }
+  if (mode === 'circuit') return {
+    mode, rounds: clampInt(c.rounds, LIMITS.rounds), gap: clampInt(c.gap, LIMITS.gap),
+    ...(c.stationDoses === true ? { stationDoses: true } : {}),
+  }
   if (mode === 'amrap') return { mode, cap: clampInt(c.cap, LIMITS.cap) }
   if (mode === 'emom') return { mode, every: clampInt(c.every, LIMITS.every), count: clampInt(c.count, LIMITS.count) }
   if (c.program === 'runwalk') {
@@ -151,6 +154,19 @@ export function stationsOf(entries, unit, modeOf) {
     const first = rows.find(s => !s.done) || rows[0] || {}
     const target = e.target || {}
     const mode = modeOf ? modeOf({ ...target, id: e.id }) : (target.mode || 'reps')
+    const base = rows.filter(s => s.done).length
+    const doses = target.sgCircuit?.stationDoses ? rows.slice(base).map(set => ({
+      reps: set.r ?? set.targetReps ?? 0,
+      w: set.w ?? 0,
+      sec: set.sec ?? (mode === 'cardio' && set.min > 0 ? Math.round(set.min * 60) : 0),
+      m: set.m ?? 0,
+      restSec: set.restSec ?? target.restSec ?? 0,
+      targetReps: set.targetReps,
+      targetRpe: set.targetRpe,
+      targetRir: set.targetRir,
+      intensityPct: set.intensityPct,
+      velocityLossPct: set.velocityLossPct,
+    })) : null
     return {
       idx,
       id: e.id,
@@ -162,7 +178,8 @@ export function stationsOf(entries, unit, modeOf) {
       m: Math.max(0, Math.round(Number(first.m ?? target.m) || 0)),
       // Rows already ticked before the clock started (by hand, or a run before this one): the
       // run's rounds are written after them, never over them.
-      base: rows.filter(s => s.done).length,
+      base,
+      ...(doses ? { doses } : {}),
     }
   })
 }
@@ -174,6 +191,30 @@ export function stepCount(cfg, n) {
   return 1 + bodyCount(cfg, n)
 }
 const warmOf = cfg => (cfg.program === 'runwalk' ? RUNWALK_WARM : 0)
+
+const stationSchedules = new WeakMap()
+function stationSteps(cfg, stations) {
+  const cached = stationSchedules.get(stations)
+  if (cached?.cfg === cfg) return cached.steps
+  const work = []
+  for (let r = 0; r < cfg.rounds; r++) {
+    stations.forEach((station, m) => {
+      const dose = station.doses?.[r]
+      if (dose) work.push({ k: 'work', m, r, sec: ['time', 'cardio'].includes(station.mode) && dose.sec > 0 ? dose.sec : null })
+    })
+  }
+  const steps = []
+  if (work.length) steps.push({ k: 'prep', m: work[0].m, r: 0, sec: PREP_SEC })
+  work.forEach((step, i) => {
+    steps.push(step)
+    const rest = stations[step.m].doses[step.r].restSec
+    const next = work[i + 1]
+    if (next && rest > 0) steps.push({ k: 'rest', m: next.m, r: next.r, sec: rest, round: next.r !== step.r })
+  })
+  stationSchedules.set(stations, { cfg, steps })
+  return steps
+}
+
 function bodyCount(cfg, n) {
   if (cfg.mode === 'emom') return cfg.count
   if (cfg.mode === 'circuit') return cfg.rounds * n + (cfg.gap > 0 ? cfg.rounds * (n - 1) : 0) + Math.max(0, cfg.rounds - 1) * (cfg.roundRest > 0 ? 1 : 0)
@@ -188,6 +229,7 @@ function bodyCount(cfg, n) {
  */
 export function stepAt(cfg, stations, i) {
   const n = stations?.length || 0
+  if (cfg?.mode === 'circuit' && cfg.stationDoses && n) return stationSteps(cfg, stations)[i] ?? null
   if (!cfg || !n || i < 0 || i >= stepCount(cfg, n)) return null
   if (i === 0) return { k: 'prep', m: 0, r: 0, sec: PREP_SEC }
   let j = i - 1
@@ -236,7 +278,7 @@ export function nextWorkAfter(cfg, stations, i) {
 export function plannedLength(cfg, stations) {
   if (!cfg) return null
   if (cfg.mode === 'amrap') return cfg.cap
-  const total = stepCount(cfg, stations.length)
+  const total = cfg.mode === 'circuit' && cfg.stationDoses ? stationSteps(cfg, stations).length : stepCount(cfg, stations.length)
   let sec = 0
   for (let i = 1; i < total; i++) { const s = stepAt(cfg, stations, i); if (s.sec == null) return null; sec += s.sec }
   return sec
@@ -396,11 +438,11 @@ export function stopRun(prev, now = Date.now()) {
 }
 
 /** What the player shows for station `m` this round: its plan with your changes on the player. */
-export function stationNow(run, m) {
+export function stationNow(run, m, round = runStep(run)?.r ?? 0) {
   const s = run?.stations?.[m]
   if (!s) return null
-  const a = run.adj?.[m] || {}
-  return { ...s, ...(a.reps != null ? { reps: a.reps } : {}), ...(a.w != null ? { w: a.w } : {}) }
+  const a = run.adj?.[run.cfg?.stationDoses ? `${m}:${round}` : m] || {}
+  return { ...s, ...s.doses?.[round], ...(a.reps != null ? { reps: a.reps } : {}), ...(a.w != null ? { w: a.w } : {}) }
 }
 
 /* ---------- writing it into the session ---------- */

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const nativeSheet = vi.hoisted(() => ({ customExSheet: vi.fn() }))
+const nativeSheet = vi.hoisted(() => ({ customExSheet: vi.fn(), exerciseDetailSheet: vi.fn() }))
 
 vi.mock('../../lib/api.js', () => ({ api: vi.fn(async () => { throw new Error('offline') }), setRemoteAuth: vi.fn() }))
 vi.mock('../../lib/exercises.js', async importOriginal => {
@@ -14,6 +14,7 @@ vi.mock('../../lib/exercises.js', async importOriginal => {
   const catalogue = [
     { id: 'bench', n: 'press banca con barra', bp: 'chest', eq: 'barbell', gif: 'bench.mp4' },
     { id: 'row', n: 'remo sentado', bp: 'back', eq: 'cable' },
+    { id: 'plank', n: 'front plank', bp: 'waist', eq: 'body weight', hd: true },
   ]
   return {
     ...actual,
@@ -21,7 +22,7 @@ vi.mock('../../lib/exercises.js', async importOriginal => {
     searchExercises: (list, query) => list.filter(ex => (ex.n || '').toLowerCase().includes(query.toLowerCase())),
   }
 })
-vi.mock('../../sheets.jsx', () => ({ customExSheet: nativeSheet.customExSheet }))
+vi.mock('../../sheets.jsx', () => nativeSheet)
 
 import ProgramEditor from './ProgramEditor.jsx'
 import { copyExerciseRows, reorderExerciseBlock } from './ExerciseGrid.jsx'
@@ -73,6 +74,7 @@ beforeEach(() => {
   document.body.innerHTML = ''
   window.confirm = vi.fn(() => true)
   nativeSheet.customExSheet.mockReset()
+  nativeSheet.exerciseDetailSheet.mockReset()
   const S = clone(DEF)
   S.trainerPrograms = { p1: initialProgram() }
   useStore.setState({ S, user: null, ready: true })
@@ -83,6 +85,95 @@ afterEach(() => {
 })
 
 describe('ProgramEditor', () => {
+  it('keeps the reusable custom exercise metadata when selected from autocomplete', () => {
+    const personal = { id: 'custom-sled', n: 'Sprint con trineo', bp: 'upper legs', eq: 'sled machine', custom: true }
+    useStore.setState(state => ({ S: { ...state.S, customEx: [personal] } }))
+    const host = mount()
+    const field = host.querySelector('[data-smart-row] input')
+    input(field, 'trineo')
+    key(field, 'ArrowDown')
+    key(field, 'Enter')
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises.at(-1)).toMatchObject({
+      exerciseId: 'custom-sled', kind: 'sprint', personal: true, equipment: 'sled machine',
+    })
+  })
+
+  it('detects an isometric exercise when it is picked from the catalogue', () => {
+    const host = mount()
+    input(host.querySelector('[data-smart-row] input'), 'plank')
+    key(host.querySelector('[data-smart-row] input'), 'ArrowDown')
+    key(host.querySelector('[data-smart-row] input'), 'Enter')
+    const row = [...host.querySelectorAll('[data-exercise-row]')].at(-1)
+    expect(row.querySelector('[data-field="kind"]').value).toBe('isometric')
+    expect(row.querySelector('[data-field="duration"]')).not.toBeNull()
+    expect(row.querySelector('[data-field="reps"]')).toBeNull()
+  })
+
+  it('names a programme and schedules separate AM and PM sessions on the same day', () => {
+    const host = mount()
+    input(host.querySelector('[aria-label="Nombre del programa"]'), 'Fuerza y velocidad')
+    click(host.querySelector('.tr-add-session'))
+    const newSession = [...host.querySelectorAll('[data-session-id]')].at(-1)
+    const set = (field, value) => act(() => {
+      field.value = value
+      field.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    set(newSession.querySelector('[data-field="weekday"]'), '1')
+    set(newSession.querySelector('[data-field="slot"]'), 'PM')
+    input(newSession.querySelector('[data-field="session-name"]'), 'Sprints por la tarde')
+    const latest = useStore.getState().S.trainerPrograms.p1
+    expect(latest.name).toBe('Fuerza y velocidad')
+    expect(latest.weeks[0].sessions.at(-1)).toMatchObject({ weekday: 1, slot: 'PM', name: 'Sprints por la tarde' })
+    expect(JSON.parse(localStorage.getItem('gym_state_v1')).trainerPrograms.p1.name).toBe('Fuerza y velocidad')
+  })
+
+  it('adapts exercise fields and converts running units without changing the volume', () => {
+    const host = mount()
+    const row = host.querySelector('[data-exercise-row="e1"]')
+    const type = row.querySelector('[data-field="kind"]')
+    const select = (field, value) => act(() => {
+      field.value = value
+      field.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    select(type, 'isometric')
+    expect(row.querySelector('[data-field="reps"]')).toBeNull()
+    expect(row.querySelector('[data-field="rpe"]')).not.toBeNull()
+    input(row.querySelector('[data-field="duration"]'), '35')
+    select(type, 'sprint')
+    expect(row.querySelector('[data-field="velocityLossPct"]')).not.toBeNull()
+    expect(row.querySelector('[data-field="intensityPct"]')).not.toBeNull()
+    select(type, 'running')
+    input(row.querySelector('[data-field="distance"]'), '1500')
+    select(row.querySelector('[data-field="distanceUnit"]'), 'km')
+    expect(row.querySelector('[data-field="distance"]').value).toBe('1.5')
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0])
+      .toMatchObject({ kind: 'running', distance: 1.5, distanceUnit: 'km' })
+  })
+
+  it('saves separate series including RIR zero and marks selected stations as one circuit', () => {
+    const host = mount()
+    const select = id => click(host.querySelector(`[data-exercise-row="${id}"] [data-action="select-exercise"]`))
+    select('e1')
+    const variables = host.querySelector('[data-action="variable-sets"]')
+    expect(variables).not.toBeNull()
+    click(variables)
+    const first = host.querySelector('[data-variable-set="1"]')
+    const second = host.querySelector('[data-variable-set="2"]')
+    input(first.querySelector('[data-field="load"]'), '100')
+    input(second.querySelector('[data-field="load"]'), '110')
+    input(second.querySelector('[data-field="rir"]'), '0')
+    click(host.querySelector('[data-action="save-variable-sets"]'))
+    select('e2')
+    click(host.querySelector('[data-action="create-circuit"]'))
+    const [firstRow, secondRow] = useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises
+    expect(firstRow.variableSets.slice(0, 2)).toEqual([expect.objectContaining({ load: 100 }), expect.objectContaining({ load: 110, rir: 0 })])
+    expect(firstRow.groupKind).toBe('circuit')
+    expect(secondRow.group).toBe(firstRow.group)
+    expect(host.querySelectorAll('[data-circuit="true"]')).toHaveLength(2)
+    expect(host.querySelector('[data-exercise-row="e1"]').textContent).toContain('Circuito 1')
+    expect(secondRow.reps).toBe(12)
+  })
+
   it('copies selected exercises with independent ids and superset groups', () => {
     const rows = [
       { id: 'e1', name: 'Uno', group: 'sg-a' },

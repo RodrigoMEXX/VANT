@@ -84,3 +84,41 @@ test('compileTrainerProgram creates stable native routines, independent week sch
     id: first.routines[1].ex[0].id, n: 'Remo mío', custom: true, bp: 'espalda', eq: 'cable', gif: 'https://media.example/remo.mp4',
   });
 });
+
+test('compiles holds, running distances and variable sprint sets into native routine targets', () => {
+  const input = fixture();
+  input.weeks[0].sessions[0].exercises = [
+    row('hold', 'Plancha', { kind: 'isometric', duration: 35, load: 5, rpe: 8, restSec: 40 }),
+    row('run', 'Running', { kind: 'running', distance: 2.5, distanceUnit: 'km' }),
+    row('sled', 'Sprint con trineo', { kind: 'sprint', variableSets: [
+      { reps: 1, distance: 20, intensityPct: 90, load: 20, restSec: 75, secret: true },
+      { reps: 1, distance: 30, intensityPct: 90, velocityLossPct: 10, load: 10 },
+    ] }),
+  ];
+  const { routines } = compileTrainerProgram(input, { startDate: '2026-11-23' });
+  const [hold, run, sprint] = routines[0].ex;
+  assert.equal(hold.mode, 'time');
+  assert.equal(hold.sec, 35);
+  assert.equal(hold.targetRpe, 8);
+  assert.equal(run.mode, 'distance');
+  assert.equal(run.m, 2500);
+  assert.equal(sprint.sets, 2);
+  assert.deepEqual(sprint.prescribedSets, [
+    { r: 1, m: 20, w: 20, intensityPct: 90, restSec: 75 },
+    { r: 1, m: 30, w: 10, intensityPct: 90, velocityLossPct: 10 },
+  ]);
+});
+
+test('compiles a named circuit using native group metadata while retaining each station dose', () => {
+  const input = fixture();
+  const [press, pull] = input.weeks[0].sessions[0].exercises;
+  Object.assign(press, { group: 'c1', groupKind: 'circuit', sets: 2, reps: 8, restSec: 25 });
+  Object.assign(pull, { group: 'c1', groupKind: 'circuit', sets: 3, reps: 4, restSec: 45 });
+  const { routines } = compileTrainerProgram(input, { startDate: '2026-11-23' });
+  for (const item of routines[0].ex) {
+    assert.equal(item.sg, 'c1');
+    assert.equal(item.sgName, 'Circuito 1');
+    assert.deepEqual(item.sgCircuit, { mode: 'circuit', rounds: 3, gap: 0, stationDoses: true });
+  }
+  assert.deepEqual(routines[0].ex.map(item => [item.sets, item.reps, item.restSec]), [[2, 8, 25], [3, 4, 45]]);
+});

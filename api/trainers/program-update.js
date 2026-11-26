@@ -12,6 +12,10 @@ export function compileProgramUpdate(previousRaw, nextRaw, { effectiveWeek = 1, 
   if (previous.id !== next.id || next.version <= previous.version) throw new OpError(409, 'stale-version', 'program versions do not form an update');
   const week = Math.round(Number(effectiveWeek) || 0);
   if (week < 1 || week > next.weeks.length) throw new OpError(400, 'bad-program', 'effectiveWeek is outside the program');
+  const frozenWeeks = new Set(previous.weeks.slice(0, week - 1).map(item => item.id));
+  if (next.weeks.slice(week - 1).some(item => frozenWeeks.has(item.id))) {
+    throw new OpError(409, 'past-week', 'an existing past week cannot also be used as a future week');
+  }
 
   const before = compileTrainerProgram(previous, options);
   const after = compileTrainerProgram(next, options);

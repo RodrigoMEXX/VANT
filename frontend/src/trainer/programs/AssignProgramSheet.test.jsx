@@ -58,7 +58,7 @@ describe('AssignProgramSheet', () => {
     input(host.querySelector('[name="message"]'), 'Prioriza técnica')
 
     const submit = host.querySelector('[data-action="assign-program"]')
-    click(submit)
+    await act(async () => submit.click())
     expect(mocks.assignProgram).toHaveBeenCalledWith({
       memberIds: ['a', 's'], programId: 'p1', version: 2, startDate: '2026-12-07', initialWeek: 2, message: 'Prioriza técnica',
     })

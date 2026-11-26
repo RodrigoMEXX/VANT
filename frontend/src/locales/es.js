@@ -1,5 +1,7 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  '{0}% intensity': '{0}% de intensidad',
+  '{0}% velocity loss': '{0}% de pérdida de velocidad',
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Relojes",
   "Set once": "Una sola vez",
