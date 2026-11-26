@@ -44,7 +44,7 @@ const STRING_FIELDS = { note: 500, tempo: 40, group: 40, muscle: 80, equipment: 
 const NUMBER_FIELDS = {
   sets: [1, 20, true], reps: [0, 999, true], load: [0, 2000], pct1rm: [0, 150], rpe: [1, 10], rir: [0, 10, true], restSec: [0, 3600, true],
   distance: [0, 1e7], duration: [0, 86400], pace: [0, 1e5], speed: [0, 500], watts: [0, 5000], height: [0, 1000],
-  intensityPct: [0, 100], velocityLossPct: [0, 100],
+  intensityPct: [0, 100], velocityLossPct: [0, 100], blockRestSec: [0, 86400, true],
 };
 const DOSE_FIELDS = {
   strength: ['sets', 'reps', 'load', 'pct1rm', 'rir', 'restSec'],
@@ -52,7 +52,7 @@ const DOSE_FIELDS = {
   sprint: ['sets', 'reps', 'distance', 'load', 'intensityPct', 'velocityLossPct', 'restSec'],
   running: ['sets', 'distance', 'rpe', 'restSec'],
   distance: ['sets', 'distance', 'load', 'rpe', 'restSec'],
-  cardio: ['sets', 'duration', 'speed', 'rpe', 'restSec'],
+  cardio: ['sets', 'duration', 'rpe', 'restSec'],
 };
 
 function cleanDose(raw, { set = false } = {}) {
@@ -64,6 +64,34 @@ function cleanDose(raw, { set = false } = {}) {
     if (value != null) out[key] = value;
   }
   return out;
+}
+
+const timeUnit = value => ['s', 'min'].includes(value) ? value : null;
+const expandVariableBlocks = (blocks, kind) => blocks.flatMap((block, blockIndex) => {
+  const dose = { ...block };
+  for (const field of ['sets', 'restDisplayUnit', 'blockRestSec', 'blockRestDisplayUnit', 'durationDisplayUnit']) delete dose[field];
+  if (kind !== 'running') delete dose.distanceUnit;
+  return Array.from({ length: block.sets }, (_, setIndex) => ({
+    ...dose,
+    ...(setIndex === block.sets - 1 && blockIndex < blocks.length - 1 && block.blockRestSec != null
+      ? { restSec: block.blockRestSec }
+      : {}),
+  }));
+});
+
+function cleanVariableBlock(raw, kind) {
+  const allowed = new Set([...(DOSE_FIELDS[kind] || []), 'blockRestSec']);
+  const block = { sets: integer(raw.sets, 1, 20, 1), ...cleanDose(raw, { set: true }) };
+  for (const key of Object.keys(block)) if (key !== 'sets' && !allowed.has(key)) delete block[key];
+  if (kind === 'running' && ['m', 'km'].includes(raw.distanceUnit)) block.distanceUnit = raw.distanceUnit;
+  if (['sprint', 'distance'].includes(kind) && block.distance != null) block.distanceUnit = 'm';
+  const restDisplayUnit = timeUnit(raw.restDisplayUnit);
+  const blockRestDisplayUnit = timeUnit(raw.blockRestDisplayUnit);
+  const durationDisplayUnit = timeUnit(raw.durationDisplayUnit);
+  if (restDisplayUnit) block.restDisplayUnit = restDisplayUnit;
+  if (blockRestDisplayUnit) block.blockRestDisplayUnit = blockRestDisplayUnit;
+  if (kind === 'cardio' && durationDisplayUnit) block.durationDisplayUnit = durationDisplayUnit;
+  return block;
 }
 
 function cleanExercise(raw) {
@@ -85,6 +113,7 @@ function cleanExercise(raw) {
     for (const key of Object.keys(NUMBER_FIELDS)) if (!allowed.has(key)) delete out[key];
   }
   if (out.load != null) out.loadUnit = 'kg';
+  if (timeUnit(raw.restDisplayUnit)) out.restDisplayUnit = raw.restDisplayUnit;
   if (out.kind === 'running' && out.distance > (raw.distanceUnit === 'km' ? 10000 : 1e7)) out.distance = 10000;
   if (out.kind === 'running' && ['m', 'km'].includes(raw.distanceUnit)) out.distanceUnit = raw.distanceUnit;
   if (['sprint', 'distance'].includes(out.kind) && out.distance != null) out.distanceUnit = 'm';
@@ -94,7 +123,19 @@ function cleanExercise(raw) {
   }
   if (out.kind === 'isometric') out.durationUnit = 's';
   if (out.group && raw.groupKind === 'circuit') out.groupKind = 'circuit';
-  if (raw.variableSets != null) {
+  if (raw.variableBlocks != null) {
+    if (!Array.isArray(raw.variableBlocks) || !raw.variableBlocks.length || raw.variableBlocks.length > 20 || !raw.variableBlocks.every(isMap)) {
+      throw bad('variable blocks must contain 1 to 20 block objects');
+    }
+    out.variableBlocks = raw.variableBlocks.map(block => cleanVariableBlock(block, out.kind || 'strength'));
+    const total = out.variableBlocks.reduce((sum, block) => sum + block.sets, 0);
+    if (total > 20) throw bad('variable blocks may contain at most 20 total sets');
+    out.variableSets = expandVariableBlocks(out.variableBlocks, out.kind || 'strength');
+    if (out.variableSets.some(set => set.load != null)) out.loadUnit = 'kg';
+    if (out.kind === 'running') out.distanceUnit = out.variableSets.find(set => set.distanceUnit)?.distanceUnit || out.distanceUnit || 'm';
+    if (['sprint', 'distance'].includes(out.kind) && out.variableSets.some(set => set.distance != null)) out.distanceUnit = 'm';
+    out.sets = out.variableSets.length;
+  } else if (raw.variableSets != null) {
     if (!Array.isArray(raw.variableSets) || raw.variableSets.length > 20 || !raw.variableSets.every(isMap)) {
       throw bad('variable series must contain at most 20 set objects');
     }

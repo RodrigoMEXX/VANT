@@ -16,7 +16,7 @@ function nativeDose(dose, row, mode) {
   if (!row.kind || row.kind === 'strength') fields.rir = 'targetRir';
   if (row.kind !== 'sprint') fields.rpe = 'targetRpe';
   if (mode === 'time') fields.duration = 'sec';
-  if (mode === 'cardio') Object.assign(fields, { duration: 'min', speed: 'speed' });
+  if (mode === 'cardio') Object.assign(fields, { duration: 'min' });
   if (mode === 'reps' || row.kind === 'sprint') fields.reps = 'r';
   if (mode === 'distance') fields.distance = 'm';
   if (row.kind === 'sprint') Object.assign(fields, { intensityPct: 'intensityPct', velocityLossPct: 'velocityLossPct' });
@@ -24,7 +24,8 @@ function nativeDose(dose, row, mode) {
     const value = Object.hasOwn(dose, key) ? dose[key] : row[key];
     if (value == null) return [];
     if (native === 'min') return [[native, value / 60]];
-    return [[native, key === 'distance' && row.distanceUnit === 'km' ? Math.round(value * 1e6) / 1e3 : value]];
+    const distanceUnit = dose.distanceUnit || row.distanceUnit;
+    return [[native, key === 'distance' && distanceUnit === 'km' ? Math.round(value * 1e6) / 1e3 : value]];
   }));
 }
 
@@ -50,7 +51,7 @@ function nativeExercise(program, week, session, row) {
     if (row.durationUnit) ex.durationUnit = row.durationUnit;
     if (row.durationDisplayUnit) ex.durationDisplayUnit = row.durationDisplayUnit;
     if (row.variableSets) ex.variablePrescription = true;
-    for (const key of ['targetRpe', 'targetRir', 'intensityPct', 'velocityLossPct', 'sec', 'm', 'min', 'speed']) {
+    for (const key of ['targetRpe', 'targetRir', 'intensityPct', 'velocityLossPct', 'sec', 'm', 'min']) {
       if (base[key] != null) ex[key] = base[key];
     }
     ex.prescribedSets = row.variableSets

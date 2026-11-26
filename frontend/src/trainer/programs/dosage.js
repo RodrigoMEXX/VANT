@@ -12,7 +12,8 @@ export const EXERCISE_KINDS = {
 export const DOSE_LABELS = {
   sets: 'Series', reps: 'Reps', dose: 'Dosis', duration: 'Duración', distance: 'Distancia',
   distanceUnit: 'Unidad', load: 'Carga (kg)', intensityPct: 'Intensidad (%)',
-  velocityLossPct: 'Pérdida de velocidad (%)', rir: 'RIR', rpe: 'RPE', restSec: 'Descanso (s)', speed: 'Velocidad',
+  velocityLossPct: 'Pérdida de velocidad (%)', rir: 'RIR', rpe: 'RPE', restSec: 'Descanso', speed: 'Velocidad',
+  sprintGoal: 'Objetivo sprint', effort: 'Esfuerzo',
 }
 
 const fields = {
@@ -21,7 +22,7 @@ const fields = {
   sprint: ['reps', 'distance', 'load', 'intensityPct', 'velocityLossPct', 'restSec'],
   running: ['distance', 'distanceUnit', 'rpe', 'restSec'],
   distance: ['distance', 'load', 'rpe', 'restSec'],
-  cardio: ['duration', 'speed', 'rpe', 'restSec'],
+  cardio: ['duration', 'rpe', 'restSec'],
 }
 
 export const doseFields = kind => fields[kind] ?? fields.strength
@@ -32,7 +33,8 @@ export function withExerciseKind(row, kind) {
   const allowed = new Set(doseFields(kind))
   const next = { ...row, kind }
   for (const field of doseFieldSet) if (!allowed.has(field)) delete next[field]
-  const hasLoad = next.load != null || next.variableSets?.some(set => set.load != null)
+  delete next.speed
+  const hasLoad = next.load != null || next.variableSets?.some(set => set.load != null) || next.variableBlocks?.some(block => block.load != null)
   if (allowed.has('load') && hasLoad) next.loadUnit = 'kg'
   else delete next.loadUnit
   if (['running', 'sprint', 'distance'].includes(kind)) next.distanceUnit = kind === 'running' ? next.distanceUnit || 'm' : 'm'
@@ -49,6 +51,12 @@ export function withExerciseKind(row, kind) {
   }
   if (next.variableSets) next.variableSets = next.variableSets.map(set => Object.fromEntries(
     Object.entries(set).filter(([field]) => allowed.has(field)),
+  ))
+  if (next.variableBlocks) next.variableBlocks = next.variableBlocks.map(block => Object.fromEntries(
+    Object.entries(block).filter(([field]) => allowed.has(field)
+      || ['sets', 'restDisplayUnit', 'blockRestSec', 'blockRestDisplayUnit'].includes(field)
+      || (field === 'distanceUnit' && allowed.has('distance'))
+      || (field === 'durationDisplayUnit' && allowed.has('duration'))),
   ))
   return next
 }
@@ -88,11 +96,10 @@ export function describeDose(row, dose = row) {
   if (dose === row && row.sets != null) parts.push(`${row.sets} series`)
   if (doseFields(kind).includes('reps') && value('reps') != null) parts.push(`${value('reps')} reps`)
   if (doseFields(kind).includes('duration') && value('duration') != null) {
-    const unit = durationUnit(row)
+    const unit = kind === 'cardio' && dose.durationDisplayUnit === 'min' ? 'min' : durationUnit(row)
     parts.push(`${durationForDisplay(value('duration'), unit)} ${unit}`)
   }
-  if (kind === 'cardio' && value('speed') != null) parts.push(`${value('speed')} velocidad`)
-  if (['sprint', 'running', 'distance'].includes(kind) && value('distance') != null) parts.push(`${value('distance')} ${kind === 'running' ? row.distanceUnit || 'm' : 'm'}`)
+  if (['sprint', 'running', 'distance'].includes(kind) && value('distance') != null) parts.push(`${value('distance')} ${kind === 'running' ? dose.distanceUnit || row.distanceUnit || 'm' : 'm'}`)
   if (doseFields(kind).includes('load') && value('load') != null) parts.push(`${value('load')} kg`)
   if (kind === 'strength' && value('rir') != null) parts.push(`RIR ${value('rir')}`)
   if (doseFields(kind).includes('rpe') && value('rpe') != null) parts.push(`RPE ${value('rpe')}`)

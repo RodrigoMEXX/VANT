@@ -1,40 +1,96 @@
 import { useState } from 'react'
-import { DOSE_LABELS, doseFields, durationForDisplay, durationFromDisplay, durationUnit, exerciseKind } from './dosage.js'
+import { DOSE_LABELS, doseFields, durationUnit, exerciseKind } from './dosage.js'
 import { onGridFieldKeyDown } from './grid-navigation.js'
+import UnitValueInput from './UnitValueInput.jsx'
+import { variableBlocksFromRow } from './variable-blocks.js'
+
+const numericValue = event => event.currentTarget.value === '' ? null : Number(event.currentTarget.value)
+const setCount = block => Math.max(1, Math.round(Number(block?.sets) || 1))
 
 export default function VariableSets({ row, onSave, onClose }) {
   const kind = exerciseKind(row)
-  const fields = doseFields(kind).filter(field => field !== 'distanceUnit')
-  const baseDose = Object.fromEntries(fields.flatMap(key => row[key] == null ? [] : [[key, row[key]]]))
-  const [series, setSeries] = useState(() => row.variableSets?.map(set => ({ ...baseDose, ...set }))
-    || Array.from({ length: Math.max(1, row.sets || 1) }, () => ({ ...baseDose })))
-  const unit = durationUnit(row)
-  const update = (index, field, value) => setSeries(current => current.map((set, at) => {
-    if (at !== index) return set
-    return { ...set, [field]: field === 'duration' ? durationFromDisplay(value, unit) : value === '' ? null : Number(value) }
-  }))
-  const label = field => `${DOSE_LABELS[field]}${field === 'distance' ? ` (${row.distanceUnit || 'm'})` : field === 'duration' ? ` (${unit})` : ''}`
-  const value = (set, field) => field === 'duration' ? durationForDisplay(set[field], unit) : set[field] ?? ''
+  const fields = doseFields(kind).filter(field => !['distanceUnit', 'restSec'].includes(field))
+  const [blocks, setBlocks] = useState(() => variableBlocksFromRow(row))
+  const update = (index, values) => setBlocks(current => current.map((block, at) => at === index ? { ...block, ...values } : block))
+  const updateSets = (index, value) => setBlocks(current => {
+    const others = current.reduce((sum, block, at) => sum + (at === index ? 0 : setCount(block)), 0)
+    const sets = Math.min(Math.max(1, Math.round(Number(value) || 1)), Math.max(1, 20 - others))
+    return current.map((block, at) => at === index ? { ...block, sets } : block)
+  })
+  const remove = index => setBlocks(current => current.filter((_, at) => at !== index))
+  const totalSets = blocks.reduce((sum, block) => sum + setCount(block), 0)
+  const label = field => DOSE_LABELS[field]
+
+  const fieldControl = (block, index, field) => {
+    if (field === 'duration') return <UnitValueInput mode="time" value={block.duration}
+      unit={block.durationDisplayUnit || durationUnit(row)} fixedUnit={kind === 'isometric'} label="Duración"
+      field="duration" doseField="duration" onKeyDown={onGridFieldKeyDown}
+      onCommit={(duration, durationDisplayUnit) => update(index, { duration, durationDisplayUnit })}
+      onUnitChange={durationDisplayUnit => update(index, { durationDisplayUnit })} />
+    if (field === 'distance') {
+      const fixed = kind !== 'running'
+      const unit = fixed ? 'm' : block.distanceUnit || row.distanceUnit || 'm'
+      return <UnitValueInput mode="distance" value={block.distance} unit={unit} fixedUnit={fixed} label="Distancia"
+        field="distance" unitField="distanceUnit" doseField="distance" onKeyDown={onGridFieldKeyDown}
+        onCommit={(distance, distanceUnit) => update(index, { distance, distanceUnit })}
+        onUnitChange={distanceUnit => update(index, {
+          distanceUnit,
+          ...(block.distance == null || distanceUnit === unit ? {} : {
+            distance: Number((distanceUnit === 'km' ? block.distance / 1000 : block.distance * 1000).toFixed(6)),
+          }),
+        })} />
+    }
+    return <input type="number" min={0} step="any" data-grid-input data-field={field} value={block[field] ?? ''}
+      aria-label={`Bloque ${index + 1} · ${label(field)}`} onInput={event => update(index, { [field]: numericValue(event) })}
+      onKeyDown={onGridFieldKeyDown} />
+  }
+
+  const restControl = (block, index, blockRest = false) => {
+    const field = blockRest ? 'blockRestSec' : 'restSec'
+    const unitField = blockRest ? 'blockRestDisplayUnit' : 'restDisplayUnit'
+    const text = blockRest ? 'Descanso entre bloques' : 'Descanso entre series'
+    return <UnitValueInput mode="time" value={block[field]} unit={block[unitField] || 's'} label={text}
+      field={field} onKeyDown={onGridFieldKeyDown}
+      onCommit={(value, displayUnit) => update(index, { [field]: value, [unitField]: displayUnit })}
+      onUnitChange={displayUnit => update(index, { [unitField]: displayUnit })} />
+  }
 
   return <section className="tr-variable-sets" data-grid-navigation aria-label={`Series variables de ${row.name}`}>
-    <h3>Series variables · {row.name}</h3>
-    <table>
-      <thead><tr><th>Serie</th>{fields.map(field => <th key={field}>{label(field)}</th>)}<th /></tr></thead>
-      <tbody>{series.map((set, index) => <tr key={index} data-variable-set={index + 1}>
-        <td data-label="Serie">{index + 1}</td>
-        {fields.map(field => <td key={field} data-label={label(field)}>
-          <input type="number" min={0} step="any" data-grid-input data-field={field} value={value(set, field)}
-            aria-label={`Serie ${index + 1} · ${label(field)}`} onInput={event => update(index, field, event.currentTarget.value)} onKeyDown={onGridFieldKeyDown} />
-        </td>)}
-        <td><button type="button" disabled={series.length <= 1} aria-label={`Quitar serie ${index + 1}`}
-          onClick={() => setSeries(current => current.filter((_, at) => at !== index))}>×</button></td>
-      </tr>)}</tbody>
-    </table>
+    <div className="tr-variable-heading">
+      <h3>Series variables · {row.name}</h3>
+      <p>Cada bloque puede repetir una dosis y tener una pausa distinta antes del bloque siguiente.</p>
+    </div>
+    <div className="tr-variable-table-wrap">
+      <table>
+        <thead><tr><th>Bloque</th><th>Series</th>{fields.map(field => <th key={field}>{label(field)}</th>)}
+          <th>Descanso entre series</th><th>Descanso entre bloques</th><th /></tr></thead>
+        <tbody>{blocks.map((block, index) => <tr key={index} data-variable-block={index + 1}>
+          <td data-label="Bloque">{index + 1}</td>
+          <td data-label="Series"><input type="number" min={1} max={20} step="1" data-grid-input data-field="sets"
+            aria-label={`Bloque ${index + 1} · Series`} value={block.sets ?? 1}
+            onInput={event => updateSets(index, numericValue(event))} onKeyDown={onGridFieldKeyDown} /></td>
+          {fields.map(field => <td key={field} data-label={label(field)}>{fieldControl(block, index, field)}</td>)}
+          <td data-label="Descanso entre series">{restControl(block, index)}</td>
+          <td data-label="Descanso entre bloques">{index < blocks.length - 1 ? restControl(block, index, true) : <span className="tr-variable-not-applicable">—</span>}</td>
+          <td><button type="button" disabled={blocks.length <= 1} aria-label={`Quitar bloque ${index + 1}`} onClick={() => remove(index)}>×</button></td>
+        </tr>)}</tbody>
+      </table>
+    </div>
     <div className="tr-variable-actions">
-      <button type="button" disabled={series.length >= 20} onClick={() => setSeries(current => [...current, { ...current.at(-1) }])}>+ Añadir serie</button>
-      {row.variableSets && <button type="button" onClick={() => onSave(null)}>Usar series iguales</button>}
+      <button type="button" data-action="add-variable-block" disabled={blocks.length >= 20 || totalSets >= 20}
+        onClick={() => setBlocks(current => {
+          const remaining = 20 - current.reduce((sum, block) => sum + setCount(block), 0)
+          if (remaining <= 0) return current
+          const previous = current.at(-1)
+          return [...current, { ...previous, sets: Math.min(setCount(previous), remaining), blockRestSec: null, blockRestDisplayUnit: null }]
+        })}>+ Añadir bloque</button>
+      {(row.variableBlocks || row.variableSets) && <button type="button" onClick={() => onSave(null)}>Usar series iguales</button>}
       <button type="button" onClick={onClose}>Cancelar</button>
-      <button type="button" data-action="save-variable-sets" onClick={() => onSave(series)}>Guardar series</button>
+      <button type="button" data-action="save-variable-sets" onClick={() => onSave(blocks.map((block, index) => {
+        if (index < blocks.length - 1) return block
+        const { blockRestSec: _rest, blockRestDisplayUnit: _unit, ...last } = block
+        return last
+      }))}>Guardar bloques</button>
     </div>
   </section>
 }

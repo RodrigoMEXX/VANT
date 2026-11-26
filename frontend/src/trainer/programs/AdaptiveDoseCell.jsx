@@ -1,4 +1,5 @@
-import { distanceWithUnit, durationForDisplay, durationFromDisplay, durationUnit } from './dosage.js'
+import { distanceWithUnit, durationUnit } from './dosage.js'
+import UnitValueInput from './UnitValueInput.jsx'
 
 const numberValue = event => event.currentTarget.value === '' ? null : Number(event.currentTarget.value)
 
@@ -17,25 +18,16 @@ export default function AdaptiveDoseCell({ row, onUpdate, onReplace, onKeyDown }
     suffix={suffix} placeholder={placeholder} value={row[field]} onChange={value => onUpdate(field, value)} onKeyDown={onKeyDown} />
   const duration = (selectable = false) => {
     const unit = durationUnit(row)
-    return <label className="tr-dose-control" data-dose-control title="Duración">
-      <input data-grid-input data-dose-field="duration" data-field="duration" type="number" step="any" min={0}
-        aria-label={`Duración (${unit})`} placeholder="10" value={durationForDisplay(row.duration, unit)}
-        onInput={event => onUpdate('duration', durationFromDisplay(event.currentTarget.value, unit))} onKeyDown={onKeyDown} />
-      {selectable ? <select data-grid-input data-dose-unit="duration" data-field="durationDisplayUnit" aria-label="Unidad de duración"
-        value={unit} onChange={event => onUpdate('durationDisplayUnit', event.currentTarget.value)} onKeyDown={onKeyDown}>
-        <option value="s">s</option><option value="min">min</option>
-      </select> : <span>s</span>}
-    </label>
+    return <UnitValueInput mode="time" value={row.duration} unit={unit} fixedUnit={!selectable} label="Duración"
+      field="duration" doseField="duration" placeholder="10" onKeyDown={onKeyDown}
+      onCommit={(duration, displayUnit) => onReplace({ ...row, duration, durationUnit: 's',
+        ...(selectable ? { durationDisplayUnit: displayUnit } : {}) })}
+      onUnitChange={displayUnit => onUpdate('durationDisplayUnit', displayUnit)} />
   }
-  const distance = (selectable = false) => <label className="tr-dose-control" data-dose-control title="Distancia">
-    <input data-grid-input data-dose-field="distance" data-field="distance" type="number" step="any" min={0}
-      aria-label={`Distancia (${selectable ? row.distanceUnit || 'm' : 'm'})`} placeholder="10" value={row.distance ?? ''}
-      onInput={event => onUpdate('distance', numberValue(event))} onKeyDown={onKeyDown} />
-    {selectable ? <select data-grid-input data-dose-unit="distance" data-field="distanceUnit" aria-label="Unidad de distancia"
-      value={row.distanceUnit || 'm'} onChange={event => onReplace(distanceWithUnit(row, event.currentTarget.value))} onKeyDown={onKeyDown}>
-      <option value="m">m</option><option value="km">km</option>
-    </select> : <span>m</span>}
-  </label>
+  const distance = (selectable = false) => <UnitValueInput mode="distance" value={row.distance} unit={selectable ? row.distanceUnit || 'm' : 'm'}
+    fixedUnit={!selectable} label="Distancia" field="distance" unitField="distanceUnit" doseField="distance" placeholder="10" onKeyDown={onKeyDown}
+    onCommit={(distance, distanceUnit) => onReplace({ ...row, distance, distanceUnit })}
+    onUnitChange={distanceUnit => onReplace(distanceWithUnit(row, distanceUnit))} />
 
   return <div className="tr-dose-pack">
     {kind === 'strength' && numeric('load', 'Carga (kg)', 'kg')}
@@ -43,6 +35,6 @@ export default function AdaptiveDoseCell({ row, onUpdate, onReplace, onKeyDown }
     {kind === 'sprint' && <>{distance()}{numeric('load', 'Carga opcional (kg)', 'kg', '0')}</>}
     {kind === 'running' && distance(true)}
     {kind === 'distance' && <>{distance()}{numeric('load', 'Carga opcional (kg)', 'kg', '0')}</>}
-    {kind === 'cardio' && <>{duration(true)}{numeric('speed', 'Velocidad opcional', 'vel', '0')}</>}
+    {kind === 'cardio' && duration(true)}
   </div>
 }

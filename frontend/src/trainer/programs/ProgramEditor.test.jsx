@@ -195,6 +195,57 @@ describe('ProgramEditor', () => {
     expect(saved.durationDisplayUnit).toBeUndefined()
   })
 
+  it('accepts contextual units while keeping cardio duration-only and sprint in metres', () => {
+    const host = mount()
+    const row = host.querySelector('[data-exercise-row="e1"]')
+    const type = row.querySelector('[data-field="kind"]')
+    const select = (field, value) => act(() => {
+      field.value = value
+      field.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+
+    select(type, 'cardio')
+    expect(row.querySelector('[data-dose-field="speed"]')).toBeNull()
+    const duration = row.querySelector('[data-dose-field="duration"]')
+    input(duration, '2 m')
+    key(duration, 'Enter')
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0])
+      .toMatchObject({ kind: 'cardio', duration: 120, durationDisplayUnit: 'min' })
+    expect(duration.value).toBe('2')
+
+    const rest = row.querySelector('[data-field="restSec"]')
+    input(rest, '60 s')
+    key(rest, 'Enter')
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0])
+      .toMatchObject({ restSec: 60, restDisplayUnit: 's' })
+    input(rest, '2 m')
+    key(rest, 'Enter')
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0])
+      .toMatchObject({ restSec: 120, restDisplayUnit: 'min' })
+    expect(rest.value).toBe('2')
+
+    select(type, 'running')
+    const running = row.querySelector('[data-dose-field="distance"]')
+    input(running, '2 km')
+    key(running, 'Enter')
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0])
+      .toMatchObject({ kind: 'running', distance: 2, distanceUnit: 'km' })
+    expect(running.value).toBe('2')
+    input(running, '2 km')
+    key(running, 'Enter')
+    expect(running.value).toBe('2')
+
+    select(type, 'sprint')
+    const sprint = row.querySelector('[data-dose-field="distance"]')
+    input(sprint, '1 km')
+    key(sprint, 'Enter')
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0])
+      .toMatchObject({ kind: 'sprint', distance: 1000, distanceUnit: 'm' })
+    expect(sprint.value).toBe('1000')
+    expect(row.querySelector('[data-dose-unit="distance"]')).toBeNull()
+    expect(sprint.closest('[data-dose-control]').textContent).toContain('m')
+  })
+
   it('saves separate series including RIR zero and marks selected stations as one circuit', () => {
     const host = mount()
     const select = id => click(host.querySelector(`[data-exercise-row="${id}"] [data-action="select-exercise"]`))
@@ -202,9 +253,12 @@ describe('ProgramEditor', () => {
     const variables = host.querySelector('[data-action="variable-sets"]')
     expect(variables).not.toBeNull()
     click(variables)
-    const first = host.querySelector('[data-variable-set="1"]')
-    const second = host.querySelector('[data-variable-set="2"]')
+    const first = host.querySelector('[data-variable-block="1"]')
+    input(first.querySelector('[data-field="sets"]'), '1')
     input(first.querySelector('[data-field="load"]'), '100')
+    click(host.querySelector('[data-action="add-variable-block"]'))
+    const second = host.querySelector('[data-variable-block="2"]')
+    input(second.querySelector('[data-field="sets"]'), '1')
     input(second.querySelector('[data-field="load"]'), '110')
     input(second.querySelector('[data-field="rir"]'), '0')
     click(host.querySelector('[data-action="save-variable-sets"]'))
@@ -217,6 +271,121 @@ describe('ProgramEditor', () => {
     expect(host.querySelectorAll('[data-circuit="true"]')).toHaveLength(2)
     expect(host.querySelector('[data-exercise-row="e1"]').textContent).toContain('Circuito 1')
     expect(secondRow.reps).toBe(12)
+  })
+
+  it('saves variable blocks with separate rests between series and blocks', () => {
+    const host = mount()
+    const row = host.querySelector('[data-exercise-row="e1"]')
+    const type = row.querySelector('[data-field="kind"]')
+    act(() => {
+      type.value = 'running'
+      type.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    click(row.querySelector('[data-action="select-exercise"]'))
+    click(host.querySelector('[data-action="variable-sets"]'))
+
+    const first = host.querySelector('[data-variable-block="1"]')
+    input(first.querySelector('[data-field="sets"]'), '2')
+    input(first.querySelector('[data-field="distance"]'), '80 m')
+    input(first.querySelector('[data-field="restSec"]'), '5 m')
+    click(host.querySelector('[data-action="add-variable-block"]'))
+    input(first.querySelector('[data-field="blockRestSec"]'), '30 m')
+    const second = host.querySelector('[data-variable-block="2"]')
+    expect(second.querySelector('[data-field="blockRestSec"]')).toBeNull()
+    input(second.querySelector('[data-field="sets"]'), '2')
+    input(second.querySelector('[data-field="distance"]'), '120 m')
+    input(second.querySelector('[data-field="restSec"]'), '15 m')
+    click(host.querySelector('[data-action="save-variable-sets"]'))
+
+    const saved = useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0]
+    expect(saved.variableBlocks).toEqual([
+      expect.objectContaining({ sets: 2, distance: 80, restSec: 300, blockRestSec: 1800 }),
+      expect.objectContaining({ sets: 2, distance: 120, restSec: 900 }),
+    ])
+    expect(saved.variableSets).toEqual([
+      expect.objectContaining({ distance: 80, restSec: 300 }),
+      expect.objectContaining({ distance: 80, restSec: 1800 }),
+      expect.objectContaining({ distance: 120, restSec: 900 }),
+      expect.objectContaining({ distance: 120, restSec: 900 }),
+    ])
+    expect(saved.sets).toBe(4)
+  })
+
+  it('keeps unsaved variable blocks when the main row changes its running unit', () => {
+    const host = mount()
+    const row = host.querySelector('[data-exercise-row="e1"]')
+    const type = row.querySelector('[data-field="kind"]')
+    act(() => {
+      type.value = 'running'
+      type.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    click(row.querySelector('[data-action="select-exercise"]'))
+    click(host.querySelector('[data-action="variable-sets"]'))
+    click(host.querySelector('[data-action="add-variable-block"]'))
+    expect(host.querySelectorAll('[data-variable-block]')).toHaveLength(2)
+
+    const distance = row.querySelector('[data-dose-field="distance"]')
+    input(distance, '2 km')
+    key(distance, 'Enter')
+
+    expect(host.querySelectorAll('[data-variable-block]')).toHaveLength(2)
+  })
+
+  it('converts a running block distance when its unit selector changes', () => {
+    const host = mount()
+    const row = host.querySelector('[data-exercise-row="e1"]')
+    const type = row.querySelector('[data-field="kind"]')
+    act(() => {
+      type.value = 'running'
+      type.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    click(row.querySelector('[data-action="select-exercise"]'))
+    click(host.querySelector('[data-action="variable-sets"]'))
+    const block = host.querySelector('[data-variable-block="1"]')
+    const distance = block.querySelector('[data-field="distance"]')
+    const unit = block.querySelector('[data-field="distanceUnit"]')
+    input(distance, '1000 m')
+    act(() => {
+      unit.value = 'km'
+      unit.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+
+    expect(distance.value).toBe('1')
+    click(host.querySelector('[data-action="save-variable-sets"]'))
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0].variableBlocks[0])
+      .toMatchObject({ distance: 1, distanceUnit: 'km' })
+  })
+
+  it('keeps variable blocks within the server limit of twenty total sets', () => {
+    const host = mount()
+    const row = host.querySelector('[data-exercise-row="e1"]')
+    click(row.querySelector('[data-action="select-exercise"]'))
+    click(host.querySelector('[data-action="variable-sets"]'))
+    click(host.querySelector('[data-action="add-variable-block"]'))
+    const firstSets = host.querySelector('[data-variable-block="1"] [data-field="sets"]')
+    input(firstSets, '20')
+
+    expect(firstSets.value).toBe('17')
+    expect(host.querySelector('[data-action="add-variable-block"]').disabled).toBe(true)
+    click(host.querySelector('[data-action="save-variable-sets"]'))
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0].variableSets).toHaveLength(20)
+  })
+
+  it('keeps variable detail hidden until its owning exercise row is toggled', () => {
+    const program = clone(useStore.getState().S.trainerPrograms.p1)
+    const exercise = program.weeks[0].sessions[0].exercises[0]
+    exercise.variableBlocks = [{ sets: 2, reps: 8, load: 100, restSec: 120 }]
+    exercise.variableSets = [{ reps: 8, load: 100, restSec: 120 }, { reps: 8, load: 100, restSec: 120 }]
+    useStore.setState(state => ({ S: { ...state.S, trainerPrograms: { p1: program } } }))
+    const host = mount()
+    const row = host.querySelector('[data-exercise-row="e1"]')
+
+    expect(host.querySelector('.tr-variable-sets')).toBeNull()
+    click(row)
+    expect(row.nextElementSibling.matches('[data-variable-detail="e1"]')).toBe(true)
+    expect(row.nextElementSibling.querySelector('.tr-variable-sets')).not.toBeNull()
+    click(row)
+    expect(host.querySelector('[data-variable-detail="e1"]')).toBeNull()
   })
 
   it('copies selected exercises with independent ids and superset groups', () => {
@@ -568,12 +737,13 @@ describe('ProgramEditor', () => {
     const host = mount()
     click(host.querySelector('[data-exercise-row="e1"] [data-action="select-exercise"]'))
     click(host.querySelector('[data-action="variable-sets"]'))
-    const first = host.querySelector('[data-variable-set="1"]')
-    const second = host.querySelector('[data-variable-set="2"]')
+    click(host.querySelector('[data-action="add-variable-block"]'))
+    const first = host.querySelector('[data-variable-block="1"]')
+    const second = host.querySelector('[data-variable-block="2"]')
     const firstReps = first.querySelector('[data-field="reps"]')
     const firstLoad = first.querySelector('[data-field="load"]')
-    const firstRest = first.querySelector('[data-field="restSec"]')
-    const secondReps = second.querySelector('[data-field="reps"]')
+    const firstBlockRest = first.querySelector('[data-field="blockRestSec"]')
+    const secondSets = second.querySelector('[data-field="sets"]')
     const secondLoad = second.querySelector('[data-field="load"]')
 
     act(() => firstReps.focus())
@@ -581,10 +751,10 @@ describe('ProgramEditor', () => {
     expect(document.activeElement).toBe(firstLoad)
     key(firstLoad, 'ArrowDown')
     expect(document.activeElement).toBe(secondLoad)
-    key(firstRest, 'Enter')
-    expect(document.activeElement).toBe(secondReps)
-    key(secondReps, 'Enter', { shiftKey: true })
-    expect(document.activeElement).toBe(firstRest)
+    key(firstBlockRest, 'Enter')
+    expect(document.activeElement).toBe(secondSets)
+    key(secondSets, 'Enter', { shiftKey: true })
+    expect(document.activeElement).toBe(firstBlockRest)
   })
 
   it('uses shared theme variables and turns the grid into cards at the narrow breakpoint', () => {
@@ -606,7 +776,33 @@ describe('ProgramEditor', () => {
     expect(css).toMatch(/\.tr-exercise-grid td[^{]*\{[^}]*border-top:\s*1px solid var\(--tr-grid-line\)[^}]*border-right:\s*1px solid var\(--tr-grid-line\)/s)
     expect(css).toMatch(/@media\s*\(max-width:\s*700px\)[\s\S]*\.tr-exercise-grid td[^{]*\{[^}]*border:\s*1px solid var\(--tr-grid-line\)/s)
     expect(css).toMatch(/\.tr-variable-link[^{]*\{[^}]*white-space:\s*nowrap/s)
+    expect(css).toMatch(/\.tr-variable-sets table[^{]*\{[^}]*width:\s*100%[^}]*table-layout:\s*fixed/s)
     expect(css).toMatch(/\.tr-dose-table th:nth-child\(2\)[^{]*\{[^}]*width:\s*8\dpx/s)
     expect(css).toMatch(/\.tr-dose-pack[^{]*\{[^}]*flex-wrap:\s*nowrap/s)
+  })
+
+  it('uses fixed compact columns for mixed exercise kinds instead of one column per metric', () => {
+    const host = mount()
+    const rows = [...host.querySelectorAll('[data-exercise-row]')]
+    const setKind = (row, kind) => act(() => {
+      const field = row.querySelector('[data-field="kind"]')
+      field.value = kind
+      field.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    setKind(rows[0], 'sprint')
+    setKind(rows[1], 'cardio')
+
+    const headings = [...host.querySelectorAll('.tr-dose-table > thead th')].map(cell => cell.textContent.trim())
+    expect(headings).toEqual(['Ejercicio', 'Series', 'Reps', 'Dosis', 'Objetivo sprint', 'Esfuerzo', 'Descanso', 'Notas'])
+    expect(rows[0].querySelector('[data-field="intensityPct"]')).not.toBeNull()
+    expect(rows[0].querySelector('[data-field="velocityLossPct"]')).not.toBeNull()
+    expect(rows[1].querySelector('[data-field="rpe"]')).not.toBeNull()
+
+    const css = readFileSync(resolve(process.cwd(), 'src/trainer/trainer.css'), 'utf8')
+    expect(css).toMatch(/#app:has\(\.trainer-workspace\)[^{]*\{[^}]*max-width:\s*none/s)
+    expect(css).toMatch(/\.tr-col-exercise[^{]*\{[^}]*width:\s*3\d\dpx/s)
+    expect(css).toMatch(/\.tr-group-badge[^{]*\{[^}]*white-space:\s*nowrap/s)
+    expect(css).toMatch(/\.tr-variable-link[^{]*\{[^}]*background:\s*var\(--acc\)[^}]*color:\s*var\(--on-acc/s)
+    expect(css).toMatch(/\.tr-variable-detail-row\s*>\s*td[^{]*\{[^}]*padding:\s*0/s)
   })
 })

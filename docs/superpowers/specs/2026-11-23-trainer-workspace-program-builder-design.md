@@ -115,6 +115,11 @@ Assignment metadata records the trainer, source programme, programme version, so
 - Sessions and weeks can be duplicated and reordered.
 - The trainer can add a blank week, remove any non-final week, remove sessions and remove exercise rows. Destructive controls are visible beside the item they affect and ask for confirmation before removing a week or session.
 - Column visibility adapts to strength, conditioning, running, power and isometric prescriptions.
+- Cardio uses duration only, displayed in seconds or minutes; it does not expose a speed prescription.
+- Quantity cells accept a value with a unit. In time contexts `s` means seconds and `m`/`min` means minutes; running accepts `m` or `km`; sprint is always stored and displayed in metres.
+- Variable prescriptions are edited as blocks. Every block has a repeat count, its typed dose, rest between its repeated series and, except for the final block, rest before the next block. The saved programme keeps the explicit blocks and also compiles them into ordinary native prescribed sets for the athlete.
+- The variable-prescription editor is hidden by default and expands directly below its exercise row when that row or its highlighted variable badge is activated.
+- Mixed exercise types use compact adaptive columns (dose, sprint objective, effort and rest) so a session does not grow one independent column per possible metric.
 - A native athlete preview shows the exact exercise-card result before assignment.
 - The preview follows the currently expanded session and opens on demand as a right-side drawer, leaving the spreadsheet at full width while closed. Trainer-only state such as `Ficha pendiente` never appears in the athlete preview.
 - Exercise search presents explicit catalogue matches; plain Enter never guesses a result. Keyboard users highlight a result before accepting it, while pointer users select it directly.

@@ -146,6 +146,39 @@ test('keeps typed dose fields and display units separate at the trainer boundary
   assert.equal(routines[0].ex[3].distanceUnit, 'km');
 });
 
+test('normalizes variable blocks, removes cardio speed, and compiles block rests into native sets', () => {
+  const input = fixture();
+  input.weeks[0].sessions[0].exercises = [
+    row('bike', 'Bicicleta', { kind: 'cardio', duration: 120, durationDisplayUnit: 'min', speed: 30 }),
+    row('sled', 'Aceleración con trineo', { kind: 'sprint', variableBlocks: [
+      { sets: 2, reps: 1, distance: 80, distanceUnit: 'km', load: 20, restSec: 300, restDisplayUnit: 'min', blockRestSec: 1800, blockRestDisplayUnit: 'min' },
+      { sets: 2, reps: 1, distance: 120, distanceUnit: 'm', load: 10, restSec: 900, restDisplayUnit: 'min' },
+    ] }),
+  ];
+
+  const clean = cleanTrainerProgram(input).weeks[0].sessions[0].exercises;
+  assert.equal(clean[0].speed, undefined);
+  assert.deepEqual(clean[1].variableBlocks, [
+    { sets: 2, reps: 1, distance: 80, distanceUnit: 'm', load: 20, restSec: 300, restDisplayUnit: 'min', blockRestSec: 1800, blockRestDisplayUnit: 'min' },
+    { sets: 2, reps: 1, distance: 120, distanceUnit: 'm', load: 10, restSec: 900, restDisplayUnit: 'min' },
+  ]);
+  assert.deepEqual(clean[1].variableSets, [
+    { reps: 1, distance: 80, load: 20, restSec: 300 },
+    { reps: 1, distance: 80, load: 20, restSec: 1800 },
+    { reps: 1, distance: 120, load: 10, restSec: 900 },
+    { reps: 1, distance: 120, load: 10, restSec: 900 },
+  ]);
+  assert.equal(clean[1].sets, 4);
+
+  const { routines } = compileTrainerProgram(input, { startDate: '2026-11-23' });
+  assert.deepEqual(routines[0].ex[1].prescribedSets, [
+    { r: 1, m: 80, w: 20, restSec: 300 },
+    { r: 1, m: 80, w: 20, restSec: 1800 },
+    { r: 1, m: 120, w: 10, restSec: 900 },
+    { r: 1, m: 120, w: 10, restSec: 900 },
+  ]);
+});
+
 test('compiles a named circuit using native group metadata while retaining each station dose', () => {
   const input = fixture();
   const [press, pull] = input.weeks[0].sessions[0].exercises;

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { uid } from '../../lib/format.js'
 import { trainerProgrammeRow } from '../library/model.js'
 import ExerciseAutocomplete, { matchingExercises } from './ExerciseAutocomplete.jsx'
@@ -8,9 +8,10 @@ import AdaptiveDoseCell from './AdaptiveDoseCell.jsx'
 import { DOSE_LABELS, EXERCISE_KINDS, doseFields, exerciseKind, withExerciseKind } from './dosage.js'
 import { moveGridFocus, moveSequentialFocus, onGridFieldKeyDown } from './grid-navigation.js'
 import VariableSets from './VariableSets.jsx'
+import UnitValueInput from './UnitValueInput.jsx'
+import { expandVariableBlocks } from './variable-blocks.js'
 
 const COLUMNS = ['name', 'sets', 'reps', 'load', 'rir', 'restSec', 'note']
-const GRID_FIELDS = ['reps', 'intensityPct', 'velocityLossPct', 'rir', 'rpe', 'restSec']
 const defaults = row => {
   const kind = exerciseKind(row)
   const dose = kind === 'strength' ? { reps: 10, rir: 2 } : kind === 'sprint' ? { reps: 1 } : {}
@@ -57,7 +58,9 @@ export function cloneExerciseSelection(rows, selectedIds, makeId = () => uid()) 
   for (const row of picked) if (row.group) groupCounts.set(row.group, (groupCounts.get(row.group) || 0) + 1)
   const copiedGroups = new Map()
   return picked.map(row => {
-    const copy = { ...row, id: makeId(row.id, 'exercise'), ...(row.variableSets ? { variableSets: row.variableSets.map(set => ({ ...set })) } : {}) }
+    const copy = { ...row, id: makeId(row.id, 'exercise'),
+      ...(row.variableSets ? { variableSets: row.variableSets.map(set => ({ ...set })) } : {}),
+      ...(row.variableBlocks ? { variableBlocks: row.variableBlocks.map(block => ({ ...block })) } : {}) }
     if (row.group && groupCounts.get(row.group) > 1) {
       if (!copiedGroups.has(row.group)) copiedGroups.set(row.group, makeId(row.group, 'group'))
       copy.group = copiedGroups.get(row.group)
@@ -95,9 +98,16 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
   const catalogueById = useMemo(() => new Map((catalogue || []).map(exercise => [String(exercise.id), exercise])), [catalogue])
   const rows = exercises.map(row => ({ ...row, kind: exerciseKind(row, catalogueById.get(row.exerciseId)) }))
   const activeRows = rows.length ? rows : [{ kind: 'strength' }]
-  const secondaryFields = GRID_FIELDS.filter(field => activeRows.some(row => doseFields(row.kind).includes(field)))
-  const shownFields = [...(secondaryFields.includes('reps') ? ['reps'] : []), 'dose', ...secondaryFields.filter(field => field !== 'reps')]
-  const variableRow = rows.find(row => row.id === variableRowId)
+  const uses = field => activeRows.some(row => doseFields(row.kind).includes(field))
+  const shownFields = [
+    ...(uses('reps') ? ['reps'] : []),
+    'dose',
+    ...(activeRows.some(row => row.kind === 'sprint') ? ['sprintGoal'] : []),
+    ...(uses('rir') || uses('rpe') ? ['effort'] : []),
+    ...(uses('restSec') ? ['restSec'] : []),
+  ]
+  const fieldWidths = { reps: 65, dose: 185, sprintGoal: 175, effort: 90, restSec: 145 }
+  const gridWidth = 360 + 80 + 160 + shownFields.reduce((sum, field) => sum + fieldWidths[field], 0)
 
   useEffect(() => {
     const live = new Set(exercises.map(row => row.id))
@@ -183,12 +193,13 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     if (!selected.has(row.id) || !row.group) return row
     return ungroup(row)
   })))
-  const saveVariableSets = series => {
+  const saveVariableSets = blocks => {
     const at = rows.findIndex(row => row.id === variableRowId)
     if (at >= 0) editRow(at, row => {
-      const { variableSets: _previous, ...base } = row
-      return series ? {
-        ...base, kind: rows[at].kind, sets: series.length, variableSets: series,
+      const { variableSets: _previous, variableBlocks: _blocks, ...base } = row
+      const series = blocks ? expandVariableBlocks(blocks) : null
+      return blocks ? {
+        ...base, kind: rows[at].kind, sets: series.length, variableBlocks: blocks, variableSets: series,
         ...(series.some(set => set.load != null) ? { loadUnit: 'kg' } : {}),
       } : base
     })
@@ -302,16 +313,24 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
         <button type="button" data-action="ungroup-exercises" onClick={ungroupSelected}>{rows.some(row => selected.has(row.id) && row.groupKind === 'circuit') ? 'Quitar agrupación' : 'Quitar superserie'}</button>
         <button type="button" data-action="clear-selection" onClick={clearSelection}>Cancelar</button>
       </div>}
-      <table className="tr-dose-table" style={{ '--tr-dose-width': `${860 + Math.max(0, shownFields.length - 4) * 78}px` }}>
+      <table className="tr-dose-table" style={{ '--tr-dose-width': `${gridWidth}px` }}>
+        <colgroup><col className="tr-col-exercise" /><col className="tr-col-sets" />
+          {shownFields.map(field => <col key={field} className={`tr-col-${field}`} />)}<col className="tr-col-notes" /></colgroup>
         <thead><tr><th>Ejercicio</th><th>Series</th>{shownFields.map(field => <th key={field} className={field === 'dose' ? 'tr-dose-column' : undefined}>{DOSE_LABELS[field]}</th>)}<th>Notas</th></tr></thead>
         <tbody>
-          {rows.map((row, index) => (
-            <tr key={row.id} data-exercise-row={row.id} data-selected={selected.has(row.id) || undefined} aria-selected={selected.has(row.id)}
+          {rows.map((row, index) => {
+            const hasVariables = !!(row.variableBlocks?.length || row.variableSets?.length)
+            return <Fragment key={row.id}>
+            <tr data-exercise-row={row.id} data-selected={selected.has(row.id) || undefined} aria-selected={selected.has(row.id)}
               data-circuit={row.groupKind === 'circuit' || undefined} data-circuit-tone={row.groupKind === 'circuit' ? Number(groupLabels.get(row.id)?.split(' ').at(-1)) % 3 : undefined}
               draggable={selected.has(row.id)}
               onDragStart={event => dragStart(event, row.id)} onDragEnd={() => { dragRef.current = null }}
               onDragOver={event => event.preventDefault()}
               onDrop={event => drop(event, row.id)}
+              onClick={event => {
+                if (!hasVariables || event.target.closest('button,input,select,textarea,a')) return
+                setVariableRowId(current => current === row.id ? null : row.id)
+              }}
               onPointerDown={event => pointerDown(event, row.id)} onPointerMove={pointerMove} onPointerEnter={() => pointerEnter(row.id)} onPointerUp={pointerUp} onPointerCancel={pointerUp}>
               <td data-label="Ejercicio" className="tr-exercise-name-cell">
                 <div className="tr-exercise-name-line">
@@ -333,20 +352,52 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
               </td>
               {['sets', ...shownFields].map(field => {
                 const label = DOSE_LABELS[field]
-                if (field !== 'sets' && field !== 'dose' && !doseFields(row.kind).includes(field)) return <td key={field} data-inactive="true" aria-hidden="true" />
-                if (row.variableSets) return <td key={field} data-label={label}>
-                  {field === 'sets' && <button type="button" className="tr-variable-link" onClick={() => setVariableRowId(row.id)}>{row.variableSets.length} variables</button>}
+                const active = field === 'sets' || field === 'dose'
+                  || (field === 'sprintGoal' && row.kind === 'sprint')
+                  || (field === 'effort' && (doseFields(row.kind).includes('rir') || doseFields(row.kind).includes('rpe')))
+                  || doseFields(row.kind).includes(field)
+                if (!active) return <td key={field} data-inactive="true" aria-hidden="true" />
+                if (hasVariables) return <td key={field} data-label={label}>
+                  {field === 'sets' && <button type="button" className="tr-variable-link" onClick={event => {
+                    event.stopPropagation()
+                    setVariableRowId(current => current === row.id ? null : row.id)
+                  }}>{row.variableBlocks?.length || row.variableSets.length} bloques</button>}
                 </td>
                 if (field === 'dose') return <td key={field} data-label={label} className="tr-dose-column">
                   <AdaptiveDoseCell row={row} onUpdate={(key, value) => update(index, key, value)}
                     onReplace={next => editRow(index, () => next)} onKeyDown={onFieldKeyDown} />
                 </td>
+                if (field === 'restSec') return <td key={field} data-label={label}><UnitValueInput mode="time" value={row.restSec}
+                  unit={row.restDisplayUnit || 's'} label="Descanso" field="restSec" unitField="restDisplayUnit" onKeyDown={onFieldKeyDown}
+                  onCommit={(restSec, restDisplayUnit) => editRow(index, current => ({ ...current, restSec, restDisplayUnit }))}
+                  onUnitChange={restDisplayUnit => update(index, 'restDisplayUnit', restDisplayUnit)} /></td>
+                if (field === 'sprintGoal') return <td key={field} data-label={label}><div className="tr-sprint-goal">
+                  <label title="Intensidad"><input data-grid-input data-field="intensityPct" type="number" min="0" max="100" step="any"
+                    aria-label="Intensidad (%)" value={row.intensityPct ?? ''} placeholder="90"
+                    onInput={event => update(index, 'intensityPct', event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /><span>% int.</span></label>
+                  <label title="Pérdida de velocidad"><input data-grid-input data-field="velocityLossPct" type="number" min="0" max="100" step="any"
+                    aria-label="Pérdida de velocidad (%)" value={row.velocityLossPct ?? ''} placeholder="10"
+                    onInput={event => update(index, 'velocityLossPct', event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /><span>% pérd.</span></label>
+                </div></td>
+                if (field === 'effort') {
+                  const effort = doseFields(row.kind).includes('rir') ? 'rir' : 'rpe'
+                  return <td key={field} data-label={label}><label className="tr-effort-control">
+                    <input data-grid-input data-field={effort} type="number" min="0" max="10" step="any" aria-label={DOSE_LABELS[effort]}
+                      value={row[effort] ?? ''} onInput={event => update(index, effort, event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} />
+                    <span>{DOSE_LABELS[effort]}</span>
+                  </label></td>
+                }
                 return <td key={field} data-label={label}><input data-grid-input data-field={field} type="number" step="any" min={0} aria-label={label}
                   value={row[field] ?? ''} onInput={event => update(index, field, event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /></td>
               })}
               <td data-label="Notas" className="tr-exercise-note"><input data-grid-input data-field="note" value={row.note || ''} onInput={event => update(index, 'note', event.currentTarget.value)} onKeyDown={onFieldKeyDown} /></td>
             </tr>
-          ))}
+            {variableRowId === row.id && <tr data-variable-detail={row.id} className="tr-variable-detail-row">
+              <td colSpan={shownFields.length + 3}><VariableSets key={`${row.id}:${row.kind}`} row={row}
+                onSave={saveVariableSets} onClose={() => setVariableRowId(null)} /></td>
+            </tr>}
+            </Fragment>
+          })}
           <tr data-smart-row="true">
             <td data-label="Ejercicio" className="tr-smart-cell">
               <input ref={blankRef} data-grid-input data-field="name" value={query} placeholder="Escribe un ejercicio…"
@@ -360,8 +411,6 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
           </tr>
         </tbody>
       </table>
-      {variableRow && <VariableSets key={`${variableRow.id}:${variableRow.kind}:${variableRow.distanceUnit}`} row={variableRow}
-        onSave={saveVariableSets} onClose={() => setVariableRowId(null)} />}
     </div>
   )
 }
