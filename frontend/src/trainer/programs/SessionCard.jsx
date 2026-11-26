@@ -1,6 +1,6 @@
 import ExerciseGrid from './ExerciseGrid.jsx'
 
-export default function SessionCard({ session, expanded, catalogue, onToggle, onChange, onDelete }) {
+export default function SessionCard({ session, expanded, catalogue, onToggle, onChange, onDelete, onCreateReusable }) {
   return (
     <article className={'tr-session-card' + (expanded ? ' expanded' : '')} data-session-id={session.id}>
       <header className="tr-session-header">
@@ -12,7 +12,7 @@ export default function SessionCard({ session, expanded, catalogue, onToggle, on
           Eliminar
         </button>
       </header>
-      {expanded && <ExerciseGrid exercises={session.exercises || []} catalogue={catalogue} onChange={rows => onChange({ ...session, exercises: rows })} />}
+      {expanded && <ExerciseGrid exercises={session.exercises || []} catalogue={catalogue} onChange={rows => onChange({ ...session, exercises: rows })} onCreateReusable={onCreateReusable} />}
     </article>
   )
 }

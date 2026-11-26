@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+const nativeSheet = vi.hoisted(() => ({ customExSheet: vi.fn() }))
+
 vi.mock('../../lib/api.js', () => ({ api: vi.fn(async () => { throw new Error('offline') }), setRemoteAuth: vi.fn() }))
 vi.mock('../../lib/exercises.js', async importOriginal => {
   const actual = await importOriginal()
@@ -19,6 +21,7 @@ vi.mock('../../lib/exercises.js', async importOriginal => {
     searchExercises: (list, query) => list.filter(ex => (ex.n || '').toLowerCase().includes(query.toLowerCase())),
   }
 })
+vi.mock('../../sheets.jsx', () => ({ customExSheet: nativeSheet.customExSheet }))
 
 import ProgramEditor from './ProgramEditor.jsx'
 import { copyExerciseRows, reorderExerciseBlock } from './ExerciseGrid.jsx'
@@ -69,6 +72,7 @@ beforeEach(() => {
   localStorage.clear()
   document.body.innerHTML = ''
   window.confirm = vi.fn(() => true)
+  nativeSheet.customExSheet.mockReset()
   const S = clone(DEF)
   S.trainerPrograms = { p1: initialProgram() }
   useStore.setState({ S, user: null, ready: true })
@@ -315,8 +319,9 @@ describe('ProgramEditor', () => {
     } finally { vi.useRealTimers() }
   })
 
-  it('offers fast-save or a form for a new exercise and only shows play when video exists', () => {
+  it('keeps fast-save local and sends a completed exercise through the reusable native library', () => {
     const host = mount()
+    const initialOwn = useStore.getState().S.customEx.length
     const blank = host.querySelector('[data-smart-row="true"] input[data-field="name"]')
     input(blank, 'Sentadilla artesanal')
     expect(host.textContent).toContain('Guardar solo el nombre')
@@ -325,17 +330,24 @@ describe('ProgramEditor', () => {
     expect(host.textContent).toContain('Ficha pendiente')
     const pendingRow = [...host.querySelectorAll('[data-exercise-row]')].find(row => row.querySelector('[data-field="name"]')?.value === 'Sentadilla artesanal')
     expect(pendingRow.querySelector('[aria-label^="Reproducir"]')).toBeNull()
+    expect(useStore.getState().S.customEx).toHaveLength(initialOwn)
 
     const next = host.querySelector('[data-smart-row="true"] input[data-field="name"]')
     input(next, 'Salto especial')
+    nativeSheet.customExSheet.mockImplementationOnce((existing, onDone, prefill) => {
+      const exercise = { id: 'custom-salto', n: prefill, bp: 'legs', eq: 'box', url: 'https://video.example/salto.mp4', custom: true }
+      useStore.setState(state => ({ S: { ...state.S, customEx: [...state.S.customEx, exercise] } }))
+      onDone(exercise)
+    })
     click([...host.querySelectorAll('button')].find(button => button.textContent.includes('Completar ficha')))
-    const dialog = host.querySelector('[role="dialog"]')
-    expect(dialog).not.toBeNull()
-    input(dialog.querySelector('[name="video"]'), 'https://video.example/salto.mp4')
-    click([...dialog.querySelectorAll('button')].find(button => button.textContent.includes('Guardar ejercicio')))
+    expect(nativeSheet.customExSheet).toHaveBeenCalledWith(null, expect.any(Function), 'Salto especial')
     const completed = [...host.querySelectorAll('[data-exercise-row]')].find(row => row.querySelector('[data-field="name"]')?.value === 'Salto especial')
     expect(completed.textContent).not.toContain('Ficha pendiente')
     expect(completed.querySelector('[aria-label^="Reproducir"]')).not.toBeNull()
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises.at(-1)).toMatchObject({
+      exerciseId: 'custom-salto', name: 'Salto especial', personal: true, muscle: 'legs', equipment: 'box', video: 'https://video.example/salto.mp4',
+    })
+    expect(useStore.getState().S.customEx.at(-1).id).toBe('custom-salto')
   })
 
   it('supports Tab, Shift+Tab, Escape, and switching week tabs', () => {

@@ -4,6 +4,8 @@ import { uid } from '../../lib/format.js'
 import { useStore } from '../../store/useStore.js'
 import { useUI } from '../../store/useUI.js'
 import { getMembers, trainerError } from '../../lib/trainer-api.js'
+import { customExSheet } from '../../sheets.jsx'
+import { trainerProgrammeRow } from '../library/model.js'
 import { createBlankTrainerWeek, duplicateTrainerWeek, MAX_PROGRAM_WEEKS } from './model.js'
 import { saveTrainerProgram } from './store.js'
 import WeekTabs from './WeekTabs.jsx'
@@ -91,6 +93,9 @@ export default function ProgramEditor({ programId }) {
     })
     if (expandedSessionId === session.id) setExpandedSessionId(fallback?.id || '')
   }
+  const createReusableExercise = (name, onCreated) => customExSheet(null, exercise => {
+    onCreated(trainerProgrammeRow(exercise, uid()))
+  }, name)
   const openAssignment = async () => {
     if (!program.published || assignBusy) return
     setAssignBusy(true)
@@ -148,6 +153,7 @@ export default function ProgramEditor({ programId }) {
               onToggle={() => setExpandedSessionId(current => current === session.id ? '' : session.id)}
               onChange={updateSession}
               onDelete={() => deleteSession(session)}
+              onCreateReusable={createReusableExercise}
             />
           ))}
           <button type="button" className="tr-add-session" onClick={addSession}>+ Añadir sesión</button>

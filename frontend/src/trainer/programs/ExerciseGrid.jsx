@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { uid } from '../../lib/format.js'
 import ExerciseAutocomplete, { matchingExercises } from './ExerciseAutocomplete.jsx'
-import CustomExerciseDialog from './CustomExerciseDialog.jsx'
 import { exerciseGroupLabels } from './AthletePreview.jsx'
 import { parseExercisePaste } from './paste.js'
 
@@ -56,11 +55,10 @@ export function copyExerciseRows(rows, selectedIds, makeId = () => uid()) {
   return [...rows.slice(0, insertAt), ...copies, ...rows.slice(insertAt)]
 }
 
-export default function ExerciseGrid({ exercises, catalogue, onChange }) {
+export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateReusable }) {
   const [query, setQuery] = useState('')
   const [closed, setClosed] = useState(false)
   const [activeMatch, setActiveMatch] = useState(-1)
-  const [dialog, setDialog] = useState(false)
   const [focusBlank, setFocusBlank] = useState(false)
   const [selected, setSelected] = useState(() => new Set())
   const blankRef = useRef(null)
@@ -97,16 +95,10 @@ export default function ExerciseGrid({ exercises, catalogue, onChange }) {
     ...(videoOf(exercise) ? { video: videoOf(exercise) } : {}),
   })
   const addFast = () => add({ name: query.trim(), pending: true, personal: true })
-  const addDetailed = details => {
-    add({
-      exerciseId: `custom-${uid()}`,
-      name: details.name,
-      personal: true,
-      ...(details.muscle ? { muscle: details.muscle } : {}),
-      ...(details.equipment ? { equipment: details.equipment } : {}),
-      ...(details.video ? { video: details.video } : {}),
-    })
-    setDialog(false)
+  const addDetailed = () => {
+    const name = query.trim()
+    if (!name || !onCreateReusable) return
+    onCreateReusable(name, row => { if (row) add(row) })
   }
   const update = (index, key, value) => onChange(exercises.map((row, at) => at === index ? { ...row, [key]: value } : row))
   const changeSelection = updater => {
@@ -313,13 +305,12 @@ export default function ExerciseGrid({ exercises, catalogue, onChange }) {
                 onInput={event => { setQuery(event.currentTarget.value); setClosed(false); setActiveMatch(-1) }}
                 onKeyDown={onSmartKeyDown} onPaste={onPaste} autoComplete="off" />
               <ExerciseAutocomplete exercises={catalogue} query={query} open={!!query.trim() && !closed} activeIndex={activeMatch} onActiveIndex={setActiveMatch}
-                onSelect={addCatalogue} onFastSave={addFast} onComplete={() => setDialog(true)} />
+                onSelect={addCatalogue} onFastSave={addFast} onComplete={addDetailed} />
             </td>
             {COLUMNS.slice(1).map(field => <td key={field} aria-hidden="true" />)}
           </tr>
         </tbody>
       </table>
-      {dialog && <CustomExerciseDialog initialName={query.trim()} onCancel={() => setDialog(false)} onSave={addDetailed} />}
     </div>
   )
 }
