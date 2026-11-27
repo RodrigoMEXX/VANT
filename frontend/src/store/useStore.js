@@ -1918,7 +1918,15 @@ export const useStore = create((set, get) => {
             const restored = restoredStateFor(S, state, false)
             if (restored) { adopt(restored, rev); confirmed(get().S) }
             else if (hasData(S)) { writeSync(rev, 0, state?._wid); await get().pushState() }
-            else { writeSync(rev, state?._ts || 0, state?._wid); confirmed(get().S) }
+            else {
+              writeSync(rev, state?._ts || 0, state?._wid)
+              // A brand-new profile has no server document yet. Leaving the empty local copy
+              // merely "confirmed" meant trainer changes had nowhere to land until the member
+              // happened to edit something themselves. Create revision 1 now, conditionally
+              // over the empty revision, so a connected trainer can assign the first programme.
+              if (!state) await get().pushState()
+              else confirmed(get().S)
+            }
             return
           }
           // The document the server holds now, and whether it descends from the one this copy last

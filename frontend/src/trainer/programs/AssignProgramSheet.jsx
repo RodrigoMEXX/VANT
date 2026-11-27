@@ -8,10 +8,16 @@ const preflightText = outcome => ({
   suggested: 'Se enviará como sugerencia',
   skipped: 'Sin permiso para planes',
 }[outcome])
+const skippedReason = reason => ({
+  'not-synced': 'El perfil del cliente todavía no terminó de sincronizarse',
+  'not-shared': 'El cliente ya no comparte sus planes contigo',
+  level: 'El cliente no permitió asignar planes',
+  'rate-limited': 'Se alcanzó el límite temporal de asignaciones',
+}[reason] || reason || '')
 const resultText = result => ({
   applied: 'Aplicado directamente',
   suggested: 'Sugerencia enviada',
-  skipped: `No asignado${result.reason ? ` · ${result.reason}` : ''}`,
+  skipped: `No asignado${result.reason ? ` · ${skippedReason(result.reason)}` : ''}`,
 }[result.outcome])
 
 export default function AssignProgramSheet({ program, members = [], close = () => {}, done }) {
@@ -50,7 +56,7 @@ export default function AssignProgramSheet({ program, members = [], close = () =
 
   if (result) return (
     <section className="tr-assign-program" aria-live="polite">
-      <h2>Programa asignado</h2>
+      <h2>{result.applied || result.suggested ? 'Programa asignado' : 'No se pudo asignar'}</h2>
       <p>{result.applied} directos · {result.suggested} sugerencias · {result.skipped} omitidos</p>
       <div className="tr-assignment-results">
         {(result.results || []).map(item => <div key={item.memberId} data-result={item.outcome}><strong>{item.name || item.memberId}</strong><span>{resultText(item)}</span></div>)}

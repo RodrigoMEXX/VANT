@@ -78,4 +78,18 @@ describe('AssignProgramSheet', () => {
     expect(host.textContent).toContain('Sugerencia enviada')
     expect(done).toHaveBeenCalledWith(expect.objectContaining({ applied: 1, suggested: 1 }))
   })
+
+  it('explains when a programme could not be assigned because the athlete has not synced yet', async () => {
+    mocks.assignProgram.mockResolvedValue({
+      ok: true, applied: 0, suggested: 0, skipped: 1,
+      results: [{ memberId: 'a', name: 'Ana', outcome: 'skipped', reason: 'not-synced' }],
+    })
+    const host = mount()
+
+    await act(async () => host.querySelector('[data-action="assign-program"]').click())
+
+    expect(host.querySelector('h2').textContent).toBe('No se pudo asignar')
+    expect(host.textContent).toContain('El perfil del cliente todavía no terminó de sincronizarse')
+    expect(host.textContent).not.toContain('not-synced')
+  })
 })

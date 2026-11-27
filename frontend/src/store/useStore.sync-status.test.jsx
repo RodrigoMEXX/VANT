@@ -42,6 +42,22 @@ afterEach(() => {
 })
 
 describe('sync status', () => {
+  it('creates the server document for a new empty profile so a trainer can assign its first programme', async () => {
+    signedIn(clone(DEF))
+    api.mockImplementation(async (path, opts) => {
+      if (path === '/api/data' && !opts) return { state: null, rev: 0 }
+      if (path === '/api/data' && opts?.method === 'PUT') return { ok: true, rev: 1, wid: 'first-write' }
+      throw new Error(`unexpected ${opts?.method || 'GET'} ${path}`)
+    })
+
+    await useStore.getState().pullState()
+
+    expect(paths()).toEqual(['GET /api/data', 'PUT /api/data'])
+    expect(puts()).toHaveLength(1)
+    expect(puts()[0]).toMatchObject({ baseRev: 0, state: { routines: [], workouts: [] } })
+    expect(useStore.getState().sync).toMatchObject({ status: 'ok', pending: false })
+  })
+
   it('ok, with the time, once a check finds this device and the server in step — and that time is kept', async () => {
     const S = { ...clone(DEF), _ts: 100, workouts: [workout('w1')] }
     signedIn(S)
