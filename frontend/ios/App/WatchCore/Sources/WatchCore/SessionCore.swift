@@ -252,6 +252,7 @@ enum SessionCore {
         if let sid = sid, !sid.isEmpty { event["sid"] = sid }
         if let restEnd = restEnd { event["restEnd"] = restEnd }
         if let w = w { event["w"] = w }
+        if w != nil { event["unit"] = e.weightUnit(workout.unit) }
         if let r = r { event["r"] = r }
         if let sec = sec { event["sec"] = sec }
         if let side = oneSide { event["side"] = side }

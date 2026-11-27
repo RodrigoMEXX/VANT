@@ -136,7 +136,7 @@ function setView (S, A, { entryIdx, setIdx, restAfter, unit }, needs = null, wit
   const n = warmup ? (e.sets || []).filter(isWarmupRow).indexOf(s) + 1 : work.indexOf(s) + 1
   let label = ''
   // An exercise in a weight unit of its own (#657) reads in it, and says which.
-  try { label = stripBidi(setLabel(e.id, viewRow(S, e.id, s), target, speedUnitOf(S))) + exUnitTag(S, e.id) } catch { label = '' }
+  try { label = stripBidi(setLabel(e.id, viewRow(S, e.id, s, S?.active), target, speedUnitOf(S))) + exUnitTag(S, e.id, S?.active) } catch { label = '' }
   return {
     exId: String(e.id),
     entryIdx,
@@ -190,8 +190,8 @@ function setExtras (S, A, entryIdx, setIdx, needs, withAdj) {
   const effortChip = unrated ? (out.tv?.effortLast ? ['effortLast'] : []) : btns.includes('effort') ? [] : ['effort']
   const ck = details.flatMap(k => (k === 'effort' ? effortChip : [k])).filter(k => k !== 'pr' && (out.tv || tv)[k])
   if (ck.length) out.ck = ck
-  const row = (() => { try { return viewRow(S, e.id, s) } catch { return s } })()
-  const unit = (() => { try { return exUnitOf(S, e.id) } catch { return '' } })()
+  const row = (() => { try { return viewRow(S, e.id, s, S?.active) } catch { return s } })()
+  const unit = (() => { try { return exUnitOf(S, e.id, S?.active) } catch { return '' } })()
   if (kind === 'hold') {
     const sec = num(Number(row.sec)) ?? num(Number(e.target?.sec))
     if (sec != null) {

@@ -24,7 +24,7 @@ import { usesBar } from '../lib/bar.js'
 import { plateText } from '../lib/plate-text.js'
 import { ownedWeightsFor, stepOwned } from '../lib/dumbbells.js'
 import { sessionGymView } from '../lib/gym-inventory.js'
-import { exView } from '../lib/ex-unit.js'
+import { exUnitOf, exView, withSessionExUnit } from '../lib/ex-unit.js'
 import Icon from '../components/Icon.jsx'
 import { BandChips } from '../components/Bands.jsx'
 import { usesBands, setBandsOf, toggleSetBand } from '../lib/bands.js'
@@ -129,8 +129,9 @@ export default function FocusView({
 }) {
   // In the exercise's own weight unit when it has one (#657); the parent stores every change back.
   const live = useStore(state => state.S)
-  const S = exView(sessionGymView(live), live.active.entries[entryIdx]?.id)
-  const speedUnit = speedUnitOf(S)
+  const update = useStore(state => state.update)
+  const S = exView(sessionGymView(live), live.active.entries[entryIdx]?.id, live.active)
+  const speedUnit = speedUnitOf(live)
   const entry = S.active.entries[entryIdx]
   const ex = exOr(entry.id)
   const last = lastEntryFor(S, entry.id)
@@ -147,6 +148,13 @@ export default function FocusView({
   const locked = !set.done && setIdx > firstOpenSet
   const readOnly = set.done || locked
   const mode = modeOf({ ...(entry.target || {}), id: entry.id })
+  const switchWeightUnit = () => update(st => {
+    const active = st.active
+    const id = active?.entries?.[entryIdx]?.id
+    if (!active || !id) return
+    const next = exUnitOf(st, id, active) === 'kg' ? 'lb' : 'kg'
+    active.exUnit = withSessionExUnit(active.exUnit, id, next)
+  }, true)
   const effort = effortOf(S)
   const effortField = EFFORT[effort]?.f
   const effortValue = effortField ? set[effortField] ?? null : null
@@ -317,6 +325,9 @@ export default function FocusView({
       </div>}
       <header className="focus-card-header">
         <h2 className={exerciseNameClass(ex)}>{exerciseNameFor(ex)}</h2>
+        {mode !== 'cardio' && <button type="button" className="hd-swap focus-unit-swap" onClick={switchWeightUnit}
+          aria-label={`${t('Weight unit')}: ${S.unit}. ${t('Switch to {0}?', S.unit === 'kg' ? 'lb' : 'kg')}`}
+          title={t('Switch to {0}?', S.unit === 'kg' ? 'lb' : 'kg')}>{S.unit}<Icon name="swap" /></button>}
         <button className="iconbtn" aria-label={t('Details')} onClick={() => exerciseDetailSheet(ex)}><Icon name="info" /></button>
         {isWarmupRow(set) && <Glyph icon="flame" emoji="🔥" className="focus-warmup" label={t('Warm-up')} />}
         {isFailureSet(set) && <span className="focus-failure" role="img" aria-label={t('Taken to failure')}>{t('F')}</span>}

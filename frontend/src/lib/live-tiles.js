@@ -136,7 +136,7 @@ export function setValues (S, A, entryIdx, setIdx, keys, opts = {}) {
   const cfg = { ...(e.target || {}), id: e.id }
   let mode = 'reps'
   try { mode = modeOf(cfg) } catch { mode = 'reps' }
-  const row = (() => { try { return viewRow(S, e.id, s) } catch { return s } })()
+  const row = (() => { try { return viewRow(S, e.id, s, S?.active) } catch { return s } })()
   const work = (e.sets || []).filter(x => !isWarmupRow(x))
   const warm = !!isWarmupRow(s)
   const put = (k, v) => { const c = clip(v, k === 'notes' ? NOTE_MAX : TEXT_MAX); if (c) out[k] = c }
@@ -146,12 +146,12 @@ export function setValues (S, A, entryIdx, setIdx, keys, opts = {}) {
       switch (k) {
         case 'ex': put(k, exName(e)); break
         case 'setOf': put(k, warm ? t('Warm-up') + ' ' + ((e.sets || []).filter(isWarmupRow).indexOf(s) + 1) : t('Set {0} of {1}', work.indexOf(s) + 1, work.length)); break
-        case 'target': put(k, stripBidi(setLabel(e.id, row, cfg, speedUnitOf(S))) + exUnitTag(S, e.id)); break
+        case 'target': put(k, stripBidi(setLabel(e.id, row, cfg, speedUnitOf(S))) + exUnitTag(S, e.id, S?.active)); break
         case 'weight': {
           if (mode !== 'reps') break
           const w = numish(row.w)
-          if (isBw(cfg)) put(k, w > 0 ? `+${fmtNum(w)} ${exUnitOf(S, e.id)}` : t('Body weight'))
-          else if (w != null) put(k, `${fmtNum(w)} ${exUnitOf(S, e.id)}`)
+          if (isBw(cfg)) put(k, w > 0 ? `+${fmtNum(w)} ${exUnitOf(S, e.id, S?.active)}` : t('Body weight'))
+          else if (w != null) put(k, `${fmtNum(w)} ${exUnitOf(S, e.id, S?.active)}`)
           break
         }
         case 'reps': { const r = numish(row.r); if (mode === 'reps' && r != null) put(k, fmtNum(Math.round(r))); break }

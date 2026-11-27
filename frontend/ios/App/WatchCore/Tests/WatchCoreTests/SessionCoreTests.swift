@@ -43,6 +43,7 @@ final class SessionCoreTests: XCTestCase {
         s = t
         XCTAssertEqual(event?["type"] as? String, "setDone")
         XCTAssertEqual(event?["wid"] as? String, "p1")
+        XCTAssertEqual(event?["unit"] as? String, "kg")
         // an older snapshot, sent before the phone applied the tick: the tick stays
         s = SessionCore.applySnapshot(s, snap(workout("p1", sets: [row(60, 8), row(60, 8)])))
         XCTAssertEqual(s.workout?.entries[0].sets[0], row(62.5, 7, done: true, at: 1000))

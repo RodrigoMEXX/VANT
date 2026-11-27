@@ -2,7 +2,7 @@
 // An exercise in a weight unit of its own (#657) on the Apple Watch and the Lock Screen: sent in
 // that unit with the unit named, and what the watch logs is stored in the profile's.
 import { beforeEach, describe, expect, it } from 'vitest'
-import { buildSnapshot, patchSetIn, _resetWatchSync } from './watch-sync.js'
+import { applyEvents, bindWatchAppActions, buildSnapshot, patchSetIn, _resetWatchSync } from './watch-sync.js'
 import { buildLiveActivity } from './live-activity.js'
 import { withExUnit } from './ex-unit.js'
 
@@ -47,6 +47,24 @@ describe('the watch', () => {
     expect(s.workouts[1].entries[0].sets[1].w).toBe(63.5029)
     patchSetIn(s, { wid: 'w-2', exId: SQUAT, entryIdx: 1, setIdx: 0 }, { w: 102.5, r: 5, done: true }, () => {})
     expect(s.workouts[1].entries[1].sets[0].w).toBe(102.5)
+  })
+
+  it('keeps the event unit when a watch tick arrives after the workout was saved', () => {
+    const s = state()
+    s.exUnit = {}
+    const saved = { ...s.active, id: 'w-late', exUnit: { [BENCH]: 'lb' } }
+    s.workouts.push(saved)
+    s.active = null
+
+    bindWatchAppActions({
+      patchSet: (where, fields, opts) => patchSetIn(s, where, fields, () => {}, opts),
+    })
+    applyEvents([{
+      id: 'late-1', type: 'setDone', wid: 'w-late', exId: BENCH,
+      entryIdx: 0, setIdx: 0, w: 150, unit: 'lb', r: 5, at: 100,
+    }], () => ({ S: s }), 100)
+
+    expect(s.workouts.at(-1).entries[0].sets[0].w).toBe(68.0389)
   })
 })
 

@@ -57,6 +57,18 @@ afterEach(() => {
 })
 
 describe('Focus workout view', () => {
+  it('switches the current exercise load unit without leaving Focus view', () => {
+    mount({ id: SQUAT, target: { sets: 1, reps: 5 }, sets: [{ w: 20.4117, r: 5, done: false }] }, { unit: 'kg' })
+
+    const button = container.querySelector('button[aria-label^="Weight unit: kg. Switch to lb"]')
+    expect(button).toBeTruthy()
+    act(() => button.click())
+
+    expect(container.querySelector('button[aria-label^="Weight unit: lb. Switch to kg"]')).toBeTruthy()
+    expect(useStore.getState().S.active.exUnit).toEqual({ [SQUAT]: 'lb' })
+    expect(container.querySelector('button[aria-label="Increase load"]').closest('.stp-w').querySelector('input').value).toBe('45')
+  })
+
   // TestFlight 11-08: the band chips were on the set list only.
   it('picks the bands of the set on screen, as the list does', () => {
     mount({ id: SQUAT, target: { sets: 1, reps: 10 }, sets: [{ w: 0, r: 10, done: false }] }, {

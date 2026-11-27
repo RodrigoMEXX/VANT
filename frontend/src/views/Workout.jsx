@@ -140,7 +140,7 @@ function rerampOpen(s, e, i) {
   if (!e?.sets || isWarmupRow(e.sets[i]) || e.sets.findIndex(x => !isWarmupRow(x)) !== i) return
   const cfg = { ...(e.target || {}), id: e.id }
   if (modeOf(cfg) !== 'reps') return
-  const V = exView(s, e.id)
+  const V = exView(s, e.id, s.active)
   e.sets = liveReramp(e.sets, dropGrid(V, cfg), barFloor(V, e.id), isAssisted(cfg))
 }
 
@@ -195,7 +195,7 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   // and records all speak that unit. Every change goes through inEntryUnit or the parent's
   // onField (mutEntry), which store it back in the profile's unit.
   const live = useStore(s => s.S)
-  const S = exView(sessionGymView(live), live.active.entries[entryIdx]?.id)
+  const S = exView(sessionGymView(live), live.active.entries[entryIdx]?.id, live.active)
   const update = useStore(s => s.update)
   const working = useUI(s => s.work)
   const restEnds = useUI(s => s.timer?.endsAt)
@@ -213,7 +213,7 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   // filled in by applyIntensifierPlan; these only add/edit/remove entries live from here on.
   const mutSet = (i, fn) => update(s => inEntryUnit(s, entryIdx, e => { e.sets[i] = fn(e.sets[i]) }), true)
   // A row as it is now in the store (not the render's copy), in the exercise's unit.
-  const liveRow = i => { const st = useStore.getState().S; return viewEntry(st, st.active?.entries[entryIdx])?.sets[i] }
+  const liveRow = i => { const st = useStore.getState().S; return viewEntry(st, st.active?.entries[entryIdx], st.active)?.sets[i] }
   // Warm-up or work is the row's phase; switching it moves the row to the edge of the warm-ups.
   const setPhaseAt = (i, warm) => update(s => {
     const e = s.active.entries[entryIdx]
@@ -456,7 +456,7 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
     const active = st.active
     const id = active?.entries?.[entryIdx]?.id
     if (!active || !id) return
-    const next = exUnitOf(st, id) === 'kg' ? 'lb' : 'kg'
+    const next = exUnitOf(st, id, active) === 'kg' ? 'lb' : 'kg'
     active.exUnit = withSessionExUnit(active.exUnit, id, next)
   }, true)
   // The reps column is the total in every mode, unilateral included — the stepper walks in
@@ -1649,7 +1649,7 @@ function ActiveWorkout() {
   const removeSet = idx => mutEntry(idx, e => { e.sets = removeLastSet(e.sets) })
   const addWarmup = idx => mutEntry(idx, e => {
     const m = modeOf({ ...(e.target || {}), id: e.id })
-    const V = exView(S, e.id)
+    const V = exView(S, e.id, S.active)
     // A warm-up of a dumbbell lift lands on a bell you own when the profile lists them (#376).
     const ramp = (m === 'reps' && ownedWeightsFor(V, { ...(e.target || {}), id: e.id })) || defaultIncrement(e.id, V.unit)
     const at = e.sets.findIndex(x => !isWarmupRow(x))
@@ -2389,7 +2389,7 @@ function ActiveWorkout() {
   const checkedToggle = (idx, i, side, opts) => {
     // Held against the exercise's own numbers, in its own unit (#657).
     const live = useStore.getState().S
-    const st = exView(live, live.active?.entries?.[idx]?.id)
+    const st = exView(live, live.active?.entries?.[idx]?.id, live.active)
     const e = st.active?.entries?.[idx]
     const row = side ? e?.sets?.[i]?.sides?.[side] : e?.sets?.[i]
     if (editing || !row || row.done || modeAt(idx) !== 'reps') return toggle(idx, i, side, opts)
@@ -2502,7 +2502,7 @@ function ActiveWorkout() {
       const e = st.active?.entries?.[idx]
       const row = e?.sets?.[i]
       if (!row || row.done || row.sides) return false
-      if (field === 'w') setField(idx, i, 'w', shownWeight(st, e.id, v))
+      if (field === 'w') setField(idx, i, 'w', shownWeight(st, e.id, v, st.active))
       else if (field === 'r') setField(idx, i, 'r', Math.max(0, Math.round(v)))
       else if (field === 'e') {
         const sc = EFFORT[effortOf(st)]

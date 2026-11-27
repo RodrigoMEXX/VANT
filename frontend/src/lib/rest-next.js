@@ -14,12 +14,12 @@ export function restNextLine(S, forIdx) {
   const next = nextSetAfter(S?.active, forIdx)
   if (!next) return ''
   const entry = S.active.entries[next.idx]
-  const view = viewEntry(S, entry) || entry
+  const view = viewEntry(S, entry, S?.active) || entry
   const s = view?.sets?.[next.i]
   if (!s) return ''
   const ex = EXIDX[entry.id]
   const name = (ex ? exerciseNameText(ex) : entry.n) || ''
-  const unit = exUnitOf(S, entry.id)
+  const unit = exUnitOf(S, entry.id, S?.active)
   const mode = modeOf({ ...(entry.target || {}), id: entry.id })
   const side = isSideSet(s) ? s.sides.L : null
   const w = Number(side ? side.w : s.w) || 0

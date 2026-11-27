@@ -32,7 +32,7 @@ function targetLine(S, st, now) {
     : st.mode === 'distance' ? fmtMetres(s.m) : tn('{0} rep', '{0} reps', s.reps)
   if (st.mode === 'time' && !st.doses) return base
   const parts = [base].filter(Boolean)
-  if (s.w > 0) parts.push(`${fmtNum(viewRow(S, st.id, { w: s.w }).w)} ${exUnitOf(S, st.id)}`)
+  if (s.w > 0) parts.push(`${fmtNum(viewRow(S, st.id, { w: s.w }, S?.active).w)} ${exUnitOf(S, st.id, S?.active)}`)
   if (st.doses) parts.push(prescribedSetDetails(s))
   return parts.filter(Boolean).join(' · ')
 }

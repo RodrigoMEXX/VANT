@@ -71,10 +71,10 @@ const weightWords = (w, unit) => (unit === 'lb' ? tnf('{0} pound', '{0} pounds',
  * first when given. Weights are read in the unit the exercise is shown in.
  */
 export function setCueText(S, entry, i, { name = null } = {}) {
-  const view = viewEntry(S, entry) || entry
+  const view = viewEntry(S, entry, S?.active) || entry
   const s = view?.sets?.[i]
   if (!s) return ''
-  const unit = exUnitOf(S, entry.id)
+  const unit = exUnitOf(S, entry.id, S?.active)
   const mode = modeOf({ ...(entry.target || {}), id: entry.id })
   const parts = [isWarmupRow(s) ? t('Warm-up') : t('Set {0}', setNumber(view.sets, i))]
   const w = Number(s.w) || 0

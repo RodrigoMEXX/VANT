@@ -48,6 +48,20 @@ afterEach(() => {
 })
 
 describe('workout detail', () => {
+  it('shows the unit saved with that workout instead of a unit from another live session', () => {
+    const saved = workout([
+      { id: lifts[0], target: { mode: 'reps' }, sets: [done(20.4117, 5)] },
+    ], { exUnit: { [lifts[0]]: 'lb' } })
+    useStore.setState(s => ({ S: {
+      ...s.S,
+      workouts: [saved],
+      active: { id: 'other', exUnit: { [lifts[0]]: 'kg' }, entries: [] },
+    } }))
+
+    workoutDetailSheet(saved)
+    expect(mountTopSheet().querySelector('.wd-ex .ss').textContent).toContain('45×5 (lb)')
+  })
+
   it('lists a drop-set\'s drops and a rest-pause set\'s bursts', () => {
     workoutDetailSheet(workout([
       { id: lifts[0], target: { mode: 'reps' }, sets: [done(100, 8, { type: 'dropset', drops: [{ w: 80, r: 6 }, { w: 60, r: 5 }] })] },

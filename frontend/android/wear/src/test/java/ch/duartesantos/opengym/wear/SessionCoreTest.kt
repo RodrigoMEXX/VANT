@@ -331,6 +331,7 @@ class SessionCoreTest {
         s = t
         assertEquals("setDone", str(event, "type"))
         assertEquals("p1", str(event, "wid"))
+        assertEquals("kg", str(event, "unit"))
         // an older snapshot, sent before the phone applied the tick: the tick stays
         s = SessionCore.applySnapshot(s, snap(pw("p1", listOf(row(60.0, 8.0), row(60.0, 8.0)))))
         assertEquals(row(62.5, 7.0, done = true, at = 1000.0), s.workout?.entries?.get(0)?.sets?.get(0))

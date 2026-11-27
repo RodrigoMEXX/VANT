@@ -234,6 +234,7 @@ object SessionCore {
             row.sid?.takeIf { it.isNotEmpty() }?.let { put("sid", it) }
             if (restEnd != null) put("restEnd", restEnd)
             if (w != null) put("w", w)
+            if (w != null) put("unit", e.weightUnit(workout.unit))
             if (r != null) put("r", r)
             if (sec != null) put("sec", sec)
             if (oneSide != null) put("side", oneSide)

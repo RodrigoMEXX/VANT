@@ -64,11 +64,11 @@ export function adjustFor (S, A, entryIdx, setIdx, fields, steps = LIVE_STEPS) {
   try { mode = modeOf(cfg) } catch { mode = 'reps' }
   if (mode === 'cardio') return out
   const row = rowOf(s)
-  const unit = exUnitOf(S, e.id)
+  const unit = exUnitOf(S, e.id, S?.active)
   try {
     if (fields.includes('w') && mode === 'reps') {
       const lad = weightLadder(S, cfg, row.w, steps)
-      out.w = { v: lad.v, t: lad.v.map(x => `${fmtNum(shownWeight(S, e.id, x))} ${unit}`), i: lad.i }
+      out.w = { v: lad.v, t: lad.v.map(x => `${fmtNum(shownWeight(S, e.id, x, S?.active))} ${unit}`), i: lad.i }
     }
     if (fields.includes('r') && mode === 'reps') {
       const step = repStep(cfg)

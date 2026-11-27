@@ -129,14 +129,18 @@ export function convertStateUnit(S, to) {
   // A pinned exercise (#657) converts exactly, so its own unit still reads the numbers it showed:
   // a 35 kg dumbbell on a profile switched to lb is 77.1618, not 77 (which reads 34.9 kg). One
   // pinned to the unit the profile is switching to lands back on that unit's own numbers.
-  const convOf = id => {
-    const pin = exUnitPin(S, id)
+  const convOf = (id, session = null) => {
+    const own = session?.exUnit?.[id]
+    const pin = own === 'kg' || own === 'lb' ? own : exUnitPin(S, id)
     return pin ? v => convertExact(v, from, to, pin === to ? EXACT_VIEW : EXACT_STORE) : grid
   }
   // A step is not a load on the bar: its usual counterpart, else exact to the hundredth. The plate
   // grid made a 0.1 kg step 0 lb (and so the default again) and a 2.5 kg one 5.5 lb.
-  const incOf = id => (exUnitPin(S, id) ? v => convertStep(v, from, to) : v => convertStep(v, from, to, 2))
-  const convEntry = e => mapEntryWeights(e, convOf(e?.id), null, incOf(e?.id))
+  const incOf = (id, session = null) => {
+    const own = session?.exUnit?.[id]
+    return (own === 'kg' || own === 'lb' || exUnitPin(S, id)) ? v => convertStep(v, from, to) : v => convertStep(v, from, to, 2)
+  }
+  const convEntry = (e, session = null) => mapEntryWeights(e, convOf(e?.id, session), null, incOf(e?.id, session))
   const convTarget = cfg => mapTargetWeights(cfg, convOf(cfg?.id), null, incOf(cfg?.id))
   const bw = v => convertBodyWeight(v, from, to)
   // A session carries its body weight of the day and a cached total volume; History rows, the
@@ -144,7 +148,7 @@ export function convertStateUnit(S, to) {
   // sets, so they must move with the sets or show kg totals under an lb label (QA C11). The
   // volume is re-added from the converted sets, so it agrees with the set list to the number.
   const convSession = s => {
-    const out = { ...s, entries: (s.entries || []).map(convEntry) }
+    const out = { ...s, entries: (s.entries || []).map(e => convEntry(e, s)) }
     if (out.bw != null) out.bw = bw(out.bw)
     if (Number.isFinite(out.vol)) out.vol = workoutVolume({ entries: out.entries.filter(e => Array.isArray(e?.sets)) })
     return out

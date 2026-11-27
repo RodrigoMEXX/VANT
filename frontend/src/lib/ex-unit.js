@@ -26,8 +26,8 @@ const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
 /** The profile's unit. */
 export const profileUnit = S => (S?.unit === 'lb' ? 'lb' : 'kg')
 /** The unit explicitly chosen for this exercise in the running session, if any. */
-export function sessionExUnitPin(S, exId) {
-  const unit = S?.active?.exUnit?.[exId]
+export function sessionExUnitPin(session, exId) {
+  const unit = session?.exUnit?.[exId]
   return unit === 'kg' || unit === 'lb' ? unit : null
 }
 /** A running session's exercise-unit map with one exercise explicitly set. */
@@ -36,9 +36,9 @@ export const withSessionExUnit = (map, exId, unit) => ({
   [exId]: unit === 'lb' ? 'lb' : 'kg',
 })
 /** The unit this exercise is shown and typed in: session choice, permanent pin, then profile. */
-export const exUnitOf = (S, exId) => sessionExUnitPin(S, exId) || exUnitPin(S, exId) || profileUnit(S)
+export const exUnitOf = (S, exId, session = null) => sessionExUnitPin(session, exId) || exUnitPin(S, exId) || profileUnit(S)
 /** Whether this exercise reads its weights in a unit other than the profile's. */
-export const exConverted = (S, exId) => exUnitOf(S, exId) !== profileUnit(S)
+export const exConverted = (S, exId, session = null) => exUnitOf(S, exId, session) !== profileUnit(S)
 
 /**
  * S.exUnit with the exercise pinned to `unit`, or back on the profile's (null). The way back is a
@@ -48,9 +48,9 @@ export const withExUnit = (map, exId, unit, now = Date.now()) =>
   ({ ...(isMap(map) ? map : {}), [exId]: { unit: unit === 'kg' || unit === 'lb' ? unit : null, _ts: now } })
 
 /** A stored weight (profile unit) as the exercise shows it. */
-export function shownWeight(S, exId, w) {
-  if (!exConverted(S, exId)) return w
-  return convertExact(w, profileUnit(S), exUnitOf(S, exId), EXACT_VIEW)
+export function shownWeight(S, exId, w, session = null) {
+  if (!exConverted(S, exId, session)) return w
+  return convertExact(w, profileUnit(S), exUnitOf(S, exId, session), EXACT_VIEW)
 }
 
 // Back from the exercise's unit to the profile's. `old` is the stored number the shown one came
@@ -67,44 +67,44 @@ const backIncOf = (from, to) => (v, old) => {
 }
 
 /** A weight typed or stepped in the exercise's unit, as it is stored (profile unit). */
-export function storedWeight(S, exId, v, old) {
-  if (!exConverted(S, exId)) return v
-  return backOf(exUnitOf(S, exId), profileUnit(S))(v, old)
+export function storedWeight(S, exId, v, old, session = null) {
+  if (!exConverted(S, exId, session)) return v
+  return backOf(exUnitOf(S, exId, session), profileUnit(S))(v, old)
 }
 
-const viewFns = (S, exId) => {
-  const from = profileUnit(S), to = exUnitOf(S, exId)
+const viewFns = (S, exId, session = null) => {
+  const from = profileUnit(S), to = exUnitOf(S, exId, session)
   return [v => convertExact(v, from, to, EXACT_VIEW), v => convertStep(v, from, to, EXACT_VIEW)]
 }
-const storeFns = (S, exId) => {
-  const from = exUnitOf(S, exId), to = profileUnit(S)
+const storeFns = (S, exId, session = null) => {
+  const from = exUnitOf(S, exId, session), to = profileUnit(S)
   return [backOf(from, to), backIncOf(from, to)]
 }
 
 /** An exercise's config (a routine slot, a session target) in the exercise's unit. */
-export function viewTarget(S, exId, cfg) {
-  if (!cfg || !exConverted(S, exId)) return cfg
-  const [c, inc] = viewFns(S, exId)
+export function viewTarget(S, exId, cfg, session = null) {
+  if (!cfg || !exConverted(S, exId, session)) return cfg
+  const [c, inc] = viewFns(S, exId, session)
   return mapTargetWeights(cfg, c, null, inc)
 }
 /** A config edited in the exercise's unit, back in the profile's. `prev` is the stored one it was opened from. */
-export function storedTarget(S, exId, cfg, prev) {
-  if (!cfg || !exConverted(S, exId)) return cfg
-  const [c, inc] = storeFns(S, exId)
+export function storedTarget(S, exId, cfg, prev, session = null) {
+  if (!cfg || !exConverted(S, exId, session)) return cfg
+  const [c, inc] = storeFns(S, exId, session)
   return mapTargetWeights(cfg, c, prev, inc)
 }
 /** One set row (with its sides and drops) in the exercise's unit. */
-export function viewRow(S, exId, row) {
-  if (!row || !exConverted(S, exId)) return row
-  return mapSetWeights(row, viewFns(S, exId)[0])
+export function viewRow(S, exId, row, session = null) {
+  if (!row || !exConverted(S, exId, session)) return row
+  return mapSetWeights(row, viewFns(S, exId, session)[0])
 }
 // Every stored weight of `prev` by the number it shows: a value shown and not changed is found
 // again even when its row moved (a set added above it, a warm-up inserted), and keeps its stored
 // value to the last place.
-const knownOf = (S, exId, prev, walk) => {
+const knownOf = (S, exId, prev, walk, session = null) => {
   const known = new Map()
   if (!prev) return known
-  const [view] = viewFns(S, exId)
+  const [view] = viewFns(S, exId, session)
   walk(prev, x => { if (x != null && Number.isFinite(Number(x))) known.set(view(x), x); return x })
   return known
 }
@@ -115,22 +115,22 @@ const backKnown = (back, known) => (v, old) => {
 }
 
 /** A row changed in the exercise's unit, back in the profile's; `prev` is the stored row. */
-export function storedRow(S, exId, row, prev) {
-  if (!row || !exConverted(S, exId)) return row
-  const known = knownOf(S, exId, prev, (r, c) => mapSetWeights(r, c))
-  return mapSetWeights(row, backKnown(storeFns(S, exId)[0], known), prev)
+export function storedRow(S, exId, row, prev, session = null) {
+  if (!row || !exConverted(S, exId, session)) return row
+  const known = knownOf(S, exId, prev, (r, c) => mapSetWeights(r, c), session)
+  return mapSetWeights(row, backKnown(storeFns(S, exId, session)[0], known), prev)
 }
 /** A session entry in the exercise's unit. */
-export function viewEntry(S, entry) {
-  if (!entry || !exConverted(S, entry.id)) return entry
-  const [c, inc] = viewFns(S, entry.id)
+export function viewEntry(S, entry, session = null) {
+  if (!entry || !exConverted(S, entry.id, session)) return entry
+  const [c, inc] = viewFns(S, entry.id, session)
   return mapEntryWeights(entry, c, null, inc)
 }
 /** An entry built or changed in the exercise's unit, back in the profile's; `prev` is the stored one, if any. */
-export function storedEntry(S, entry, prev) {
-  if (!entry || !exConverted(S, entry.id)) return entry
-  const [c, inc] = storeFns(S, entry.id)
-  const known = knownOf(S, entry.id, prev, (e, k) => mapEntryWeights(e, k, null, x => x))
+export function storedEntry(S, entry, prev, session = null) {
+  if (!entry || !exConverted(S, entry.id, session)) return entry
+  const [c, inc] = storeFns(S, entry.id, session)
+  const known = knownOf(S, entry.id, prev, (e, k) => mapEntryWeights(e, k, null, x => x), session)
   return mapEntryWeights(entry, backKnown(c, known), prev, inc)
 }
 
@@ -147,16 +147,17 @@ const HISTORY_VIEWS = new WeakMap()
  * weight converted too, for the lifts that add it. The state itself for an exercise in the
  * profile's unit. For reading only: write through the `stored*` helpers.
  */
-export function exView(S, exId) {
-  if (!S || typeof S !== 'object' || !exConverted(S, exId)) return S
+export function exView(S, exId, sessionContext = null) {
+  if (!S || typeof S !== 'object' || !exConverted(S, exId, sessionContext)) return S
   let byEx = VIEWS.get(S)
   if (!byEx) VIEWS.set(S, byEx = new Map())
-  if (byEx.has(exId)) return byEx.get(exId)
-  const from = profileUnit(S), to = exUnitOf(S, exId)
-  const [c] = viewFns(S, exId)
+  const from = profileUnit(S), to = exUnitOf(S, exId, sessionContext)
+  const viewKey = exId + '|' + to
+  if (byEx.has(viewKey)) return byEx.get(viewKey)
+  const [c] = viewFns(S, exId, sessionContext)
   const session = w => {
     if (!w || !Array.isArray(w.entries) || !w.entries.some(e => e?.id === exId)) return w
-    const out = { ...w, entries: w.entries.map(e => (e?.id === exId ? viewEntry(S, e) : e)) }
+    const out = { ...w, entries: w.entries.map(e => (e?.id === exId ? viewEntry(S, e, sessionContext) : e)) }
     if (Number.isFinite(Number(w.bw)) && w.bw != null) out.bw = convertExact(w.bw, from, to, EXACT_VIEW)
     return out
   }
@@ -174,7 +175,7 @@ export function exView(S, exId) {
   if (S.active) V.active = session(S.active)
   if (Array.isArray(S.routines)) {
     V.routines = S.routines.map(r => (Array.isArray(r?.ex) && r.ex.some(x => x?.id === exId)
-      ? { ...r, ex: r.ex.map(x => (x?.id === exId ? viewTarget(S, exId, x) : x)) } : r))
+      ? { ...r, ex: r.ex.map(x => (x?.id === exId ? viewTarget(S, exId, x, sessionContext) : x)) } : r))
   }
   if (Array.isArray(S.bodyweight)) {
     const cw = w => convertExact(w, from, to, EXACT_VIEW)
@@ -187,12 +188,12 @@ export function exView(S, exId) {
   // for the exercise's unit applies (lib/bar.js reads `unit`), so a pinned barbell gets 45 lb.
   const bar = S.barWeights?.[exId]
   if (typeof bar === 'number' && bar > 0) V.barWeights = { ...S.barWeights, [exId]: c(bar) }
-  byEx.set(exId, V)
+  byEx.set(viewKey, V)
   return V
 }
 
 /** A bar weight for the exercise typed in its unit, as S.barWeights stores it. */
-export const storedBar = (S, exId, v) => (v > 0 ? storedWeight(S, exId, v, S?.barWeights?.[exId]) : v)
+export const storedBar = (S, exId, v, session = null) => (v > 0 ? storedWeight(S, exId, v, S?.barWeights?.[exId], session) : v)
 
 /**
  * Change one entry of the running session in its own unit: `fn` gets the entry as the exercise
@@ -201,12 +202,12 @@ export const storedBar = (S, exId, v) => (v > 0 ? storedWeight(S, exId, v, S?.ba
  */
 export function inEntryUnit(s, idx, fn) {
   const e = s?.active?.entries?.[idx]
-  if (!e || !exConverted(s, e.id)) return fn(e)
-  const v = viewEntry(s, e)
+  if (!e || !exConverted(s, e.id, s.active)) return fn(e)
+  const v = viewEntry(s, e, s.active)
   const out = fn(v)
-  s.active.entries[idx] = storedEntry(s, v, e)
+  s.active.entries[idx] = storedEntry(s, v, e, s.active)
   return out
 }
 
 /** " (lb)" after a line of sets of an exercise shown in a unit other than the profile's, else "". */
-export const exUnitTag = (S, exId) => (exConverted(S, exId) ? ` (${exUnitOf(S, exId)})` : '')
+export const exUnitTag = (S, exId, session = null) => (exConverted(S, exId, session) ? ` (${exUnitOf(S, exId, session)})` : '')

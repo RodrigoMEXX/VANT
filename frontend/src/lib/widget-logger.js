@@ -43,7 +43,7 @@ export function loggerSet (S, A, { entryIdx, setIdx }) {
   const cfg = { ...(e.target || {}), id: e.id }
   const mode = modeOf(cfg)
   if (mode === 'cardio') return null
-  const unit = exUnitOf(S, e.id)
+  const unit = exUnitOf(S, e.id, S?.active)
   const warm = !!isWarmupRow(s)
   const work = (e.sets || []).filter(x => !isWarmupRow(x))
   const n = warm ? (e.sets || []).filter(isWarmupRow).indexOf(s) + 1 : work.indexOf(s) + 1
@@ -63,7 +63,7 @@ export function loggerSet (S, A, { entryIdx, setIdx }) {
     return out
   }
   const lad = weightLadder(S, cfg, s.w)
-  out.w = { v: lad.v, t: lad.v.map(x => `${fmtNum(shownWeight(S, e.id, x))} ${unit}`), i: lad.i }
+  out.w = { v: lad.v, t: lad.v.map(x => `${fmtNum(shownWeight(S, e.id, x, S?.active))} ${unit}`), i: lad.i }
   out.wLabel = isBw(cfg) ? t('Added') : t('Weight')
   out.r = { v: Math.max(0, Math.round(num(s.r) ?? num(cfg.reps) ?? 0)), step: repStep(cfg) }
   out.rLabel = t('Reps')

@@ -334,21 +334,21 @@ function watchSet (s) {
 // An exercise in a weight unit of its own (#657) goes to the watch in that unit, its weights, last
 // time, best and step converted and `unit` saying which; the watch's numbers come back in it too
 // (the workout screen's mutEntry and patchSetIn store them in the profile's unit).
-function watchEntry (stored, H, S) {
-  const e = S ? viewEntry(S, stored) : stored
+function watchEntry (stored, H, S, session = null) {
+  const e = S ? viewEntry(S, stored, session) : stored
   const ex = EXIDX[e.id]
   const target = e.target || {}
   const cfg = { ...target, id: e.id }
   const mode = modeOf(cfg)
-  const own = S && exConverted(S, e.id) ? exUnitOf(S, e.id) : null
+  const own = S && exConverted(S, e.id, session) ? exUnitOf(S, e.id, session) : null
   let last = null
   try {
     const l = H ? lastEntryFor(H, e.id, e.rid) : null
-    if (l && Array.isArray(l.sets) && l.sets.length) last = l.sets.map(s => stripBidi(setLabel(e.id, own ? viewRow(S, e.id, s) : s, l.target))).join(', ')
+    if (l && Array.isArray(l.sets) && l.sets.length) last = l.sets.map(s => stripBidi(setLabel(e.id, own ? viewRow(S, e.id, s, session) : s, l.target))).join(', ')
   } catch { last = null }
   const stBest = S ? bestFor(S, e.id, mode) : null
-  const best = stBest && own && stBest.w != null ? { ...stBest, w: shownWeight(S, e.id, stBest.w) } : stBest
-  const V = own ? exView(S, e.id) : S
+  const best = stBest && own && stBest.w != null ? { ...stBest, w: shownWeight(S, e.id, stBest.w, session) } : stBest
+  const V = own ? exView(S, e.id, session) : S
   return {
     // A string always: the watch reads the whole snapshot or nothing (WatchCore Model.swift), and
     // one id that came in as a number (an import) would leave it with nothing at all.
@@ -453,7 +453,7 @@ export function buildSnapshot(S, { timer = null, ready = null, activeAt = null, 
       // When the rest was last changed on purpose (phone clock): a watch follows only a change
       // newer than its own newest, so a Skip here (rest null, this newer) ends the watch's too.
       ...(num(restAt) > 0 ? { restAt: num(restAt) } : {}),
-      entries: A.entries.filter(e => e && e.id != null).map(e => ({ ...watchEntry(e, H, S), ...musclesFor(e) })),
+      entries: A.entries.filter(e => e && e.id != null).map(e => ({ ...watchEntry(e, H, S, A), ...musclesFor(e) })),
       // The names of those muscles in the app's language, for the watch's Muscles page.
       ...muscleNames(A.entries),
       // Apple Health's workout type on the watch: a run is a run (#799)
@@ -600,7 +600,7 @@ export function inWatchOrder (events) {
 // A tick as the fields of a set, for a set that is written directly (a saved workout's, or a row
 // the running workout had to be given): what the workout screen's own tick would have put there.
 function tickFields (ev) {
-  const fields = { done: true, ...(num(ev.w) != null ? { w: num(ev.w) } : {}), ...(num(ev.r) != null ? { r: num(ev.r) } : {}), ...(num(ev.sec) != null ? { sec: num(ev.sec) } : {}), ...(num(ev.at) ? { at: num(ev.at) } : {}), ...effortFrom(ev) }
+  const fields = { done: true, ...(num(ev.w) != null ? { w: num(ev.w) } : {}), ...(ev.unit === 'kg' || ev.unit === 'lb' ? { unit: ev.unit } : {}), ...(num(ev.r) != null ? { r: num(ev.r) } : {}), ...(num(ev.sec) != null ? { sec: num(ev.sec) } : {}), ...(num(ev.at) ? { at: num(ev.at) } : {}), ...effortFrom(ev) }
   const hr = sanitizeHr(ev.hr)
   if (hr) fields.hr = hr
   return fields
@@ -642,7 +642,8 @@ export function addWatchSet (s, ev) {
   const at = after ? after[1] + 1 : e.sets.length
   if (e.sets.length >= 100) return false
   const row = { ...rowLike(e.sets[Math.min(at, e.sets.length) - 1] || e.sets[e.sets.length - 1]), sid: ev.sid }
-  if (num(ev.w) != null) row.w = storedWeight(s, e.id, num(ev.w), row.w)
+  const source = ev?.unit === 'kg' || ev?.unit === 'lb' ? { exUnit: { [e.id]: ev.unit } } : A
+  if (num(ev.w) != null) row.w = storedWeight(s, e.id, num(ev.w), row.w, source)
   if (num(ev.r) != null) row.r = num(ev.r)
   if (num(ev.sec) != null) row.sec = num(ev.sec)
   e.sets.splice(at, 0, row)
@@ -1386,9 +1387,11 @@ export function _resetWatchSync () { restClock = null; uiRef = null; extraLinks.
 export function patchSetIn (s, { wid, exId, entryIdx, setIdx, side = null, sid = null }, fields, stamp, { ifNewer = null, recount = null } = {}) {
   // One side of a per-side set: that side takes the numbers and the tick, the row's own w/r/done
   // follow from both sides (lib/workout-model.js syncSideAggregate).
-  const write = (set, given) => {
+  const write = (set, given, session) => {
+    const { unit: eventUnit, ...raw } = given
+    const source = eventUnit === 'kg' || eventUnit === 'lb' ? { exUnit: { [exId]: eventUnit } } : session
     // A weight from the watch is in the exercise's own unit (#657), the one it was sent in.
-    const f = given.w != null ? { ...given, w: storedWeight(s, exId, given.w, side && isSideSet(set) ? set.sides[side]?.w : set.w) } : given
+    const f = raw.w != null ? { ...raw, w: storedWeight(s, exId, raw.w, side && isSideSet(set) ? set.sides[side]?.w : set.w, source) } : raw
     // A warm-up whose numbers the watch changed is set by hand, as on the phone (#525).
     const cur = side && isSideSet(set) ? set.sides[side] || {} : set
     if (isWarmupRow(set) && ((f.w != null && f.w !== cur.w) || (f.r != null && f.r !== cur.r))) set.edited = true
@@ -1416,7 +1419,7 @@ export function patchSetIn (s, { wid, exId, entryIdx, setIdx, side = null, sid =
   }
   if (s.active && s.active.id === wid) {
     const set = find(s.active)
-    if (set) write(set, fields)
+    if (set) write(set, fields, s.active)
     return !!set
   }
   const w = (s.workouts || []).find(x => x && x.id === wid)
@@ -1436,7 +1439,7 @@ export function patchSetIn (s, { wid, exId, entryIdx, setIdx, side = null, sid =
     if (!Object.keys(f).length) return false
   }
   const before = JSON.stringify(set)
-  write(set, f)
+  write(set, f, w)
   // The same event again (the queue handed it over twice): nothing new, so the saved workout is
   // not stamped as edited now, which would let it win over a later edit made on another device.
   if (JSON.stringify(set) === before) return true
