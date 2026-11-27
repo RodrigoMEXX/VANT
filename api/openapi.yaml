@@ -5458,6 +5458,110 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /api/trainer/program/assign:
+    post:
+      tags: [trainers]
+      operationId: trainerProgramAssign
+      summary: 'The trainer: assign a published programme'
+      description: >-
+        Compiles one immutable trainer programme version into ordinary openGym routines and a
+        native flexible programme, then assigns it independently to up to 50 connected members.
+        Each member's current Plans permission is checked at request time: Change applies it,
+        Suggest sends it to the inbox, and See or Off skips it. Results are reported per member.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [memberIds, programId, version, startDate]
+              properties:
+                memberIds: { type: array, items: { type: string }, minItems: 1, maxItems: 50 }
+                programId: { type: string }
+                version: { type: integer, minimum: 1 }
+                startDate: { type: string, format: date }
+                initialWeek: { type: integer, minimum: 1, maximum: 16, default: 1 }
+                message: { type: string, maxLength: 300 }
+      responses:
+        '200':
+          description: Per-member applied, suggested or skipped outcomes.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Invalid members, date, week or programme body.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Not found, not shared, or `trainers-off`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: The requested published version is stale.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Over the account budget (`rate-limited`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/trainer/program/update:
+    post:
+      tags: [trainers]
+      operationId: trainerProgramUpdate
+      summary: 'The trainer: update future weeks of assigned programmes'
+      description: >-
+        Moves selected active assignments from one immutable programme version to a newer
+        published version starting at `effectiveWeek`. Completed workouts and all weeks before
+        that point remain unchanged. Permissions are rechecked and each member succeeds or fails
+        independently as a direct change or suggestion.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [programId, fromVersion, toVersion, effectiveWeek]
+              properties:
+                programId: { type: string }
+                fromVersion: { type: integer, minimum: 1 }
+                toVersion: { type: integer, minimum: 2 }
+                effectiveWeek: { type: integer, minimum: 1, maximum: 16 }
+                memberIds: { type: array, items: { type: string }, minItems: 1, maxItems: 50 }
+                message: { type: string, maxLength: 300 }
+      responses:
+        '200':
+          description: Per-member applied, suggested or skipped outcomes.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Invalid members, effective week or programme body.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Not found, not shared, or `trainers-off`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: The source or target programme version is stale.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Over the account budget (`rate-limited`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /api/trainer/comment:
     post:
       tags: [trainers]
