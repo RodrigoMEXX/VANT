@@ -19,6 +19,22 @@ describe('completed workout boundary', () => {
     })
   })
 
+  it('keeps valid session exercise units as provenance and omits an empty map', () => {
+    const base = {
+      id: 'active-1', d: '2026-11-27', start: 1000, name: 'Mixed gym',
+      entries: [{ id: '0025', sets: [{ done: true, w: 20.4117, r: 5 }], target: { sets: 1, reps: 5 } }],
+    }
+
+    const completed = buildCompletedWorkout({
+      ...base,
+      exUnit: { '0025': 'lb', '0043': 'kg', invalid: 'stone' },
+    }, { end: 2000 })
+
+    expect(completed.exUnit).toEqual({ '0025': 'lb', '0043': 'kg' })
+    expect(buildCompletedWorkout({ ...base, exUnit: {} }, { end: 2000 })).not.toHaveProperty('exUnit')
+    expect(buildCompletedWorkout(base, { end: 2000 })).not.toHaveProperty('exUnit')
+  })
+
   // planSec is live-session bookkeeping — the plan a hold displaced before it finished put aside
   // (Workout.startTimed). A finished session keeps only what was logged, so an unfinished row goes
   // back to recording its plan and the key never reaches S.workouts.

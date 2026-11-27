@@ -168,6 +168,8 @@ export function buildCompletedWorkout(active, { end = Date.now(), prs = [], snap
   // entries, not read from `active` (which no longer carries the flag). A mixed session omits
   // it — that case is new territory only the per-entry `noProg` readers handle.
   const allNoProg = entries.length > 0 && entries.every(e => e.noProg === true)
+  const exUnit = Object.fromEntries(Object.entries(active?.exUnit || {})
+    .filter(([, unit]) => unit === 'kg' || unit === 'lb'))
 
   return {
     id: active.id,
@@ -181,6 +183,7 @@ export function buildCompletedWorkout(active, { end = Date.now(), prs = [], snap
     bw: active.bw,
     entries,
     prs,
+    ...(Object.keys(exUnit).length ? { exUnit } : {}),
     ...(allNoProg ? { excludeFromProgression: true } : {}),
     ...(sessionNote ? { note: sessionNote } : {}),
     // Circuits, AMRAPs, EMOMs and intervals run on the clock (lib/circuit.js runResult): rounds,

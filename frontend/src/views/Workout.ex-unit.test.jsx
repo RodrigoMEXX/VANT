@@ -32,11 +32,12 @@ afterEach(() => {
 })
 
 function mount(entries, patch = {}) {
+  const { active: activePatch = {}, ...statePatch } = patch
   const S = clone(DEF)
   S.unit = 'kg'
   S.workoutView = 'list'
-  Object.assign(S, patch)
-  S.active = { id: 'u-test', d: '2026-10-09', start: Date.now(), routineId: null, name: 'Units', bw: null, cur: 0, entries, workoutView: S.workoutView }
+  Object.assign(S, statePatch)
+  S.active = { id: 'u-test', d: '2026-10-09', start: Date.now(), routineId: null, name: 'Units', bw: null, cur: 0, entries, workoutView: S.workoutView, ...activePatch }
   useStore.setState({ S, user: null })
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -48,6 +49,58 @@ const weights = () => [...container.querySelectorAll('.wl-unit')].map(u => [...u
 const stored = (e = 0, i = 0) => useStore.getState().S.active.entries[e].sets[i].w
 const tapIn = (unit, label) => act(() => container.querySelectorAll('.wl-unit')[unit].querySelector('.stp [aria-label*=": ' + label + '"]').click())
 const LB = { exUnit: withExUnit({}, BENCH, 'lb', 1) }
+
+describe('a weight unit chosen from the current workout', () => {
+  it('switches one exercise to lb, converts its visible rows and stores new input in canonical kg', () => {
+    mount([entry(BENCH, [work(20.4117)]), entry(SQUAT, [work(100)])])
+    const switches = () => [...container.querySelectorAll('button[aria-label^="Weight unit:"]')]
+
+    expect(heads()).toEqual(['Weight (kg)', 'Weight (kg)'])
+    expect(switches()).toHaveLength(2)
+    act(() => switches()[0].click())
+
+    expect(heads()).toEqual(['Weight (lb)', 'Weight (kg)'])
+    expect(weights()).toEqual([['45'], ['100']])
+    expect(stored()).toBe(20.4117)
+    expect(useStore.getState().S.active.exUnit).toEqual({ [BENCH]: 'lb' })
+
+    const input = container.querySelector('.wl-unit .stp input')
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+      set.call(input, '50')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    expect(stored()).toBe(22.6796)
+    expect(weights()).toEqual([['50'], ['100']])
+  })
+
+  it('can override a permanent lb exercise with kg for this session only', () => {
+    mount([entry(BENCH, [work(61.235)])], LB)
+    const button = container.querySelector('button[aria-label^="Weight unit:"]')
+
+    expect(button).toBeTruthy()
+    expect(heads()).toEqual(['Weight (lb)'])
+    act(() => button.click())
+
+    const S = useStore.getState().S
+    expect(heads()).toEqual(['Weight (kg)'])
+    expect(weights()).toEqual([['61.24']])
+    expect(S.active.exUnit).toEqual({ [BENCH]: 'kg' })
+    expect(S.exUnit[BENCH]).toEqual({ unit: 'lb', _ts: 1 })
+    expect(stored()).toBe(61.235)
+  })
+
+  it('places the same switch on the load column of a timed exercise', () => {
+    mount([entry(BENCH, [{ w: 20.4117, sec: 30, done: false }], { mode: 'time', sec: 30 })])
+
+    const button = container.querySelector('button[aria-label^="Weight unit:"]')
+    expect(button).toBeTruthy()
+    expect(button.closest('.r-sp')).toBeTruthy()
+    act(() => button.click())
+    expect(button.closest('.sethead').textContent).toContain('Weight (lb)')
+  })
+})
 
 describe('a pinned exercise in a running session', () => {
   it('labels and shows its own unit, next to an exercise in the profile’s', () => {

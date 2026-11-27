@@ -25,8 +25,18 @@ export { exUnitPin }
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
 /** The profile's unit. */
 export const profileUnit = S => (S?.unit === 'lb' ? 'lb' : 'kg')
-/** The unit this exercise is shown and typed in: its pin, else the profile's. */
-export const exUnitOf = (S, exId) => exUnitPin(S, exId) || profileUnit(S)
+/** The unit explicitly chosen for this exercise in the running session, if any. */
+export function sessionExUnitPin(S, exId) {
+  const unit = S?.active?.exUnit?.[exId]
+  return unit === 'kg' || unit === 'lb' ? unit : null
+}
+/** A running session's exercise-unit map with one exercise explicitly set. */
+export const withSessionExUnit = (map, exId, unit) => ({
+  ...(isMap(map) ? map : {}),
+  [exId]: unit === 'lb' ? 'lb' : 'kg',
+})
+/** The unit this exercise is shown and typed in: session choice, permanent pin, then profile. */
+export const exUnitOf = (S, exId) => sessionExUnitPin(S, exId) || exUnitPin(S, exId) || profileUnit(S)
 /** Whether this exercise reads its weights in a unit other than the profile's. */
 export const exConverted = (S, exId) => exUnitOf(S, exId) !== profileUnit(S)
 
