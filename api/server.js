@@ -502,9 +502,10 @@ function readStateCached(uid) {
 // joins the records and the document goes in one revision further. The devices see the new revision
 // on their next check (every half minute) and merge it. `skipIf(result)` true leaves the file alone.
 // A profile with no document on the server yet is refused: there is nothing of theirs to merge into.
-function writeStateAs(uid, fn, { skipIf = null } = {}) {
-  const cur = readStateStrict(uid);
+function writeStateAs(uid, fn, { skipIf = null, create = false } = {}) {
+  let cur = readStateStrict(uid);
   if (cur === UNREADABLE) throw new OrgError(503, 'state-unreadable', 'that profile cannot be read right now');
+  if (!cur && create) cur = {};
   if (!cur) throw new OrgError(409, 'not-synced', 'they have not synced this profile with the server yet');
   const next = JSON.parse(JSON.stringify(cur));
   const t = Math.max(Date.now(), highestStamp(cur) + 1);

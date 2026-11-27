@@ -31,9 +31,9 @@ function harness({ rateLimited = false } = {}) {
   let serial = 0;
   const state = {
     read: id => states.has(id) ? states.get(id) : null,
-    write: (id, fn) => {
+    write: (id, fn, { create = false } = {}) => {
       if (id === 'bad') throw new OpError(409, 'bad-profile', 'profile cannot be updated');
-      const current = states.get(id);
+      const current = states.get(id) || (create ? memberState() : null);
       if (!current) throw new OpError(409, 'not-synced', 'profile has not synced');
       const result = fn(current, Date.parse('2026-11-09T12:00:00Z') + serial++);
       states.set(id, current);
@@ -84,12 +84,12 @@ test('programme assignment applies or suggests per member, hides strangers, surv
     programId: 'p1', version: 2, startDate: '2026-11-09', initialWeek: 2, message: 'Semana de entrada',
   });
   assert.equal(response.status, 200);
-  assert.deepEqual(response.body.results.map(result => result.outcome), ['applied', 'suggested', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped']);
-  assert.deepEqual([response.body.applied, response.body.suggested, response.body.skipped], [1, 1, 5]);
+  assert.deepEqual(response.body.results.map(result => result.outcome), ['applied', 'suggested', 'skipped', 'skipped', 'applied', 'skipped', 'skipped']);
+  assert.deepEqual([response.body.applied, response.body.suggested, response.body.skipped], [2, 1, 4]);
   assert.equal(response.body.results[0].assignmentId, 'undo-apply');
   assert.equal(response.body.results[1].assignmentId, 'suggest-suggest');
   assert.deepEqual(response.body.results.at(-1), { memberId: 'ghost', name: '', outcome: 'skipped', reason: 'not-shared' });
-  assert.equal(response.body.results.find(result => result.memberId === 'nosync').reason, 'not-synced');
+  assert.equal(response.body.results.find(result => result.memberId === 'nosync').outcome, 'applied');
   assert.equal(response.body.results.find(result => result.memberId === 'bad').reason, 'bad-profile');
 
   const applied = h.states.get('apply');
@@ -99,10 +99,11 @@ test('programme assignment applies or suggests per member, hides strangers, surv
   assert.equal(h.states.get('suggest').routines.length, 0);
   assert.equal(h.inbox.find(item => item.memberId === 'suggest').kind, 'suggest');
   assert.equal(h.undos[0].id, 'undo-apply');
+  assert.equal(h.states.get('nosync').routines.length, 2);
 
   const manifest = Object.values(h.states.get('trainer').trainerProgramAssignments);
-  assert.equal(manifest.length, 2);
-  assert.deepEqual(manifest.map(item => item.memberId).sort(), ['apply', 'suggest']);
+  assert.equal(manifest.length, 3);
+  assert.deepEqual(manifest.map(item => item.memberId).sort(), ['apply', 'nosync', 'suggest']);
   assert.equal(JSON.stringify(manifest).includes('Ana'), false);
   assert.equal(JSON.stringify(manifest).includes('Semana de entrada'), false);
 

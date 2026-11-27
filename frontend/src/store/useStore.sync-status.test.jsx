@@ -43,6 +43,9 @@ afterEach(() => {
 
 describe('sync status', () => {
   it('creates the server document for a new empty profile so a trainer can assign its first programme', async () => {
+    // Older builds recorded the empty server revision as synced without ever creating a
+    // document. A reload therefore has a legitimate rev-0 base even though the file is absent.
+    localStorage.setItem('gym_sync', JSON.stringify({ rev: 0, ts: 0 }))
     signedIn(clone(DEF))
     api.mockImplementation(async (path, opts) => {
       if (path === '/api/data' && !opts) return { state: null, rev: 0 }

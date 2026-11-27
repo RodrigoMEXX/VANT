@@ -71,7 +71,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
     const recs = state.write(member.id, (S, t) => {
       const r = applyOps(S, ops, { by, t });
       return { recs: r, fp: fingerprintOf(S, r.flatMap(x => x.touched)) };
-    });
+    }, { create: true });
     const cats = [...new Set(recs.recs.map(r => r.cat))];
     const undo = log.addUndo(member.id, {
       by, grantId, accepted, cats, summary: recs.recs.map(r => r.summary),
@@ -302,7 +302,6 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
         const member = userById(mid);
         const name = member && access(user, mid).any ? member.name : '';
         if (!member || member.disabled) { results.push({ memberId: mid, name: '', outcome: 'skipped', reason: 'not-shared' }); continue; }
-        if (!state.read(mid)) { results.push({ memberId: mid, name, outcome: 'skipped', reason: 'not-synced' }); continue; }
         if (budgets.take('trainer.ops', user.id)) { results.push({ memberId: mid, name, outcome: 'skipped', reason: 'rate-limited' }); continue; }
         const direct = perms.can(user, 'apply', { memberId: mid }, 'plans');
         const allowed = direct.ok ? direct : perms.can(user, 'suggest', { memberId: mid }, 'plans');

@@ -1910,6 +1910,14 @@ export const useStore = create((set, get) => {
             else if (hasData(S)) await get().pushState()
             return
           }
+          // A missing server document is not a synced empty profile. This also repairs profiles
+          // opened by older builds, which saved a rev-0 marker locally and therefore bypass the
+          // first-sync branch below on every later reload.
+          if (!state) {
+            writeSync(rev, 0)
+            await get().pushState()
+            return
+          }
           // No base yet — first pull on this device, or a client that just learned about
           // revisions. The newer copy wins as before, except that a copy still owed to the
           // server (dirty) is merged instead of pushed over whatever is there.
@@ -1918,15 +1926,7 @@ export const useStore = create((set, get) => {
             const restored = restoredStateFor(S, state, false)
             if (restored) { adopt(restored, rev); confirmed(get().S) }
             else if (hasData(S)) { writeSync(rev, 0, state?._wid); await get().pushState() }
-            else {
-              writeSync(rev, state?._ts || 0, state?._wid)
-              // A brand-new profile has no server document yet. Leaving the empty local copy
-              // merely "confirmed" meant trainer changes had nowhere to land until the member
-              // happened to edit something themselves. Create revision 1 now, conditionally
-              // over the empty revision, so a connected trainer can assign the first programme.
-              if (!state) await get().pushState()
-              else confirmed(get().S)
-            }
+            else { writeSync(rev, state._ts || 0, state._wid); confirmed(get().S) }
             return
           }
           // The document the server holds now, and whether it descends from the one this copy last
