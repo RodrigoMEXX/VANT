@@ -171,6 +171,8 @@ export function stationsOf(entries, unit, modeOf) {
       idx,
       id: e.id,
       mode,
+      ...(target.trackRepTime ? { trackRepTime: true } : {}),
+      ...(target.prescriptionKind ? { prescriptionKind: target.prescriptionKind } : {}),
       reps: Math.max(0, Math.round(Number(first.r ?? target.reps) || 0)),
       w: Number(first.w) || 0,
       sec: Math.max(0, Math.round(Number(first.sec ?? target.sec) || 0)),
@@ -442,7 +444,7 @@ export function stationNow(run, m, round = runStep(run)?.r ?? 0) {
   const s = run?.stations?.[m]
   if (!s) return null
   const a = run.adj?.[run.cfg?.stationDoses ? `${m}:${round}` : m] || {}
-  return { ...s, ...s.doses?.[round], ...(a.reps != null ? { reps: a.reps } : {}), ...(a.w != null ? { w: a.w } : {}) }
+  return { ...s, ...s.doses?.[round], ...a }
 }
 
 /* ---------- writing it into the session ---------- */
@@ -462,7 +464,7 @@ export function logStation(entries, station, r, { reps, w, sec, at }) {
   let rows = workIdx()
   while (rows.length <= at0) {
     const last = rows.length ? e.sets[rows[rows.length - 1]] : {}
-    const { done: _d, at: _a, rpe: _r, note: _n, ...shape } = last || {}
+    const { done: _d, at: _a, rpe: _r, rir: _rir, repTimes: _times, note: _n, ...shape } = last || {}
     e.sets.push({ ...shape, done: false })
     rows = workIdx()
   }
@@ -473,7 +475,12 @@ export function logStation(entries, station, r, { reps, w, sec, at }) {
   else if (station.mode === 'cardio') row.min = Math.max(0.1, Math.round(sec / 6) / 10)
   else if (station.mode === 'distance') { if (station.m > 0 && !(row.m > 0)) row.m = station.m }
   else row.r = Math.max(0, Math.round(reps))
-  if (station.mode !== 'cardio' && w != null) row.w = w
+  if (station.mode !== 'cardio' && station.prescriptionKind !== 'running' && w != null) row.w = w
+  if (station.trackRepTime && station.repTimes?.length) row.repTimes = [...station.repTimes]
+  if (station.prescriptionKind === 'strength') {
+    if (station.rir != null) row.rir = station.rir
+    if (station.rpe != null) row.rpe = station.rpe
+  }
 }
 
 /** The work rows a finished run left unticked go: the circuit is over, nothing is owed. */

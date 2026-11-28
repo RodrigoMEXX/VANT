@@ -13,6 +13,8 @@ vi.mock('./useUI.js', () => ({ useUI: { getState: () => ({ toast }) } }))
 import { api } from '../lib/api.js'
 import { DEF, useStore } from './useStore.js'
 import { editCompletedSession } from '../lib/session-edit.js'
+import { createTrainerProgram, publishTrainerProgram } from '../trainer/programs/model.js'
+import { saveTrainerProgram } from '../trainer/programs/store.js'
 
 const clone = value => JSON.parse(JSON.stringify(value))
 const routine = id => ({ id, name: id, ex: [] })
@@ -161,6 +163,37 @@ describe('push against a revisioned server', () => {
     expect(puts()[1].state.restSec).toBe(75)
     expect(useStore.getState().S.workouts.map(w => w.id)).toEqual(['w1', 'w2'])
     expect(sync().rev).toBe(3)
+    expect(localStorage.getItem('gym_dirty')).toBeNull()
+  })
+
+  it('retries sequential programme saves and publishing without duplicating the programme', async () => {
+    signedIn({ ...clone(DEF), _ts: 100 })
+    localStorage.setItem('gym_sync', JSON.stringify({ rev: 1, ts: 100 }))
+    saveTrainerProgram(createTrainerProgram({ id: 'p1', name: 'Original', now: 10 }))
+    api.mockResolvedValueOnce({ ok: true, rev: 2 })
+    await useStore.getState().pushState()
+
+    for (let edit = 1; edit <= 3; edit += 1) {
+      const prior = clone(puts().at(-1).state)
+      const now = 10 + edit
+      const next = { ...prior.trainerPrograms.p1, name: `Edit ${edit}`, updatedAt: now }
+      saveTrainerProgram(edit === 3 ? publishTrainerProgram(next, now) : next)
+      const rev = 2 * edit + 1
+      const remote = { ...prior, _rev: rev, restSec: 60 + edit }
+      api.mockRejectedValueOnce(httpError(409, { error: 'conflict', rev, state: remote }))
+      api.mockResolvedValueOnce({ ok: true, rev: rev + 1 })
+
+      await useStore.getState().pushState()
+
+      expect(puts().at(-1).baseRev).toBe(rev)
+      expect(Object.keys(puts().at(-1).state.trainerPrograms)).toEqual(['p1'])
+      expect(puts().at(-1).state.trainerPrograms.p1.name).toBe(next.name)
+    }
+
+    const persisted = JSON.parse(localStorage.getItem('gym_state_v1')).trainerPrograms
+    expect(Object.keys(persisted)).toEqual(['p1'])
+    expect(persisted.p1).toMatchObject({ version: 1, published: { version: 1, name: 'Edit 3' } })
+    expect(sync().rev).toBe(8)
     expect(localStorage.getItem('gym_dirty')).toBeNull()
   })
 

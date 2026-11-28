@@ -6,6 +6,7 @@ import { useUI } from '../store/useUI.js'
 import { exOr } from '../lib/exercises.js'
 import { clampIncline, INCLINE_MAX, INCLINE_STEP, clampLevel, LEVEL_MAX, cardioCol } from '../lib/incline.js'
 import { exerciseNameClass, exerciseNameFor, t } from '../lib/i18n.js'
+import RepTimeFields from '../components/RepTimeFields.jsx'
 import { fmtDate, fmtNum, fmtPlate, exerciseNameText } from '../lib/format.js'
 import { EFFORT, effortOf, modeOf } from '../lib/history.js'
 import { lastEntryFor, pinnedNoteFor, setsRepsOf } from '../lib/history.js'
@@ -155,7 +156,8 @@ export default function FocusView({
     const next = exUnitOf(st, id, active) === 'kg' ? 'lb' : 'kg'
     active.exUnit = withSessionExUnit(active.exUnit, id, next)
   }, true)
-  const effort = effortOf(S)
+  const profileEffort = effortOf(S)
+  const effort = entry.target?.prescriptionKind === 'strength' && profileEffort === 'none' ? 'rir' : profileEffort
   const effortField = EFFORT[effort]?.f
   const effortValue = effortField ? set[effortField] ?? null : null
   const effortTint = effortValue == null ? null : effortColor(rirOf({ [effortField]: effortValue }))
@@ -371,8 +373,8 @@ export default function FocusView({
             {cardioCol(ex, entry.sets) === 'level' && <Stepper label={t('Level')} ariaLabel="level" value={set.level || 0} step={1} decimal={false} max={LEVEL_MAX} disabled={readOnly}
               onChange={value => onField(setIdx, 'level', clampLevel(value))} />}
           </> : <>
-            <Stepper label={t('Load ({0})', S.unit)} ariaLabel="load" value={set.w || 0} step={loadStep} onStep={stepLoad} disabled={readOnly}
-              onChange={value => onField(setIdx, 'w', value)} />
+            {entry.target?.prescriptionKind !== 'running' && <Stepper label={t('Load ({0})', S.unit)} ariaLabel="load" value={set.w || 0} step={loadStep} onStep={stepLoad} disabled={readOnly}
+              onChange={value => onField(setIdx, 'w', value)} />}
           {mode === 'time' ? <div className="focus-timed">
             <strong>{t('{0}s hold', set.sec || entry.target?.sec || 45)}</strong>
             <Button icon="play" aria-label={t('Start set')} disabled={readOnly || busy}
@@ -382,6 +384,8 @@ export default function FocusView({
             : <Stepper label={t('Reps')} ariaLabel="reps" value={set.r || 0} step={1} decimal={false} disabled={readOnly}
             onChange={value => onField(setIdx, 'r', value)} />}</>}
         </>}
+        {entry.target?.trackRepTime && !isWarmupRow(set) && <RepTimeFields count={set.targetReps} metres={set.m}
+          values={set.repTimes} disabled={readOnly} onChange={value => onField(setIdx, 'repTimes', value.length ? value : null)} />}
         <div className="focus-extras">
           {drops.map((drop, index) => <div className="focus-extra" key={`drop-${index}`}>
             <span>{t('Drop {0}', index + 1)}</span>

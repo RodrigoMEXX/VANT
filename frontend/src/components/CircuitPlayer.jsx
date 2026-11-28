@@ -6,6 +6,7 @@ import { useEffect, useState, useRef } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useCircuit } from '../store/useCircuit.js'
 import { t, tn } from '../lib/i18n.js'
+import RepTimeFields from './RepTimeFields.jsx'
 import { EXIDX } from '../lib/exercises.js'
 import { exerciseNameText, fmtNum } from '../lib/format.js'
 import { viewRow, exUnitOf } from '../lib/ex-unit.js'
@@ -15,7 +16,7 @@ import { useWakeLock } from '../lib/wakelock.js'
 import { setOverlayBack } from '../lib/back.js'
 import { circuitUnitAt } from '../store/useCircuit.js'
 import { stationsOf } from '../lib/circuit.js'
-import { modeOf, fmtMetres } from '../lib/history.js'
+import { effortOf, modeOf, fmtMetres } from '../lib/history.js'
 import { prescribedSetDetails } from '../lib/prescribed-set.js'
 import Media, { Thumb } from './Media.jsx'
 import Icon from './Icon.jsx'
@@ -166,6 +167,7 @@ function Running({ S, run, close }) {
   const end = stepEndsAt(run)
   const left = leftOf(run, now)
   const st = stationNow(run, step.m)
+  const effortField = effortOf(S) === 'rpe' ? 'rpe' : 'rir'
   const base = run.stations[step.m]
   const emomDone = step.emom && run.split
   const phase = step.k === 'prep' ? 'prep' : step.k === 'rest' || emomDone ? 'rest' : 'work'
@@ -212,6 +214,17 @@ function Running({ S, run, close }) {
         <span className="cp-target">{targetLine(S, base, st)}</span>
         <button type="button" className="cp-round-btn" aria-label={t('More reps')} onClick={() => c.adjust(step.m, { reps: (st.reps || 0) + 1 })}><Icon name="plus" /></button>
       </div> : <span className="cp-target">{focus.k === 'work' && focus.sec != null && focusSt?.mode !== 'reps' && !focusSt?.doses ? fmtClock(focus.sec) : targetLine(S, run.stations[focus.m], focusSt)}</span>}
+      {step.k === 'work' && st?.trackRepTime && <RepTimeFields count={st.targetReps} metres={st.m}
+        values={st.repTimes} onChange={repTimes => c.adjust(step.m, { repTimes })} />}
+      {step.k === 'work' && st?.prescriptionKind === 'strength' && <label className="rep-time-fields">{effortField.toUpperCase()}
+        <input type="number" inputMode="decimal" min={effortField === 'rpe' ? 1 : 0} max="10" step={effortField === 'rpe' ? 0.5 : 1}
+          aria-label={effortField.toUpperCase()} value={st[effortField] ?? ''}
+          onChange={event => {
+            const value = event.target.valueAsNumber
+            const rating = effortField === 'rpe' ? Math.max(1, Math.round(value * 2) / 2) : Math.max(0, Math.round(value))
+            c.adjust(step.m, { [effortField]: Number.isFinite(value) ? Math.min(10, rating) : null })
+          }} />
+      </label>}
       {emomDone && <span className="cp-cap">{t('Nice. The rest of the minute is yours.')}</span>}
     </section>
     {after && <div className="cp-after"><span className="cp-kicker">{t('Then')}</span><span>{nameOf(run.stations[after.m]?.id)}</span></div>}

@@ -1094,6 +1094,8 @@ export default {
   'Best estimated 1RM:': 'Mejor 1RM estimado:',
   'Time': 'Tiempo',
   'Seconds': 'Segundos',
+  'Time per repetition': 'Tiempo por repetición',
+  'Rep {0} · {1} m': 'Rep. {0} · {1} m',
   'A timer runs while you hold the set. Leave the weight at 0 for bodyweight holds.': 'Un temporizador corre mientras aguantas la serie. Deja el peso en 0 para isométricos con tu propio peso.',
   'Done': 'Listo',
   'Start set': 'Iniciar serie',

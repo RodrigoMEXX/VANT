@@ -48,7 +48,7 @@ const withoutOrphanGroups = rows => {
   })
 }
 
-const ungroup = ({ group: _group, groupKind: _kind, ...row }) => row
+const ungroup = ({ group: _group, groupKind: _kind, circuitRounds, circuitRestSec, circuitRestUnit, circuitName, ...row }) => row
 
 export function cloneExerciseSelection(rows, selectedIds, makeId = () => uid()) {
   const selected = selectedIds instanceof Set ? selectedIds : new Set(selectedIds || [])
@@ -86,6 +86,8 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
   const [focusBlank, setFocusBlank] = useState(false)
   const [selected, setSelected] = useState(() => new Set())
   const [variableRowId, setVariableRowId] = useState(null)
+  const [openCircuit, setOpenCircuit] = useState(null)
+  const gridRef = useRef(null)
   const blankRef = useRef(null)
   const pressRef = useRef(null)
   const sweepRef = useRef(false)
@@ -97,6 +99,50 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
   const groupLabels = useMemo(() => exerciseGroupLabels(exercises), [exercises])
   const catalogueById = useMemo(() => new Map((catalogue || []).map(exercise => [String(exercise.id), exercise])), [catalogue])
   const rows = exercises.map(row => ({ ...row, kind: exerciseKind(row, catalogueById.get(row.exerciseId)) }))
+  const circuits = new Map()
+  rows.forEach((row, index) => {
+    if (row.groupKind !== 'circuit' || !row.group) return
+    if (!circuits.has(row.group)) circuits.set(row.group, { first: index, last: index, count: 0, tone: circuits.size, rounds: 1 })
+    const circuit = circuits.get(row.group)
+    circuit.last = index
+    circuit.count++
+    circuit.rounds = Math.max(circuit.rounds, row.variableSets?.length || row.sets || 1)
+    for (const key of ['circuitRounds', 'circuitName', 'circuitRestSec', 'circuitRestUnit']) {
+      if (circuit[key] == null && row[key] != null) circuit[key] = row[key]
+    }
+    if (row.id === variableRowId) circuit.variableRow = row
+  })
+
+  useEffect(() => {
+    if (!variableRowId && !openCircuit) return
+    const dismiss = event => {
+      const target = event.target
+      if (!gridRef.current?.contains(target) || ![
+        target.closest?.('[data-exercise-row]')?.dataset.exerciseRow === variableRowId,
+        target.closest?.('[data-variable-detail]')?.dataset.variableDetail === variableRowId,
+        target.closest?.('[data-circuit-group]')?.dataset.circuitGroup === openCircuit,
+      ].some(Boolean)) {
+        setVariableRowId(null)
+        setOpenCircuit(null)
+      }
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('click', dismiss, true)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('click', dismiss, true)
+    }
+  }, [variableRowId, openCircuit])
+
+  const toggleVariable = id => { setOpenCircuit(null); setVariableRowId(current => current === id ? null : id) }
+  const toggleCircuit = id => { setVariableRowId(null); setOpenCircuit(current => current === id ? null : id) }
+  const updateCircuit = (id, patch) => {
+    const circuit = circuits.get(id)
+    if (!circuit) return
+    onChange(exercises.map(row => row.group === id && row.groupKind === 'circuit'
+      ? { ...row, circuitRounds: circuit.circuitRounds ?? circuit.rounds, circuitRestSec: circuit.circuitRestSec ?? 0, ...patch }
+      : row))
+  }
   const activeRows = rows.length ? rows : [{ kind: 'strength' }]
   const uses = field => activeRows.some(row => doseFields(row.kind).includes(field))
   const shownFields = [
@@ -182,7 +228,9 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
   const groupSelected = (kind) => {
     if (selected.size < 2) return
     const group = `sg-${uid()}`
-    const picked = rows.filter(row => selected.has(row.id)).map(row => ({ ...ungroup(row), group, ...(kind === 'circuit' ? { groupKind: kind } : {}) }))
+    const selectedRows = rows.filter(row => selected.has(row.id))
+    const circuitRounds = Math.max(...selectedRows.map(row => row.variableSets?.length || row.sets || 1))
+    const picked = selectedRows.map(row => ({ ...ungroup(row), group, ...(kind === 'circuit' ? { groupKind: kind, circuitRounds, circuitRestSec: 0 } : {}) }))
     const first = exercises.findIndex(row => selected.has(row.id))
     const previousGroup = exercises[first]?.group
     const anchor = previousGroup ? exercises.findIndex(row => row.group === previousGroup) : first
@@ -302,14 +350,14 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
   }
 
   return (
-    <div className="tr-exercise-grid" data-grid-navigation onKeyDownCapture={onGridKeyDown}>
+    <div ref={gridRef} className="tr-exercise-grid" data-grid-navigation onKeyDownCapture={onGridKeyDown}>
       {selected.size > 0 && <div className="tr-selection-toolbar" role="toolbar" aria-label="Acciones de ejercicios seleccionados">
         <strong>{selected.size} {selected.size === 1 ? 'seleccionado' : 'seleccionados'}</strong>
         <button type="button" data-action="copy-exercises" onClick={copySelected}>Copiar</button>
         <button type="button" data-action="delete-exercises" className="danger" onClick={deleteSelected}>Eliminar</button>
         <button type="button" data-action="group-exercises" disabled={selected.size < 2} onClick={() => groupSelected('superset')}>Crear superserie</button>
         <button type="button" data-action="create-circuit" disabled={selected.size < 2} onClick={() => groupSelected('circuit')}>Crear circuito</button>
-        <button type="button" data-action="variable-sets" disabled={selected.size !== 1} onClick={() => setVariableRowId([...selected][0])}>Series variables</button>
+        <button type="button" data-action="variable-sets" disabled={selected.size !== 1} onClick={() => { setOpenCircuit(null); setVariableRowId([...selected][0]) }}>Series variables</button>
         <button type="button" data-action="ungroup-exercises" onClick={ungroupSelected}>{rows.some(row => selected.has(row.id) && row.groupKind === 'circuit') ? 'Quitar agrupación' : 'Quitar superserie'}</button>
         <button type="button" data-action="clear-selection" onClick={clearSelection}>Cancelar</button>
       </div>}
@@ -320,16 +368,22 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
         <tbody>
           {rows.map((row, index) => {
             const hasVariables = !!(row.variableBlocks?.length || row.variableSets?.length)
+            const circuit = row.groupKind === 'circuit' ? circuits.get(row.group) : null
+            const circuitLabel = circuit && (circuit.circuitName || groupLabels.get(row.id) || 'Circuito')
+            const contiguous = circuit && circuit.last - circuit.first + 1 === circuit.count
+            const variable = circuit ? (index === circuit.last ? circuit.variableRow : null) : variableRowId === row.id ? row : null
+            const circuitStyle = circuit ? { '--tr-circuit': `hsl(${(245 + circuit.tone * 137.508) % 360} 64% 53%)` } : undefined
             return <Fragment key={row.id}>
             <tr data-exercise-row={row.id} data-selected={selected.has(row.id) || undefined} aria-selected={selected.has(row.id)}
-              data-circuit={row.groupKind === 'circuit' || undefined} data-circuit-tone={row.groupKind === 'circuit' ? Number(groupLabels.get(row.id)?.split(' ').at(-1)) % 3 : undefined}
+              data-circuit={circuit ? true : undefined} data-circuit-group={circuit ? row.group : undefined} style={circuitStyle}
               draggable={selected.has(row.id)}
               onDragStart={event => dragStart(event, row.id)} onDragEnd={() => { dragRef.current = null }}
               onDragOver={event => event.preventDefault()}
               onDrop={event => drop(event, row.id)}
               onClick={event => {
-                if (!hasVariables || event.target.closest('button,input,select,textarea,a')) return
-                setVariableRowId(current => current === row.id ? null : row.id)
+                if (event.target.closest('button,input,select,textarea,a')) return
+                if (hasVariables) toggleVariable(row.id)
+                else if (circuit) toggleCircuit(row.group)
               }}
               onPointerDown={event => pointerDown(event, row.id)} onPointerMove={pointerMove} onPointerEnter={() => pointerEnter(row.id)} onPointerUp={pointerUp} onPointerCancel={pointerUp}>
               <td data-label="Ejercicio" className="tr-exercise-name-cell">
@@ -339,7 +393,11 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
                       if (suppressClickRef.current) { suppressClickRef.current = false; return }
                       toggleSelected(row.id)
                     }}>{selected.has(row.id) ? '✓' : ''}</button>
-                  {groupLabels.has(row.id) && <span className="tr-group-badge">{groupLabels.get(row.id)}</span>}
+                  {circuit ? <button type="button" className="tr-group-badge tr-circuit-badge" title={circuitLabel}
+                    aria-expanded={openCircuit === row.group} onClick={() => toggleCircuit(row.group)}>{groupLabels.get(row.id) || 'Circuito'}</button>
+                    : groupLabels.has(row.id) && <span className="tr-group-badge">{groupLabels.get(row.id)}</span>}
+                  {hasVariables && <button type="button" className="tr-variable-link" aria-label={`Series variables · ${row.name}`}
+                    aria-expanded={variableRowId === row.id} onClick={() => toggleVariable(row.id)}>SV</button>}
                   <input data-grid-input data-field="name" value={row.name || ''} onInput={event => update(index, 'name', event.currentTarget.value)} onKeyDown={onFieldKeyDown} />
                   {row.pending && <span className="tr-pending-badge">Ficha pendiente</span>}
                   {videoOf(row) && <button type="button" className="tr-play" aria-label={`Reproducir ${row.name}`}
@@ -357,12 +415,17 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
                   || (field === 'effort' && (doseFields(row.kind).includes('rir') || doseFields(row.kind).includes('rpe')))
                   || doseFields(row.kind).includes(field)
                 if (!active) return <td key={field} data-inactive="true" aria-hidden="true" />
-                if (hasVariables) return <td key={field} data-label={label}>
-                  {field === 'sets' && <button type="button" className="tr-variable-link" onClick={event => {
-                    event.stopPropagation()
-                    setVariableRowId(current => current === row.id ? null : row.id)
-                  }}>{row.variableBlocks?.length || row.variableSets.length} bloques</button>}
-                </td>
+                if (field === 'sets' && circuit) {
+                  if (contiguous && index !== circuit.first) return null
+                  return <td key={field} data-label="Vueltas" rowSpan={contiguous ? circuit.count : 1}>
+                    <input data-grid-input data-field="circuitRounds" type="number" min="1" max="20" aria-label={`Vueltas · ${circuitLabel}`}
+                      value={circuit.circuitRounds ?? circuit.rounds} onFocus={event => event.target.select()}
+                      onInput={event => { if (event.target.value) updateCircuit(row.group, { circuitRounds: Math.max(1, Math.min(20, Math.round(Number(event.target.value)))) }) }}
+                      onKeyDown={onFieldKeyDown} />
+                  </td>
+                }
+                if (field === 'sets' && hasVariables) return <td key={field} data-label={label}>{row.variableSets?.length ?? row.sets}</td>
+                if (field === 'restSec' && circuit?.circuitRestSec != null) return <td key={field} data-label={label} />
                 if (field === 'dose') return <td key={field} data-label={label} className="tr-dose-column">
                   <AdaptiveDoseCell row={row} onUpdate={(key, value) => update(index, key, value)}
                     onReplace={next => editRow(index, () => next)} onKeyDown={onFieldKeyDown} />
@@ -390,10 +453,23 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
                 return <td key={field} data-label={label}><input data-grid-input data-field={field} type="number" step="any" min={0} aria-label={label}
                   value={row[field] ?? ''} onInput={event => update(index, field, event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /></td>
               })}
-              <td data-label="Notas" className="tr-exercise-note"><input data-grid-input data-field="note" value={row.note || ''} onInput={event => update(index, 'note', event.currentTarget.value)} onKeyDown={onFieldKeyDown} /></td>
+              <td data-label="Notas" className="tr-exercise-note"><input data-grid-input data-field="note" value={row.note || ''} onInput={event => update(index, 'note', event.currentTarget.value)} onKeyDown={onFieldKeyDown} />
+                {['sprint', 'running'].includes(row.kind) && <button type="button" className="tr-track-rep-time" aria-pressed={!!row.trackRepTime}
+                  onClick={() => update(index, 'trackRepTime', !row.trackRepTime)}>Tiempo por repetición</button>}
+              </td>
             </tr>
-            {variableRowId === row.id && <tr data-variable-detail={row.id} className="tr-variable-detail-row">
-              <td colSpan={shownFields.length + 3}><VariableSets key={`${row.id}:${row.kind}`} row={row}
+            {circuit && index === circuit.last && openCircuit === row.group && <tr data-circuit="true" data-circuit-group={row.group} style={circuitStyle}>
+              <td colSpan={shownFields.length + 3} className="tr-circuit-detail">
+                <label>Nombre del circuito <input value={circuit.circuitName || ''} placeholder={groupLabels.get(row.id)} maxLength={80}
+                  onInput={event => updateCircuit(row.group, { circuitName: event.target.value })} /></label>
+                <div><span>Descanso entre vueltas</span><UnitValueInput mode="time" field="circuitRestSec" value={circuit.circuitRestSec}
+                  unit={circuit.circuitRestUnit || 's'} label="Descanso entre vueltas"
+                  onCommit={(circuitRestSec, circuitRestUnit) => updateCircuit(row.group, { circuitRestSec: Math.min(3600, Math.round(circuitRestSec ?? 0)), circuitRestUnit })}
+                  onUnitChange={circuitRestUnit => updateCircuit(row.group, { circuitRestUnit })} /></div>
+              </td>
+            </tr>}
+            {variable && <tr data-variable-detail={variable.id} className="tr-variable-detail-row">
+              <td colSpan={shownFields.length + 3}><VariableSets key={`${variable.id}:${variable.kind}`} row={variable}
                 onSave={saveVariableSets} onClose={() => setVariableRowId(null)} /></td>
             </tr>}
             </Fragment>

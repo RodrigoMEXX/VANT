@@ -84,6 +84,18 @@ import { mergeAdvent } from './advent.js'
 import { mergeChallenges } from './challenges.js'
 import { mergeDay, dailyModeOf, settleAll } from './weigh-ins.js'
 import { applyExerciseMerges } from './exercise-merge.js'
+import {
+  compareTrainerProgramContent,
+  compareTrainerProgramRepresentation,
+  mergeTrainerProgramLineage,
+  sameTrainerProgramConflictRevision,
+  sameTrainerProgramRevision,
+  trainerProgramConflictDescendsFrom,
+  trainerProgramConflictId,
+  trainerProgramConflictRevision,
+  trainerProgramDescendsFrom,
+  trainerProgramsShareAncestor,
+} from './trainer-program-lineage.js'
 
 const clone = o => JSON.parse(JSON.stringify(o))
 const list = v => (Array.isArray(v) ? v : [])
@@ -829,13 +841,6 @@ function applyEdits(out, n, o) {
 const mapStamp = (state, field, id) => Number(state?.edited?.[`${field}.${id}`]) || 0
 const programVersion = program => Math.max(Number(program?.version) || 0, Number(program?.published?.version) || 0)
 const programTime = program => Number(program?.updatedAt) || 0
-const jsonKey = value => JSON.stringify(value)
-const shortHash = value => {
-  let hash = 2166136261
-  for (const char of value) { hash ^= char.charCodeAt(0); hash = Math.imul(hash, 16777619) }
-  return (hash >>> 0).toString(36)
-}
-
 function sameBaseConflict(a, b) {
   const version = Number(a?._baseVersion)
   const at = Number(a?._baseUpdatedAt)
@@ -861,19 +866,41 @@ export function mergeTrainerPrograms(aState, bState, prefer) {
       continue
     }
     if (sameJSON(x, y)) { out[id] = clone(x); continue }
-    const vx = programVersion(x), vy = programVersion(y)
-    if (vx !== vy) { out[id] = clone(vx > vy ? x : y); continue }
-    if (!prefer && sameBaseConflict(x, y)) {
-      const [primary, conflict] = programTime(x) > programTime(y) || (programTime(x) === programTime(y) && jsonKey(x) > jsonKey(y)) ? [x, y] : [y, x]
-      out[id] = clone(primary)
-      const copy = clone(conflict)
-      copy.id = `${id}-conflict-${shortHash(jsonKey(conflict))}`
-      copy.name = `${String(copy.name || '').replace(/ \(conflict\)$/, '')} (conflict)`
-      out[copy.id] = copy
+    if (sameTrainerProgramRevision(x, y)) {
+      const source = prefer ? (prefer === 'a' ? x : y) : compareTrainerProgramRepresentation(x, y) >= 0 ? x : y
+      out[id] = mergeTrainerProgramLineage(x, y, clone(source))
       continue
     }
-    if (prefer) out[id] = clone(prefer === 'a' ? x : y)
-    else out[id] = clone(programTime(x) >= programTime(y) ? x : y)
+    const vx = programVersion(x), vy = programVersion(y)
+    if (vx !== vy) { out[id] = clone(vx > vy ? x : y); continue }
+    if (prefer) { out[id] = clone(prefer === 'a' ? x : y); continue }
+    if (trainerProgramDescendsFrom(x, y)) { out[id] = clone(x); continue }
+    if (trainerProgramDescendsFrom(y, x)) { out[id] = clone(y); continue }
+    if (sameBaseConflict(x, y) || trainerProgramsShareAncestor(x, y)) {
+      const [primary, conflict] = programTime(x) > programTime(y) ||
+        (programTime(x) === programTime(y) && compareTrainerProgramContent(x, y) > 0) ? [x, y] : [y, x]
+      out[id] = clone(primary)
+      const revision = trainerProgramConflictRevision(conflict, id)
+      const copyId = trainerProgramConflictId(id, revision)
+      const existing = [...Object.entries(a), ...Object.entries(b)].some(([key, program]) =>
+        key !== id && (
+          key === copyId || program?._conflictOf === revision ||
+          (key.startsWith(`${id}-conflict-`) && (
+            sameTrainerProgramConflictRevision(program, conflict, id) ||
+            trainerProgramConflictDescendsFrom(program, conflict, id, key)
+          ))
+        ))
+      const deleted = mapStamp(aState, 'trainerPrograms', copyId) > 0 || mapStamp(bState, 'trainerPrograms', copyId) > 0
+      if (!existing && !deleted) {
+        const copy = clone(conflict)
+        copy.id = copyId
+        copy.name = `${String(copy.name || '').replace(/ \(conflict\)$/, '')} (conflict)`
+        copy._conflictOf = revision
+        out[copy.id] = copy
+      }
+      continue
+    }
+    out[id] = clone(programTime(x) >= programTime(y) ? x : y)
   }
   return out
 }

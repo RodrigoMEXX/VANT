@@ -17,7 +17,7 @@ function nativeDose(dose, row, mode) {
   if (row.kind !== 'sprint') fields.rpe = 'targetRpe';
   if (mode === 'time') fields.duration = 'sec';
   if (mode === 'cardio') Object.assign(fields, { duration: 'min' });
-  if (mode === 'reps' || row.kind === 'sprint') fields.reps = 'r';
+  if (mode === 'reps' || ['sprint', 'running'].includes(row.kind)) fields.reps = 'r';
   if (mode === 'distance') fields.distance = 'm';
   if (row.kind === 'sprint') Object.assign(fields, { intensityPct: 'intensityPct', velocityLossPct: 'velocityLossPct' });
   return Object.fromEntries(Object.entries(fields).flatMap(([key, native]) => {
@@ -40,7 +40,11 @@ function nativeExercise(program, week, session, row) {
   if (row.load != null) ex.weight = row.load;
   if (row.loadUnit) ex.loadUnit = row.loadUnit;
   if (row.pct1rm != null) ex.pct = row.pct1rm;
-  if (row.kind === 'strength') ex.mode = 'reps';
+  if (row.kind === 'strength') {
+    ex.mode = 'reps';
+    ex.prescriptionKind = 'strength';
+  }
+  if (row.trackRepTime) ex.trackRepTime = true;
   if ((row.kind && row.kind !== 'strength') || row.variableSets || row.groupKind === 'circuit') {
     const mode = nativeMode[row.kind] || row.mode || 'reps';
     const base = nativeDose(row, row, mode);
@@ -89,15 +93,26 @@ export function compileTrainerProgram(raw, { trainer, startDate, initialWeek = 1
       session.exercises.forEach((row, index) => {
         if (!row.group || row.groupKind !== 'circuit') return;
         if (!circuits.has(row.group)) circuits.set(row.group, []);
-        circuits.get(row.group).push(built[index].ex);
+        circuits.get(row.group).push({ row, ex: built[index].ex });
       });
       let circuitNumber = 0;
       for (const stations of circuits.values()) {
-        const rounds = Math.max(...stations.map(ex => ex.prescribedSets.length));
-        const name = `Circuito ${++circuitNumber}`;
-        for (const ex of stations) {
+        const explicitRounds = stations.find(({ row }) => row.circuitRounds != null)?.row.circuitRounds;
+        const rest = stations.find(({ row }) => row.circuitRestSec != null)?.row.circuitRestSec;
+        const rounds = explicitRounds ?? Math.max(...stations.map(({ ex }) => ex.prescribedSets.length));
+        circuitNumber++;
+        const name = stations.find(({ row }) => row.circuitName)?.row.circuitName || `Circuito ${circuitNumber}`;
+        for (const [index, { ex }] of stations.entries()) {
           ex.sgName = name;
           ex.sgCircuit = { mode: 'circuit', rounds, gap: 0, stationDoses: true };
+          if (explicitRounds != null || rest != null) {
+            ex.sets = rounds;
+            ex.prescribedSets = Array.from({ length: rounds }, (_, round) => ({
+              ...ex.prescribedSets[Math.min(round, ex.prescribedSets.length - 1)],
+              restSec: index === stations.length - 1 && round < rounds - 1 ? rest ?? 0 : 0,
+            }));
+            ex.restSec = 0;
+          }
         }
       }
       const routineOrigin = {

@@ -192,3 +192,19 @@ test('compiles a named circuit using native group metadata while retaining each 
   }
   assert.deepEqual(routines[0].ex.map(item => [item.sets, item.reps, item.restSec]), [[2, 8, 25], [3, 4, 45]]);
 });
+
+test('assigns shared rounds, a round-only break, and repetition timing to every circuit station', () => {
+  const input = fixture();
+  const [strength, running] = input.weeks[0].sessions[0].exercises;
+  Object.assign(strength, { kind: 'strength', group: 'c1', groupKind: 'circuit', circuitRounds: 3, circuitRestSec: 60, circuitName: 'Circuito 1 - Carrera', sets: 1, restSec: 25 });
+  Object.assign(running, { kind: 'running', group: 'c1', groupKind: 'circuit', sets: 2, reps: 2, distance: 100, load: 50, restSec: 30, trackRepTime: true });
+  const [a, b] = compileTrainerProgram(input, { startDate: '2026-11-23' }).routines[0].ex;
+  assert.equal(a.prescriptionKind, 'strength');
+  assert.equal(a.sgName, 'Circuito 1 - Carrera');
+  assert.deepEqual([a.sets, b.sets], [3, 3]);
+  assert.deepEqual(a.prescribedSets.map(set => set.restSec), [0, 0, 0]);
+  assert.deepEqual(b.prescribedSets.map(set => set.restSec), [60, 60, 0]);
+  assert.equal(b.trackRepTime, true);
+  assert.deepEqual(b.prescribedSets.map(set => set.r), [2, 2, 2]);
+  assert.equal(b.weight, undefined);
+});

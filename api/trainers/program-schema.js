@@ -50,7 +50,7 @@ const DOSE_FIELDS = {
   strength: ['sets', 'reps', 'load', 'pct1rm', 'rir', 'restSec'],
   isometric: ['sets', 'duration', 'load', 'rpe', 'restSec'],
   sprint: ['sets', 'reps', 'distance', 'load', 'intensityPct', 'velocityLossPct', 'restSec'],
-  running: ['sets', 'distance', 'rpe', 'restSec'],
+  running: ['sets', 'reps', 'distance', 'rpe', 'restSec'],
   distance: ['sets', 'distance', 'load', 'rpe', 'restSec'],
   cardio: ['sets', 'duration', 'rpe', 'restSec'],
 };
@@ -122,7 +122,16 @@ function cleanExercise(raw) {
     if (raw.durationDisplayUnit === 'min' || raw.durationUnit === 'min') out.durationDisplayUnit = 'min';
   }
   if (out.kind === 'isometric') out.durationUnit = 's';
-  if (out.group && raw.groupKind === 'circuit') out.groupKind = 'circuit';
+  if (['running', 'sprint'].includes(out.kind) && raw.trackRepTime === true) out.trackRepTime = true;
+  if (out.group && raw.groupKind === 'circuit') {
+    out.groupKind = 'circuit';
+    const rounds = integer(raw.circuitRounds, 1, 20);
+    const rest = integer(raw.circuitRestSec, 0, 3600);
+    const name = text(raw.circuitName, 80);
+    if (rounds != null) out.circuitRounds = rounds;
+    if (rest != null) out.circuitRestSec = rest;
+    if (name) out.circuitName = name;
+  }
   if (raw.variableBlocks != null) {
     if (!Array.isArray(raw.variableBlocks) || !raw.variableBlocks.length || raw.variableBlocks.length > 20 || !raw.variableBlocks.every(isMap)) {
       throw bad('variable blocks must contain 1 to 20 block objects');

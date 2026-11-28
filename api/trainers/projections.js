@@ -122,6 +122,8 @@ const SET_KEYS = ['w', 'r', 'done', 'phase', 'warmup', 'rpe', 'rir', 't', 'dist'
 function cleanSet(s) {
   const o = {};
   for (const k of SET_KEYS) if (s[k] !== undefined && (typeof s[k] !== 'object' || s[k] === null)) o[k] = s[k];
+  if (Array.isArray(s.repTimes)) o.repTimes = s.repTimes.slice(0, 999).map(value =>
+    typeof value === 'number' && value > 0 && value <= 86400 ? value : null);
   if (s.sides && typeof s.sides === 'object') {
     o.sides = {};
     for (const side of ['L', 'R']) { const x = s.sides[side]; if (x && typeof x === 'object') o.sides[side] = { w: x.w, r: x.r, done: !!x.done }; }

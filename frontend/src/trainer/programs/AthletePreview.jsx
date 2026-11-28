@@ -63,11 +63,14 @@ export default function AthletePreview({ weekNumber, session, onClose }) {
             <article className="tr-preview-exercise" key={exercise.id || `${exercise.name}-${index}`}>
               <header>
                 {exercise.groupKind !== 'circuit' && <span className="tr-preview-number">{index + 1}</span>}
-                {groupLabels.has(exercise.id) && <span className="tr-preview-group">{groupLabels.get(exercise.id)}</span>}
+                {groupLabels.has(exercise.id) && <span className="tr-preview-group">{exercise.circuitName || groupLabels.get(exercise.id)}</span>}
                 <h3>{exercise.name || 'Ejercicio'}</h3>
                 {videoOf(exercise) && <button type="button" className="tr-preview-play" aria-label={`Reproducir ${exercise.name}`} disabled>▶</button>}
               </header>
               <p className="tr-preview-prescription">{exercise.variableSets ? `${exercise.variableSets.length} series variables` : adaptive ? describeDose(exercise) : prescription(exercise)}</p>
+              {exercise.circuitRounds != null && <p className="tr-preview-prescription">
+                {exercise.circuitRounds} vueltas{exercise.circuitRestSec > 0 ? ` · ${exercise.circuitRestSec} s entre vueltas` : ''}
+              </p>}
               {exercise.note && <p className="tr-preview-note">{exercise.note}</p>}
               {adaptive ? exercise.variableSets?.map((set, setIndex) => (
                 <div className="tr-preview-set tr-preview-dose" key={setIndex}><span>{setIndex + 1}</span><span>{describeDose(exercise, set) || '–'}</span></div>

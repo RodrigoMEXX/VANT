@@ -20,7 +20,7 @@ const fields = {
   strength: ['reps', 'load', 'rir', 'restSec'],
   isometric: ['duration', 'load', 'rpe', 'restSec'],
   sprint: ['reps', 'distance', 'load', 'intensityPct', 'velocityLossPct', 'restSec'],
-  running: ['distance', 'distanceUnit', 'rpe', 'restSec'],
+  running: ['reps', 'distance', 'distanceUnit', 'rpe', 'restSec'],
   distance: ['distance', 'load', 'rpe', 'restSec'],
   cardio: ['duration', 'rpe', 'restSec'],
 }
@@ -32,6 +32,7 @@ const doseFieldSet = new Set(Object.values(fields).flat())
 export function withExerciseKind(row, kind) {
   const allowed = new Set(doseFields(kind))
   const next = { ...row, kind }
+  if (kind !== 'running' && kind !== 'sprint') delete next.trackRepTime
   for (const field of doseFieldSet) if (!allowed.has(field)) delete next[field]
   delete next.speed
   const hasLoad = next.load != null || next.variableSets?.some(set => set.load != null) || next.variableBlocks?.some(block => block.load != null)

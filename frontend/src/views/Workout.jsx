@@ -19,6 +19,7 @@ import { clampIncline, inclineFrom, INCLINE_STEP, clampLevel, levelFrom, cardioC
 import { beep, vibrate, unlock } from '../lib/sound.js'
 import { pinState } from '../lib/queue.js'
 import { t, tn, exerciseNameFor, exerciseNameClass } from '../lib/i18n.js'
+import RepTimeFields from '../components/RepTimeFields.jsx'
 import { nameIn, said } from '../lib/a11y-name.js'
 import { api, beacon } from '../lib/api.js'
 import { pyramidRestFor, maxRecordAt, isPyramid, pyramidLabel } from '../lib/pyramid.js'
@@ -480,12 +481,14 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
     view: v => toDist(v, distUnit), store: v => fromDist(v, distUnit) }
     : cardio ? { f: 'speed', step: 0.5, dec: true, hd: speedUnit === 'mph' ? t('Speed (mph)') : t('Speed (km/h)'),
     view: v => toSpeed(v, speedUnit), store: v => fromSpeed(v, speedUnit) }
+    : distance && cfg.prescriptionKind === 'running' ? null
     : timed || distance ? loadCol : repCol
   const switchCardioBy = () => update(st => { st.cardioBy = withCardioBy(st.cardioBy, entry.id, byDist ? 'speed' : 'distance') })
   // Effort (RIR or RPE, whichever the profile logs) only makes sense for weighted rep sets,
   // not cardio/timed holds, and is opt-in since it adds a third stepper to every row. `opt`
   // because an unlogged effort is not the same as 0 — RIR 0 says the set went to failure.
-  const kind = effortOf(S)
+  const profileEffort = effortOf(S)
+  const kind = cfg.prescriptionKind === 'strength' && profileEffort === 'none' ? 'rir' : profileEffort
   const eff = EFFORT[kind]
   // The effort column carries the scale key (`eff`) and its field name; unlike weight/reps it
   // is not a stepper — it opens a colour-coded picker (see effortCell). `f` is s.rir or s.rpe.
@@ -1064,6 +1067,8 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
             </div>
           ) : pairHead ? <>{plainRow(s, i)}{plainRow(entry.sets[i + 1], i + 1)}</> : plainRow(s, i))}
           {doseDetails && <div className="small dim planline">{doseDetails}</div>}
+          {!warm && !pairTail && cfg.trackRepTime && <RepTimeFields count={s.targetReps} metres={s.m}
+            values={s.repTimes} onChange={value => onField(i, 'repTimes', value.length ? value : null)} />}
           {/* Cardio's "how hard it felt", on the row instead of only in the set menu (Q5). Its own
               line under the inputs, so a narrow phone keeps all three columns. */}
           {!pairTail && cardio && effortOn && !isWarmupRow(s) && <div className="cardio-eff-line">
@@ -1603,6 +1608,7 @@ function ActiveWorkout() {
   // Clearing an optional field drops the key rather than storing null, so a set only carries
   // what was actually logged — in the session, in history and in a backup.
   const setField = (idx, i, field, v) => mutEntry(idx, e => {
+    if (field === 'w' && e.target?.prescriptionKind === 'running') return
     if (v == null) delete e.sets[i][field]; else e.sets[i][field] = v
     // Typing a duration IS the new plan, the same way ticking the row ends it: a plan a displaced
     // hold put aside must not outrank what you just typed, or the field would read 45 and the ▶
@@ -1626,6 +1632,9 @@ function ActiveWorkout() {
     const l = e.sets[e.sets.length - 1]
     const m = modeOf({ ...(e.target || {}), id: e.id })
     if (m === 'cardio') e.sets.push({ min: l ? l.min : (e.target.min || 20), speed: l ? l.speed : (e.target.speed || 8), ...(Number(l?.km) > 0 ? { km: l.km } : {}), ...inclineFrom(l || e.target), ...levelFrom(l || e.target), done: false })
+    else if (m === 'distance') e.sets.push({ m: l?.m ?? e.target.m ?? 20, done: false,
+      ...(e.target.prescriptionKind !== 'running' ? { w: l?.w ?? 0 } : {}),
+      ...(l?.targetReps != null ? { targetReps: l.targetReps } : {}) })
     else if (m === 'time') {
       const sec = l ? l.sec : (e.target.sec || 45)
       const w = l ? (l.w || 0) : (e.target.weight || 0)

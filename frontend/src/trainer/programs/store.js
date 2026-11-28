@@ -1,4 +1,5 @@
 import { useStore } from '../../store/useStore.js'
+import { advanceTrainerProgramLineage } from '../../lib/trainer-program-lineage.js'
 import { normalizeTrainerProgram } from './model.js'
 
 const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -11,6 +12,7 @@ export function putTrainerProgram(state, program) {
   if (previous) {
     if (clean._baseVersion == null) clean._baseVersion = previous._baseVersion ?? previous.version ?? 0
     if (clean._baseUpdatedAt == null) clean._baseUpdatedAt = previous._baseUpdatedAt ?? previous.updatedAt ?? 0
+    advanceTrainerProgramLineage(previous, clean)
   }
   state.trainerPrograms = { ...programs, [clean.id]: clean }
   return clean

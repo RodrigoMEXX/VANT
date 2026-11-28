@@ -15,10 +15,10 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const BIKE = '2138'
 let root, container
 
-function mount(settings = {}) {
+function mount(settings = {}, entry) {
   const S = { ...JSON.parse(JSON.stringify(DEF)), ...settings }
   S.active = { id: 'd', d: '2026-11-03', start: Date.now(), name: 'Cardio', bw: null, cur: 0,
-    entries: [{ id: BIKE, target: { sets: 1, min: 30, speed: 8 }, sets: [{ min: 30, speed: 8, done: false }] }] }
+    entries: [entry || { id: BIKE, target: { sets: 1, min: 30, speed: 8 }, sets: [{ min: 30, speed: 8, done: false }] }] }
   useStore.setState({ S, user: null })
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container)
   act(() => root.render(<MemoryRouter><Workout /></MemoryRouter>))
@@ -57,4 +57,24 @@ describe('cardio by distance (#887)', () => {
     type(1, '3.1')
     expect(row().km).toBeCloseTo(4.989, 3)
   })
+})
+
+it('logs each prescribed running repetition in seconds and hides the load input', () => {
+  mount({}, { id: BIKE, target: { mode: 'distance', prescriptionKind: 'running', trackRepTime: true },
+    sets: [{ m: 100, targetReps: 2, done: false }] })
+  expect(container.querySelectorAll('.setrow .stp')).toHaveLength(1)
+  const inputs = container.querySelectorAll('.rep-time-fields input')
+  expect(inputs).toHaveLength(2)
+  for (const [index, value] of ['11.20', '11.09'].entries()) act(() => {
+    Object.getOwnPropertyDescriptor(inputs[index].constructor.prototype, 'value').set.call(inputs[index], value)
+    inputs[index].dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(row().repTimes).toEqual([11.2, 11.09])
+  expect(row()).not.toHaveProperty('w')
+})
+
+it('offers RIR on a strength prescription even when the profile logs no effort', () => {
+  mount({ effort: 'none' }, { id: '0025', target: { mode: 'reps', prescriptionKind: 'strength' },
+    sets: [{ r: 8, w: 40, done: false }] })
+  expect(container.querySelector('.effcell')).not.toBeNull()
 })

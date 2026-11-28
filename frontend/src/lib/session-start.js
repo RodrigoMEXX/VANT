@@ -107,7 +107,8 @@ function prescribedEntry(cfg) {
     if (mode === 'time') row.sec = sec ?? 45
     else if (mode === 'distance') {
       row.m = m ?? 20
-      if (cfg.prescriptionKind === 'sprint' && r != null) row.targetReps = r
+      if (cfg.prescriptionKind === 'running') delete row.w
+      if (['sprint', 'running'].includes(cfg.prescriptionKind) && r != null) row.targetReps = r
     } else if (mode === 'cardio') {
       delete row.w
       row.min = dose.min ?? cfg.min ?? 20
@@ -124,6 +125,9 @@ function prescribedEntry(cfg) {
 }
 
 function planEntry(stored, cfg, routine, { noProg = false } = {}) {
+  // Older trainer assignments encoded a strength label as an explicit reps mode.
+  if (!cfg.prescriptionKind && cfg.mode === 'reps' && routine?.origin?.kind === 'trainer-program')
+    cfg = { ...cfg, prescriptionKind: 'strength' }
   if (Array.isArray(cfg.prescribedSets) && cfg.prescribedSets.length) return prescribedEntry(cfg)
   // What a dumbbell weight means for this exercise today (lib/dumbbells.js): the history it
   // progresses from is read in that meaning, so a switch from "40 total" to per bell opens at

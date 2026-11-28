@@ -113,8 +113,6 @@
 .tr-exercise-grid td:last-child { border-right: 0; }
 .tr-exercise-grid tr[data-selected="true"] td { background: var(--card); background: color-mix(in srgb, var(--acc) 11%, var(--card)); }
 .tr-exercise-grid tr[data-circuit="true"] { --tr-circuit: #7676e6; }
-.tr-exercise-grid tr[data-circuit-tone="2"] { --tr-circuit: #21a38e; }
-.tr-exercise-grid tr[data-circuit-tone="0"] { --tr-circuit: #cd853a; }
 .tr-exercise-grid tr[data-circuit="true"] td { background: var(--surface-2); background: color-mix(in srgb, var(--tr-circuit) 18%, var(--card)); }
 .tr-exercise-grid tr[data-circuit="true"][data-selected="true"] td { background: var(--surface-2); background: color-mix(in srgb, var(--tr-circuit) 28%, var(--card)); }
 .tr-exercise-grid tr[data-circuit="true"] td:first-child { box-shadow: inset 3px 0 var(--tr-circuit); }
@@ -139,6 +137,12 @@
 .tr-variable-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .tr-variable-actions button, .tr-variable-link, .tr-variable-sets td button { padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); }
 .tr-variable-link { max-width: 100%; min-height: 30px; display: inline-flex; align-items: center; justify-content: center; padding: 4px 7px; white-space: nowrap; border-color: var(--acc); background: var(--acc); color: var(--on-acc, #111); font-size: 11px; font-weight: 800; line-height: 1; }
+.tr-circuit-badge { cursor: pointer; border: 1px solid var(--tr-circuit); }
+.tr-exercise-grid td[rowspan] { vertical-align: middle; }
+.tr-circuit-detail { text-align: start; }
+.tr-circuit-detail > * { display: inline-grid; align-content: start; gap: 4px; margin: 4px 12px 4px 0; }
+.tr-track-rep-time { padding: 4px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); font-size: 11px; }
+.tr-track-rep-time[aria-pressed="true"] { border-color: var(--acc); color: var(--acc); }
 .tr-dose-column { width: 190px; }
 .tr-dose-pack { min-width: 0; display: flex; align-items: center; flex-wrap: nowrap; gap: 4px; }
 .tr-dose-control { min-width: 0; flex: 1 1 74px; display: flex; align-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
@@ -190,7 +194,7 @@
 .tr-preview-exercise>header { display: flex; align-items: center; gap: 9px; padding: 12px; }
 .tr-preview-exercise h3 { min-width: 0; flex: 1; margin: 0; overflow-wrap: anywhere; font-size: 15px; }
 .tr-preview-number { width: 25px; height: 25px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--acc-soft, transparent); background: var(--acc-soft, color-mix(in srgb, var(--acc) 16%, transparent)); color: var(--acc); font-size: 12px; font-weight: 800; }
-.tr-preview-group { min-width: 25px; height: 23px; }
+.tr-preview-group { min-width: 25px; max-width: 48%; min-height: 23px; height: auto; padding-block: 3px; white-space: normal; overflow-wrap: anywhere; text-align: center; }
 .tr-preview-play { width: 30px; height: 30px; flex: none; border: 1px solid var(--line); border-radius: 50%; background: var(--bg); color: var(--text); opacity: 1; }
 .tr-preview-prescription, .tr-preview-note { margin: 0; padding: 0 12px 10px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .tr-preview-note { color: var(--text); font-style: italic; }

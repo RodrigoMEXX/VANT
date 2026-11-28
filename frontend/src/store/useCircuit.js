@@ -211,12 +211,10 @@ export const useCircuit = create((set, get) => ({
   adjust(m, patch) {
     const run = get().run
     if (!run) return
-    const cur = stationNow(run, m) || {}
     const key = run.cfg.stationDoses ? `${m}:${runStep(run)?.r ?? 0}` : m
     const next = { ...run, adj: { ...run.adj, [key]: { ...(run.adj?.[key] || {}), ...patch } } }
     if (patch.reps != null) next.adj[key].reps = Math.max(0, Math.min(999, Math.round(patch.reps)))
     if (patch.w != null) next.adj[key].w = Math.max(0, Math.round(patch.w * 100) / 100)
-    if (cur.reps === next.adj[key].reps && cur.w === next.adj[key].w && patch.reps == null && patch.w == null) return
     set({ run: next }); save(next)
   },
 
