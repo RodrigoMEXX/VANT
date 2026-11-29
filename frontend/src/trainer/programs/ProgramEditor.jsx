@@ -17,7 +17,7 @@ import DraftLabel from './DraftLabel.jsx'
 
 const clone = value => JSON.parse(JSON.stringify(value))
 
-export default function ProgramEditor({ programId }) {
+export default function ProgramEditor({ programId, athleteId }) {
   const program = useStore(state => state.S.trainerPrograms?.[programId] || null)
   const customEx = useStore(state => state.S.customEx)
   const exMerged = useStore(state => state.S.exMerged)
@@ -124,8 +124,9 @@ export default function ProgramEditor({ programId }) {
     setAssignBusy(true)
     try {
       const overview = await getMembers()
+      const members = (overview.members || []).filter(item => !athleteId || item.member.id === athleteId)
       const published = { id: program.id, name: program.published.name, version: program.published.version, weeks: program.published.weeks }
-      useUI.getState().openSheet(close => <AssignProgramSheet program={published} members={overview.members || []} close={close}
+      useUI.getState().openSheet(close => <AssignProgramSheet program={published} members={members} close={close}
         done={() => { void useStore.getState().pullState() }} />)
     } catch (error) {
       useUI.getState().toast(trainerError(error))

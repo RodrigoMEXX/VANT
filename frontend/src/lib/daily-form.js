@@ -79,13 +79,17 @@ export function isRough(f) {
  * Whether starting a workout shows the check-in: 'ask' when it is switched on, else null (off, never
  * asked, the Health module off, or today answered already).
  */
-export function checkinMode(S, today) {
-  if (!S || !isOn(S, 'health') || S.dailyForm !== true) return null
+export const dailyFormEnabled = (S, config) => S?.dailyForm === true ||
+  (S?.dailyForm == null && config?.trainers?.on === true && config.trainers.roles?.athlete === true)
+
+export function checkinMode(S, today, config) {
+  if (!S || !isOn(S, 'health') || !dailyFormEnabled(S, config)) return null
   return formOf(S, today) ? null : 'ask'
 }
 
 /** Whether the Daily form card asks once whether to switch the check-in on: never asked, and training. */
-export const offerCheckin = S => !!S && isOn(S, 'health') && S.dailyForm == null && (S.workouts || []).length >= 3
+export const offerCheckin = (S, config) => !!S && isOn(S, 'health') && S.dailyForm == null &&
+  !dailyFormEnabled(S, config) && (S.workouts || []).length >= 3
 
 /** S.dayForm with `iso` set to the answers in `f`, stamped `now`. Empty answers clear the day. */
 export function withForm(map, iso, f, now = Date.now()) {

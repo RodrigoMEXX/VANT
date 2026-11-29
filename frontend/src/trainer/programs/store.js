@@ -1,6 +1,14 @@
 import { useStore } from '../../store/useStore.js'
+import { uid } from '../../lib/format.js'
 import { advanceTrainerProgramLineage } from '../../lib/trainer-program-lineage.js'
-import { normalizeTrainerProgram } from './model.js'
+import { createBlankTrainerWeek, createTrainerProgram, normalizeTrainerProgram } from './model.js'
+
+export function createTrainerDraft() {
+  return saveTrainerProgram(createTrainerProgram({
+    id: uid(), name: 'Nuevo programa',
+    weeks: [createBlankTrainerWeek({ weekId: uid(), sessionId: uid() })],
+  }))
+}
 
 const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value)
 

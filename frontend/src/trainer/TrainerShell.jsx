@@ -80,7 +80,8 @@ function LegacyMemberRedirect() {
 
 function ProgramEditorRoute() {
   const { id } = useParams()
-  return <ProgramEditor programId={id} />
+  const athleteId = new URLSearchParams(useLocation().search).get('athlete')
+  return <ProgramEditor programId={id} athleteId={athleteId} />
 }
 
 function TrainerSettings() {

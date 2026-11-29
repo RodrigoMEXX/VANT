@@ -1,12 +1,13 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { uid } from '../../lib/format.js'
+import { cleanupTrainerPrograms, trainerError } from '../../lib/trainer-api.js'
 import { sameTrainerProgramConflictRevision, sameTrainerProgramContent } from '../../lib/trainer-program-lineage.js'
 import { useStore } from '../../store/useStore.js'
 import { createBlankTrainerWeek, createTrainerProgram } from './model.js'
-import { saveTrainerProgram } from './store.js'
+import { createTrainerDraft } from './store.js'
 
 function isRecoverableCopy(program, programs, assigned) {
+  if (program._conflictOf && !assigned.has(program.id) && program.id.includes('-conflict-')) return true
   const sourceId = /^(.*)-conflict-[a-z0-9]+(?:-[a-z0-9]+-[a-z0-9]+)?$/.exec(program.id)?.[1]
   const source = sourceId && programs[sourceId]
   if (!source || assigned.has(program.id) || program.status !== 'draft' || program.version !== 0 ||
@@ -28,6 +29,9 @@ export default function ProgramList() {
   const navigate = useNavigate()
   const programMap = useStore(state => state.S.trainerPrograms)
   const assignmentMap = useStore(state => state.S.trainerProgramAssignments)
+  const user = useStore(state => state.user)
+  const [cleaning, setCleaning] = useState(false)
+  const [notice, setNotice] = useState('')
   const { programs, recovery } = useMemo(() => {
     const assigned = new Set(Object.values(assignmentMap || {}).map(ref => ref?.programId))
     const programs = [], recovery = []
@@ -39,24 +43,40 @@ export default function ProgramList() {
     return { programs, recovery }
   }, [programMap, assignmentMap])
   const create = () => {
-    const id = uid()
-    saveTrainerProgram(createTrainerProgram({
-      id,
-      name: 'Nuevo programa',
-      weeks: [createBlankTrainerWeek({ weekId: uid(), sessionId: uid() })],
-    }))
-    navigate(`/trainer/programs/${id}`)
+    const program = createTrainerDraft()
+    if (program) navigate(`/trainer/programs/${program.id}`)
+  }
+  const published = programs.filter(program => program.published && !program.id.includes('-conflict-'))
+  const keeper = published.length === 1 ? published[0] : null
+  const emptyIds = programs.filter(program => program.name === 'Nuevo programa' &&
+    program.status === 'draft' && program.version === 0 && program.weeks?.length === 1 &&
+    program.weeks[0].sessions?.length <= 1 && program.weeks[0].sessions.every(session => !session.exercises?.length)).map(program => program.id)
+  const hasCopies = recovery.length > 0 || programs.some(program => program.id.includes('-conflict-'))
+  const clean = async () => {
+    if (!keeper || cleaning) return
+    setCleaning(true)
+    try {
+      const store = useStore.getState()
+      if (store.sync?.pending) await store.pushState()
+      await cleanupTrainerPrograms({ keepId: keeper.id, emptyIds })
+      await useStore.getState().pullState()
+      setNotice('Limpieza aplicada. Se conservaron los programas independientes y las asignaciones.')
+    } catch (error) { setNotice(trainerError(error)) }
+    finally { setCleaning(false) }
   }
   const card = program => <button type="button" className="trainer-home-card tr-program-card" key={program.id} onClick={() => navigate(`/trainer/programs/${program.id}`)}><strong>{program.name || 'Sin nombre'}</strong><span>{program.weeks.length} semanas · Versión {program.version}</span></button>
   return (
     <main className="trainer-home tr-program-list">
       <header className="tr-program-heading"><div><p className="trainer-eyebrow">Programas</p><h1>Constructor de planes</h1></div><button type="button" className="primary" onClick={create}>Nuevo programa</button></header>
+      {user && keeper && (hasCopies || emptyIds.length > 0) && <p><button type="button" disabled={cleaning} onClick={clean}>
+        {cleaning ? 'Archivando…' : 'Archivar duplicados y borradores vacíos'}</button></p>}
+      {notice && <p role="status">{notice}</p>}
       <div className="trainer-home-grid">
         {programs.map(card)}
       </div>
       {recovery.length > 0 && <details className="tr-conflict-recovery">
         <summary>Copias de conflicto recuperables ({recovery.length})</summary>
-        <p className="muted">Borradores vacíos o idénticos al original. Puedes abrirlos para revisarlos.</p>
+        <p className="muted">Copias generadas durante la sincronización. Puedes revisarlas antes de archivar.</p>
         <div className="trainer-home-grid">{recovery.map(card)}</div>
       </details>}
       {!programs.length && <p className="muted">Todavía no has creado programas.</p>}

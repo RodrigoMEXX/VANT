@@ -49,6 +49,7 @@ import { wrappedPushYear, wrappedSummary, wrappedPushOwed, wrappedPush } from '.
 import { createOrgStore } from './trainers/org-store.js';
 import { trainerRoutes } from './trainers/routes.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
+import { archiveTrainerProgramCopies } from './trainers/program-recovery.js';
 import { createNotify } from './trainers/notify.js';
 import { OrgError } from './trainers/org-store.js';
 import { nutritionSourceFrom } from './sources/nutrition.js';
@@ -272,8 +273,8 @@ function readStateStrict(uid) {
 }
 // A stored document as a client gets it: without the server's own notes `_unstamped` and `_prior`.
 function forClient(S) {
-  if (!S || typeof S !== 'object' || !('_unstamped' in S || '_prior' in S)) return S;
-  const { _unstamped, _prior, ...rest } = S;
+  if (!S || typeof S !== 'object' || !('_unstamped' in S || '_prior' in S || '_trainerProgramRecovery' in S)) return S;
+  const { _unstamped, _prior, _trainerProgramRecovery, ...rest } = S;
   return rest;
 }
 // An entry is an object a reader can dereference, and `records` is every entry of a stored
@@ -528,7 +529,7 @@ function writeStateAs(uid, fn, { skipIf = null, create = false } = {}) {
 // token's PUT /api/token/data (tokens.js). `cur` is the stored document, `state` the one to store
 // (mutated), `overRead` whether the writer sent the revision it read and it is the current one.
 // → { status, body } for the answer.
-function commitState(uid, cur, state, { overRead = false, stamped = false } = {}) {
+function commitState(uid, cur, state, { overRead = false, stamped = false, trainerCleanup } = {}) {
   const curRev = cur?._rev || 0;
   delete state.active;              // in-progress workouts stay device-local
   // "Reset everything" stamps the profile (`resetAt`, with `resetIds`: what it wiped). The stamp
@@ -549,13 +550,14 @@ function commitState(uid, cur, state, { overRead = false, stamped = false } = {}
   const report = {};
   try { stampPut(cur, state, { overRead, stamped, report }); }
   catch (e) { if (e instanceof RangeError) return { status: 400, body: { error: 'invalid state' } }; throw e; }
+  const recovered = archiveTrainerProgramCopies(cur, state, Math.max(Date.now(), highestStamp(cur) + 1, highestStamp(state) + 1), trainerCleanup);
   state._rev = curRev + 1;          // server-owned; whatever the client sent is ignored
   // A writer that does not stamp (an older app) takes the revision it is told for the document it
   // sent, and only reads the profile again once the revision moves. When the server put back
   // something it left out or set back (sync-stamps.js), the document stored is not that one: it
   // goes in one revision further, so the writer's next check of the revision (every half minute)
   // finds it moved and reads it, and its next push over the one it was told is a conflict to merge.
-  if (report.changed) state._rev = curRev + 2;
+  if (report.changed || recovered) state._rev = curRev + 2;
   state._wids = [...(Array.isArray(cur?._wids) ? cur._wids : []), ...(cur?._wid ? [cur._wid] : [])]
     .filter(x => typeof x === 'string').slice(-WID_KEEP);
   state._wid = crypto.randomBytes(8).toString('hex');
@@ -581,7 +583,8 @@ function commitState(uid, cur, state, { overRead = false, stamped = false } = {}
   // A finished workout, a record or a weigh-in the profile's integrations asked to hear about:
   // queued for delivery (integrations/outbox.js), never sent from inside this request.
   try { integrations.onStateWrite(uid, cur, state); } catch (e) { console.error('integrations onStateWrite', e); }
-  return { status: 200, body: { ok: true, ts: state._ts || null, rev: curRev + 1, wid: state._wid } };
+  return { status: 200, body: { ok: true, ts: state._ts || null, rev: curRev + 1, wid: state._wid,
+    ...(trainerCleanup ? { archived: recovered } : {}) } };
 }
 // Missed-workout nudge (nudge.js): opt-in on top of the reminder, so it needs everything the
 // reminder does (a push subscription, the reminder on, a zone). Owed from 20:00 — or 2 h after the
@@ -2365,7 +2368,8 @@ const NUTRITION = nutritionSourceFrom(process.env);
 const trainerNotify = createNotify({ log: shareLog, sendPush: (uid, p) => sendPush(uid, p), langOf: uid => readStateCached(uid)?.lang || 'en' });
 const trainerRolesOf = uid => {
   const r = org.rolesOf(uid);
-  return { trainer: r.freeTrainer || r.staff.some(x => x.role === 'trainer' && org.activeGym(x.gymId)), lead: r.staff.some(x => x.role === 'lead' && org.activeGym(x.gymId)) };
+  return { trainer: r.freeTrainer || r.staff.some(x => x.role === 'trainer' && org.activeGym(x.gymId)), lead: r.staff.some(x => x.role === 'lead' && org.activeGym(x.gymId)),
+    athlete: r.memberOf.some(id => org.activeGym(id)) || org.get().grants.some(g => g.memberId === uid && g.kind === 'trainer' && g.status === 'active') };
 };
 const trainerApi = trainerRoutes({
   json, readBody, readSession, requireAdmin, isAdmin, audit, origin: ORIGIN,
@@ -3224,6 +3228,33 @@ const routes = {
     }
     const done = commitState(user.id, cur, body.state, { overRead: body.baseRev != null && body.baseRev === curRev, stamped: body.stamped === true });
     json(res, done.status, done.body);
+  },
+
+  'POST /api/trainer/programs/cleanup': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    if (!TRAINERS || !trainerRolesOf(user.id).trainer) return json(res, 403, { error: 'trainer required' });
+    const body = await readBody(req);
+    const cur = readStateStrict(user.id);
+    if (cur === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
+    const keepId = body?.keepId;
+    if (typeof keepId !== 'string' || !cur?.trainerPrograms?.[keepId]?.published || keepId.includes('-conflict-'))
+      return json(res, 400, { error: 'published program required' });
+    const emptyIds = Array.isArray(body.emptyIds) ? body.emptyIds.filter(id => typeof id === 'string').slice(0, 100) : [];
+    const next = structuredClone(cur);
+    next._ts = Math.max(Date.now(), (Number(cur._ts) || 0) + 1);
+    const done = commitState(user.id, cur, next, { overRead: true, stamped: true, trainerCleanup: { keepId, emptyIds } });
+    json(res, done.status, done.body);
+  },
+
+  'GET /api/trainer/programs/recovery': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const state = readStateStrict(user.id);
+    if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Disposition', 'attachment; filename="VANT-programas-archivados.json"');
+    json(res, 200, { trainerPrograms: state?._trainerProgramRecovery || {} });
   },
 
   'GET /api/push/public-key': async (req, res) => json(res, 200, { key: vapid.publicKey }),

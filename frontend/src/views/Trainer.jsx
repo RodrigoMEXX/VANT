@@ -22,6 +22,12 @@ import { Section, Row, Button, SearchField, Segmented, Check, TextField, openSel
 import Icon from '../components/Icon.jsx'
 import TrainerMember, { Avatar, FlagPill } from '../components/TrainerMember.jsx'
 import { InviteSheet, GymCodeSheet, AssignSheet, CommentSheet, WeighSheet, WorkoutEditSheet, WorkoutAddSheet, MeasureSheet } from '../components/TrainerSheets.jsx'
+import AthleteProgramSheet from '../trainer/programs/AthleteProgramSheet.jsx'
+
+function openAthleteProgram(openSheet, nav, athlete, done) {
+  openSheet(close => <AthleteProgramSheet athlete={athlete} close={close} openDraft={id =>
+    nav(`/trainer/programs/${id}?athlete=${encodeURIComponent(athlete.member.id)}`)} done={done} />)
+}
 
 // Held for this visit of the dashboard only (never stored): going from the list to a member and
 // back does not fetch the list again for a few seconds.
@@ -103,6 +109,7 @@ function Requests({ overview, reload }) {
 
 function MemberList({ list, overview, reload, selected, setSelected, openMember, currentId, loading }) {
   const openSheet = useUI(s => s.openSheet)
+  const nav = useNavigate()
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('attention')
   const [filter, setFilter] = useState('all')
@@ -147,8 +154,13 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
     </div>}
     {n > 0 && !shown.length && <p className="tr-empty">{t('Nobody here with that. Try another filter.')}</p>}
     <div className="tr-rows">
-      {shown.map(m => <MemberRow key={m.grantId} m={m} today={today} selecting={selecting} picked={selected.includes(m.member.id)} showGym={mixed}
-        onPick={pick} onOpen={openMember} current={currentId === m.member.id} />)}
+      {shown.map(m => <div className="tr-athlete-row" key={m.grantId}>
+        <MemberRow m={m} today={today} selecting={selecting} picked={selected.includes(m.member.id)} showGym={mixed}
+          onPick={pick} onOpen={openMember} current={currentId === m.member.id} />
+        {!selecting && !m.paused && <Button size="xs" onClick={() => openAthleteProgram(openSheet, nav, m, reload)}>
+          Agregar programa o crear programa
+        </Button>}
+      </div>)}
     </div>
     {selecting && <div className="tr-bulk" role="toolbar" aria-label={t('Selected members')}>
       <span>{t('{0} selected', chosen.length)}</span>
@@ -245,6 +257,7 @@ function Detail({ id, entry, onBack, reloadList }) {
     onConfirm: () => dropMember(mine.id).then(() => { toast(t('Disconnected')); reloadList(); nav('/trainer', { replace: true }) }).catch(e => toast(trainerError(e))),
   })
   return <TrainerMember d={d} onBack={onBack} more={more}
+    onProgram={mine ? () => openAthleteProgram(openSheet, nav, asMember, load) : null}
     onMore={older}
     onComment={levels.workouts !== 'off' && mine ? w => openSheet(close => <CommentSheet member={member} workout={w} close={close} done={load} />) : null}
     onAssign={writable('plans') && mine ? () => openSheet(close => <AssignSheet members={[asMember]} close={close} done={load} />) : null}

@@ -69,6 +69,13 @@ describe('when the check-in shows', () => {
     expect(checkinMode({ dailyForm: true }, today)).toBe('ask')
     expect(checkinMode({ dailyForm: false }, today)).toBeNull()
   })
+  it('defaults on for connected athletes and respects their saved choice', () => {
+    const config = { trainers: { on: true, roles: { athlete: true } } }
+    expect(checkinMode({}, today, config)).toBe('ask')
+    expect(checkinMode({ dailyForm: false }, today, config)).toBeNull()
+    expect(checkinMode({ modules: { health: false } }, today, config)).toBeNull()
+    expect(offerCheckin({ workouts: [{}, {}, {}] }, config)).toBe(false)
+  })
   it('is offered once on the Stats card, to people who train', () => {
     const three = [{}, {}, {}]
     expect(offerCheckin({ workouts: three })).toBe(true)
