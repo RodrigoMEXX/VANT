@@ -94,6 +94,23 @@ describe('ExerciseGrid reusable creation', () => {
   })
 })
 
+it('keeps the timer with the notes, and suggestions outside the table rows', () => {
+  const onChange = vi.fn()
+  const row = { id: 'run', name: 'Run', kind: 'running' }
+  const host = render({ onChange, exercises: [row] })
+  const notes = host.querySelector('[data-exercise-row="run"] .tr-exercise-note')
+  const timer = notes.querySelector('[aria-label="Tiempo por repetición"]')
+  expect(timer.parentElement).toBe(notes.querySelector('input').parentElement)
+  act(() => timer.click())
+  expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ trackRepTime: true })])
+
+  const blank = host.querySelector('[data-smart-row] input')
+  const search = host.querySelector('[data-smart-row] .tr-catalogue-button')
+  expect(blank.parentElement).toBe(search.parentElement)
+  input(blank, 'New exercise')
+  expect(host.querySelector('.tr-exercise-autocomplete').closest('tr')).toBeNull()
+})
+
 describe('ExerciseGrid shared catalogue', () => {
   it('uses the exercise picker filters together to add a catalogue exercise', () => {
     const onChange = vi.fn()

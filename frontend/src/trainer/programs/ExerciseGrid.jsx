@@ -156,7 +156,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     ...(uses('restSec') ? ['restSec'] : []),
   ]
   const fieldWidths = { reps: 65, dose: 185, sprintGoal: 175, effort: 90, restSec: 145 }
-  const gridWidth = 360 + 80 + 160 + shownFields.reduce((sum, field) => sum + fieldWidths[field], 0)
+  const gridWidth = 420 + 80 + 160 + shownFields.reduce((sum, field) => sum + fieldWidths[field], 0)
 
   useEffect(() => {
     const live = new Set(exercises.map(row => row.id))
@@ -427,9 +427,9 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
                     aria-expanded={variableRowId === row.id} onClick={() => toggleVariable(row.id)}>SV</button>}
                   <input data-grid-input data-field="name" value={row.name || ''} onInput={event => update(index, 'name', event.currentTarget.value)} onKeyDown={onFieldKeyDown} />
                   {row.pending && <span className="tr-pending-badge">Ficha pendiente</span>}
-                  {videoOf(row) && <button type="button" className="tr-play" aria-label={`Reproducir ${row.name}`}
-                    onClick={() => onOpenExercise?.(catalogueById.get(row.exerciseId) || { id: row.exerciseId || row.id, n: row.name, gif: row.video, custom: true })}>▶</button>}
-                  <button type="button" className="tr-play" title="Buscar alternativas" aria-label={`Buscar alternativas para ${row.name || 'este ejercicio'}`}
+                  {videoOf(row) && <button type="button" className="tr-grid-icon" aria-label={`Reproducir ${row.name}`}
+                    onClick={() => onOpenExercise?.(catalogueById.get(row.exerciseId) || { id: row.exerciseId || row.id, n: row.name, gif: row.video, custom: true })}><Icon name="play" /></button>}
+                  <button type="button" className="tr-grid-icon" title="Buscar alternativas" aria-label={`Buscar alternativas para ${row.name || 'este ejercicio'}`}
                     aria-haspopup="dialog" onClick={() => browseCatalogue(row)}><Icon name="swap" /></button>
                   <select className="tr-kind-select" data-field="kind" aria-label={`Tipo de ejercicio · ${row.name}`} value={row.kind}
                     onChange={event => editRow(index, current => withExerciseKind(current, event.target.value))}>
@@ -482,9 +482,14 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
                 return <td key={field} data-label={label}><input data-grid-input data-field={field} type="number" step="any" min={0} aria-label={label}
                   value={row[field] ?? ''} onInput={event => update(index, field, event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /></td>
               })}
-              <td data-label="Notas" className="tr-exercise-note"><input data-grid-input data-field="note" value={row.note || ''} onInput={event => update(index, 'note', event.currentTarget.value)} onKeyDown={onFieldKeyDown} />
-                {['sprint', 'running'].includes(row.kind) && <button type="button" className="tr-track-rep-time" aria-pressed={!!row.trackRepTime}
-                  onClick={() => update(index, 'trackRepTime', !row.trackRepTime)}>Tiempo por repetición</button>}
+              <td data-label="Notas" className="tr-exercise-note">
+                <div className="tr-exercise-note-line">
+                  <input data-grid-input data-field="note" aria-label="Notas" value={row.note || ''}
+                    onInput={event => update(index, 'note', event.currentTarget.value)} onKeyDown={onFieldKeyDown} />
+                  {['sprint', 'running'].includes(row.kind) && <button type="button" className="tr-grid-icon tr-track-rep-time"
+                    aria-label="Tiempo por repetición" title="Tiempo por repetición" aria-pressed={!!row.trackRepTime}
+                    onClick={() => update(index, 'trackRepTime', !row.trackRepTime)}><Icon name="stopwatch" /></button>}
+                </div>
               </td>
             </tr>
             {circuit && index === circuit.last && openCircuit === row.group && <tr data-circuit="true" data-circuit-group={row.group} style={circuitStyle}>
@@ -504,21 +509,23 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
             </Fragment>
           })}
           <tr data-smart-row="true">
-            <td data-label="Ejercicio" className="tr-smart-cell">
-              <input ref={blankRef} data-grid-input data-field="name" value={query} placeholder="Escribe un ejercicio…"
-                onFocus={() => { if (query.trim()) setClosed(false) }}
-                onInput={event => { setQuery(event.currentTarget.value); setClosed(false); setActiveMatch(-1) }}
-                onKeyDown={onSmartKeyDown} onPaste={onPaste} autoComplete="off" />
-              <button type="button" className="tr-catalogue-button" aria-haspopup="dialog" onClick={() => browseCatalogue()}>
-                <Icon name="magnifier" />Buscar en la biblioteca
-              </button>
-              <ExerciseAutocomplete exercises={catalogue} query={query} open={!!query.trim() && !closed} activeIndex={activeMatch} onActiveIndex={setActiveMatch}
-                onSelect={addCatalogue} onFastSave={addFast} onComplete={addDetailed} />
+            <td data-label="Ejercicio">
+              <div className="tr-exercise-add-line">
+                <input ref={blankRef} data-grid-input data-field="name" value={query} placeholder="Escribe un ejercicio…"
+                  onFocus={() => { if (query.trim()) setClosed(false) }}
+                  onInput={event => { setQuery(event.currentTarget.value); setClosed(false); setActiveMatch(-1) }}
+                  onKeyDown={onSmartKeyDown} onPaste={onPaste} autoComplete="off" />
+                <button type="button" className="tr-catalogue-button" aria-haspopup="dialog" onClick={() => browseCatalogue()}>
+                  <Icon name="magnifier" />Buscar en la biblioteca
+                </button>
+              </div>
             </td>
             {['sets', ...shownFields, 'note'].map(field => <td key={field} aria-hidden="true" />)}
           </tr>
         </tbody>
       </table>
+      <ExerciseAutocomplete exercises={catalogue} query={query} open={!!query.trim() && !closed} activeIndex={activeMatch} onActiveIndex={setActiveMatch}
+        onSelect={addCatalogue} onFastSave={addFast} onComplete={addDetailed} />
     </div>
   )
 }

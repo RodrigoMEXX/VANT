@@ -774,13 +774,15 @@ describe('ProgramEditor', () => {
     expect(document.activeElement).toBe(firstBlockRest)
   })
 
-  it('uses shared theme variables and turns the grid into cards at the narrow breakpoint', () => {
+  it('uses shared theme variables and preserves the scrollable table on narrow screens', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/trainer/trainer.css'), 'utf8')
     expect(css).toMatch(/\.tr-program-editor[^{]*\{[^}]*background:\s*var\(--bg\)/s)
     expect(css).toMatch(/\.tr-exercise-grid[^{]*\{[^}]*background:\s*var\(--card\)/s)
     expect(css).toMatch(/color:\s*var\(--text\)/)
     expect(css).toMatch(/border[^;]*var\(--line\)/)
-    expect(css).toMatch(/@media\s*\(max-width:\s*700px\)[\s\S]*\.tr-exercise-grid/)
+    expect(css).toMatch(/\.tr-exercise-grid\s*\{[^}]*overflow:\s*auto/)
+    expect(css).toMatch(/\.tr-exercise-name-line[^{]*\{[^}]*flex-wrap:\s*nowrap/)
+    expect(css).not.toMatch(/\.tr-exercise-grid tr\s*\{[^}]*display:\s*grid/)
   })
 
   it('keeps spreadsheet boundaries visible across themes and narrow fields', () => {
@@ -791,7 +793,6 @@ describe('ProgramEditor', () => {
     expect(css).toMatch(/\.tr-exercise-grid[^{]*\{[^}]*min-width:\s*0[^}]*max-width:\s*100%/s)
     expect(css).toMatch(/\.tr-exercise-grid table[^{]*\{[^}]*border:\s*1px solid var\(--tr-grid-line\)/s)
     expect(css).toMatch(/\.tr-exercise-grid td[^{]*\{[^}]*border-top:\s*1px solid var\(--tr-grid-line\)[^}]*border-right:\s*1px solid var\(--tr-grid-line\)/s)
-    expect(css).toMatch(/@media\s*\(max-width:\s*700px\)[\s\S]*\.tr-exercise-grid td[^{]*\{[^}]*border:\s*1px solid var\(--tr-grid-line\)/s)
     expect(css).toMatch(/\.tr-variable-link[^{]*\{[^}]*white-space:\s*nowrap/s)
     expect(css).toMatch(/\.tr-variable-sets table[^{]*\{[^}]*width:\s*100%[^}]*table-layout:\s*fixed/s)
     expect(css).toMatch(/\.tr-dose-table th:nth-child\(2\)[^{]*\{[^}]*width:\s*8\dpx/s)
@@ -817,7 +818,7 @@ describe('ProgramEditor', () => {
 
     const css = readFileSync(resolve(process.cwd(), 'src/trainer/trainer.css'), 'utf8')
     expect(css).toMatch(/#app:has\(\.trainer-workspace\)[^{]*\{[^}]*max-width:\s*none/s)
-    expect(css).toMatch(/\.tr-col-exercise[^{]*\{[^}]*width:\s*3\d\dpx/s)
+    expect(css).toMatch(/\.tr-col-exercise[^{]*\{[^}]*width:\s*\d+px/s)
     expect(css).toMatch(/\.tr-group-badge[^{]*\{[^}]*white-space:\s*nowrap/s)
     expect(css).toMatch(/\.tr-variable-link[^{]*\{[^}]*background:\s*var\(--acc\)[^}]*color:\s*var\(--on-acc/s)
     expect(css).toMatch(/\.tr-variable-detail-row\s*>\s*td[^{]*\{[^}]*padding:\s*0/s)
