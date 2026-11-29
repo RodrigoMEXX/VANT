@@ -181,6 +181,17 @@ describe('the superset card after a rating', () => {
     expect(container.querySelector('.setrow[aria-current="step"]')).toBeNull()
   })
 
+  it('marks the next row when a prescribed circuit is logged from its set table', async () => {
+    const entries = superset()
+    for (const item of entries.slice(0, 2)) item.target.sgCircuit = { mode: 'circuit', rounds: 3, stationDoses: true }
+    await mount(entries)
+    const row = container.querySelector('.ss-card .setrow[aria-current="step"]')
+    expect(row).toBeTruthy()
+    await press(row.querySelector('[role="checkbox"]'))
+    await rerender()
+    expect(container.querySelector('.ss-card .setrow[aria-current="step"]')).toBe(partnerFirstRow())
+  })
+
   it('unpairing during the wait cancels the queued scroll', async () => {
     await mount(superset(), 0)
     mocks.S = { ...mocks.S, effort: 'rir' }; await rerender()

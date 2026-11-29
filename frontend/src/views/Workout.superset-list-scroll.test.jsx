@@ -151,6 +151,20 @@ for (const view of ['list', 'compact']) {
       expect(seen).toContain(partnerBlock)
     })
 
+    it('brings the actual highlighted row into view when the next exercise heading is already visible', async () => {
+      await mount([normal('0025', 'g'), normal('0043', 'g'), normal('0001')], 0, view)
+      dom.Element.prototype.getBoundingClientRect = function () {
+        const top = this.matches?.('.ss-ex[data-exidx="1"] .setrow') ? 890 : 400
+        return { top, bottom: top + 44, left: 0, right: 390, width: 390, height: 44 }
+      }
+      const seen = watchScrolls()
+      await press(container.querySelector('[role="checkbox"]'))
+      await rerender()
+      const row = container.querySelector('.ss-ex[data-exidx="1"] .setrow[aria-current="step"]')
+      expect(row).toBeTruthy()
+      expect(seen).toContain(row)
+    })
+
     // The real-session order: rate each side (effort on), so each side tick closes the effort
     // picker, which arms the scroll-restore window. The partner's scroll must survive the wait.
     it('a one-sided member with effort rating still scrolls to the partner', async () => {

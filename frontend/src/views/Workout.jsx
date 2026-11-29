@@ -1259,7 +1259,7 @@ export function removeActiveExercise(idx) {
 // and the connection bar above, the tab bar and the rest or hold bar below. The Cards header
 // scrolls with the page, so it takes nothing off the top, and a row is short enough to be all in
 // or all out.
-const rowOnScreen = el => {
+const rowOnScreen = (el, pinnedHeight = 0) => {
   if (typeof window === 'undefined' || typeof el.getBoundingClientRect !== 'function') return false
   const r = el.getBoundingClientRect()
   let bottom = window.innerHeight
@@ -1268,7 +1268,7 @@ const rowOnScreen = el => {
     const top = bar && typeof bar.getBoundingClientRect === 'function' ? bar.getBoundingClientRect().top : null
     if (top != null && top < bottom) bottom = top
   }
-  return r.bottom <= bottom && r.top >= coveredTop()
+  return r.bottom <= bottom && r.top >= coveredTop() + pinnedHeight
 }
 // How much of the top of the screen the fixed bars cover. The installed app draws the page under
 // the translucent status bar (viewport-fit=cover), and the connection bar (SyncBanner) sits below
@@ -1314,7 +1314,7 @@ function ActiveWorkout() {
   const unit = A.entries.length ? unitOf(units, cur) : []
   const unitIdx = units.findIndex(u => u === unit)
   const isSuperset = unit.length > 1
-  const activeSupersetSet = !editing && !A.backfill && isSuperset && !circuitOf(A.entries, unit, { onTarget: true })
+  const activeSupersetSet = !editing && !A.backfill && isSuperset
     ? firstPendingSet(A.entries[cur]) : -1
   // Cards show one unit at a time with Prev/Next + swipe; list and compact stack every unit so
   // the whole session is visible and scrollable (Settings → During a workout → Workout view,
@@ -1492,14 +1492,18 @@ function ActiveWorkout() {
   // that is off screen, and never while a sheet is still putting the page back. Coming back to
   // the session with the row below the fold still brings it back, as it always did.
   const lastCur = useRef(null)
+  const lastSupersetSet = useRef(null)
   useEffect(() => {
     // Judged by index alone. A unit moved up or down carries the marker's index with it, and
     // moveUnitAt records the new index here itself before this runs, so that reads as no move;
     // a superset of two rows of the same exercise still reads the tick from one to the other as
     // a move.
     const was = lastCur.current
+    const priorSet = lastSupersetSet.current
     lastCur.current = cur
+    lastSupersetSet.current = activeSupersetSet
     const moved = was != null && was !== cur
+    const rowAdvanced = was === cur && priorSet != null && activeSupersetSet >= 0 && priorSet !== activeSupersetSet
     if (!isSuperset) return
     // A superset is one card in every layout, so moving the marker from one member to the next
     // does not change which `.wl-unit` is current: the list's own scroll (to `.wl-unit.cur`)
@@ -1508,12 +1512,12 @@ function ActiveWorkout() {
     // view does it — but only when the marker moved WITHIN this superset (member → member). A
     // move that leaves the unit (the next unit after a round, revealCur) is the list's own job,
     // and mount/pairing/layout switches are not moves at all, where the list leaves "current" put.
-    if (listMode && (!moved || !unit.includes(was))) return
+    if (listMode && !rowAdvanced && (!moved || !unit.includes(was))) return
     // A run the marker did not cause, with a sheet closing in the same tap, never scrolled: the
     // restore undid it. Keep that by not asking at all. Asking after the restore and then judging
     // the row would centre a first row that a tall first block (a note, "Last time", the
     // progression line) pushes partly under the tab bar, and scroll the header away.
-    if (!moved && scrollRestorePending()) return
+    if (!moved && !rowAdvanced && scrollRestorePending()) return
     // Rating the set (RIR or RPE, one picker) closes the sheet and ticks the set in one tap, and
     // the sheet's un-pin puts the page back where it stood, now and once more a frame later
     // (components/Modals.jsx). A scroll asked for in this same commit was undone a few ms later,
@@ -1522,22 +1526,21 @@ function ActiveWorkout() {
     return afterScrollRestore(() => {
       const { entries, cur: at } = shown.current
       const entry = entries[at]
-      // Cards centres the actionable set row so a tall first block does not push it off; the list
-      // has the whole session stacked under a pinned header, so it brings the next member's
-      // exercise block (its name first) up under the header, not the set field — you want to see
-      // which exercise you are on, then the row. Fall back to the row/block the other way round.
+      // Cards centres the actionable row. Lists keep the exercise heading when the row is
+      // visible, but go straight to the row when it is beyond the viewport.
       const firstIncomplete = firstPendingSet(entry)
       const setIdx = firstIncomplete >= 0 ? firstIncomplete : (entry?.sets.length ?? 0) - 1
       const row = setIdx >= 0 && setRefs.current.get(entry)?.get(setIdx)
       const block = exRefs.current.get(entry)
-      const el = listMode ? (block || row) : (row || block)
+      const hdrH = listMode ? (hdrRef.current?.offsetHeight || 0) : 0
+      const keepHeading = listMode && !rowAdvanced && (!row || rowOnScreen(row, hdrH))
+      const el = keepHeading ? (block || row) : (row || block)
       if (!el || typeof el.scrollIntoView !== 'function') return
-      if (!moved && rowOnScreen(el)) return
+      if (!moved && rowOnScreen(el, hdrH)) return
       // In the list the header is pinned over the page: land the block below it (block:'start',
       // fed the header's current height like scrollToUnit) rather than behind it. Cards has no
       // pinned header, so the actionable row is centred as it was.
       if (listMode) {
-        const hdrH = hdrRef.current?.offsetHeight
         if (hdrH) listRef.current?.style.setProperty('--whdr-h', hdrH + 'px')
         const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
         el.scrollIntoView(still ? { block: 'start' } : { block: 'start', behavior: 'smooth' })
@@ -1545,7 +1548,7 @@ function ActiveWorkout() {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' })
       }
     })
-  }, [cur, isSuperset, listMode, A.entries.length])
+  }, [cur, isSuperset, listMode, A.entries.length, activeSupersetSet])
   // The list opens at the exercise you are on, not at the top of the session (issue #224): you
   // switch to it mid-workout to look at what comes before and after. Only on the way in — once
   // the list is open, "current" moves because you tick rows in it, and a list that scrolls

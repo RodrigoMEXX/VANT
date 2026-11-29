@@ -205,7 +205,8 @@ function Running({ S, run, close }) {
     </div>
     {/* A screen reader hears the step change, not every second. */}
     <span className="vh" aria-live="polite">{word} {nameOf(focusSt?.id)}</span>
-    <section className="cp-station" aria-label={showRest ? t('Up next') : nameOf(focusSt?.id)}>
+    <section className="cp-station" aria-current={!showRest && run.stations.length > 1 ? 'step' : undefined}
+      aria-label={showRest ? t('Up next') : nameOf(focusSt?.id)}>
       {showRest && <span className="cp-kicker">{t('Up next')}</span>}
       {ex && <div className="cp-media"><Media ex={ex} compact /></div>}
       <h2 className="cp-name">{nameOf(focusSt?.id)}</h2>
