@@ -2,7 +2,7 @@
 // pick, and "On the card" being honest about what fits together.
 import { describe, expect, it, vi } from 'vitest'
 import { shareCardModel, layoutShareCard, shownElements, sharePalette, customPalette, drawShareCard, SHARE_FORMAT_IDS } from './share-card.js'
-import { brandBadgeBox, BRAND } from './card-draw.js'
+import { vantShareBadgeBox } from './vant-share-brand.js'
 
 const measure = (text, weight, size) => String(text).length * size * 0.5
 const S = (w, r) => ({ w, r, done: true })
@@ -26,8 +26,7 @@ describe('the logo on a photo card', () => {
     it(`${format}: sits on its badge and nothing overlaps it, everything switched on`, () => {
       const L = layoutShareCard(model(8), { template: 'photo', format, show: shownElements(), measure, map: { aspect: 1.76 }, photo: true })
       const brand = L.items.find(i => i.kind === 'brand')
-      expect(brand.badge).toBe(true)
-      const b = brandBadgeBox(brand.x, brand.y, brand.size)
+      const b = vantShareBadgeBox(brand.x, brand.y, brand.size)
       expect(b.y).toBeGreaterThanOrEqual(0)
       expect(b.y + b.h).toBeLessThanOrEqual(L.height)
       for (const it of L.items) {
@@ -40,12 +39,21 @@ describe('the logo on a photo card', () => {
   it('the badge is painted solid in the brand ink, never left out on a photo', () => {
     const L = layoutShareCard(model(2, {}, true), { template: 'photo', format: 'story', show: shownElements(), measure, photo: true })
     const fills = []
+    const labels = []
     const ctx = new Proxy({}, {
-      get: (o, k) => (k in o ? o[k] : k === 'measureText' ? () => ({ width: 100 }) : k.startsWith('create') ? () => ({ addColorStop() {} }) : () => {}),
+      get: (o, k) => (k in o ? o[k] : k === 'fillText' ? text => labels.push(text) : k === 'measureText' ? () => ({ width: 100 }) : k.startsWith('create') ? () => ({ addColorStop() {} }) : () => {}),
       set: (o, k, v) => { if (k === 'fillStyle') fills.push(v); o[k] = v; return true },
     })
-    drawShareCard(ctx, L, sharePalette('photo', 'dark'), {})
-    expect(fills.map(String).map(x => x.toLowerCase())).toContain(BRAND.ink)
+    class BrandPath { constructor(path) { this.path = path } }
+    vi.stubGlobal('Path2D', BrandPath)
+    try {
+      drawShareCard(ctx, L, sharePalette('photo', 'dark'), {})
+      expect(labels.join(' ')).not.toMatch(/open.?gym|opengym\.ch/i)
+      expect(fills).toContain('#1FD1C2')
+      expect(fills).toContain('#0E0F12')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 

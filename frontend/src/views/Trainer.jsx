@@ -158,7 +158,7 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
         <MemberRow m={m} today={today} selecting={selecting} picked={selected.includes(m.member.id)} showGym={mixed}
           onPick={pick} onOpen={openMember} current={currentId === m.member.id} />
         {!selecting && !m.paused && <Button size="xs" onClick={() => openAthleteProgram(openSheet, nav, m, reload)}>
-          Agregar programa o crear programa
+          Crear programa
         </Button>}
       </div>)}
     </div>

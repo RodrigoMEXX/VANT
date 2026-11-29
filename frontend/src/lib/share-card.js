@@ -18,8 +18,9 @@ import { sanitizeHr } from './heart-rate.js'
 import { viewEntry, exUnitOf } from './ex-unit.js'
 import { fmtDur, fmtNum, fmtVol, capWords } from './format.js'
 import { t, tn, exerciseNameClass } from './i18n-core.js'
-import { parseColor, mixColor, drawBrand, roundRect, BRAND, accTextOnLight } from './card-draw.js'
+import { parseColor, mixColor, roundRect, BRAND, accTextOnLight } from './card-draw.js'
 import { isoRun } from './bidi.js'
+import { drawVantShareBrand } from './vant-share-brand.js'
 import { workoutCardModel, wrapText, fitSize, mapColors, drawView, drawIcon, TROPHY, FLAME, FLAME_COLOR, CARD_FONT } from './workout-card.js'
 
 export const SHARE_TEMPLATES = ['classic', 'photo', 'lifts', 'sticker']
@@ -212,8 +213,7 @@ export function sharePalette(template, look, acc = BRAND.green) {
 
 // The colours one can pick in the sheet (TestFlight 11-08: "a different colour as background or
 // keep it see-through, same for other parts of the card"). 'auto' is the look's own; 'clear' a
-// see-through background (a PNG with alpha); anything else a colour. The logo is never recoloured:
-// it keeps the brand and sits on its dark badge wherever the paper is not its own (card-draw.js).
+// See-through backgrounds export as PNG with alpha. The VANT lockup has its own dark badge.
 export const SHARE_BG_PRESETS = ['auto', 'brand', 'black', 'white', 'accent', 'clear']
 export const SHARE_INK_PRESETS = ['auto', 'white', 'black', 'brand']
 export const SHARE_HI_PRESETS = ['auto', 'brand', 'white', 'black']
@@ -534,7 +534,7 @@ function pageLayout(ctx, items, F, height, tpl) {
   if (sh) streakLine(ctx, items, Math.max(y + 24, bottom - footH - sh), strS)
   if (show.logo) {
     items.push({ kind: 'sep', x: PAD, y: bottom - 76, w: ctx.inner })
-    items.push({ kind: 'brand', x: PAD, y: bottom, w: ctx.inner, size: small ? 34 : 40 })
+    items.push({ kind: 'brand', x: PAD, y: bottom, size: small ? 34 : 40 })
   }
   return { width: ctx.width, height, rtl: ctx.rtl, transparent: false, items, left }
 }
@@ -628,7 +628,7 @@ function photoLayout(ctx, items, F, height) {
   }
   if (plan.streak) y = streakLine(ctx, items, y, small ? 32 : 36)
   // The badge's top sits 42 px over the baseline and its foot 16 under it (size 36).
-  if (show.logo) items.push({ kind: 'brand', x: PAD, y: Math.min(height - 20, y + 54), w: ctx.inner, size: small ? 32 : 36, badge: true })
+  if (show.logo) items.push({ kind: 'brand', x: PAD, y: Math.min(height - 20, y + 54), size: small ? 32 : 36 })
   return { width: ctx.width, height, rtl: ctx.rtl, transparent: false, items, left }
 }
 // "PRs: Bench press, Squat": the count is right there in the names.
@@ -641,7 +641,7 @@ function stickerLayout(ctx) {
   const sizes = { title: 72, titleLines: 2, date: 34 }
   const pad = 64
   let y = pad
-  if (ctx.show.logo) { items.push({ kind: 'brand', x: PAD, y: y + 34, w: ctx.inner, size: 34, badge: true }); y += 34 + 40 }
+  if (ctx.show.logo) { items.push({ kind: 'brand', x: PAD, y: y + 34, size: 34 }); y += 34 + 40 }
   if (headH(ctx, sizes)) y = head(ctx, items, y, sizes) + 30
   if (ctx.stats.length) y = statRow(ctx, items, y, 64) + 26
   const prs = ctx.show.prs ? ctx.model.lifts.filter(l => l.pr) : []
@@ -749,7 +749,7 @@ export function drawShareCard(ctx, layout, colors, { map = null, photo = null, f
         break
       case 'brand':
         // The badge is solid: no sticker shadow under the lockup, it would read as a smudge.
-        drawBrand(ctx, { x: item.x, y: item.y, width: item.w, colors, family, size: item.size, badge: !!item.badge })
+        drawVantShareBrand(ctx, item)
         break
       default:
         withShadow(ctx, colors, () => paintText(ctx, item, colors, !!layout.rtl, family))
