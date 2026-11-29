@@ -56,8 +56,10 @@ export function trainerProgramsShareAncestor(a, b) {
   return ancestorsOf(b).some(revision => left.has(revision))
 }
 
-export function sameTrainerProgramRevision(a, b) {
-  return isObject(a) && isObject(b) && contentKey(a) === contentKey(b)
+export function sameTrainerProgramContent(a, b) {
+  // A save time is useful for ordering revisions but cannot make identical plans conflict.
+  return isObject(a) && isObject(b) &&
+    contentKey({ ...a, updatedAt: undefined }) === contentKey({ ...b, updatedAt: undefined })
 }
 
 const conflictShape = (program, baseId) => {
@@ -80,7 +82,7 @@ export function trainerProgramConflictId(baseId, revision) {
 }
 
 export function sameTrainerProgramConflictRevision(a, b, baseId) {
-  return contentKey(conflictShape(a, baseId)) === contentKey(conflictShape(b, baseId))
+  return sameTrainerProgramContent(conflictShape(a, baseId), conflictShape(b, baseId))
 }
 
 export function trainerProgramConflictDescendsFrom(copy, source, baseId, copyId) {
@@ -97,13 +99,15 @@ export function trainerProgramConflictDescendsFrom(copy, source, baseId, copyId)
 export function mergeTrainerProgramLineage(a, b, into) {
   const left = ancestorsOf(a)
   const right = ancestorsOf(b)
+  const kept = trainerProgramRevision(into)
+  const aliases = [trainerProgramRevision(a), trainerProgramRevision(b)].filter(revision => revision !== kept).sort()
   const rank = id => Math.min(
     left.includes(id) ? left.indexOf(id) : Number.MAX_SAFE_INTEGER,
     right.includes(id) ? right.indexOf(id) : Number.MAX_SAFE_INTEGER,
   )
-  const merged = [...new Set([...left, ...right])]
+  const history = [...new Set([...left, ...right])]
     .sort((x, y) => rank(x) - rank(y) || (x < y ? -1 : x > y ? 1 : 0))
-    .slice(0, TRAINER_PROGRAM_ANCESTOR_MAX)
+  const merged = [...new Set([...aliases, ...history])].filter(revision => revision !== kept).slice(0, TRAINER_PROGRAM_ANCESTOR_MAX)
   if (merged.length) into._ancestorRevisions = merged
   else delete into._ancestorRevisions
   return into

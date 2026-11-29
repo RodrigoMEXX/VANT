@@ -207,6 +207,8 @@
 .tr-preview-empty strong { color: var(--text); }
 .tr-preview-empty p { margin: 0; font-size: 12px; line-height: 1.45; }
 .tr-program-card { text-align: left; font: inherit; }
+.tr-conflict-recovery { margin-block-start: 20px; }
+.tr-conflict-recovery summary { cursor: pointer; padding-block: 8px; }
 .tr-assign-program { display: grid; gap: 16px; color: var(--text); }
 .tr-assign-program h2, .tr-assign-program p { margin: 0; }
 .tr-assignment-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

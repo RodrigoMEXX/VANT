@@ -266,6 +266,16 @@ describe('trainer programmes across devices', () => {
       expect(new Set(programs.map(item => item.id)).size).toBe(2)
     }
   })
+
+  it('does not create copies for identical drafts with different save times', () => {
+    const common = { _baseVersion: 0, _baseUpdatedAt: 10 }
+    let merged = base({ _ts: 100, trainerPrograms: { p1: program('Nuevo programa', 0, 100, common) } })
+    for (let at = 101; at <= 125; at++) {
+      merged = mergeStates(merged, base({ _ts: at, trainerPrograms: { p1: program('Nuevo programa', 0, at, common) } }))
+    }
+    expect(Object.keys(merged.trainerPrograms)).toEqual(['p1'])
+    expect(merged.trainerPrograms.p1.updatedAt).toBe(125)
+  })
 })
 
 describe('sign-in adoption helpers', () => {

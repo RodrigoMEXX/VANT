@@ -89,7 +89,7 @@ import {
   compareTrainerProgramRepresentation,
   mergeTrainerProgramLineage,
   sameTrainerProgramConflictRevision,
-  sameTrainerProgramRevision,
+  sameTrainerProgramContent,
   trainerProgramConflictDescendsFrom,
   trainerProgramConflictId,
   trainerProgramConflictRevision,
@@ -866,8 +866,9 @@ export function mergeTrainerPrograms(aState, bState, prefer) {
       continue
     }
     if (sameJSON(x, y)) { out[id] = clone(x); continue }
-    if (sameTrainerProgramRevision(x, y)) {
-      const source = prefer ? (prefer === 'a' ? x : y) : compareTrainerProgramRepresentation(x, y) >= 0 ? x : y
+    if (sameTrainerProgramContent(x, y)) {
+      const byTime = programTime(x) - programTime(y)
+      const source = prefer ? (prefer === 'a' ? x : y) : (byTime || compareTrainerProgramRepresentation(x, y)) >= 0 ? x : y
       out[id] = mergeTrainerProgramLineage(x, y, clone(source))
       continue
     }
