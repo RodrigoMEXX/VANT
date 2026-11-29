@@ -57,6 +57,11 @@ afterEach(() => {
 })
 
 describe('Focus workout view', () => {
+  it('shows the exercise demonstration in the athlete focus view', () => {
+    mount({ id: SQUAT, target: { sets: 1, reps: 5 }, sets: [{ w: 20, r: 5, done: false }] })
+    expect(container.querySelector('.focus-card .exmedia video')?.getAttribute('src')).toBe('exercise-media/clip/0043.mp4')
+  })
+
   it('switches the current exercise load unit without leaving Focus view', () => {
     mount({ id: SQUAT, target: { sets: 1, reps: 5 }, sets: [{ w: 20.4117, r: 5, done: false }] }, { unit: 'kg' })
 

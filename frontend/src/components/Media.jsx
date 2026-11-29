@@ -11,6 +11,7 @@ import { youtubeId, youtubeLinks } from '../lib/youtube.js'
 import { useAnimSources } from './Animations.jsx'
 import { OwnMediaFlip } from './OwnExerciseMedia.jsx'
 import { exMediaOf } from '../lib/ex-media.js'
+import { trainerExerciseDemo } from '../lib/trainer-exercise-demo.js'
 
 // Your own photo or video on this built-in exercise (lib/ex-media.js), or null. The raw entry is
 // selected, then read, so the store hands back the same value until it changes.
@@ -27,12 +28,15 @@ function useOwnMedia(ex) {
 export default function Media(p) {
   const size = useStore(s => s.S.gifSize)
   const custom = isCustomEx(p.ex)
+  const demo = custom ? trainerExerciseDemo(p.ex) : null
   const own = useOwnMedia(p.ex)
-  const links = youtubeLinks(p.notes).filter(url => !custom || youtubeId(url) !== youtubeId(p.ex?.url))
+  const links = youtubeLinks(p.notes).filter(url => !custom || youtubeId(url) !== youtubeId(p.ex?.url || demo?.url))
   // Yours or the animation, whichever the exercise shows first, with a switch on the picture.
   const flip = own && p.ex?.gif ? <OwnMediaFlip exId={p.ex.id} showing={own.show} /> : null
   return <>
-    {custom ? <CustomMedia {...p} />
+    {demo?.clip ? <BuiltinMedia {...p} ex={demo.clip} />
+      : demo?.url ? <CustomMedia {...p} ex={{ ...p.ex, url: demo.url }} />
+      : custom ? <CustomMedia {...p} />
       : own && (own.show === 'own' || !p.ex?.gif)
         ? <div className="own-wrap"><CustomMedia {...p} ex={{ ...p.ex, custom: true, media: own.m, url: undefined }} />{flip}</div>
         : own ? <div className="own-wrap"><BuiltinMedia {...p} />{flip}</div> : <BuiltinMedia {...p} />}
@@ -196,7 +200,10 @@ export function autoplayClip(el) {
 export function Thumb(p) {
   const own = useOwnMedia(p.ex)
   if (own && own.show === 'own') return <CustomThumb ex={{ custom: true, media: own.m }} />
-  return isCustomEx(p.ex) ? <CustomThumb {...p} /> : <BuiltinThumb {...p} />
+  if (!isCustomEx(p.ex)) return <BuiltinThumb {...p} />
+  const demo = trainerExerciseDemo(p.ex)
+  return demo?.clip ? <BuiltinThumb ex={demo.clip} />
+    : <CustomThumb {...p} ex={demo?.url ? { ...p.ex, url: demo.url } : p.ex} />
 }
 function BuiltinThumb({ ex }) {
   const body = useStore(s => figureOf(s.S))

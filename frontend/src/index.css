@@ -1655,13 +1655,15 @@ button.whdr-gym{color:var(--acc-ink);cursor:pointer}
 .rep-time-fields label{display:inline-flex;align-items:center;gap:5px;font-size:.8rem}
 .rep-time-fields input{width:5.5em;min-height:34px;padding:4px 6px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--text)}
 .setrow{display:flex;align-items:center;gap:8px;padding:6px 0;position:relative}
-.setrow[aria-current="step"],.setrow-side[aria-current="step"],.focus-card[aria-current="step"],.cp-station[aria-current="step"]{
-  background:rgba(31,209,194,.24);
-  background:color-mix(in srgb,var(--acc) 28%,var(--surface));
-  border-radius:10px;box-shadow:inset 0 0 0 2px var(--acc)
+.setrow[aria-current="step"],.setrow-side[aria-current="step"]{isolation:isolate}
+.setrow[aria-current="step"]::after,.setrow-side[aria-current="step"]::after{
+  content:'';position:absolute;inset-block:2px;inset-inline:29px 36px;z-index:-1;
+  border-radius:11px;background:rgba(31,209,194,.18);
+  background:color-mix(in srgb,var(--acc) 21%,var(--surface));pointer-events:none
 }
+.focus-card[aria-current="step"],.cp-station[aria-current="step"]{background:var(--surface);box-shadow:inset 0 0 0 2px var(--acc)}
 .cp-station[aria-current="step"]{padding:8px}
-.setrow[aria-current="step"]>.n,.setrow-side[aria-current="step"]>.n{background:var(--acc);color:var(--on-acc)}
+.setrow[aria-current="step"]>.n,.setrow-side[aria-current="step"]>.n{background:var(--acc-soft);color:var(--acc-ink)}
 .setrow+.setrow::before{
   content:'';position:absolute;inset-inline-start:32px;inset-inline-end:0;top:0;height:var(--hair);background:var(--sep);
 }

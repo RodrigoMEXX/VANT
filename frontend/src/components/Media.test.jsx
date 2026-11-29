@@ -104,6 +104,19 @@ describe('inline YouTube', () => {
 })
 
 describe('Media gifSize', () => {
+  it('plays a catalogue demo carried in an already assigned trainer exercise and supplies its thumbnail', () => {
+    const assigned = { id: 'tc_' + 'a'.repeat(18), n: 'Sentadilla del programa', custom: true, gif: '0043.mp4' }
+    mount({ ex: assigned, minimizable: true })
+    expect(host.querySelector('.exmedia video')?.getAttribute('src')).toBe('exercise-media/clip/0043.mp4')
+    act(() => root.render(<Thumb ex={assigned} />))
+    expect(host.querySelector('img')?.getAttribute('src')).toBe('exercise-media/still/0043.webp')
+  })
+
+  it('does not interpret arbitrary custom exercise media as an assigned catalogue clip', () => {
+    mount({ ex: { id: 'mine', n: 'My exercise', custom: true, gif: '0043.mp4' } })
+    expect(host.querySelector('video')).toBeNull()
+  })
+
   it('renders the full animation by default and toggles to mini in the workout', () => {
     mount({ minimizable: true })
     expect(host.querySelector('.exmedia img')).toBeTruthy()

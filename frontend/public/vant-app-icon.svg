@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>VANT app icon</title>
+  <rect width="256" height="256" fill="#0E0F12"/>
+  <g transform="translate(25.88 23.84) scale(0.786)">
+    <path fill="#FFFFFF" d="M 29.01 63.2 H 74.24 L 106.6 119.25 L 83.99 158.42 Z"/>
+    <path fill="#1FD1C2" d="M 185.61 39.2 H 230.84 L 130.61 212.8 H 115.39 L 100.39 186.82 Z"/>
+  </g>
+</svg>
