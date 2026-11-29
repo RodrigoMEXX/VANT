@@ -11,3 +11,9 @@ export function prescribedSetDetails(set) {
   if (set.restSec != null) details.push(set.restSec ? t('{0} rest', `${fmtNum(set.restSec)} s`) : t('No rest timer'))
   return details.join(' · ')
 }
+
+export function completionSetDetails(target, index, unit) {
+  const { r, w, restSec } = target.prescribedSets?.[index] ?? { r: target.reps, w: target.weight, restSec: target.restSec }
+  return [prescribedSetDetails({ targetReps: r }), w > 0 && `${fmtNum(w)} ${unit}`,
+    prescribedSetDetails({ restSec: restSec > 0 ? restSec : undefined })].filter(Boolean).join(' · ')
+}

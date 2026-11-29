@@ -3,16 +3,17 @@ import Icon from './Icon.jsx'
 import { useMemo } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { startFlow, menuSheet } from '../sheets.jsx'
+import { startFlow, menuSheet, dayOverrideSheet } from '../sheets.jsx'
 import { t, tn, exerciseNameFor, exerciseNameClass } from '../lib/i18n.js'
-import { exCount, todayISO, DAYN, fmtDaysAgo } from '../lib/format.js'
+import { exCount, todayISO, DAYN, fmtDate, fmtDaysAgo } from '../lib/format.js'
 import { setLabel } from '../lib/history.js'
-import { isWarmupRow } from '../lib/workout-model.js'
+import { isCompletionOnly, isWarmupRow } from '../lib/workout-model.js'
 import { buildCombinedEntries, deriveSessionName } from '../lib/session-merge.js'
-import { daySessionsStatus } from '../lib/day-sessions.js'
+import { daySessions, daySessionsStatus } from '../lib/day-sessions.js'
 import { exOr } from '../lib/exercises.js'
 import { speedUnitOf } from '../lib/speed.js'
 import { glyphOf } from '../lib/glyphs.js'
+import { completionSetDetails } from '../lib/prescribed-set.js'
 import { leftoversBefore } from '../lib/leftovers.js'
 import { Button, Row } from './ui.jsx'
 import MiniBodyMap from './MiniBodyMap.jsx'
@@ -107,27 +108,34 @@ export const startPickerSheet = () => ui().openSheet(close => <StartPicker close
 // What the session will put on screen, built the way Start builds it (lib/session-merge.js), so
 // the weights shown are the ones you will get: each exercise with its work sets, and the warm-ups
 // counted. Nothing is started or stored until Start.
-function setsLine(entry, speedUnit) {
+function setsLine(entry, speedUnit, weightUnit) {
   const sets = entry.sets || []
   const work = sets.filter(s => !isWarmupRow(s))
   const warm = sets.length - work.length
-  const labels = work.map(s => setLabel(entry.id, s, entry.target, speedUnit))
+  const completionOnly = isCompletionOnly(entry.target)
+  const labels = work.map((set, i) => completionOnly
+    ? completionSetDetails(entry.target, i, weightUnit)
+    : setLabel(entry.id, set, entry.target, speedUnit))
   const same = labels.length > 0 && labels.every(l => l === labels[0])
-  const body = !labels.length ? '' : same ? `${tn('{0} set', '{0} sets', labels.length)} · ${labels[0]}` : labels.join(', ')
+  const count = tn('{0} set', '{0} sets', labels.length)
+  const body = !labels.length ? '' : same ? [count, labels[0]].filter(Boolean).join(' · ') : labels.filter(Boolean).join(', ')
   return [body, warm ? t('warm-ups: {0}', String(warm)) : ''].filter(Boolean).join(' · ')
 }
 
-function Preview({ ids, close }) {
-  const st = useStore(s => s.S)
+function PreviewSession({ ids, dated, canStart, close, st }) {
   const built = useMemo(() => buildCombinedEntries(st, ids), [st, ids])
   const name = built.routines.length ? deriveSessionName(built.routines.map(r => r.name)) : t('Freestyle')
   const speedUnit = speedUnitOf(st)
-  const start = () => { close(); startFlow(built.routineIds) }
-  const other = () => { close(); startPickerSheet() }
-  return <>
+  const start = () => {
+    if (S().active) return
+    close()
+    startFlow(built.routineIds)
+  }
+  const Heading = dated ? 'h4' : 'h3'
+  return <section className="preview-session">
     <div className="row between" style={{ gap: 12, marginBottom: 4 }}>
       <div style={{ minWidth: 0 }}>
-        <h3 style={{ marginBottom: 2 }}>{name}</h3>
+        <Heading style={{ marginBottom: 2 }}>{name}</Heading>
         <div className="muted small">{exCount(built.entries.length)}</div>
       </div>
       <MiniBodyMap routines={built.routines} body={st.body} />
@@ -139,15 +147,28 @@ function Preview({ ids, close }) {
           return <li key={e.id + ':' + i} className="lrow">
             <span className="lrow-m">
               <span className={'lrow-t ' + exerciseNameClass(ex)}>{exerciseNameFor(ex)}</span>
-              <span className="lrow-s">{setsLine(e, speedUnit) || t('Pick sets as you go')}</span>
+              <span className="lrow-s">{setsLine(e, speedUnit, st.unit) || t('Pick sets as you go')}</span>
             </span>
           </li>
         })}
       </ol>
-      : <div className="muted small" style={{ margin: '12px 0 16px' }}>{t('No exercises in it yet. You can add them once it runs.')}</div>}
-    <Button variant="primary" icon="play" onClick={start}>{t('Start {0}', name)}</Button>
-    <div style={{ height: 8 }} />
-    <Button variant="ghost" className="dim" icon="swap" onClick={other}>{t('Choose a different workout')}</Button>
+      : <div className="muted small" style={{ margin: '12px 0 16px' }}>{t(dated ? 'No exercises yet.' : 'No exercises in it yet. You can add them once it runs.')}</div>}
+    {canStart && <Button variant="primary" icon="play" onClick={start}>{t('Start {0}', name)}</Button>}
+  </section>
+}
+
+function Preview({ ids, iso, close }) {
+  const st = useStore(s => s.S)
+  const today = todayISO()
+  const sessions = iso ? daySessions(st, iso, today) : [ids]
+  return <>
+    {iso && <h3>{fmtDate(iso, true)}</h3>}
+    {sessions.map(session => <PreviewSession key={session.join('+')} ids={session} dated={!!iso} st={st} close={close}
+      canStart={!st.active && (!iso || iso === today)} />)}
+    {iso
+      ? <Button variant="ghost" className="dim preview-action" onClick={() => { close(); dayOverrideSheet(iso) }}>{t('Change what’s planned on one day')}</Button>
+      : <Button variant="ghost" className="dim preview-action" icon="swap" onClick={() => { close(); startPickerSheet() }}>{t('Choose a different workout')}</Button>}
   </>
 }
 export const previewSheet = ids => ui().openSheet(close => <Preview ids={[].concat(ids || [])} close={close} />)
+export const plannedDayPreviewSheet = iso => ui().openSheet(close => <Preview iso={iso} close={close} />)

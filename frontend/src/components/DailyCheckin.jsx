@@ -1,11 +1,11 @@
 // The daily-form check-in before a workout (lib/daily-form.js): four quick 1-to-5 answers, all
 // optional, then Start. On a rough day it offers to go lighter, never picks it for you. Opened by
 // sheets.jsx startFlow; switched in Settings → Workout → Before and during.
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { t } from '../lib/i18n.js'
 import { Button, Segmented } from './ui.jsx'
 import Icon from './Icon.jsx'
-import { FORM_KEYS, isRough, sleepRatingOf } from '../lib/daily-form.js'
+import { FORM_KEYS, formRatingQuality, isRough, sleepRatingOf } from '../lib/daily-form.js'
 import { fmtNum } from '../lib/format.js'
 
 // Each row: its icon, its question, and the words at both ends of the scale.
@@ -16,17 +16,46 @@ export const FORM_ROWS = {
   stress: () => ({ icon: 'cloud', label: t('Stress'), lo: t('Calm'), hi: t('Frazzled') }),
 }
 
+const QUALITY_COLORS = [
+  'var(--red)', 'var(--orange)', 'var(--yellow)',
+  'color-mix(in srgb, var(--yellow), var(--green))', 'var(--green)',
+]
+
 function Scale({ k, value, onChange }) {
   const row = FORM_ROWS[k]()
-  const id = 'dfc-' + k
+  const id = useId()
+  const position = value ?? 3
+  const colorAt = n => QUALITY_COLORS[formRatingQuality(k, n) - 1]
+  const select = ev => onChange(ev.currentTarget.valueAsNumber)
+  const description = value === 1 ? row.lo : value === 5 ? row.hi : null
   return <div className="dfc-row">
-    <div className="dfc-q" id={id}><Icon name={row.icon} /><span>{row.label}</span></div>
-    <div className="dfc-scale" role="radiogroup" aria-labelledby={id}>
-      {[1, 2, 3, 4, 5].map(n => <button key={n} type="button" role="radio" aria-checked={value === n}
-        aria-label={n === 1 ? `1, ${row.lo}` : n === 5 ? `5, ${row.hi}` : String(n)}
-        className={'dfc-pip' + (value === n ? ' on' : '')} onClick={() => onChange(value === n ? null : n)}>{n}</button>)}
+    <div className="dfc-q">
+      <label htmlFor={id}><Icon name={row.icon} /><span>{row.label}</span></label>
+      <span className="dfc-score" aria-hidden="true">{value == null ? '—' : fmtNum(value)}</span>
+      {value != null && <button type="button" className="dfc-clear" aria-label={t('Clear {0} answer', row.label)}
+        onClick={() => {
+          document.getElementById(id)?.focus()
+          onChange(null)
+        }}>{t('Clear')}</button>}
     </div>
-    <div className="dfc-ends" aria-hidden="true"><span>{row.lo}</span><span>{row.hi}</span></div>
+    <input className="dfc-scale" id={id} type="range" min={1} max={5} step={1} value={position}
+      aria-valuetext={value == null ? t('Unanswered') : [fmtNum(value), description].filter(Boolean).join(', ')}
+      aria-describedby={id + '-ends'}
+      style={{
+        '--dfc-low': colorAt(1),
+        '--dfc-high': colorAt(5),
+        '--dfc-value-color': value == null ? 'var(--label-2)' : colorAt(value),
+        '--dfc-progress': value == null ? '0%' : `${(value - 1) * 25}%`,
+      }}
+      onChange={select}
+      onClick={ev => { if (value == null) select(ev) }}
+      onKeyDown={ev => {
+        if (value == null && (ev.key === 'Enter' || ev.key === ' ')) {
+          ev.preventDefault()
+          select(ev)
+        }
+      }} />
+    <div className="dfc-ends" id={id + '-ends'}><span>{row.lo}</span><span>{row.hi}</span></div>
   </div>
 }
 
@@ -59,7 +88,7 @@ export default function DailyCheckin({ lighter = [], sleep = null, onDone, onSki
   const h = Math.floor(hours || 0), min = Math.round(((hours || 0) - h) * 60)
   return <div className="dfc">
     <h3>{t('How are you today?')}</h3>
-    <div className="muted small dfc-sub">{t('Tap what fits, skip what does not.')}</div>
+    <div className="muted small dfc-sub">{t('Slide to answer. Each question is optional.')}</div>
     {FORM_KEYS.map(k => <div key={k}>
       <Scale k={k} value={f[k]} onChange={set(k)} />
       {k === 'sleep' && hours > 0 && <div className="small dim dfc-hint">

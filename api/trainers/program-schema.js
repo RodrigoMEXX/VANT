@@ -48,6 +48,8 @@ const NUMBER_FIELDS = {
 };
 const DOSE_FIELDS = {
   strength: ['sets', 'reps', 'load', 'pct1rm', 'rir', 'restSec'],
+  plyometric: ['sets', 'reps', 'load', 'restSec'],
+  ballistic: ['sets', 'reps', 'load', 'restSec'],
   isometric: ['sets', 'duration', 'load', 'rpe', 'restSec'],
   sprint: ['sets', 'reps', 'distance', 'load', 'intensityPct', 'velocityLossPct', 'restSec'],
   running: ['sets', 'reps', 'distance', 'rpe', 'restSec'],
@@ -107,7 +109,7 @@ function cleanExercise(raw) {
     if (value) out[key] = value;
   }
   Object.assign(out, cleanDose(raw));
-  if (['strength', 'isometric', 'sprint', 'running', 'distance', 'cardio'].includes(raw.kind)) out.kind = raw.kind;
+  if (typeof raw.kind === 'string' && Object.hasOwn(DOSE_FIELDS, raw.kind)) out.kind = raw.kind;
   if (out.kind) {
     const allowed = new Set(DOSE_FIELDS[out.kind]);
     for (const key of Object.keys(NUMBER_FIELDS)) if (!allowed.has(key)) delete out[key];

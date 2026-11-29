@@ -30,7 +30,7 @@ export default function AdaptiveDoseCell({ row, onUpdate, onReplace, onKeyDown }
     onUnitChange={distanceUnit => onReplace(distanceWithUnit(row, distanceUnit))} />
 
   return <div className="tr-dose-pack">
-    {kind === 'strength' && numeric('load', 'Carga (kg)', 'kg')}
+    {['strength', 'plyometric', 'ballistic'].includes(kind) && numeric('load', 'Carga (kg)', 'kg')}
     {kind === 'isometric' && <>{duration()}{numeric('load', 'Carga opcional (kg)', 'kg', '0')}</>}
     {kind === 'sprint' && <>{distance()}{numeric('load', 'Carga opcional (kg)', 'kg', '0')}</>}
     {kind === 'running' && distance(true)}

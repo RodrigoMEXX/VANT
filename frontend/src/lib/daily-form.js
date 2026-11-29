@@ -31,6 +31,7 @@ import { setDailyFormSource } from './deload-cycle.js'
 export const FORM_KEYS = ['sleep', 'energy', 'sore', 'stress']
 // The two that read the other way round: 5 is bad.
 const INVERTED = new Set(['sore', 'stress'])
+export const formRatingQuality = (key, value) => INVERTED.has(key) ? 6 - value : value
 // At or below this average (on the 1-to-5 "how good" scale) the check-in offers to go lighter.
 export const ROUGH_AT = 2.5
 export const LIGHTER_KINDS = ['load', 'sets']
@@ -62,7 +63,7 @@ export function formDays(S) {
 /** How good a day looks, 1 (rough) to 5 (great): the mean of the answers given, soreness and stress turned round. null for none. */
 export function formScore(f) {
   if (!f) return null
-  const vals = FORM_KEYS.map(k => (f[k] == null ? null : INVERTED.has(k) ? 6 - f[k] : f[k])).filter(v => v != null)
+  const vals = FORM_KEYS.map(k => (f[k] == null ? null : formRatingQuality(k, f[k]))).filter(v => v != null)
   if (!vals.length) return null
   return Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100
 }

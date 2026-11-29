@@ -300,3 +300,14 @@ describe('a distance station', () => {
     expect(entries[0].sets[0].r).toBeUndefined()
   })
 })
+
+it('keeps the prescribed dose and logs only a tick for a completion-only circuit station', () => {
+  const entries = [{ id: 'jump', target: {
+    mode: 'reps', prescriptionKind: 'plyometric', sgCircuit: { stationDoses: true },
+    prescribedSets: [{ r: 5, w: 4, restSec: 30 }, { r: 8, w: 3, restSec: 0 }],
+  }, sets: [{ done: false, restSec: 30 }, { done: false, restSec: 0 }] }]
+  const [station] = stationsOf(entries, [0])
+  expect(station.doses).toMatchObject([{ reps: 5, w: 4, restSec: 30 }, { reps: 8, w: 3, restSec: 0 }])
+  logStation(entries, station, 0, { reps: 9, w: 22, sec: 12, at: 500 })
+  expect(entries[0].sets[0]).toEqual({ done: true, at: 500, restSec: 30 })
+})

@@ -16,6 +16,7 @@ import {
 } from '../lib/circuit.js'
 import { cueWords } from '../lib/circuit-copy.js'
 import { supersetMeta } from '../lib/superset-meta.js'
+import { isCompletionOnly } from '../lib/workout-model.js'
 import { modeOf, supersetUnits } from '../lib/history.js'
 import { EXIDX } from '../lib/exercises.js'
 import { exerciseNameText } from '../lib/format.js'
@@ -158,7 +159,8 @@ export const useCircuit = create((set, get) => ({
         if (MOBILE) disarmRestAlert()
         // The station the clock caught you in: its reps are asked for before the result is kept.
         const p = run.partial
-        if (p && run.stations[p.m]?.mode === 'reps' && (run.cfg.mode === 'amrap' || end.reason === 'stopped')) set({ ask: { m: p.m } })
+        const station = p && run.stations[p.m]
+        if (station?.mode === 'reps' && !isCompletionOnly(station) && (run.cfg.mode === 'amrap' || end.reason === 'stopped')) set({ ask: { m: p.m } })
         else get().finish()
       }
     }
@@ -210,7 +212,7 @@ export const useCircuit = create((set, get) => ({
   /** Reps or weight changed on the player, for this station's rounds from now on. */
   adjust(m, patch) {
     const run = get().run
-    if (!run) return
+    if (!run || isCompletionOnly(run.stations[m])) return
     const key = run.cfg.stationDoses ? `${m}:${runStep(run)?.r ?? 0}` : m
     const next = { ...run, adj: { ...run.adj, [key]: { ...(run.adj?.[key] || {}), ...patch } } }
     if (patch.reps != null) next.adj[key].reps = Math.max(0, Math.min(999, Math.round(patch.reps)))

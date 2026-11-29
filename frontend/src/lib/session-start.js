@@ -4,7 +4,7 @@
 // Imports both history.js and progression.js (which itself imports history.js); nothing in
 // either imports this file, so there is no cycle.
 import { buildSets, applyIntensifierPlan, modeOf, barFloor, isBw, isPerSide, lastEntryFor, insertWarmupRow, bandClimbReps } from './history.js'
-import { isWarmupRow, isSideSet, syncSideAggregate } from './workout-model.js'
+import { isCompletionOnly, isWarmupRow, isSideSet, syncSideAggregate } from './workout-model.js'
 import { nextPrescription, applyPrescription, defaultIncrement, weightIncrement, plannedOf, deloadTo, DELOAD_FACTOR, sessionsFor } from './progression.js'
 import { dropGrid } from './plates.js'
 import { backoffStepOf, applyBackoff } from './backoff.js'
@@ -128,6 +128,12 @@ function planEntry(stored, cfg, routine, { noProg = false } = {}) {
   // Older trainer assignments encoded a strength label as an explicit reps mode.
   if (!cfg.prescriptionKind && cfg.mode === 'reps' && routine?.origin?.kind === 'trainer-program')
     cfg = { ...cfg, prescriptionKind: 'strength' }
+  if (isCompletionOnly(cfg)) {
+    const doses = Array.isArray(cfg.prescribedSets) && cfg.prescribedSets.length
+      ? cfg.prescribedSets : Array.from({ length: Math.min(20, Math.max(1, cfg.sets || 1)) }, () => ({ restSec: cfg.restSec }))
+    const sets = doses.slice(0, 20).map(dose => ({ done: false, ...(dose?.restSec != null ? { restSec: dose.restSec } : {}) }))
+    return { target: { ...cfg, sets: sets.length }, plan: { policy: 'off', kind: 'off' }, sets }
+  }
   if (Array.isArray(cfg.prescribedSets) && cfg.prescribedSets.length) return prescribedEntry(cfg)
   // What a dumbbell weight means for this exercise today (lib/dumbbells.js): the history it
   // progresses from is read in that meaning, so a switch from "40 total" to per bell opens at

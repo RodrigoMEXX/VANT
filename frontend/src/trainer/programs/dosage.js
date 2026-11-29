@@ -2,6 +2,8 @@ import { isCardio, isDistanceEx, isHold } from '../../lib/exercises.js'
 
 export const EXERCISE_KINDS = {
   strength: 'Fuerza',
+  plyometric: 'Pliométricos',
+  ballistic: 'Balísticos',
   isometric: 'Isométrico',
   sprint: 'Sprint',
   running: 'Running',
@@ -18,6 +20,8 @@ export const DOSE_LABELS = {
 
 const fields = {
   strength: ['reps', 'load', 'rir', 'restSec'],
+  plyometric: ['reps', 'load', 'restSec'],
+  ballistic: ['reps', 'load', 'restSec'],
   isometric: ['duration', 'load', 'rpe', 'restSec'],
   sprint: ['reps', 'distance', 'load', 'intensityPct', 'velocityLossPct', 'restSec'],
   running: ['reps', 'distance', 'distanceUnit', 'rpe', 'restSec'],

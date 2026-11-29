@@ -9,7 +9,7 @@ import { StreakRuleWelcome } from '../components/StreakRule.jsx'
 import { fmtNum, fmtDate, todayISO, isoOf, weekStartOf, weekDayOffset, DAYS, DAYN } from '../lib/format.js'
 import { t, tn, dateLocale } from '../lib/i18n.js'
 import { bwSheet, goalSheet, dayOverrideSheet, calendarSheet, starterPlanSheet, bwDeltaColor, weighInsSheet } from '../sheets.jsx'
-import { startOrPreview, startPickerSheet } from '../components/StartSheets.jsx'
+import { plannedDayPreviewSheet, startOrPreview, startPickerSheet } from '../components/StartSheets.jsx'
 import { daySessions, daySessionsStatus } from '../lib/day-sessions.js'
 import { deriveSessionName } from '../lib/session-merge.js'
 import LineChart from '../components/LineChart.jsx'
@@ -86,17 +86,18 @@ export default function Home() {
     const d = new Date(wkStart)
     d.setDate(wkStart.getDate() + i)
     const iso = isoOf(d)
+    const current = iso === todayKey
+    const planned = current ? todaySessions.length : daySessions(S, iso, todayKey).length
     const done = loggedCounts.get(iso) || 0
     // Unfinished sessions from past dates aren't carried forward as a workout.
-    const pending = iso === todayKey ? remainingToday : iso > todayKey ? daySessions(S, iso, todayKey).length : 0
+    const pending = current ? remainingToday : iso > todayKey ? planned : 0
     const plannedDot = S.dayPlan[iso] !== undefined ? 'dot plan ovr' : 'dot plan'
     const noted = dayNoteOf(S, iso)
-    const current = iso === todayKey
     const date = d.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })
     return <button key={iso} type="button" className={'wday' + (current ? ' today' : '') + (noted ? ' noted' : '')}
       aria-current={current ? 'date' : undefined} aria-haspopup="dialog"
       aria-label={`${date} · ${tn('{0} workout', '{0} workouts', done + pending)}`}
-      onClick={() => dayOverrideSheet(iso)}>
+      onClick={() => planned ? plannedDayPreviewSheet(iso) : dayOverrideSheet(iso)}>
       <span className="lbl">{t(DAYS[d.getDay()])}</span>
       <span className="num">{d.getDate()}</span>
       <span className="workout-dots" aria-hidden="true">

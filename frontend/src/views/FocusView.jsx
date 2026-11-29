@@ -6,6 +6,7 @@ import { useUI } from '../store/useUI.js'
 import { exOr } from '../lib/exercises.js'
 import { clampIncline, INCLINE_MAX, INCLINE_STEP, clampLevel, LEVEL_MAX, cardioCol } from '../lib/incline.js'
 import { exerciseNameClass, exerciseNameFor, t } from '../lib/i18n.js'
+import { completionSetDetails } from '../lib/prescribed-set.js'
 import RepTimeFields from '../components/RepTimeFields.jsx'
 import { fmtDate, fmtNum, fmtPlate, exerciseNameText } from '../lib/format.js'
 import { EFFORT, effortOf, modeOf } from '../lib/history.js'
@@ -14,7 +15,7 @@ import { effortColor, rirOf } from '../lib/effort.js'
 import { progressionGuidance } from '../lib/progression-copy.js'
 import {
   addCluster, addDrop, addSideCluster, addSideDrop, clustersOf, dropsOf, isClusterSet,
-  isFailureSet, isSideSet, isWarmupRow, nextBurstReps, toggleFailure, nextDropWeight, setClusterAt,
+  isCompletionOnly, isFailureSet, isSideSet, isWarmupRow, nextBurstReps, toggleFailure, nextDropWeight, setClusterAt,
   setDropAt, setSideClusterAt, setSideDropAt, setSideField,
 } from '../lib/workout-model.js'
 import { weightIncrement, stepWeight } from '../lib/progression.js'
@@ -91,7 +92,7 @@ function Prescription({ entry, setIdx, unit, fallbackRest, children }) {
     : ''
   // An exercise on 'No timer' (restOff) shows no rest, whatever the default is.
   const rest = target.restOff === true ? '' : target.restSec > 0 ? `Rest ${target.restSec}s` : fallbackRest > 0 ? `Rest ${fallbackRest}s` : ''
-  const badges = [reps && `${reps} Reps`, load, rpe, rest, target.tempo].filter(Boolean)
+  const badges = isCompletionOnly(target) ? [completionSetDetails(target, setIdx, unit)].filter(Boolean) : [reps && `${reps} Reps`, load, rpe, rest, target.tempo].filter(Boolean)
 
   return <div className="focus-prescription">
     <span className="focus-badge focus-progress">{setIdx + 1}/{entry.sets.length}</span>
@@ -149,6 +150,7 @@ export default function FocusView({
   const firstOpenSet = firstIncomplete(entry)
   const locked = !set.done && setIdx > firstOpenSet
   const readOnly = set.done || locked
+  const completionOnly = isCompletionOnly(entry.target)
   const mode = modeOf({ ...(entry.target || {}), id: entry.id })
   const switchWeightUnit = () => update(st => {
     const active = st.active
@@ -267,16 +269,16 @@ export default function FocusView({
     titleClass: exerciseNameClass(exOr(entry.id)),
     sections: [
       { items: [
-        { icon: 'plus', label: t('Add set'), onClick: addRow(onAddSet) },
-        { icon: 'sunrise', label: t('Add warm-up set'), onClick: addRow(onAddWarmup) },
-        { icon: 'note', label: entry.note ? t('Edit note') : t('Add note'), onClick: () => exerciseNoteSheet(entryIdx) },
+        !completionOnly && { icon: 'plus', label: t('Add set'), onClick: addRow(onAddSet) },
+        !completionOnly && { icon: 'sunrise', label: t('Add warm-up set'), onClick: addRow(onAddWarmup) },
+        !completionOnly && { icon: 'note', label: entry.note ? t('Edit note') : t('Add note'), onClick: () => exerciseNoteSheet(entryIdx) },
         { icon: 'swap', label: t('Swap exercise'), onClick: onSwap, disabled: busy },
         { icon: 'history', label: t('History'), onClick: () => exerciseHistorySheet(entry.id) },
       ] },
       { more: [
         { title: t('Exercise'), items: [
-          onProgressionSettings && { icon: 'slider', label: t('Exercise settings'), sub: t('Sets, reps, rest, progression'), onClick: onProgressionSettings },
-          mode === 'reps' && { icon: 'plate', label: t('Plate loading'), onClick: () => barWeightSheet(entry.id, { ...(entry.target || {}), id: entry.id }) },
+          !completionOnly && onProgressionSettings && { icon: 'slider', label: t('Exercise settings'), sub: t('Sets, reps, rest, progression'), onClick: onProgressionSettings },
+          !completionOnly && mode === 'reps' && { icon: 'plate', label: t('Plate loading'), onClick: () => barWeightSheet(entry.id, { ...(entry.target || {}), id: entry.id }) },
           youtubeSearchUrl(exOr(entry.id)) && { icon: 'play', label: t('Watch on YouTube'), sub: t('Opens a search for good form'), onClick: () => openExternal(youtubeSearchUrl(exOr(entry.id))) },
         ] },
         { title: t('Order and supersets'), items: [
@@ -284,7 +286,7 @@ export default function FocusView({
           onPairNext && { icon: 'link', label: t('Make superset with next'), onClick: onPairNext },
         ] },
         { title: t('This session'), items: [
-          onNoProg && { icon: 'chartLineSlash', label: t('Don’t count for progression'), sub: t('This exercise, this session only'), on: entry.noProg === true, onClick: () => onNoProg(entry.noProg !== true) },
+          !completionOnly && onNoProg && { icon: 'chartLineSlash', label: t('Don’t count for progression'), sub: t('This exercise, this session only'), on: entry.noProg === true, onClick: () => onNoProg(entry.noProg !== true) },
         ] },
       ] },
       { items: [
@@ -328,7 +330,7 @@ export default function FocusView({
       </div>}
       <header className="focus-card-header">
         <h2 className={exerciseNameClass(ex)}>{exerciseNameFor(ex)}</h2>
-        {mode !== 'cardio' && <button type="button" className="hd-swap focus-unit-swap" onClick={switchWeightUnit}
+        {!completionOnly && mode !== 'cardio' && <button type="button" className="hd-swap focus-unit-swap" onClick={switchWeightUnit}
           aria-label={`${t('Weight unit')}: ${S.unit}. ${t('Switch to {0}?', S.unit === 'kg' ? 'lb' : 'kg')}`}
           title={t('Switch to {0}?', S.unit === 'kg' ? 'lb' : 'kg')}>{S.unit}<Icon name="swap" /></button>}
         <button className="iconbtn" aria-label={t('Details')} onClick={() => exerciseDetailSheet(ex)}><Icon name="info" /></button>
@@ -342,7 +344,7 @@ export default function FocusView({
         <div className="focus-tags">
           {mode === 'cardio' && <span className="tag acc">{t('Cardio')}</span>}
           {isSideSet(set) && <span className="tag acc">{t('Per side')}</span>}
-          {mode === 'reps' && <TempoTag tempo={tempoOf(entry.target, set)} onClick={() => tempoGuideSheet({ tempo: tempoOf(entry.target, set), reps: guideReps(set, entry.target), name: exerciseNameText(ex) })} />}
+          {!completionOnly && mode === 'reps' && <TempoTag tempo={tempoOf(entry.target, set)} onClick={() => tempoGuideSheet({ tempo: tempoOf(entry.target, set), reps: guideReps(set, entry.target), name: exerciseNameText(ex) })} />}
           {(ex.tg || ex.bp) && <span className="tag">{t(ex.tg || ex.bp)}</span>}
           {ex.eq && <span className="tag">{t(ex.eq)}</span>}
         </div>
@@ -354,12 +356,12 @@ export default function FocusView({
       </div>
       <Prescription entry={entry} setIdx={setIdx} unit={S.unit} fallbackRest={S.restSec}>
         <PlanBadge entry={entry} mode={mode} />
-        <PlateBadge S={S} entry={entry} set={set} />
+        {!completionOnly && <PlateBadge S={S} entry={entry} set={set} />}
         {entry.noProg === true && <span className="focus-badge warning"><Icon name="pause" />{t('Not counted for progression')}{onNoProg && <button type="button" className="focus-badge-action" onClick={() => onNoProg(false)}>{t('Undo')}</button>}</span>}
       </Prescription>
       {locked && <p className="focus-lock-note" role="status">{t('Complete set {0} to edit this one.', firstOpenSet + 1)}</p>}
 
-      <div data-testid="focus-set" data-tour="set" className={'focus-set' + (set.done ? ' complete' : '') + (locked ? ' locked' : '')}>
+      {!completionOnly && <div data-testid="focus-set" data-tour="set" className={'focus-set' + (set.done ? ' complete' : '') + (locked ? ' locked' : '')}>
         {isSideSet(set) ? <div className="focus-sides">{sideFields('L')}{sideFields('R')}</div> : <>
           {mode === 'cardio' ? <>
             <Stepper label={t('Duration (min)')} ariaLabel="duration" value={set.min || 0} step={1} decimal={false} disabled={readOnly}
@@ -418,13 +420,13 @@ export default function FocusView({
           <CardioEffortChip value={set.rpe ?? null} disabled={locked}
             onOpen={() => effortPickerSheet('rpe', set.rpe ?? null, value => onField(setIdx, 'rpe', value), { cardio: true })} />
         </div>}
-      </div>
+      </div>}
       <Button variant="primary" icon="check" data-tour="tick" aria-label={t('Complete set')} onClick={complete}>{set.done ? t('Completed') : t('Complete')}</Button>
       <div className="focus-secondary">
         <button className="focus-skip" aria-label={t('Skip set')} disabled={setIdx >= entry.sets.length - 1} onClick={() => selectSet(setIdx + 1)}>
           <Icon name="play" />{t('Skip')}
         </button>
-        <button className="iconbtn" aria-label={t('Set menu')} onClick={openSetMenu}><Icon name="more" /></button>
+        {!completionOnly && <button className="iconbtn" aria-label={t('Set menu')} onClick={openSetMenu}><Icon name="more" /></button>}
       </div>
     </div>
 

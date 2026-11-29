@@ -6,6 +6,8 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Workout from './Workout.jsx'
+import { buildPlannedEntry } from '../lib/session-start.js'
+import { buildCompletedWorkout } from '../lib/finish-workout.js'
 import { DEF, useStore } from '../store/useStore.js'
 
 vi.mock('../lib/sound.js', () => ({ beep: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn() }))
@@ -77,4 +79,25 @@ it('offers RIR on a strength prescription even when the profile logs no effort',
   mount({ effort: 'none' }, { id: '0025', target: { mode: 'reps', prescriptionKind: 'strength' },
     sets: [{ r: 8, w: 40, done: false }] })
   expect(container.querySelector('.effcell')).not.toBeNull()
+})
+
+
+it.each([
+  ['plyometric', 'list'],
+  ['ballistic', 'focus'],
+])('lets an athlete check prescribed %s sets in %s without entering any metrics', (kind, workoutView) => {
+  const cfg = { id: '0025', mode: 'reps', prescriptionKind: kind,
+    prescribedSets: [{ r: 5, w: 4, restSec: 0 }, { r: 8, w: 6, restSec: 0 }] }
+  const entry = { id: cfg.id, ...buildPlannedEntry(DEF, cfg, null) }
+  mount({ effort: 'rpe', workoutView }, entry)
+  expect(container.querySelector('.focus-view') !== null).toBe(workoutView === 'focus')
+  expect(container.textContent).toContain('5 reps')
+  expect(container.querySelectorAll('.setrow input, .focus-set input, .effcell, .rep-time-fields, .wk-add')).toHaveLength(0)
+  const tick = container.querySelector('[data-tour="tick"]')
+  expect(tick).not.toBeNull()
+  act(() => tick.click())
+  expect(row()).toMatchObject({ done: true })
+  const logged = buildCompletedWorkout(useStore.getState().S.active).entries[0]
+  expect(logged.target.prescriptionKind).toBe(kind)
+  expect(logged.sets).toEqual([{ done: true, at: expect.any(Number) }, { done: false }])
 })

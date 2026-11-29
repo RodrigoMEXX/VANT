@@ -7,12 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { bindUI } from './ui.jsx'
-import { todayISO } from '../lib/format.js'
+import { todayISO, isoOf } from '../lib/format.js'
 
 const started = vi.hoisted(() => [])
 const menus = vi.hoisted(() => [])
 vi.mock('../sheets.jsx', () => ({ startFlow: (ids, opts) => started.push(opts?.lead ? { ids, lead: opts.lead.ex.map(x => x.id) } : ids), menuSheet: m => menus.push(m) }))
-import { startPickerSheet, startOrPreview, previewSheet } from './StartSheets.jsx'
+import { plannedDayPreviewSheet, startPickerSheet, startOrPreview, previewSheet } from './StartSheets.jsx'
 import TabBar, { START_HOLD_MS } from './TabBar.jsx'
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {}, useLocation: () => ({ pathname: '/home' }) }))
@@ -88,6 +88,20 @@ describe('the preview (#976)', () => {
     click('Start Push')
     expect(started).toEqual([['push'], ['push']])
   })
+  it('previews separate workouts scheduled for another date without starting them', () => {
+    const tomorrow = new Date(todayISO() + 'T12:00:00')
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    act(() => useStore.getState().update(s => {
+      s.week[tomorrow.getDay()] = ['pull', 'mob']
+      s.weekApart = { [tomorrow.getDay()]: true }
+    }))
+    plannedDayPreviewSheet(isoOf(tomorrow)); renderTop()
+    expect([...host.querySelectorAll('h4')].map(h => h.textContent)).toEqual(['Pull', 'Morning mobility'])
+    expect(host.querySelectorAll('.preview-list li')).toHaveLength(2)
+    expect([...host.querySelectorAll('button')].map(b => b.textContent)).not.toContain('Start Pull')
+    expect(started).toEqual([])
+  })
+
   it('can swap to another workout from the preview', () => {
     previewSheet(['pull']); renderTop()
     click('Choose a different workout')

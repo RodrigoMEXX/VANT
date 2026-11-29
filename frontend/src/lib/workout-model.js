@@ -230,6 +230,9 @@ export function markWarmupEdited(row, field) {
   return row.edited ? row : { ...row, edited: true }
 }
 
+export const isCompletionOnly = target =>
+  target?.prescriptionKind === 'plyometric' || target?.prescriptionKind === 'ballistic'
+
 /** Includes a completed limb even when its partner is still unchecked. */
 export const hasCompletedWork = set => isSideSet(set)
   ? set.sides.L.done === true || set.sides.R.done === true

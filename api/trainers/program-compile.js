@@ -9,7 +9,7 @@ const addDays = (iso, days) => {
 };
 const slotLabel = session => session.slot === 'custom' ? session.slotLabel : session.slot;
 
-const nativeMode = { strength: 'reps', isometric: 'time', sprint: 'distance', running: 'distance', distance: 'distance', cardio: 'cardio' };
+const nativeMode = { strength: 'reps', plyometric: 'reps', ballistic: 'reps', isometric: 'time', sprint: 'distance', running: 'distance', distance: 'distance', cardio: 'cardio' };
 function nativeDose(dose, row, mode) {
   const fields = { restSec: 'restSec' };
   if (row.kind !== 'running' && mode !== 'cardio') fields.load = 'w';

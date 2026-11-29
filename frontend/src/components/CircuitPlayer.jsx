@@ -17,6 +17,7 @@ import { setOverlayBack } from '../lib/back.js'
 import { circuitUnitAt } from '../store/useCircuit.js'
 import { stationsOf } from '../lib/circuit.js'
 import { effortOf, modeOf, fmtMetres } from '../lib/history.js'
+import { isCompletionOnly } from '../lib/workout-model.js'
 import { prescribedSetDetails } from '../lib/prescribed-set.js'
 import Media, { Thumb } from './Media.jsx'
 import Icon from './Icon.jsx'
@@ -30,7 +31,7 @@ function targetLine(S, st, now) {
   const s = now || st
   if (st.mode === 'cardio' && !st.doses) return ''
   const base = st.mode === 'time' || st.mode === 'cardio' ? (s.sec > 0 ? fmtClock(s.sec) : '')
-    : st.mode === 'distance' ? fmtMetres(s.m) : tn('{0} rep', '{0} reps', s.reps)
+    : st.mode === 'distance' ? fmtMetres(s.m) : isCompletionOnly(st) && !s.reps ? '' : tn('{0} rep', '{0} reps', s.reps)
   if (st.mode === 'time' && !st.doses) return base
   const parts = [base].filter(Boolean)
   if (s.w > 0) parts.push(`${fmtNum(viewRow(S, st.id, { w: s.w }, S?.active).w)} ${exUnitOf(S, st.id, S?.active)}`)
@@ -187,7 +188,7 @@ function Running({ S, run, close }) {
   // station counts up, so you see how long you have been at it.
   const capLeft = run.capEndsAt ? leftOf({ ...run, i: -1 }, now) : null
   const clock = end != null ? fmtClock(left) : capLeft != null ? fmtClock(capLeft) : fmtClock(Math.floor(((run.paused ?? now) - run.at) / 1000))
-  const repsStation = !ahead && step.k === 'work' && base?.mode === 'reps'
+  const repsStation = !ahead && step.k === 'work' && base?.mode === 'reps' && !isCompletionOnly(base)
   const doneLabel = step.k === 'work' ? (emomDone ? t('Next now') : t('Done')) : t('Go now')
   return <div className={'cp-body cp-run is-' + phase}>
     <div className="cp-top">

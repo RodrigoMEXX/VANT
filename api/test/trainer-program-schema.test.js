@@ -208,3 +208,18 @@ test('assigns shared rounds, a round-only break, and repetition timing to every 
   assert.deepEqual(b.prescribedSets.map(set => set.r), [2, 2, 2]);
   assert.equal(b.weight, undefined);
 });
+
+test('plyometric and ballistic rows keep the coach’s doses and compile without effort fields', () => {
+  const data = fixture();
+  data.weeks[0].sessions[0].exercises = ['plyometric', 'ballistic'].map(kind => row(kind, kind, {
+    kind, sets: 2, reps: 5, load: 4, restSec: 30, rpe: 8, rir: 2, trackRepTime: true,
+  }));
+  const clean = cleanTrainerProgram(data).weeks[0].sessions[0].exercises;
+  assert.deepEqual(clean.map(ex => ex.kind), ['plyometric', 'ballistic']);
+  const { routines } = compileTrainerProgram(data, { startDate: '2026-11-09' });
+  for (const [index, ex] of routines[0].ex.entries()) {
+    assert.equal(ex.prescriptionKind, clean[index].kind);
+    assert.equal(ex.trackRepTime, undefined);
+    assert.deepEqual(ex.prescribedSets, [{ r: 5, w: 4, restSec: 30 }, { r: 5, w: 4, restSec: 30 }]);
+  }
+});

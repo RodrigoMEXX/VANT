@@ -5,11 +5,16 @@ import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { useStore } from '../store/useStore.js'
+import { plannedDayPreviewSheet } from '../components/StartSheets.jsx'
+import { dayOverrideSheet } from '../sheets.jsx'
 import { todayISO } from '../lib/format.js'
 import { presetModules } from '../lib/modules.js'
 import Home from './Home.jsx'
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
+vi.mock('../components/StartSheets.jsx', () => ({
+  plannedDayPreviewSheet: vi.fn(), startOrPreview: vi.fn(), startPickerSheet: vi.fn(),
+}))
 vi.mock('../sheets.jsx', () => ({
   starterPlanSheet: vi.fn(), bwSheet: vi.fn(), goalSheet: vi.fn(), dayOverrideSheet: vi.fn(),
   calendarSheet: vi.fn(), startFlow: vi.fn(), bwDeltaColor: () => '', weighInsSheet: vi.fn(),
@@ -49,6 +54,15 @@ describe('Home follows the modules', () => {
     expect(host.querySelector('.home-streak')).toBeNull()
     expect(host.querySelector('[data-tour="today"]')).toBeTruthy()
     expect(host.querySelector('.week')).toBeTruthy()
+  })
+
+  it('previews a day with a plan and opens day options on a rest day', () => {
+    const weekday = new Date(today + 'T12:00:00').getDay()
+    mountWith(undefined, { week: { [weekday]: ['r1'] } })
+    act(() => host.querySelector('.wday.today').click())
+    expect(plannedDayPreviewSheet).toHaveBeenCalledWith(today)
+    act(() => host.querySelector('.wday:not(.today)').click())
+    expect(dayOverrideSheet).toHaveBeenCalledTimes(1)
   })
 
   it('counts each logged or upcoming session and leaves rest days without dots', () => {

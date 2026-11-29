@@ -23,7 +23,12 @@ function mountTopSheet() {
   return host
 }
 const button = (host, text) => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === text)
-const pip = (host, row, n) => host.querySelectorAll('.dfc-scale')[row].querySelectorAll('button')[n - 1]
+const slider = (host, row) => host.querySelectorAll('input[type="range"]')[row]
+const rate = (host, row, n) => {
+  const input = slider(host, row)
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+  act(() => { setValue.call(input, String(n)); input.dispatchEvent(new Event('input', { bubbles: true })) })
+}
 
 function install(extra = {}) {
   const st = clone(DEF)
@@ -59,7 +64,8 @@ describe('the daily check-in on Start', () => {
     act(() => startFlow(['A']))
     expect(S().active).toBeNull()
     const host = mountTopSheet()
-    expect(host.querySelectorAll('.dfc-scale')).toHaveLength(4)
+    expect(host.querySelectorAll('input[type="range"]')).toHaveLength(4)
+    expect(slider(host, 0).getAttribute('aria-valuetext')).toBe('Unanswered')
     act(() => button(host, 'Skip for today').click())
     expect(S().active).not.toBeNull()
     expect(S().dayForm).toEqual({})
@@ -69,8 +75,8 @@ describe('the daily check-in on Start', () => {
     install({ dailyForm: true })
     act(() => startFlow(['A']))
     const host = mountTopSheet()
-    act(() => pip(host, 0, 4).click())
-    act(() => pip(host, 1, 5).click())
+    rate(host, 0, 4)
+    rate(host, 1, 5)
     expect(host.querySelector('.dfc-light')).toBeNull()
     act(() => button(host, 'Start workout').click())
     expect(S().dayForm['2026-11-06']).toMatchObject({ sleep: 4, energy: 5 })
@@ -79,12 +85,26 @@ describe('the daily check-in on Start', () => {
     expect(S().active.noProg).toBeUndefined()
   })
 
+  it('rates the same number with opposite color on sleep and stress, and can clear one rating', () => {
+    install({ dailyForm: true })
+    act(() => startFlow(['A']))
+    const host = mountTopSheet()
+    rate(host, 0, 5)
+    rate(host, 3, 5)
+    expect(slider(host, 0).style.getPropertyValue('--dfc-value-color')).toBe('var(--green)')
+    expect(slider(host, 3).style.getPropertyValue('--dfc-value-color')).toBe('var(--red)')
+    act(() => slider(host, 0).closest('.dfc-row').querySelector('button').click())
+    act(() => button(host, 'Start workout').click())
+    expect(S().dayForm['2026-11-06']).toMatchObject({ stress: 5 })
+    expect(S().dayForm['2026-11-06'].sleep).toBeUndefined()
+  })
+
   it('a rough day offers lighter, as planned stays the default, and picking it lightens today only', () => {
     install({ dailyForm: true })
     act(() => startFlow(['A']))
     const host = mountTopSheet()
-    act(() => pip(host, 0, 1).click())
-    act(() => pip(host, 1, 2).click())
+    rate(host, 0, 1)
+    rate(host, 1, 2)
     const light = host.querySelector('.dfc-light')
     expect(light).not.toBeNull()
     expect(light.querySelector('[aria-checked="true"], .on, [aria-pressed="true"]')?.textContent || 'As planned').toMatch(/As planned/)

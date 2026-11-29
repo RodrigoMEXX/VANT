@@ -2,7 +2,7 @@
 // exercise the exact shape the UI writes without mounting React or mutating store state.
 import { stopAt, pauseSpans, pausedBetween } from './workout-pause.js'
 import { bestWeightForEntry, bestWeightFor, cleanupSg } from './history.js'
-import { hasCompletedWork, isSideSet, isWarmupRow } from './workout-model.js'
+import { hasCompletedWork, isCompletionOnly, isSideSet, isWarmupRow } from './workout-model.js'
 import { beatsWeight, betterWeight } from './exercises.js'
 import { is1RMRecord } from './onerm.js'
 import { entryDbLoad } from './dumbbells.js'
@@ -107,6 +107,7 @@ export function sessionPrs(H, entries, { formula } = {}) {
   const prs = []
   const e1prs = []
   ;(entries || []).forEach(e => {
+    if (isCompletionOnly(e.target)) return
     const loads = (e.sets || []).filter(s => s.done && !isWarmupRow(s)).map(s => s.w).filter(w => w > 0)
     const mx = loads.length ? loads.reduce((a, b) => betterWeight(e.id, a, b)) : 0
     if (isWeightPr(H, e.id, mx, entryDbLoad(e))) prs.push(e.id)
@@ -120,11 +121,14 @@ export function sessionPrs(H, entries, { formula } = {}) {
 // for an entry that does not carry one yet.
 export function buildCompletedWorkout(active, { end = Date.now(), prs = [], snapshotFor, brandFor } = {}) {
   const entries = (active?.entries || []).map(entry => {
+    const completionOnly = isCompletionOnly(entry.target)
     const completed = {
       id: entry.id,
       // Only what was logged — the live-session bookkeeping on a row stays behind (finishedRow).
-      sets: (entry.sets || []).map(finishedRow),
-      topW: bestWeightForEntry(entry) || null,
+      sets: (entry.sets || []).map(completionOnly
+        ? set => ({ done: set.done === true, ...(set.done && Number.isFinite(set.at) ? { at: set.at } : {}) })
+        : finishedRow),
+      topW: completionOnly ? null : bestWeightForEntry(entry) || null,
       target: entry.target || null,
       // Which routine this entry came from, and whether it counts for progression. Written
       // only when set/true, so a single-routine non-excluded session is byte-for-byte the

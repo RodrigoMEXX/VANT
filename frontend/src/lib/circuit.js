@@ -23,7 +23,7 @@
 // The run is a list of steps (get ready, work, rest), each fixed in length or open (until Done).
 // A step that ends by the clock hands over at its end time, never at the tick that noticed it, so
 // a phone that was locked for three minutes wakes up exactly where the clock is.
-import { isWarmupRow } from './workout-model.js'
+import { isCompletionOnly, isWarmupRow } from './workout-model.js'
 
 export const CIRCUIT_MODES = ['circuit', 'amrap', 'emom', 'intervals']
 export const PREP_SEC = 10
@@ -155,26 +155,31 @@ export function stationsOf(entries, unit, modeOf) {
     const target = e.target || {}
     const mode = modeOf ? modeOf({ ...target, id: e.id }) : (target.mode || 'reps')
     const base = rows.filter(s => s.done).length
-    const doses = target.sgCircuit?.stationDoses ? rows.slice(base).map(set => ({
-      reps: set.r ?? set.targetReps ?? 0,
-      w: set.w ?? 0,
-      sec: set.sec ?? (mode === 'cardio' && set.min > 0 ? Math.round(set.min * 60) : 0),
-      m: set.m ?? 0,
-      restSec: set.restSec ?? target.restSec ?? 0,
-      targetReps: set.targetReps,
-      targetRpe: set.targetRpe,
-      targetRir: set.targetRir,
-      intensityPct: set.intensityPct,
-      velocityLossPct: set.velocityLossPct,
-    })) : null
+    const completionOnly = isCompletionOnly(target)
+    const firstDose = completionOnly ? target.prescribedSets?.[base] : null
+    const doses = target.sgCircuit?.stationDoses ? rows.slice(base).map((set, index) => {
+      const dose = completionOnly ? target.prescribedSets?.[base + index] || {} : set
+      return {
+        reps: dose.r ?? set.targetReps ?? 0,
+        w: dose.w ?? 0,
+        sec: set.sec ?? (mode === 'cardio' && set.min > 0 ? Math.round(set.min * 60) : 0),
+        m: set.m ?? 0,
+        restSec: set.restSec ?? target.restSec ?? 0,
+        targetReps: set.targetReps,
+        targetRpe: set.targetRpe,
+        targetRir: set.targetRir,
+        intensityPct: set.intensityPct,
+        velocityLossPct: set.velocityLossPct,
+      }
+    }) : null
     return {
       idx,
       id: e.id,
       mode,
       ...(target.trackRepTime ? { trackRepTime: true } : {}),
       ...(target.prescriptionKind ? { prescriptionKind: target.prescriptionKind } : {}),
-      reps: Math.max(0, Math.round(Number(first.r ?? target.reps) || 0)),
-      w: Number(first.w) || 0,
+      reps: Math.max(0, Math.round(Number(firstDose?.r ?? first.r ?? target.reps) || 0)),
+      w: Number(firstDose?.w ?? first.w) || 0,
       sec: Math.max(0, Math.round(Number(first.sec ?? target.sec) || 0)),
       // A carry or a sled station (#1011): its metres per round.
       m: Math.max(0, Math.round(Number(first.m ?? target.m) || 0)),
@@ -471,6 +476,7 @@ export function logStation(entries, station, r, { reps, w, sec, at }) {
   const row = e.sets[rows[at0]]
   row.done = true
   row.at = at
+  if (isCompletionOnly(e.target) || isCompletionOnly(station)) return
   if (station.mode === 'time') row.sec = Math.max(1, Math.round(sec))
   else if (station.mode === 'cardio') row.min = Math.max(0.1, Math.round(sec / 6) / 10)
   else if (station.mode === 'distance') { if (station.m > 0 && !(row.m > 0)) row.m = station.m }
@@ -488,7 +494,11 @@ export function trimUnlogged(entries, unit) {
   for (const idx of unit || []) {
     const e = entries?.[idx]
     if (!e || !Array.isArray(e.sets)) continue
-    e.sets = e.sets.filter(s => isWarmupRow(s) || s.done)
+    const keep = s => isWarmupRow(s) || s.done
+    if (isCompletionOnly(e.target) && Array.isArray(e.target.prescribedSets)) {
+      e.target = { ...e.target, prescribedSets: e.sets.flatMap((set, i) => keep(set) ? [e.target.prescribedSets[i] || {}] : []) }
+    }
+    e.sets = e.sets.filter(keep)
   }
 }
 
