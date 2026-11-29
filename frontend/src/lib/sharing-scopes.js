@@ -21,7 +21,7 @@ export const CATEGORY_IDS = CATEGORIES.map(c => c.id);
 const MAX = Object.fromEntries(CATEGORIES.map(c => [c.id, c.max]));
 
 // What the consent screen starts with (design 3.2). The member sees and can change all of it.
-export const TRAINER_DEFAULTS = { metrics: 'view', workouts: 'view', plans: 'suggest', bodyweight: 'view', measurements: 'off', photos: 'off', notes: 'off', nutrition: 'off' };
+export const TRAINER_DEFAULTS = { metrics: 'view', workouts: 'view', plans: 'apply', bodyweight: 'view', measurements: 'off', photos: 'off', notes: 'off', nutrition: 'off' };
 
 /** A clean scope map: every category present, unknown keys dropped, each level capped at what
  *  the category allows and at `cap` (the lead row never goes past view). */

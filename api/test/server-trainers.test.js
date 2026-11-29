@@ -58,7 +58,7 @@ test('the whole road: gym, trainer, code, consent, confirm, change, disconnect, 
   const { call } = h;
   // Config tells a session the feature is on.
   assert.equal((await call('u_lea', 'GET', '/api/config')).body.trainers.on, true);
-  assert.deepEqual((await call('u_lea', 'GET', '/api/config')).body.trainers.roles, { trainer: false, lead: false });
+  assert.deepEqual((await call('u_lea', 'GET', '/api/config')).body.trainers.roles, { trainer: false, lead: false, athlete: false });
   assert.equal((await call(null, 'GET', '/api/config')).body.trainers, undefined);
 
   // The admin makes a gym and gives Marco the trainer role, Lena the lead role.
@@ -74,8 +74,8 @@ test('the whole road: gym, trainer, code, consent, confirm, change, disconnect, 
 
   // Tim is no trainer: no code for him.
   assert.equal((await call('u_tim', 'POST', '/api/trainer/codes', {})).status, 403);
-  assert.deepEqual((await call('u_marco', 'GET', '/api/config')).body.trainers.roles, { trainer: true, lead: false });
-  assert.deepEqual((await call('u_lena', 'GET', '/api/config')).body.trainers.roles, { trainer: false, lead: true });
+  assert.deepEqual((await call('u_marco', 'GET', '/api/config')).body.trainers.roles, { trainer: true, lead: false, athlete: false });
+  assert.deepEqual((await call('u_lena', 'GET', '/api/config')).body.trainers.roles, { trainer: false, lead: true, athlete: false });
   const made = (await call('u_marco', 'POST', '/api/trainer/codes', { gymId: gym.id, maxUses: 5 })).body;
   assert.match(made.code, /^TR-/);
   assert.match(made.link, /#\/settings\/trainer\?code=TR-/);
@@ -86,6 +86,7 @@ test('the whole road: gym, trainer, code, consent, confirm, change, disconnect, 
   assert.equal(preview.gym.name, 'FitBox Bülach');
   assert.deepEqual(preview.gym.leads, ['Lena']);
   assert.equal(preview.gym.contact, 'privacy@fitbox.test');
+  assert.equal(preview.defaults.plans, 'apply');
   assert.equal(preview.leadDefaults.plans, 'view');
   const consent = { v: preview.consent.v, hash: preview.consent.hash };
 
@@ -104,6 +105,7 @@ test('the whole road: gym, trainer, code, consent, confirm, change, disconnect, 
   assert.equal((await call('u_marco', 'POST', '/api/trainer/requests/answer', { id: conn.id, accept: true })).body.status, 'active');
   tr = (await call('u_marco', 'GET', '/api/trainer')).body;
   assert.equal(tr.members.length, 1);
+  assert.equal(tr.members[0].levels.plans, 'apply');
   assert.equal(tr.members[0].levels.bodyweight, 'apply');
   assert.equal(tr.members[0].levels.photos, 'off');
 

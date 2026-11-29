@@ -5,6 +5,7 @@ import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { useStore } from '../store/useStore.js'
+import { todayISO } from '../lib/format.js'
 import { presetModules } from '../lib/modules.js'
 import Home from './Home.jsx'
 
@@ -23,7 +24,7 @@ beforeEach(() => {
 })
 afterEach(() => { act(() => root.unmount()); host.remove() })
 
-const today = new Date().toISOString().slice(0, 10)
+const today = todayISO()
 const mountWith = (modules, extra = {}) => {
   useStore.setState(s => ({
     S: { ...s.S, routines: [{ id: 'r1', name: 'Push', ex: [] }], workouts: [{ id: 'w1', d: today, start: Date.now() - 4e6, end: Date.now() - 3e6, entries: [] }],
@@ -35,35 +36,34 @@ const mountWith = (modules, extra = {}) => {
 const heads = () => [...host.querySelectorAll('.card-head-title')].map(el => el.textContent)
 
 describe('Home follows the modules', () => {
-  it('Everything: the weight card, the check-in and the streak are there', () => {
-    mountWith(undefined)
+  it('puts the streak in the header and keeps the gym check-in off Home', () => {
+    mountWith({ checkin: true })
     expect(heads()).toContain('Body weight')
-    expect(heads()).toContain('Check in')
-    expect(heads().some(h => /week streak/.test(h))).toBe(true)
+    expect(heads()).not.toContain('Check in')
+    expect(host.querySelector('.hdr .home-streak').getAttribute('aria-label')).toMatch(/week streak/)
   })
 
-  it('Just training: none of them, and the week strip and today row stay', () => {
+  it('Just training: the week strip and today row stay', () => {
     mountWith(presetModules('training'))
     expect(heads()).not.toContain('Body weight')
-    expect(heads()).not.toContain('Check in')
-    expect(heads().some(h => /week streak/.test(h))).toBe(false)
+    expect(host.querySelector('.home-streak')).toBeNull()
     expect(host.querySelector('[data-tour="today"]')).toBeTruthy()
     expect(host.querySelector('.week')).toBeTruthy()
   })
 
-  it('one module at a time, and back on brings it back', () => {
-    mountWith({ body: false })
-    expect(heads()).not.toContain('Body weight')
-    expect(heads()).toContain('Check in')
-    mountWith({ body: true, checkin: false })
-    expect(heads()).toContain('Body weight')
-    expect(heads()).not.toContain('Check in')
-  })
-
-  it('the old check-in switch still hides its card until Modules decides', () => {
-    mountWith(undefined, { checkIn: false })
-    expect(heads()).not.toContain('Check in')
-    mountWith({ checkin: true }, { checkIn: false })
-    expect(heads()).toContain('Check in')
+  it('counts each logged or upcoming session and leaves rest days without dots', () => {
+    const weekday = new Date(today + 'T12:00:00').getDay()
+    mountWith(undefined, {
+      weekStart: (weekday === 0 ? 0 : 1),
+      routines: [{ id: 'r1', name: 'Push', ex: [] }, { id: 'r2', name: 'Run', ex: [] }],
+      week: { [weekday]: ['r1', 'r2'] },
+      weekApart: { [weekday]: true },
+      workouts: [{ id: 'w1', d: today, routineId: 'r1', entries: [] }, { id: 'w2', d: today, entries: [] }],
+    })
+    const day = host.querySelector('.wday[aria-current="date"]')
+    expect(day.querySelectorAll('.dot.done')).toHaveLength(2)
+    expect(day.querySelectorAll('.dot.plan')).toHaveLength(1)
+    expect(host.querySelectorAll('.week .dot')).toHaveLength(3)
+    expect(host.querySelectorAll('.week .wday')).toHaveLength(7)
   })
 })

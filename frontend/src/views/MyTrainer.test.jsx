@@ -60,7 +60,7 @@ beforeEach(() => {
       leadOnly: []
     },
     '/api/sharing/log': { log: [{ id: 'l1', at: Date.parse('2026-11-03'), ev: 'grant.create', actor: { kind: 'self', name: 'Lea' }, peer: { kind: 'trainer', name: 'Marco' } }] },
-    'POST /api/sharing/code': { trainer: { id: 'sara', name: 'Sara' }, gym: null, leadMode: 'row', defaults: scopes, leadDefaults: null, consent: { ...consent, hash: 'h2' } },
+    'POST /api/sharing/code': { trainer: { id: 'sara', name: 'Sara' }, gym: null, leadMode: 'row', defaults: { ...scopes, plans: 'apply' }, leadDefaults: null, consent: { ...consent, hash: 'h2' } },
   }
 })
 afterEach(() => { act(() => { mounted.splice(0).forEach(root => root.unmount()) }) })
@@ -95,7 +95,7 @@ describe('Trainer & gym page', () => {
     const [path, body] = mocks.posts[1]
     expect(path).toBe('/api/sharing/connect')
     expect(body.consent).toEqual({ v: 1, hash: 'h2' })
-    expect(body.scopes.plans).toBe('suggest')
+    expect(body.scopes.plans).toBe('apply')
     expect(body.leadScopes).toBe(null)
   })
 
