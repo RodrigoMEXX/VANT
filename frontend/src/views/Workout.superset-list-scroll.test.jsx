@@ -130,6 +130,7 @@ for (const view of ['list', 'compact']) {
       const partnerBlock = container.querySelector('.ss-ex[data-exidx="1"]')
       expect(partnerBlock).toBeTruthy()
       expect(seen).toContain(partnerBlock)
+      expect([...container.querySelectorAll('.setrow[aria-current="step"]')]).toEqual([partnerBlock.querySelector('.setrow')])
       // Landed under the pinned header, with the header's height fed to --whdr-h so the block's
       // scroll-margin (index.css) clears it rather than hiding behind it.
       expect(container.querySelector('.workout-list').style.getPropertyValue('--whdr-h')).toBe('120px')

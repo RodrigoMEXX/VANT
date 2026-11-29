@@ -1655,6 +1655,10 @@ button.whdr-gym{color:var(--acc-ink);cursor:pointer}
 .rep-time-fields label{display:inline-flex;align-items:center;gap:5px;font-size:.8rem}
 .rep-time-fields input{width:5.5em;min-height:34px;padding:4px 6px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--text)}
 .setrow{display:flex;align-items:center;gap:8px;padding:6px 0;position:relative}
+.setrow[aria-current="step"],.setrow-side[aria-current="step"],.focus-card[aria-current="step"]{
+  background:var(--acc-soft);border-radius:10px;box-shadow:inset 0 0 0 1px var(--acc-line)
+}
+.setrow[aria-current="step"]>.n,.setrow-side[aria-current="step"]>.n{background:var(--acc);color:var(--on-acc)}
 .setrow+.setrow::before{
   content:'';position:absolute;inset-inline-start:32px;inset-inline-end:0;top:0;height:var(--hair);background:var(--sep);
 }

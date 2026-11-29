@@ -170,6 +170,17 @@ describe('the superset card after a rating', () => {
     expect(seen).toEqual([partnerFirstRow()])
   })
 
+  it('keeps exactly one row highlighted as the superset advances through every round', async () => {
+    await mount(superset())
+    for (const index of [0, 3, 1, 4, 2, 5]) {
+      const row = container.querySelectorAll('.ss-card .setrow')[index]
+      expect([...container.querySelectorAll('.setrow[aria-current="step"]')]).toEqual([row])
+      await press(row.querySelector('[role="checkbox"]'))
+      await rerender()
+    }
+    expect(container.querySelector('.setrow[aria-current="step"]')).toBeNull()
+  })
+
   it('unpairing during the wait cancels the queued scroll', async () => {
     await mount(superset(), 0)
     mocks.S = { ...mocks.S, effort: 'rir' }; await rerender()
