@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { uid } from '../../lib/format.js'
+import { exercisePicker } from '../../sheets.jsx'
+import Icon from '../../components/Icon.jsx'
 import { trainerProgrammeRow } from '../library/model.js'
 import ExerciseAutocomplete, { matchingExercises } from './ExerciseAutocomplete.jsx'
 import { exerciseGroupLabels } from './AthletePreview.jsx'
@@ -89,6 +91,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
   const [openCircuit, setOpenCircuit] = useState(null)
   const gridRef = useRef(null)
   const blankRef = useRef(null)
+  const catalogueActions = useRef(null)
   const pressRef = useRef(null)
   const sweepRef = useRef(false)
   const dragRef = useRef(null)
@@ -186,6 +189,30 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     onCreateReusable(name, row => { if (row) add(row) })
   }
   const editRow = (index, edit) => onChange(exercises.map((row, at) => at === index ? edit(row) : row))
+  const replaceCatalogue = (id, exercise) => {
+    const index = exercises.findIndex(row => row.id === id)
+    if (index < 0) return
+    // Replace catalogue metadata while keeping the prescription and group for this slot.
+    const { pending, personal, muscle, equipment, video, ...slot } = exercises[index]
+    editRow(index, () => ({ ...slot, ...trainerProgrammeRow(exercise, id), kind: rows[index].kind }))
+  }
+  useLayoutEffect(() => {
+    catalogueActions.current = { addCatalogue, replaceCatalogue }
+    return () => { catalogueActions.current = null }
+  })
+  const browseCatalogue = row => {
+    const picker = exercisePicker(exercise => {
+      picker.close()
+      if (row) catalogueActions.current?.replaceCatalogue(row.id, exercise)
+      else catalogueActions.current?.addCatalogue(exercise)
+    }, {
+      title: row ? 'Buscar alternativas' : 'Buscar en la biblioteca',
+      initialQuery: row ? '' : query.trim(),
+      actionIcon: row ? 'swap' : 'plus',
+      like: row?.exerciseId,
+      allEquipment: true,
+    })
+  }
   const update = (index, key, value) => editRow(index, row => {
     const next = {
       ...row, [key]: value,
@@ -402,6 +429,8 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
                   {row.pending && <span className="tr-pending-badge">Ficha pendiente</span>}
                   {videoOf(row) && <button type="button" className="tr-play" aria-label={`Reproducir ${row.name}`}
                     onClick={() => onOpenExercise?.(catalogueById.get(row.exerciseId) || { id: row.exerciseId || row.id, n: row.name, gif: row.video, custom: true })}>▶</button>}
+                  <button type="button" className="tr-play" title="Buscar alternativas" aria-label={`Buscar alternativas para ${row.name || 'este ejercicio'}`}
+                    aria-haspopup="dialog" onClick={() => browseCatalogue(row)}><Icon name="swap" /></button>
                   <select className="tr-kind-select" data-field="kind" aria-label={`Tipo de ejercicio · ${row.name}`} value={row.kind}
                     onChange={event => editRow(index, current => withExerciseKind(current, event.target.value))}>
                     {Object.entries(EXERCISE_KINDS).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
@@ -480,6 +509,9 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
                 onFocus={() => { if (query.trim()) setClosed(false) }}
                 onInput={event => { setQuery(event.currentTarget.value); setClosed(false); setActiveMatch(-1) }}
                 onKeyDown={onSmartKeyDown} onPaste={onPaste} autoComplete="off" />
+              <button type="button" className="tr-catalogue-button" aria-haspopup="dialog" onClick={() => browseCatalogue()}>
+                <Icon name="magnifier" />Buscar en la biblioteca
+              </button>
               <ExerciseAutocomplete exercises={catalogue} query={query} open={!!query.trim() && !closed} activeIndex={activeMatch} onActiveIndex={setActiveMatch}
                 onSelect={addCatalogue} onFastSave={addFast} onComplete={addDetailed} />
             </td>

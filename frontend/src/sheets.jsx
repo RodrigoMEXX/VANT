@@ -2003,15 +2003,15 @@ function usageMap(st) {
 }
 // The swap pickers' own scope (#473): exercises sharing the swapped exercise's target muscle.
 const SAME = '≈'
-function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCoach }) {
+function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCoach, initialQuery = '', allEquipment = false }) {
   const st = useStore(s => s.S)
-  const isSwap = !!like || title === t('Swap exercise') || title === t('Replace exercise') || title === 'Swap exercise' || title === 'Replace exercise'
+  const isSwap = !!like || actionIcon === 'swap' || title === t('Swap exercise') || title === t('Replace exercise') || title === 'Swap exercise' || title === 'Replace exercise'
   const quickIcon = actionIcon || (isSwap ? 'swap' : 'plus')
   const quickLabel = e => isSwap
     ? (title ? `${title}: ${exerciseNameText(e)}` : `${t('Swap exercise')}: ${exerciseNameText(e)}`)
     : t('Add “{0}”', exerciseNameText(e))
   const usage = usageMap(st)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(initialQuery)
   const backupList = (Array.isArray(backups) ? backups : []).map(id => EXIDX[id]).filter(Boolean)
   // What a swap is away from: the picker opens on what trains the same muscle, if anything you
   // can use does, and "All" is one tap back to everything. Suggested substitutes (#674) lead
@@ -2021,12 +2021,12 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
   const likeTg = swapMuscleOf(likeEx) && sameMuscleFirst(allExercises(st), likeEx).length ? swapMuscleOf(likeEx) : ''
   const [bp, setBp] = useState(() => {
     if (!likeTg) return ''
-    const prof = activeProfile(st)
+    const prof = allEquipment ? null : activeProfile(st)
     return sameMuscleFirst(allExercises(st), likeEx).some(e => !prof || exAvailable(st, e)) ? SAME : ''
   })                                        // '' = all, '★' = chosen, '☆' = favourites, '≈' = same muscle, else a body part
   const [eq, setEq] = useState('')          // '' = any equipment
   const [cat, setCat] = useState('')        // '' = any type
-  const [showAll, setShowAll] = useState(false)
+  const [showAll, setShowAll] = useState(allEquipment)
   // The gym a swap's list is filtered for (#674): null follows the active gym from Settings, ''
   // is all equipment, else a profile's id. Picking one here only filters this list. Switching
   // the gym for real stays in Settings, so a swap at a friend's gym never changes what your
@@ -2190,7 +2190,7 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
 // train the same muscle, same equipment first (#473), with suggested substitutes on top and a gym
 // choice that filters only this list (#674).
 // `backups`: the slot's planned substitutes (lib/routine-backups.js), listed first in a swap.
-export const exercisePicker = (onPick, { title, like, actionIcon, backups, askCoach } = {}) => ui().openSheet(close => <ExercisePicker onPick={onPick} title={title} like={like} actionIcon={actionIcon} backups={backups} askCoach={askCoach} close={close} />)
+export const exercisePicker = (onPick, options = {}) => ui().openSheet(close => <ExercisePicker {...options} onPick={onPick} close={close} />)
 
 /** Start a safe swap for one exact active-workout occurrence. */
 // `opts.askCoach`: offered at the top of the picker when the Coach can answer (#1003).

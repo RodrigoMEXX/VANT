@@ -4707,6 +4707,7 @@ export default {
   "Sticker": "Sticker",
   "Accent": "Acento",
   "Logo": "Logo",
+  "Logo color": "Color del logo",
   "Portrait 4:5": "Vertical 4:5",
   "Choose photo": "Elegir foto",
   "Take photo": "Hacer foto",

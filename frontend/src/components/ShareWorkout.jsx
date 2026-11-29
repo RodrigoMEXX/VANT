@@ -34,6 +34,7 @@ const toast = m => useUI.getState().toast(m)
 
 // The template, size and look last used, per device. A sticker person keeps making stickers.
 const PREF = 'og_share_workout'
+const LOGO_INKS = ['auto', 'white', 'black']
 // A colour pick: a preset's id or a custom #rrggbb (customPalette in lib/share-card.js).
 const colorPick = (v, presets) => (presets.includes(v) || (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) ? v : 'auto')
 export function readSharePref() {
@@ -43,9 +44,10 @@ export function readSharePref() {
       template: SHARE_TEMPLATES.includes(v.template) ? v.template : 'classic',
       format: SHARE_FORMAT_IDS.includes(v.format) ? v.format : 'story',
       look: SHARE_LOOKS.includes(v.look) ? v.look : 'dark',
+      logoInk: LOGO_INKS.includes(v.logoInk) ? v.logoInk : 'auto',
       bg: colorPick(v.bg, SHARE_BG_PRESETS), ink: colorPick(v.ink, SHARE_INK_PRESETS), hi: colorPick(v.hi, SHARE_HI_PRESETS),
     }
-  } catch (e) { return { template: 'classic', format: 'story', look: 'dark', bg: 'auto', ink: 'auto', hi: 'auto' } }
+  } catch (e) { return { template: 'classic', format: 'story', look: 'dark', bg: 'auto', ink: 'auto', hi: 'auto', logoInk: 'auto' } }
 }
 
 // The swatches of one colour row: what each preset is called and what it shows.
@@ -184,6 +186,7 @@ export default function ShareWorkout({ w, close }) {
     drawShareCard(ctx, layout, paletteOf(pref, currentAccent()), {
       map: shape ? { body: shape, levels: model.levels } : null,
       photo: photo && pref.template === 'photo' ? { ...photo, pan } : null,
+      logoInk: pref.logoInk,
     })
     return layout
   }
@@ -344,8 +347,7 @@ export default function ShareWorkout({ w, close }) {
         options={[{ value: 'dark', icon: 'moon', label: t('Dark') }, { value: 'light', icon: 'sun', label: t('Light') }, { value: 'accent', label: t('Accent') }]} />}
     </div>
 
-    {/* Colours of one's own (TestFlight 11-08). The background only where the card has paper of
-        its own; the logo always keeps the brand, on its badge where the paper is not its own. */}
+    {/* The background control only belongs to templates with a page behind the text. */}
     <div className="sharew-colors">
       {(pref.template === 'classic' || pref.template === 'lifts') && <ColorRow title={t('Background')} value={pref.bg} presets={SHARE_BG_PRESETS} labels={SWATCH_LABEL} named={BG_NAMED} acc={acc} onPick={bg => set({ bg })} />}
       <ColorRow title={t('Text')} value={pref.ink} presets={SHARE_INK_PRESETS} labels={INK_LABEL} named={INK_NAMED} acc={acc} onPick={ink => set({ ink })} />
@@ -363,6 +365,11 @@ export default function ShareWorkout({ w, close }) {
         </button>
       })}
     </div>
+    {show.logo && <div>
+      <div className="small muted sharew-h" id="sharew-logo-color">{t('Logo color')}</div>
+      <Segmented ariaLabelledby="sharew-logo-color" value={pref.logoInk} onChange={logoInk => set({ logoInk })}
+        options={[{ value: 'auto', label: t('Auto') }, { value: 'white', label: t('White') }, { value: 'black', label: t('Black') }]} />
+    </div>}
     {/* Honest about what fits together (TestFlight 11-08): what is on but left out is named. */}
     <p className={'small sharew-hint sharew-fit' + (cutIds.length ? ' warn' : ' muted')} aria-live="polite">
       {cutIds.length
@@ -378,13 +385,13 @@ export default function ShareWorkout({ w, close }) {
 }
 
 // Kept for a test that wants a picture without the sheet: the card for a template as a PNG blob.
-export async function shareCardPng(model, { template, format, look, show, photo = null, body = null, acc = '#a3e635', bg = 'auto', ink = 'auto', hi = 'auto' }) {
+export async function shareCardPng(model, { template, format, look, show, photo = null, body = null, acc = '#a3e635', bg = 'auto', ink = 'auto', hi = 'auto', logoInk = 'auto' }) {
   const probe = makeCanvas(1, 1, CARD_FONT)
   if (!probe) return null
   const shape = body && model.levels ? body : null
   const layout = layoutShareCard(model, { template, format, show, measure: probe.measure, rtl: isRtl(), map: shape ? { aspect: viewAspect(shape.front) } : null, photo: !!photo })
   const c = makeCanvas(layout.width, layout.height, CARD_FONT)
   if (!c) return null
-  drawShareCard(c.ctx, layout, paletteOf({ template, look, bg, ink, hi }, acc), { map: shape ? { body: shape, levels: model.levels } : null, photo })
+  drawShareCard(c.ctx, layout, paletteOf({ template, look, bg, ink, hi }, acc), { map: shape ? { body: shape, levels: model.levels } : null, photo: template === 'photo' ? photo : null, logoInk })
   return toPng(c.canvas)
 }

@@ -166,6 +166,7 @@
 .tr-pending-badge { display: inline-block; flex: none; margin: 0; padding: 2px 7px; border-radius: 999px; background: rgba(255, 149, 0, .18); background: color-mix(in srgb, var(--orange, #ff9500) 18%, transparent); color: var(--orange, #b45309); font-size: 11px; white-space: nowrap; }
 .tr-play { position: static; width: 30px; height: 30px; flex: none; border: 1px solid var(--line); border-radius: 50%; background: var(--bg); color: var(--text); }
 .tr-smart-cell { position: relative; }
+.tr-catalogue-button { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 0 9px; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
 .tr-exercise-autocomplete { position: relative; z-index: 20; width: min(420px, calc(100vw - 72px)); margin-top: 6px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 12px 35px rgba(0, 0, 0, .22); box-shadow: 0 12px 35px color-mix(in srgb, #000 22%, transparent); }
 .tr-exercise-autocomplete>button { display: grid; width: 100%; gap: 2px; padding: 11px 12px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; }
 .tr-exercise-autocomplete>button[aria-selected="true"] { background: var(--acc-soft); }
@@ -270,6 +271,7 @@
   .tr-exercise-grid td[data-inactive] { display: none; }
   .tr-exercise-grid td:first-child, .tr-exercise-grid .tr-exercise-note { grid-column: 1 / -1; }
   .tr-exercise-grid .tr-exercise-name-cell { display: block; }
+  .tr-exercise-name-line { flex-wrap: wrap; }
   .tr-exercise-grid .tr-exercise-name-cell::before { display: none; }
   .tr-exercise-grid [data-smart-row="true"] td:not(:first-child) { display: none; }
   .tr-exercise-autocomplete { width: 100%; min-width: 0; }

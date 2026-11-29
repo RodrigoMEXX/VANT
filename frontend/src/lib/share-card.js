@@ -20,7 +20,7 @@ import { fmtDur, fmtNum, fmtVol, capWords } from './format.js'
 import { t, tn, exerciseNameClass } from './i18n-core.js'
 import { parseColor, mixColor, roundRect, BRAND, accTextOnLight } from './card-draw.js'
 import { isoRun } from './bidi.js'
-import { drawVantShareBrand } from './vant-share-brand.js'
+import { drawVantShareBrand, vantShareSymbolBox } from './vant-share-brand.js'
 import { workoutCardModel, wrapText, fitSize, mapColors, drawView, drawIcon, TROPHY, FLAME, FLAME_COLOR, CARD_FONT } from './workout-card.js'
 
 export const SHARE_TEMPLATES = ['classic', 'photo', 'lifts', 'sticker']
@@ -179,16 +179,16 @@ export function shadeFor(data) {
 
 /* ---------------------------------------------------------------- colours -- */
 
+const linear = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }
+const rgbLuminance = (r, g, b) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
 const lum = c => {
   const p = parseColor(c)
-  if (!p) return 0
-  const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }
-  return 0.2126 * f(p[0]) + 0.7152 * f(p[1]) + 0.0722 * f(p[2])
+  return p ? rgbLuminance(p[0], p[1], p[2]) : 0
 }
 const rgba = (c, a) => { const p = parseColor(c) || [0, 0, 0]; return `rgba(${p[0]}, ${p[1]}, ${p[2]}, ${a})` }
 
 /**
- * The colours for a template and a look. A photo is always white type on the darkened photo. A
+ * The colours for a template and a look. The photo's contrast is resolved when it is drawn. A
  * sticker has no background at all: white type (dark look), black (light) or the accent. The
  * accent look paints the page in the accent and picks black or white type for it.
  */
@@ -212,8 +212,8 @@ export function sharePalette(template, look, acc = BRAND.green) {
 }
 
 // The colours one can pick in the sheet (TestFlight 11-08: "a different colour as background or
-// keep it see-through, same for other parts of the card"). 'auto' is the look's own; 'clear' a
-// See-through backgrounds export as PNG with alpha. The VANT lockup has its own dark badge.
+// keep it see-through, same for other parts of the card"). 'auto' is the look's own; 'clear'
+// exports with alpha. The VANT symbol is always drawn without a background of its own.
 export const SHARE_BG_PRESETS = ['auto', 'brand', 'black', 'white', 'accent', 'clear']
 export const SHARE_INK_PRESETS = ['auto', 'white', 'black', 'brand']
 export const SHARE_HI_PRESETS = ['auto', 'brand', 'white', 'black']
@@ -260,6 +260,7 @@ export function customPalette(base, { template = 'classic', bg = 'auto', ink = '
     }
   }
   const k = pickedColor(ink, INK_NAMED, acc)
+  if (template === 'photo' && k) out.photoInkOverride = true
   if (k) {
     Object.assign(out, { label: k, label2: rgba(k, 0.78), sep: rgba(k, 0.22) })
     if (own && out.bg) out.tile = rgba(k, 0.12)
@@ -560,8 +561,7 @@ export function joinLines(names, width, measure, max) {
 // Photo: everything at the bottom on the darkened photo, the top left to the picture. What is
 // switched on has to fit between the safe areas: when it does not, the list goes to one line, the
 // map gets smaller, then whatever still does not fit is left out and named in `left` (the sheet
-// says so). The logo is last, on its dark badge, with nothing under or over it (TestFlight 11-08:
-// a line ran over it, and on a photo it read as see-through).
+// says so). The logo is last and keeps its own space at the foot of the card.
 export const PHOTO_BRAND_H = 86
 function photoLayout(ctx, items, F, height) {
   const { model, show, small } = ctx
@@ -627,7 +627,6 @@ function photoLayout(ctx, items, F, height) {
     y += lh(listSize) + gap * 0.6
   }
   if (plan.streak) y = streakLine(ctx, items, y, small ? 32 : 36)
-  // The badge's top sits 42 px over the baseline and its foot 16 under it (size 36).
   if (show.logo) items.push({ kind: 'brand', x: PAD, y: Math.min(height - 20, y + 54), size: small ? 32 : 36 })
   return { width: ctx.width, height, rtl: ctx.rtl, transparent: false, items, left }
 }
@@ -664,12 +663,47 @@ function stickerLayout(ctx) {
 
 /* ---------------------------------------------------------------- drawing -- */
 
+// White and black have equal contrast against this relative luminance.
+const MONO_MID = Math.sqrt(0.05 * 1.05) - 0.05
+const monochromeInk = luminance => luminance > MONO_MID ? '#000000' : '#ffffff'
+
+function photoLuminance(ctx, box) {
+  try {
+    const { data } = ctx.getImageData(Math.floor(box.x), Math.floor(box.y), Math.ceil(box.w), Math.ceil(box.h))
+    let sum = 0, count = 0
+    for (let i = 0; i + 3 < data.length; i += 16) {
+      if (data[i + 3] < 128) continue
+      sum += rgbLuminance(data[i], data[i + 1], data[i + 2])
+      count++
+    }
+    return count ? sum / count : null
+  } catch {
+    // Use the card's ink if the canvas can't be read.
+    return null
+  }
+}
+
+function symbolInk(ctx, box, colors, photo, choice) {
+  if (choice === 'white') return '#ffffff'
+  if (choice === 'black') return '#000000'
+  const sampled = photo?.image ? photoLuminance(ctx, box) : null
+  if (sampled != null) return monochromeInk(sampled)
+  if (colors.bg && !photo?.image) return monochromeInk(lum(colors.bg))
+  return lum(colors.label) > MONO_MID ? '#ffffff' : '#000000'
+}
+
 /**
  * Paint a layout. `colors` from sharePalette; `map` { body, levels } as for drawWorkoutCard;
  * `photo` { image, width, height, pan, shade } with a decoded bitmap of the owner's own photo.
  */
-export function drawShareCard(ctx, layout, colors, { map = null, photo = null, family = CARD_FONT } = {}) {
+export function drawShareCard(ctx, layout, palette, { map = null, photo = null, family = CARD_FONT, logoInk = 'auto' } = {}) {
   const { width, height, items } = layout
+  // Photo shade was measured from the lower half when it was decoded. Allow a light scrim
+  // with dark text on bright photos so the photo does not have to be darkened to show the stats.
+  const darkInk = !!photo?.image && (palette.photoInkOverride ? lum(palette.label) <= MONO_MID : (photo.shade ?? 0.7) >= 0.78)
+  const colors = darkInk && !palette.photoInkOverride
+    ? { ...palette, label: '#000000', label2: 'rgba(0, 0, 0, 0.78)', surface: '#ffffff', accText: accTextOnLight(palette.acc) }
+    : palette
   const shades = mapColors({ label: colors.label, surface: colors.surface || colors.bg || '#000000', acc: colors.onAccent ? colors.label : colors.acc })
   ctx.textBaseline = 'alphabetic'
   if (layout.transparent || !colors.bg) ctx.clearRect(0, 0, width, height)
@@ -706,9 +740,10 @@ export function drawShareCard(ctx, layout, colors, { map = null, photo = null, f
       case 'shade': {
         const k = photo?.image ? (photo.shade ?? 0.7) : 0.6
         const g = ctx.createLinearGradient(0, item.y0, 0, item.y1)
-        g.addColorStop(0, 'rgba(0, 0, 0, 0)')
-        g.addColorStop(0.35, `rgba(0, 0, 0, ${(0.45 * k).toFixed(3)})`)
-        g.addColorStop(1, `rgba(0, 0, 0, ${(0.62 + 0.3 * k).toFixed(3)})`)
+        const tint = darkInk ? '255, 255, 255' : '0, 0, 0'
+        g.addColorStop(0, `rgba(${tint}, 0)`)
+        g.addColorStop(0.35, `rgba(${tint}, ${(0.45 * k).toFixed(3)})`)
+        g.addColorStop(1, `rgba(${tint}, ${(0.62 + 0.3 * k).toFixed(3)})`)
         ctx.fillStyle = g
         ctx.fillRect(0, item.y0, width, item.y1 - item.y0)
         // A light scrim at the top too, so the logo of the app it is posted in stays readable.
@@ -747,10 +782,11 @@ export function drawShareCard(ctx, layout, colors, { map = null, photo = null, f
       case 'flame':
         withShadow(ctx, colors, () => drawIcon(ctx, FLAME, { ...item, color: colors.onAccent ? colors.label : FLAME_COLOR, fill: true }))
         break
-      case 'brand':
-        // The badge is solid: no sticker shadow under the lockup, it would read as a smudge.
-        drawVantShareBrand(ctx, item)
+      case 'brand': {
+        const box = vantShareSymbolBox(item)
+        drawVantShareBrand(ctx, box, symbolInk(ctx, box, colors, photo, logoInk))
         break
+      }
       default:
         withShadow(ctx, colors, () => paintText(ctx, item, colors, !!layout.rtl, family))
     }

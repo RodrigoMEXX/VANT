@@ -2,7 +2,7 @@
 // pick, and "On the card" being honest about what fits together.
 import { describe, expect, it, vi } from 'vitest'
 import { shareCardModel, layoutShareCard, shownElements, sharePalette, customPalette, drawShareCard, SHARE_FORMAT_IDS } from './share-card.js'
-import { vantShareBadgeBox } from './vant-share-brand.js'
+import { vantShareSymbolBox } from './vant-share-brand.js'
 
 const measure = (text, weight, size) => String(text).length * size * 0.5
 const S = (w, r) => ({ w, r, done: true })
@@ -23,10 +23,10 @@ function boxOf(it) {
 
 describe('the logo on a photo card', () => {
   for (const format of SHARE_FORMAT_IDS) {
-    it(`${format}: sits on its badge and nothing overlaps it, everything switched on`, () => {
+    it(`${format}: keeps clear of the other elements, everything switched on`, () => {
       const L = layoutShareCard(model(8), { template: 'photo', format, show: shownElements(), measure, map: { aspect: 1.76 }, photo: true })
       const brand = L.items.find(i => i.kind === 'brand')
-      const b = vantShareBadgeBox(brand.x, brand.y, brand.size)
+      const b = vantShareSymbolBox(brand)
       expect(b.y).toBeGreaterThanOrEqual(0)
       expect(b.y + b.h).toBeLessThanOrEqual(L.height)
       for (const it of L.items) {
@@ -36,21 +36,53 @@ describe('the logo on a photo card', () => {
       }
     })
   }
-  it('the badge is painted solid in the brand ink, never left out on a photo', () => {
+  it.each([
+    ['auto', 245, '#000000'],
+    ['auto', 17, '#ffffff'],
+    ['white', 245, '#ffffff'],
+    ['black', 17, '#000000'],
+  ])('renders only the symbol with %s ink over a photo at brightness %i', (logoInk, tone, expected) => {
     const L = layoutShareCard(model(2, {}, true), { template: 'photo', format: 'story', show: shownElements(), measure, photo: true })
     const fills = []
-    const labels = []
     const ctx = new Proxy({}, {
-      get: (o, k) => (k in o ? o[k] : k === 'fillText' ? text => labels.push(text) : k === 'measureText' ? () => ({ width: 100 }) : k.startsWith('create') ? () => ({ addColorStop() {} }) : () => {}),
-      set: (o, k, v) => { if (k === 'fillStyle') fills.push(v); o[k] = v; return true },
+      get: (o, k) => {
+        if (k in o) return o[k]
+        if (k === 'fill') return p => fills.push({ path: p, color: o.fillStyle })
+        if (k === 'getImageData') return () => ({ data: [tone, tone, tone, 255] })
+        if (k.startsWith('create')) return () => ({ addColorStop() {} })
+        return () => {}
+      },
     })
     class BrandPath { constructor(path) { this.path = path } }
     vi.stubGlobal('Path2D', BrandPath)
     try {
-      drawShareCard(ctx, L, sharePalette('photo', 'dark'), {})
-      expect(labels.join(' ')).not.toMatch(/open.?gym|opengym\.ch/i)
-      expect(fills).toContain('#1FD1C2')
-      expect(fills).toContain('#0E0F12')
+      drawShareCard(ctx, L, sharePalette('photo', 'dark'), { logoInk, photo: { image: {}, width: 1080, height: 1920 } })
+      expect(fills).toHaveLength(1)
+      expect(fills[0]).toMatchObject({ color: expected, path: expect.any(BrandPath) })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('lays black on a light page and keeps sticker backgrounds transparent', () => {
+    const show = Object.fromEntries(Object.keys(shownElements()).map(id => [id, id === 'logo']))
+    const calls = []
+    const ctx = new Proxy({}, {
+      get: (o, k) => k in o ? o[k] : k === 'fill' ? path => calls.push(['fill', o.fillStyle, path])
+        : k.startsWith('create') ? () => ({ addColorStop() {} }) : (...args) => calls.push([k, ...args]),
+    })
+    vi.stubGlobal('Path2D', class {})
+    try {
+      const light = layoutShareCard(model(), { template: 'classic', format: 'square', show, measure })
+      drawShareCard(ctx, light, sharePalette('classic', 'light'))
+      expect(calls.filter(([name, , path]) => name === 'fill' && path)).toEqual([['fill', '#000000', expect.anything()]])
+      calls.length = 0
+
+      const sticker = layoutShareCard(model(), { template: 'sticker', format: 'story', show, measure })
+      drawShareCard(ctx, sticker, sharePalette('sticker', 'dark'))
+      expect(calls.some(([name]) => name === 'clearRect')).toBe(true)
+      expect(calls.some(([name]) => name === 'fillRect')).toBe(false)
+      expect(calls.filter(([name, , path]) => name === 'fill' && path)).toEqual([['fill', '#ffffff', expect.anything()]])
     } finally {
       vi.unstubAllGlobals()
     }
@@ -79,7 +111,7 @@ describe('what fits on the card', () => {
 
 describe('colours of ones own', () => {
   const base = sharePalette('classic', 'dark', '#30d158')
-  it('see-through has no background and the logo goes on its badge', () => {
+  it('see-through has no background', () => {
     const p = customPalette(base, { template: 'classic', bg: 'clear' }, '#30d158')
     expect(p.bg).toBeNull()
     expect(p.clear).toBe(true)

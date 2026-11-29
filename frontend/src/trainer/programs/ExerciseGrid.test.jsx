@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { compileTrainerProgram } from '../../../../api/trainers/program-compile.js'
+import { EXDB } from '../../lib/exercises.js'
+import { exerciseNameText } from '../../lib/format.js'
+import { DEF, useStore } from '../../store/useStore.js'
+import { useUI } from '../../store/useUI.js'
 import ExerciseGrid from './ExerciseGrid.jsx'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -20,6 +24,21 @@ const input = (element, value) => act(() => {
   element.dispatchEvent(new Event('input', { bubbles: true }))
 })
 const clickText = (host, text) => act(() => [...host.querySelectorAll('button')].find(button => button.textContent.includes(text)).click())
+
+function renderPicker() {
+  const sheet = useUI.getState().sheets.at(-1)
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  mounted.push(root)
+  act(() => root.render(sheet.render(() => useUI.getState().closeSheet(sheet.id))))
+  return host
+}
+
+beforeEach(() => {
+  useUI.setState({ sheets: [] })
+  useStore.setState({ S: structuredClone(DEF), user: null })
+})
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -72,5 +91,38 @@ describe('ExerciseGrid reusable creation', () => {
       n: 'Jump special', custom: true, bp: 'legs', eq: 'box', gif: 'https://media.example/jump.mp4',
     })])
     expect(bundle.routines[0].ex[0].id).not.toBe('custom-native')
+  })
+})
+
+describe('ExerciseGrid shared catalogue', () => {
+  it('uses the exercise picker filters together to add a catalogue exercise', () => {
+    const onChange = vi.fn()
+    const host = render({ onChange, catalogue: EXDB })
+    clickText(host, 'Buscar en la biblioteca')
+    const picker = renderPicker()
+    clickText(picker, 'stretching')
+    clickText(picker, 'body weight')
+    const add = picker.querySelector('button[aria-label^="Add “"]')
+    const picked = EXDB.find(exercise => add.getAttribute('aria-label') === `Add “${exerciseNameText(exercise)}”`)
+    expect(picked).toMatchObject({ cat: 'stretching', eq: 'body weight' })
+    act(() => add.click())
+    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ exerciseId: picked.id, name: picked.n })])
+    expect(useUI.getState().sheets).toHaveLength(0)
+  })
+
+  it('opens the same-muscle picker and replaces the exercise without rewriting its dose', () => {
+    const onChange = vi.fn()
+    const row = { id: 'slot', exerciseId: '0025', name: 'Bench press', kind: 'strength', sets: 3, reps: 6, load: 50, note: 'Pause', pending: true }
+    const host = render({ onChange, catalogue: EXDB, exercises: [row] })
+    act(() => host.querySelector('[aria-label="Buscar alternativas para Bench press"]').click())
+    const picker = renderPicker()
+    const sameMuscle = [...picker.querySelectorAll('.chips button')].find(button => button.textContent.includes('Same muscle:'))
+    expect(sameMuscle?.classList.contains('on')).toBe(true)
+    const replace = picker.querySelector('button[aria-label^="Buscar alternativas:"]')
+    act(() => replace.click())
+    const [next] = onChange.mock.calls.at(-1)[0]
+    expect(next).toMatchObject({ id: 'slot', kind: 'strength', sets: 3, reps: 6, load: 50, note: 'Pause' })
+    expect(next.exerciseId).not.toBe(row.exerciseId)
+    expect(next).not.toHaveProperty('pending')
   })
 })

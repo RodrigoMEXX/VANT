@@ -51,6 +51,16 @@ describe('ShareWorkout', () => {
     expect(button(el, 'Heart rate')).toBeFalsy()   // nothing measured, nothing to switch
   })
 
+  it('defaults to automatic logo contrast and remembers an explicit monochrome choice', () => {
+    const el = render()
+    expect(readSharePref().logoInk).toBe('auto')
+    const options = el.querySelector('[aria-labelledby="sharew-logo-color"]')
+    act(() => button(options, 'Black').click())
+    expect(readSharePref().logoInk).toBe('black')
+    act(() => button(el, 'Logo').click())
+    expect(el.querySelector('[aria-labelledby="sharew-logo-color"]')).toBeNull()
+  })
+
   it('offers the workout photos and the gallery, nothing else', () => {
     const el = render()
     act(() => button(el, 'Photo').click())
