@@ -1862,17 +1862,15 @@ export const useStore = create((set, get) => {
         if (other && MOBILE) nativePersist(true)
         // The server answers /api/config with a `coach` key only to a session — the block, or
         // null on an instance that has no Coach. So a copy with no key at all is one fetched
-        // before this sign-in (boot's, or the login screen asking for invite_only), and every
-        // Coach entry point would stay hidden until the next reload. Ask again, unawaited:
-        // nothing on this path waits for the answer. A copy that has the key was made for a
-        // session and is already the right answer, Coach or no Coach.
+        // before this sign-in and cannot describe the new account's role.
       } else { rejoined = false; adoptHold = false; localStorage.removeItem('gym_user') }
       const uid = u?.id ?? null
       if (uid !== was) {
+        const previousConfig = get().config
         const pendingConfig = configFetch
         set({ user: u, config: null, supervisedLive: undefined, supervisedCached: cachedSupervised(serverBase(), uid) })
         newSession()
-        if (u) {
+        if (u && (previousConfig || pendingConfig)) {
           if (pendingConfig) pendingConfig.then(() => { if (get().user?.id === uid) get().refreshConfig() })
           else get().refreshConfig()
         }
