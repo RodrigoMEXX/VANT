@@ -394,8 +394,15 @@ export default function FocusView({
             : <Stepper label={t('Reps')} ariaLabel="reps" value={set.r || 0} step={1} decimal={false} disabled={readOnly}
             onChange={value => onField(setIdx, 'r', value)} />}</>}
         </>}
-        {entry.target?.trackRepTime && !isWarmupRow(set) && <RepTimeFields count={set.targetReps} metres={set.m}
-          values={set.repTimes} disabled={readOnly} onChange={value => onField(setIdx, 'repTimes', value.length ? value : null)} />}
+        {!isWarmupRow(set) && ['running', 'sprint'].includes(entry.target?.prescriptionKind)
+          ? <div className="focus-interval-row">
+              <span>{t('Repetition completed')}</span>
+              {entry.target?.trackRepTime && set.done && <RepTimeFields count={set.targetReps} metres={set.m}
+                kind={entry.target.prescriptionKind} checked values={set.repTimes}
+                onChange={value => onField(setIdx, 'repTimes', value.length ? value : null)} />}
+            </div>
+          : entry.target?.trackRepTime && !isWarmupRow(set) && <RepTimeFields count={set.targetReps} metres={set.m}
+            values={set.repTimes} disabled={readOnly} onChange={value => onField(setIdx, 'repTimes', value.length ? value : null)} />}
         <div className="focus-extras">
           {drops.map((drop, index) => <div className="focus-extra" key={`drop-${index}`}>
             <span>{t('Drop {0}', index + 1)}</span>

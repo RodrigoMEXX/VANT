@@ -1,5 +1,11 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Repetition completed": "Repetición completada",
+  "Check the circle to record the time": "Marca el círculo para registrar el tiempo",
+  "Time for {0}": "Tiempo para {0}",
+  "hh:mm:ss.ms": "hh:mm:ss.cc",
+  "ss.ms": "ss.cc",
+
   "Your coach has not assigned a programme yet.": "Tu coach todavía no te ha asignado un programa.",
   "No workouts scheduled this week.": "No hay entrenamientos programados esta semana.",
   "Schedule requests": "Solicitudes de cambio de fecha",

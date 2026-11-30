@@ -920,7 +920,31 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   // The set's colour tag: its shape in its colour, beside the number; said with the number.
   const tagMark = s => { const tag = setTagOf(s); return tag ? <span className="settag" style={{ '--tag': tag.color }} aria-hidden="true">{tag.shape}</span> : null }
   const failSay = (s, label) => { const tag = setTagOf(s); const l = isFailureSet(s) ? label + ', ' + t('Taken to failure') : label; return tag ? l + ', ' + setTagName(tag.id) : l }
-  const plainRow = (s, i) => (
+  const intervalKind = cfg.prescriptionKind
+  const intervalRow = (s, i) => {
+    const label = t('Repetition completed')
+    const timing = !!cfg.trackRepTime
+    const startTiming = () => {
+      if (s.done) {
+        onToggle(i)
+        return
+      }
+      onToggle(i)
+      if (timing && !s.done) setTimeout(() => document.querySelector('.rep-time-input input:not(:disabled)')?.focus(), 0)
+    }
+    return <div ref={el => onSetRowRef?.(i, el)} className={'setrow interval-setrow' + (s.done ? ' done' : '')}
+      aria-current={activeSupersetSet === i ? 'step' : undefined}>
+      <span className="n" aria-hidden="true">{setNumOf(s, i)}</span>
+      <span className="interval-complete-label">{label}</span>
+      {timing && s.done && <div className="interval-time-fields"><RepTimeFields count={s.targetReps} metres={s.m}
+        kind={intervalKind} checked values={s.repTimes}
+        onChange={value => onField(i, 'repTimes', value.length ? value : null)} /></div>}
+      <Check checked={s.done} tour="tick" label={doneSay(s, i)} onChange={startTiming} />
+    </div>
+  }
+  const plainRow = (s, i) => {
+    if (!warm && ['running', 'sprint'].includes(cfg.prescriptionKind)) return intervalRow(s, i)
+    return (
     <div ref={el => onSetRowRef?.(i, el)} data-tour="set" aria-current={activeSupersetSet === i ? 'step' : undefined}
       className={'setrow' + (s.done ? ' done' : '') + (col3 ? ' eff3' : '') + (timed ? ' timed' : '')}>
       <button type="button" className="n" aria-label={inEx(trendSay(i, failSay(s, setSay(s, i))))} aria-describedby={optsId} title={t('More')} onClick={() => openSetMenu(s, i)}>{setNumOf(s, i)}{failMark(s)}{tagMark(s)}{trendMark(i)}</button>
@@ -937,7 +961,8 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
         onClick={() => onStartTimed(i)}><Icon name="play" /></button>}
       <Check checked={s.done} tour="tick" label={doneSay(s, i)} onChange={() => onToggle(i)} />
     </div>
-  )
+    )
+  }
   // Swipe on sets (v1.3.11, Settings → Workout): a set row swiped toward the start of the line is
   // removed with an Undo, toward the end copied below itself. Off, the row is the plain row it
   // was, and the Cards swipe works from it again. The row closes whenever its exercise's rows
@@ -1084,8 +1109,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
             </div>
           ) : pairHead ? <>{plainRow(s, i)}{plainRow(entry.sets[i + 1], i + 1)}</> : plainRow(s, i))}
           {doseDetails && <div className="small dim planline">{doseDetails}</div>}
-          {!warm && !pairTail && cfg.trackRepTime && <RepTimeFields count={s.targetReps} metres={s.m}
-            values={s.repTimes} onChange={value => onField(i, 'repTimes', value.length ? value : null)} />}
+
           {/* Cardio's "how hard it felt", on the row instead of only in the set menu (Q5). Its own
               line under the inputs, so a narrow phone keeps all three columns. */}
           {!pairTail && cardio && effortOn && !isWarmupRow(s) && <div className="cardio-eff-line">
