@@ -4711,3 +4711,14 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 
 /* Add set / Warm-up / Remove: 44px tall, the leading glyph on the card's content edge; wrapped siblings share the same edge */
 .wk-add{min-height:44px;margin-inline-start:-14px}
+
+/* A single compact row for the prescribed running interval. */
+.setrow.interval-setrow{display:flex;gap:6px;align-items:center}
+.interval-setrow .n{flex:none}
+.interval-complete-label{flex:1;min-width:0}
+.interval-time-fields{flex:none;max-width:none}
+.interval-time-fields .rep-time-row{gap:0}
+.interval-time-fields .rep-time-input{display:flex;gap:4px}
+.interval-time-fields .rep-time-input input{width:8em;min-width:8em;text-align:center}
+.interval-time-fields .rep-time-save{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:44px;color:#001a1a;background:#40c3d2}
+.interval-setrow .chk{flex:none}
