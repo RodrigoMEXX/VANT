@@ -1,5 +1,5 @@
 import { t } from '../lib/i18n.js'
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const parseTime = (raw, kind) => {
   const value = String(raw || '').trim()
@@ -32,26 +32,35 @@ const formatTime = (seconds, kind) => {
 export default function RepTimeFields({ count, metres, values = [], onChange, disabled, kind = 'running', checked = false }) {
   const reps = Math.max(1, Math.min(999, Math.round(Number(count) || 1)))
   const inputRefs = useRef([])
+  const [drafts, setDrafts] = useState({})
   const sprint = kind === 'sprint'
+  useEffect(() => { setDrafts({}) }, [values, kind, checked])
   return <div className={'rep-time-fields' + (checked ? ' rep-time-checked' : '')} role="group" aria-label={t('Time per repetition')}>
     {Array.from({ length: reps }, (_, index) => {
       const label = sprint ? t('Rep {0}', index + 1) : t('Rep {0} · {1} m', index + 1, metres || '–')
       const display = formatTime(values[index], kind)
+      const draft = drafts[index] ?? display
+      const save = () => {
+        const parsed = parseTime(draft, kind)
+        if (parsed == null) {
+          setDrafts(current => ({ ...current, [index]: display }))
+          return
+        }
+        const next = Array.from(values)
+        next[index] = parsed
+        onChange(next)
+        setDrafts(current => { const updated = { ...current }; delete updated[index]; return updated })
+      }
       return <div className="rep-time-row" key={index}>
         <span className="rep-time-label">{label}</span>
         {checked ? <label className="rep-time-input">
           <input ref={el => { inputRefs.current[index] = el }} type="text" inputMode="decimal"
             autoComplete="off" placeholder={sprint ? '00.00' : '00:00:00.00'}
-            aria-label={t('Time for {0}', label)} value={display} disabled={disabled}
-            onChange={event => {
-              const next = Array.from(values)
-              const parsed = parseTime(event.target.value, kind)
-              if (parsed != null) next[index] = parsed
-              else if (!event.target.value.trim()) next[index] = null
-              else return
-              while (next.length && next.at(-1) == null) next.pop()
-              onChange(next)
-            }} />
+            aria-label={t('Time for {0}', label)} value={draft} disabled={disabled}
+            enterKeyHint="done" onChange={event => setDrafts(current => ({ ...current, [index]: event.target.value }))}
+            onBlur={save} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); save(); event.currentTarget.blur() } }} />
+          <button type="button" className="rep-time-save" aria-label={t('Save time')} disabled={disabled}
+            onMouseDown={event => event.preventDefault()} onClick={() => { save(); inputRefs.current[index]?.blur() }}>{t('Done')}</button>
           <span>{sprint ? t('ss.ms') : t('hh:mm:ss.ms')}</span>
         </label> : <span className="rep-time-prompt">{t('Check the circle to record the time')}</span>}
       </div>
