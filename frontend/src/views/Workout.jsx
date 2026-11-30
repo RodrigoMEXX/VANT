@@ -943,7 +943,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
     </div>
   }
   const plainRow = (s, i) => {
-    if (!warm && ['running', 'sprint'].includes(cfg.prescriptionKind)) return intervalRow(s, i)
+    if (!isWarmupRow(s) && ['running', 'sprint'].includes(cfg.prescriptionKind)) return intervalRow(s, i)
     return (
     <div ref={el => onSetRowRef?.(i, el)} data-tour="set" aria-current={activeSupersetSet === i ? 'step' : undefined}
       className={'setrow' + (s.done ? ' done' : '') + (col3 ? ' eff3' : '') + (timed ? ' timed' : '')}>
