@@ -1,5 +1,6 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Seconds must be below 60.": "Los segundos deben ser menores de 60.",
   "Hundredths": "Centésimas",
   "Check the time: minutes and seconds must be below 60.": "Revisa el tiempo: los minutos y segundos deben ser menores de 60.",
   "Repetition completed": "Repetición completada",
