@@ -10,7 +10,7 @@ import { hideBoot } from './boot.js'
 
 const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../index.html'), 'utf8')
 const inline = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1])
-const bootMarkup = html.match(/<div id="boot"[\s\S]*?<\/svg>\s*<\/div>/)[0]
+const bootMarkup = html.match(/<div id="boot"[\s\S]*?<\/svg>[\s\S]*?<\/div>/)[0]
 
 let added = []
 const realAdd = window.addEventListener.bind(window)
@@ -42,7 +42,7 @@ describe('boot watchdog', () => {
     expect(b.querySelector('svg')).toBeNull()
     expect(b.getAttribute('role')).toBe('alert')
     expect(b.hasAttribute('aria-hidden')).toBe(false)
-    expect(b.textContent).toContain('openGym could not start on this browser.')
+    expect(b.textContent).toContain('VANT could not start on this browser.')
     expect(b.querySelector('code').textContent).toContain('Invalid regular expression: invalid group specifier name at media-refs-CaxawJNr.js:1')
     const reload = b.querySelector('button')
     expect(reload.textContent).toBe('Reload')
@@ -59,22 +59,23 @@ describe('boot watchdog', () => {
     expect(boot().querySelector('code').textContent).toContain('Could not load https://gym.test/assets/index-B93PyrcZ.js')
   })
 
-  it('ignores an image that failed to load, and an ordinary error until the 10 s are up', () => {
+  it('ignores an image failure and reports an ordinary script error immediately', () => {
     const img = document.createElement('img')
     document.body.appendChild(img)
     img.dispatchEvent(new Event('error'))
     window.dispatchEvent(new ErrorEvent('error', { message: "TypeError: undefined is not an object (evaluating 'a.b')", filename: 'https://gym.test/assets/x.js', lineno: 3 }))
-    expect(boot().className).toBe('')
-    vi.advanceTimersByTime(10000)
-    expect(boot().textContent).toContain('openGym could not start on this browser.')
+    expect(boot().className).toBe('fail')
+    expect(boot().textContent).toContain('VANT could not start on this browser.')
     expect(boot().querySelector('code').textContent).toContain("undefined is not an object (evaluating 'a.b') at x.js:3")
   })
 
   it('says it is taking too long when nothing failed but the app never came', () => {
-    vi.advanceTimersByTime(9999)
+    vi.advanceTimersByTime(1800)
+    expect(boot().querySelector('[role=status]').textContent).toBeTruthy()
+    vi.advanceTimersByTime(6199)
     expect(boot().querySelector('svg')).not.toBeNull()
     vi.advanceTimersByTime(1)
-    expect(boot().textContent).toContain('openGym is taking too long to start.')
+    expect(boot().textContent).toContain('VANT is taking too long to start.')
   })
 
   it('waits for the boot screen when the failure comes before the page is there', () => {
@@ -88,13 +89,13 @@ describe('boot watchdog', () => {
 
   it('stays quiet once the app has drawn', () => {
     hideBoot()
-    vi.advanceTimersByTime(10000)
+    vi.advanceTimersByTime(8000)
     window.dispatchEvent(syntaxError())
     expect(document.getElementById('boot')).toBeNull()
   })
 
   it('leaves the message to lib/boot.js, which takes it away once a slow start gets there', () => {
-    vi.advanceTimersByTime(10000)
+    vi.advanceTimersByTime(8000)
     expect(boot().className).toBe('fail')
     hideBoot()
     vi.advanceTimersByTime(1000)
