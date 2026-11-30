@@ -22,6 +22,7 @@ import { Section, Row, Button, SearchField, Segmented, Check, TextField, openSel
 import Icon from '../components/Icon.jsx'
 import TrainerMember, { Avatar, FlagPill } from '../components/TrainerMember.jsx'
 import { InviteSheet, GymCodeSheet, AssignSheet, CommentSheet, WeighSheet, WorkoutEditSheet, WorkoutAddSheet, MeasureSheet } from '../components/TrainerSheets.jsx'
+import CoachScheduleRequests from '../trainer/CoachScheduleRequests.jsx'
 import AthleteProgramSheet from '../trainer/programs/AthleteProgramSheet.jsx'
 
 function openAthleteProgram(openSheet, nav, athlete, done) {
@@ -135,6 +136,7 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
       </div>
     </div>
     <Requests overview={overview} reload={reload} />
+    <CoachScheduleRequests onChanged={reload} />
     {n > 0 && <>
       <SearchField value={query} onChange={setQuery} onClear={() => setQuery('')} placeholder={t('Search members')} aria-label={t('Search members')} />
       <div className="tr-controls">

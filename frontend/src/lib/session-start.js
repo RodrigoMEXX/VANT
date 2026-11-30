@@ -124,7 +124,7 @@ function prescribedEntry(cfg) {
   return { target, plan: { policy: 'off', kind: 'off' }, sets, planned: plannedOf(target) }
 }
 
-function planEntry(stored, cfg, routine, { noProg = false } = {}) {
+function planEntry(stored, cfg, routine, { noProg = false, supervised = false } = {}) {
   // Older trainer assignments encoded a strength label as an explicit reps mode.
   if (!cfg.prescriptionKind && cfg.mode === 'reps' && routine?.origin?.kind === 'trainer-program')
     cfg = { ...cfg, prescriptionKind: 'strength' }
@@ -135,6 +135,16 @@ function planEntry(stored, cfg, routine, { noProg = false } = {}) {
     return { target: { ...cfg, sets: sets.length }, plan: { policy: 'off', kind: 'off' }, sets }
   }
   if (Array.isArray(cfg.prescribedSets) && cfg.prescribedSets.length) return prescribedEntry(cfg)
+  if (supervised) {
+    // The basic strength rows from older coach programs did not carry explicit per-set doses.
+    // Read the prescribed config, including a percentage target if present, without letting
+    // personal history, the progression policy, or an automatic deload rewrite its dose.
+    const step = weightIncrement(cfg, stored.unit)
+    const weight = cfg.pct > 0 ? pctWeight(stored, cfg.id, cfg.pct, { step, floor: barFloor(stored, cfg.id) }) : null
+    const target = weight != null ? { ...cfg, weight } : cfg
+    const sets = applyIntensifierPlan(buildSets(stored, target, { step, useTarget: true, planReps: true }), target, dropGrid(stored, target))
+    return { target, sets, planned: plannedOf(cfg), plan: { policy: 'off', kind: 'off' } }
+  }
   // What a dumbbell weight means for this exercise today (lib/dumbbells.js): the history it
   // progresses from is read in that meaning, so a switch from "40 total" to per bell opens at
   // 20, not at 40 a hand. Only a switch between the two explicit meanings converts anything.
@@ -335,12 +345,12 @@ function freestyleEntry(st, id, cfg) {
 // into real work must exclude only its own exercises. The merge helper (lib/session-merge.js)
 // stamps `entry.rid`, so the single-routine and combined paths share this builder unchanged; it
 // only reads the routine's id, to start each exercise from that routine's own history (#216).
-export function buildSessionEntries(st, r) {
+export function buildSessionEntries(st, r, { supervised = false } = {}) {
   // The prescription is applied as the session is built, so you walk up to the bar with the
   // right weight already on the screen instead of being told about it afterwards.
   const noProg = r?.excludeFromProgression === true
   const entries = (r ? r.ex : []).map(cfg => {
-    const { deload, ...built } = buildPlannedEntry(st, cfg, r, { noProg })
+    const { deload, ...built } = buildPlannedEntry(st, cfg, r, { noProg, supervised })
     // A programme's deload week stays out of progression, as a deload routine does.
     return { id: cfg.id, sg: cfg.sg, ...built, ...(noProg || deload ? { noProg: true } : {}) }
   })

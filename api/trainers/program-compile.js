@@ -44,6 +44,7 @@ function nativeExercise(program, week, session, row) {
     ex.mode = 'reps';
     ex.prescriptionKind = 'strength';
   }
+  if (row.approvedAlternatives?.length) ex.approvedAlternatives = row.approvedAlternatives;
   if (row.trackRepTime) ex.trackRepTime = true;
   if ((row.kind && row.kind !== 'strength') || row.variableSets || row.groupKind === 'circuit') {
     const mode = nativeMode[row.kind] || row.mode || 'reps';
@@ -118,6 +119,7 @@ export function compileTrainerProgram(raw, { trainer, startDate, initialWeek = 1
       const routineOrigin = {
         kind: 'trainer-program', trainerId, trainerName, programId: program.id, version: program.version,
         weekId: week.id, sessionId: session.id, origin: String(origin || ''),
+        ...(session.allowReadinessAdaptation ? { allowReadinessAdaptation: true } : {}),
       };
       routines.push({
         id: routineId,

@@ -30,7 +30,7 @@ function programRoutineForMember(routine, unit) {
   return installed;
 }
 
-function memberISODate(state, stamp) {
+export function memberISODate(state, stamp) {
   const date = new Date(Number.isFinite(stamp) ? stamp : Date.now());
   const iso = date.toISOString().slice(0, 10);
   const zone = state.reminder?.tz;

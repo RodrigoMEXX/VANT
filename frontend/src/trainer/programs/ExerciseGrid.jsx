@@ -2,6 +2,8 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { uid } from '../../lib/format.js'
 import { exercisePicker } from '../../sheets.jsx'
 import Icon from '../../components/Icon.jsx'
+import { useUI } from '../../store/useUI.js'
+import ApprovedAlternatives from './ApprovedAlternatives.jsx'
 import { trainerProgrammeRow } from '../library/model.js'
 import ExerciseAutocomplete, { matchingExercises } from './ExerciseAutocomplete.jsx'
 import { exerciseGroupLabels } from './AthletePreview.jsx'
@@ -196,10 +198,20 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     const { pending, personal, muscle, equipment, video, ...slot } = exercises[index]
     editRow(index, () => ({ ...slot, ...trainerProgrammeRow(exercise, id), kind: rows[index].kind }))
   }
+  const setAlternatives = (id, approvedAlternatives) => {
+    const index = exercises.findIndex(row => row.id === id)
+    if (index >= 0) editRow(index, row => ({ ...row, approvedAlternatives }))
+  }
   useLayoutEffect(() => {
-    catalogueActions.current = { addCatalogue, replaceCatalogue }
+    catalogueActions.current = { addCatalogue, replaceCatalogue, setAlternatives }
     return () => { catalogueActions.current = null }
   })
+  const editAlternatives = () => {
+    const row = rows.find(item => selected.has(item.id))
+    if (!row) return
+    useUI.getState().openSheet(close => <ApprovedAlternatives row={row} close={close}
+      onSave={ids => catalogueActions.current?.setAlternatives(row.id, ids)} />)
+  }
   const browseCatalogue = row => {
     const picker = exercisePicker(exercise => {
       picker.close()
@@ -385,6 +397,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
         <button type="button" data-action="group-exercises" disabled={selected.size < 2} onClick={() => groupSelected('superset')}>Crear superserie</button>
         <button type="button" data-action="create-circuit" disabled={selected.size < 2} onClick={() => groupSelected('circuit')}>Crear circuito</button>
         <button type="button" data-action="variable-sets" disabled={selected.size !== 1} onClick={() => { setOpenCircuit(null); setVariableRowId([...selected][0]) }}>Series variables</button>
+        <button type="button" data-action="approved-alternatives" disabled={selected.size !== 1} onClick={editAlternatives}>Alternativas para atleta</button>
         <button type="button" data-action="ungroup-exercises" onClick={ungroupSelected}>{rows.some(row => selected.has(row.id) && row.groupKind === 'circuit') ? 'Quitar agrupación' : 'Quitar superserie'}</button>
         <button type="button" data-action="clear-selection" onClick={clearSelection}>Cancelar</button>
       </div>}

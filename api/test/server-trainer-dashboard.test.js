@@ -87,7 +87,7 @@ async function connected(h, scopes) {
 }
 
 test('connect, share, read, assign, suggest, comment, undo, lead, disconnect: 403', async t => {
-  const h = await start(t);
+  const h = await start(t, { TRAINER_SUPERVISION: 'off' });
   const { call } = h;
   // Off for strangers: Tim is nobody's trainer and Lea is nobody's member yet.
   assert.equal((await call('u_tim', 'GET', '/api/trainer/member?id=u_lea')).status, 404);
@@ -207,6 +207,52 @@ test('connect, share, read, assign, suggest, comment, undo, lead, disconnect: 40
   assert.equal((await call('u_marco', 'GET', '/api/trainer/members')).body.members.length, 0);
   // Tim, who never knew her, still hears 404.
   assert.equal((await call('u_tim', 'GET', '/api/trainer/member?id=u_lea')).status, 404);
+});
+
+test('supervised: coach approves a date change, sync protects the plan and accepts assigned actuals', async t => {
+  const weekday = new Date(today + 'T12:00:00Z').getUTCDay();
+  const sourceDate = daysAgo(weekday === 1 ? -1 : 1);
+  const startDate = daysAgo((weekday + 6) % 7);
+  const sourceDay = new Date(sourceDate + 'T12:00:00Z').getUTCDay();
+  const src = { kind: 'trainer-program', trainerId: 'u_marco', programId: 'plan', version: 1 };
+  const h = await start(t, {}, {
+    programme: { id: 'plan', startsOn: startDate, startedOn: startDate, appliedWeek: 1 },
+    programmes: { plan: { id: 'plan', src, weeks: [{ id: 'week', days: { [sourceDay]: ['move'], [weekday]: ['stay'] } }] } },
+    routines: [
+      { id: 'move', name: 'Strength', origin: { ...src, weekId: 'week' }, ex: [{ id: 'bench', approvedAlternatives: ['press'] }] },
+      { id: 'stay', name: 'Intervals', origin: { ...src, weekId: 'week' }, ex: [{ id: 'run' }] },
+    ],
+  });
+  const { call } = h;
+  await connected(h, { metrics: 'view', workouts: 'view', plans: 'apply' });
+  assert.equal((await call('u_lea', 'GET', '/api/config')).body.trainers.roles.supervised, true);
+  assert.equal((await call('u_lea', 'GET', '/api/data/rev')).body.supervised, true);
+  assert.equal((await call('u_marco', 'GET', '/api/data/rev')).body.supervised, false);
+  const body = { sourceDate, targetDate: today, routineId: 'move' };
+  const made = await call('u_lea', 'POST', '/api/sharing/schedule-request', body);
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.equal(made.body.request.sameWeek, true);
+  assert.equal((await call('u_lea', 'POST', '/api/sharing/schedule-request', body)).body.request.id, made.body.request.id);
+  const id = made.body.request.id;
+  const answer = { id, accept: true };
+  assert.equal((await call('u_tim', 'POST', '/api/trainer/schedule-requests/answer', answer)).status, 404);
+  assert.equal((await call('u_marco', 'GET', '/api/trainer/schedule-requests')).body.requests[0].id, id);
+  assert.equal((await call('u_marco', 'POST', '/api/trainer/schedule-requests/answer', answer)).status, 200);
+  const before = h.state('u_lea');
+  assert.deepEqual(before.supervisedSchedule, { [sourceDate]: [], [today]: ['stay', 'move'] });
+  const workout = { id: 'partial', d: today, routineId: 'move', routineIds: ['move'], supervised: true, partial: true,
+    entries: [{ id: 'press', prescribedId: 'bench', sets: [{ done: true, r: 8 }] }] };
+  const res = await call('u_lea', 'PUT', '/api/data', { baseRev: before._rev, stamped: true,
+    state: { ...before, resetAt: Date.now(), routines: [], dayPlan: {}, supervisedSchedule: {},
+      workouts: [workout, { ...workout, id: 'wrong', entries: [{ id: 'other', prescribedId: 'bench', sets: [] }] }] } });
+  assert.equal(res.status, 200);
+  const kept = h.state('u_lea');
+  assert.deepEqual(kept.routines, before.routines);
+  assert.deepEqual(kept.supervisedSchedule, before.supervisedSchedule);
+  assert.equal(kept.resetAt, undefined);
+  assert.equal(kept.workouts.some(w => w.id === 'wrong'), false);
+  assert.deepEqual(kept.workouts.find(w => w.id === 'partial'), workout);
+  assert.ok(kept.workouts.some(w => w.id === 'w1'));
 });
 
 test('a suggestion of a connection that ended lapses; "changed since" asks before undoing', async t => {

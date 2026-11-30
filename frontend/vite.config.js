@@ -100,13 +100,13 @@ const flavor = {
 // number, so the one question a bug report turns on, "which build were you running?", had no
 // answer from inside the app. Unset (the ordinary case, and every upstream build) it changes
 // nothing: the string is exactly package.json's version.
-const pkgVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
+const { version: pkgVersion, vantVersion } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 const appVersion = process.env.APP_BUILD ? `${pkgVersion}+${process.env.APP_BUILD}` : pkgVersion
 
 export default defineConfig({
   // __SEASON_CLOCK__: the seasonal QA date hook (src/lib/season-clock.js), only in a build made
   // with VITE_SEASON_CLOCK=1 for screenshots. false everywhere else, so the hook is compiled out.
-  define: { __APP_VERSION__: JSON.stringify(appVersion), __SEASON_CLOCK__: JSON.stringify(process.env.VITE_SEASON_CLOCK === '1') },
+  define: { __APP_VERSION__: JSON.stringify(appVersion), __VANT_VERSION__: JSON.stringify(vantVersion), __SEASON_CLOCK__: JSON.stringify(process.env.VITE_SEASON_CLOCK === '1') },
   plugins: [react(), umami, flavor, swStamp, catalogueMedia],
   base: './',
   server: {

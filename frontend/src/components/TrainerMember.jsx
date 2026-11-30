@@ -102,15 +102,23 @@ function WorkoutCard({ w, d, comments, onComment, onEdit }) {
   return <div className="tr-card tr-wo">
     <button className="tr-wo-h" onClick={() => setOpen(!open)} aria-expanded={open}>
       <span className="tr-wo-d">{fmtDate(w.d)}</span>
-      <span className="tr-wo-n">{w.name || t('Workout')}</span>
+      <span className="tr-wo-n">{w.name || t('Workout')}{w.partial && <span className="tr-pill">Parcial</span>}</span>
       <span className="tr-wo-m">{[w.mins ? t('{0} min', w.mins) : null, w.volume ? `${fmtNum(w.volume)} ${d.unit}` : null, t('{0} sets', w.sets)].filter(Boolean).join(' · ')}</span>
       {w.prs?.length > 0 && <span className="tr-pill good"><Icon name="trophy" />{t('PRs: {0}', w.prs.length)}</span>}
       <Icon name={open ? 'chevronUp' : 'chevronDown'} className="tr-wo-c" />
     </button>
     {open && <div className="tr-wo-b">
-      {w.entries.map((e, i) => { const b = bestSet(e); return <div key={i} className="tr-line">
+      {w.entries.map((e, i) => {
+        const b = bestSet(e)
+        const times = e.sets.flatMap(set => set.done ? (set.repTimes || []) : []).filter(value => value != null)
+        const omitted = e.sets.flatMap((set, index) => set.skipped ? [{ index, note: set.skippedNote }] : [])
+        return <div key={i} className="tr-line">
         <span className="tr-line-t">{exName(e.id, d.customEx)}{w.prs?.includes(String(e.id)) && <Icon name="trophy" className="tr-pr" />}</span>
         <span className="tr-line-v">{b ? isoRun(`${fmtNum(b.w)} × ${b.r}`) : '–'} <span className="muted">{t('{0} sets', e.sets.filter(s => s.done && s.phase !== 'warmup' && !s.warmup).length)}</span></span>
+        {e.prescribedId && <span className="tr-note">Prescrito: {exName(e.prescribedId, d.customEx)}</span>}
+        {e.skipped && <span className="tr-note">Ejercicio omitido{e.skippedNote ? ` · ${e.skippedNote}` : ''}</span>}
+        {times.length > 0 && <span className="tr-note">Tiempos: {times.map(value => `${fmtNum(value)} s`).join(' · ')}</span>}
+        {omitted.map(({ index, note }) => <span className="tr-note" key={index}>Vuelta {index + 1} omitida{note ? ` · ${note}` : ''}</span>)}
         {e.note && <span className="tr-note">{e.note}</span>}
       </div> })}
       {w.note && <p className="tr-note">{w.note}</p>}

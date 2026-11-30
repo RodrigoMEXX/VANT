@@ -6,6 +6,7 @@ import { hasCompletedWork, isCompletionOnly, isSideSet, isWarmupRow } from './wo
 import { beatsWeight, betterWeight } from './exercises.js'
 import { is1RMRecord } from './onerm.js'
 import { entryDbLoad } from './dumbbells.js'
+import { cleanSkipNote } from './supervised-workout.js'
 import { cleanBrand } from './gym-split.js'
 
 // planSec is live-session bookkeeping: a hold displaced before it finished puts its plan aside so
@@ -120,16 +121,22 @@ export function sessionPrs(H, entries, { formula } = {}) {
 // `brandFor(exId)`: the machine brand an exercise kept per gym was done on (#988, lib/gym-split.js),
 // for an entry that does not carry one yet.
 export function buildCompletedWorkout(active, { end = Date.now(), prs = [], snapshotFor, brandFor } = {}) {
+  const supervised = active?.supervised === true
+  const lighter = ['sets', 'load'].includes(active?.lighter) ? active.lighter : null
   const entries = (active?.entries || []).map(entry => {
     const completionOnly = isCompletionOnly(entry.target)
+    const skippedNote = supervised && cleanSkipNote(entry.skippedNote)
     const completed = {
       id: entry.id,
       // Only what was logged — the live-session bookkeeping on a row stays behind (finishedRow).
       sets: (entry.sets || []).map(completionOnly
-        ? set => ({ done: set.done === true, ...(set.done && Number.isFinite(set.at) ? { at: set.at } : {}) })
+        ? set => ({ done: set.done === true, ...(set.done && Number.isFinite(set.at) ? { at: set.at } : {}),
+          ...(supervised && cleanSkipNote(set.skippedNote) ? { skippedNote: cleanSkipNote(set.skippedNote) } : {}) })
         : finishedRow),
       topW: completionOnly ? null : bestWeightForEntry(entry) || null,
       target: entry.target || null,
+      ...(supervised && entry.prescribedId && entry.prescribedId !== entry.id ? { prescribedId: entry.prescribedId } : {}),
+      ...(skippedNote ? { skipped: true, skippedNote } : {}),
       // Which routine this entry came from, and whether it counts for progression. Written
       // only when set/true, so a single-routine non-excluded session is byte-for-byte the
       // shape it always was. Without this the whitelist drops both at finish.
@@ -159,11 +166,11 @@ export function buildCompletedWorkout(active, { end = Date.now(), prs = [], snap
       if (entry.notePin) completed.notePin = true
     }
     return completed
-  }).filter(entry => entry.sets.some(hasCompletedWork))
+  }).filter(entry => supervised || entry.sets.some(hasCompletedWork))
   // An exercise left without a single set drops out above, and its partner is then a superset
   // of one. cleanupSg clears the tag it no longer shares with a neighbour; the entries are this
   // function's own copies, so the running session is left alone.
-  cleanupSg(entries)
+  if (!supervised) cleanupSg(entries)
 
   const sessionNote = (active?.note || '').trim()
   const routineIds = [].concat(active?.routineIds ?? (active?.routineId ? [active.routineId] : []))
@@ -187,6 +194,7 @@ export function buildCompletedWorkout(active, { end = Date.now(), prs = [], snap
     bw: active.bw,
     entries,
     prs,
+    ...(supervised ? { supervised: true, partial: lighter === 'sets' || entries.some(e => e.skipped || e.sets.some(set => !set.done)), ...(lighter ? { lighter } : {}) } : {}),
     ...(Object.keys(exUnit).length ? { exUnit } : {}),
     ...(allNoProg ? { excludeFromProgression: true } : {}),
     ...(sessionNote ? { note: sessionNote } : {}),

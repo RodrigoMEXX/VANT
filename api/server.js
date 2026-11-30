@@ -49,6 +49,8 @@ import { wrappedPushYear, wrappedSummary, wrappedPushOwed, wrappedPush } from '.
 import { createOrgStore } from './trainers/org-store.js';
 import { trainerRoutes } from './trainers/routes.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
+import { liveDirectGrant, protectSupervisedState } from './trainers/supervised.js';
+import { scheduleRequestRoutes } from './trainers/schedule-requests.js';
 import { archiveTrainerProgramCopies } from './trainers/program-recovery.js';
 import { createNotify } from './trainers/notify.js';
 import { OrgError } from './trainers/org-store.js';
@@ -103,6 +105,7 @@ const ALLOW_GUEST = !/^(0|false|no|off)$/i.test(process.env.ALLOW_GUEST || '');
 const PASSWORD_LOGIN = /^(1|true|yes|on)$/i.test(process.env.PASSWORD_LOGIN || '');
 // Trainers, gym leads and studios (docs/TRAINERS.md). Off by default: with it off every
 // /api/sharing, /api/trainer and /api/admin/gyms route answers 404 and the app shows nothing.
+const TRAINER_SUPERVISION = !/^(0|false|no|off)$/i.test(process.env.TRAINER_SUPERVISION || '');
 const TRAINERS = /^(1|true|yes|on)$/i.test(process.env.TRAINERS || '');
 // How a gym lead gets to see a member: 'row' (own consent row, default), 'mirror' or 'none'
 // (api/trainers/scopes.js LEAD_MODES).
@@ -511,6 +514,20 @@ function writeStateAs(uid, fn, { skipIf = null, create = false } = {}) {
   const next = JSON.parse(JSON.stringify(cur));
   const t = Math.max(Date.now(), highestStamp(cur) + 1);
   const result = fn(next, t);
+  // A new assignment or published revision supersedes date exceptions of the previous schedule.
+  const runId = cur.programme?.id;
+  if (cur.supervisedSchedule && (runId !== next.programme?.id ||
+    cur.programme?.startedOn !== next.programme?.startedOn ||
+    cur.programmes?.[runId]?.src?.version !== next.programmes?.[runId]?.src?.version)) {
+    for (const [date, ids] of Object.entries(cur.supervisedSchedule)) {
+      if (next.dayPlan && Array.isArray(ids) && next.dayPlan[date] === (ids[0] || 'rest')) {
+        delete next.dayPlan[date];
+        next.edited = { ...next.edited, ['dayPlan.' + date]: t };
+      }
+    }
+    delete next.supervisedSchedule;
+    next.edited = { ...next.edited, supervisedSchedule: t };
+  }
   if (skipIf && skipIf(result)) return result;
   stampPut(cur, next, { stamped: true, now: t });
   const curRev = cur._rev || 0;
@@ -548,7 +565,11 @@ function commitState(uid, cur, state, { overRead = false, stamped = false, train
   // undone by the next device that merges (sync-stamps.js).
   // A document nested too deep to compare is the bad request the stringify below refuses too.
   const report = {};
-  try { stampPut(cur, state, { overRead, stamped, report }); }
+  try {
+    const supervised = TRAINERS && trainerRolesOf(uid).supervised;
+    report.changed = protectSupervisedState(cur, state, supervised);
+    stampPut(cur, state, { overRead, stamped, report });
+  }
   catch (e) { if (e instanceof RangeError) return { status: 400, body: { error: 'invalid state' } }; throw e; }
   const recovered = archiveTrainerProgramCopies(cur, state, Math.max(Date.now(), highestStamp(cur) + 1, highestStamp(state) + 1), trainerCleanup);
   state._rev = curRev + 1;          // server-owned; whatever the client sent is ignored
@@ -2368,8 +2389,14 @@ const NUTRITION = nutritionSourceFrom(process.env);
 const trainerNotify = createNotify({ log: shareLog, sendPush: (uid, p) => sendPush(uid, p), langOf: uid => readStateCached(uid)?.lang || 'en' });
 const trainerRolesOf = uid => {
   const r = org.rolesOf(uid);
-  return { trainer: r.freeTrainer || r.staff.some(x => x.role === 'trainer' && org.activeGym(x.gymId)), lead: r.staff.some(x => x.role === 'lead' && org.activeGym(x.gymId)),
-    athlete: r.memberOf.some(id => org.activeGym(id)) || org.get().grants.some(g => g.memberId === uid && g.kind === 'trainer' && g.status === 'active') };
+  const trainer = r.freeTrainer || r.staff.some(x => x.role === 'trainer' && org.activeGym(x.gymId));
+  const lead = r.staff.some(x => x.role === 'lead' && org.activeGym(x.gymId));
+  const userById = id => db.users.find(u => u.id === id);
+  const grants = org.get().grants.filter(g => g.memberId === uid && g.kind === 'trainer' && g.status === 'active');
+  const athlete = r.memberOf.some(id => org.activeGym(id)) || grants.length > 0;
+  const supervised = TRAINER_SUPERVISION && !trainer && !lead && !isAdmin(userById(uid)) &&
+    grants.some(g => liveDirectGrant(org, userById, g));
+  return { trainer, lead, athlete, supervised };
 };
 const trainerApi = trainerRoutes({
   json, readBody, readSession, requireAdmin, isAdmin, audit, origin: ORIGIN,
@@ -3153,7 +3180,7 @@ const routes = {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
     const doc = readStateCached(user.id);
-    json(res, 200, { rev: doc?._rev || 0, ...(doc?._wid ? { wid: doc._wid } : {}) });
+    json(res, 200, { rev: doc?._rev || 0, ...(TRAINERS ? { supervised: trainerRolesOf(user.id).supervised } : {}), ...(doc?._wid ? { wid: doc._wid } : {}) });
   },
 
   // The phone app's background check before a missed-day nudge or a workout-day reminder it
@@ -3646,9 +3673,14 @@ const routes = {
   // trainers/routes.js. Every decision about another profile is permissions.js; with TRAINERS
   // off the routes answer 404 'trainers-off'.
   ...trainerApi.routes,
+  ...scheduleRequestRoutes({
+    json, readBody, userById: id => db.users.find(u => u.id === id), org, perms,
+    state: { read: readStateCached, write: writeStateAs }, guard: trainerApi.helpers.guard,
+    supervised: uid => trainerRolesOf(uid).supervised,
+  }),
   ...dashboardRoutes({
     json, readBody, audit, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,
-    org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers,
+    org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers, supervised: uid => trainerRolesOf(uid).supervised,
     state: { read: uid => readStateCached(uid), write: writeStateAs },
     media: MEDIA_ON ? { file: (uid, hash) => MEDIA.file(uid, hash), send: sendMediaFile } : null
   }),

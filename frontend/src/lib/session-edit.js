@@ -91,7 +91,7 @@ function lowerKeptWeights(state, ids, current, saved) {
  * exercise without one (buildCompletedWorkout), so this draft would save as a workout with no
  * exercises in it — an empty row in the history that counts as a training day.
  */
-export const editLeftEmpty = active => !list(active?.entries).some(entry => list(entry?.sets).some(hasCompletedWork))
+export const editLeftEmpty = active => active?.supervised !== true && !list(active?.entries).some(entry => list(entry?.sets).some(hasCompletedWork))
 
 /**
  * Opens the editor on a saved workout: a copy of it becomes S.active. `ref` is the workout or its
@@ -192,7 +192,7 @@ function draftRecord(active, current, key) {
   // appear twice. Canonical completed-entry fields win, while live-only prescription data (the
   // plan's explanation, the "carried over" marker) stays out of history as it does after an
   // ordinary workout.
-  const logged = active.entries.filter(entry => entry.sets.some(hasCompletedWork))
+  const logged = active.supervised ? active.entries : active.entries.filter(entry => entry.sets.some(hasCompletedWork))
   updated.entries = updated.entries.map((entry, i) => {
     const merged = { ...clone(logged[i]), ...entry }
     delete merged.plan

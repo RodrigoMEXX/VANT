@@ -17,6 +17,8 @@ import { completionSetDetails } from '../lib/prescribed-set.js'
 import { leftoversBefore } from '../lib/leftovers.js'
 import { Button, Row } from './ui.jsx'
 import MiniBodyMap from './MiniBodyMap.jsx'
+import { assignedSessionsOn, canStartSupervisedWorkout, supervisedOf } from '../lib/supervised.js'
+import { AssignedRequestStatus, assignedScheduleRequestSheet, useAssignedScheduleRequests } from './AssignedScheduleRequest.jsx'
 
 const ui = () => useUI.getState()
 const S = () => useStore.getState().S
@@ -26,6 +28,10 @@ const S = () => useStore.getState().S
 // the way it always did. Every start of a planned session goes through here.
 export function startOrPreview(routineIds) {
   const ids = [].concat(routineIds || [])
+  if (supervisedOf(useStore.getState())) {
+    if (canStartSupervisedWorkout(S(), ids)) return plannedDayPreviewSheet(todayISO())
+    return
+  }
   // #985: the last session ended before its routine did. Asked once per such session, then the
   // answer is remembered (S.leftoverSeen) and Start goes back to one tap.
   const left = ids.length ? leftoversBefore(S(), todayISO(), ids) : null
@@ -102,7 +108,13 @@ function StartPicker({ close }) {
     <Button variant="ghost" className="dim" onClick={close}>{t('Cancel')}</Button>
   </>
 }
-export const startPickerSheet = () => ui().openSheet(close => <StartPicker close={close} />)
+export const startPickerSheet = () => {
+  if (supervisedOf(useStore.getState())) {
+    if (assignedSessionsOn(S()).length) return plannedDayPreviewSheet(todayISO())
+    return
+  }
+  return ui().openSheet(close => <StartPicker close={close} />)
+}
 
 /* ---------- the preview (#976) ---------- */
 // What the session will put on screen, built the way Start builds it (lib/session-merge.js), so
@@ -122,12 +134,12 @@ function setsLine(entry, speedUnit, weightUnit) {
   return [body, warm ? t('warm-ups: {0}', String(warm)) : ''].filter(Boolean).join(' · ')
 }
 
-function PreviewSession({ ids, dated, canStart, close, st }) {
+function PreviewSession({ ids, dated, canStart, close, st, request, requestChange, done }) {
   const built = useMemo(() => buildCombinedEntries(st, ids), [st, ids])
   const name = built.routines.length ? deriveSessionName(built.routines.map(r => r.name)) : t('Freestyle')
   const speedUnit = speedUnitOf(st)
   const start = () => {
-    if (S().active) return
+    if (S().active || (supervisedOf(useStore.getState()) && !canStartSupervisedWorkout(S(), built.routineIds))) return
     close()
     startFlow(built.routineIds)
   }
@@ -153,22 +165,42 @@ function PreviewSession({ ids, dated, canStart, close, st }) {
         })}
       </ol>
       : <div className="muted small" style={{ margin: '12px 0 16px' }}>{t(dated ? 'No exercises yet.' : 'No exercises in it yet. You can add them once it runs.')}</div>}
+    {(done || request) && <div className="row" style={{ gap: 8, marginBottom: 8 }}>
+      {done && <span className="tag acc">{t('Completed')}</span>}
+      <AssignedRequestStatus request={request} />
+    </div>}
     {canStart && <Button variant="primary" icon="play" onClick={start}>{t('Start {0}', name)}</Button>}
+    {requestChange && request?.status !== 'pending' && <Button variant="ghost" icon="calendar" onClick={requestChange}>{t('Request a change')}</Button>}
   </section>
 }
 
 function Preview({ ids, iso, close }) {
   const st = useStore(s => s.S)
+  const supervised = useStore(supervisedOf)
   const today = todayISO()
-  const sessions = iso ? daySessions(st, iso, today) : [ids]
+  const date = supervised ? iso || today : iso
+  const sessions = supervised ? assignedSessionsOn(st, date)
+    : (date ? daySessions(st, date, today) : [ids]).map(ids => ({ ids }))
+  const { requests } = useAssignedScheduleRequests(supervised)
   return <>
-    {iso && <h3>{fmtDate(iso, true)}</h3>}
-    {sessions.map(session => <PreviewSession key={session.join('+')} ids={session} dated={!!iso} st={st} close={close}
-      canStart={!st.active && (!iso || iso === today)} />)}
-    {iso
-      ? <Button variant="ghost" className="dim preview-action" onClick={() => { close(); dayOverrideSheet(iso) }}>{t('Change what’s planned on one day')}</Button>
-      : <Button variant="ghost" className="dim preview-action" icon="swap" onClick={() => { close(); startPickerSheet() }}>{t('Choose a different workout')}</Button>}
+    {date && <h3>{fmtDate(date, true)}</h3>}
+    {supervised && sessions.length === 0 && <p className="muted">{t('Rest day')}</p>}
+    {sessions.map(({ ids: session, routines, done }) => {
+      const routine = routines?.[0]
+      const request = routine && requests.find(item => item.routineId === routine.id && item.sourceDate === date)
+      const requestChange = routine?.origin?.kind === 'trainer-program' && !done && st.active?.routineIds?.includes(routine.id) !== true
+        ? () => { close(); assignedScheduleRequestSheet(date, routine) } : null
+      return <PreviewSession key={session.join('+')} ids={session} dated={!!date} st={st} close={close} done={done}
+        request={request} requestChange={requestChange}
+        canStart={supervised ? date === today && canStartSupervisedWorkout(st, session, today) : !st.active && (!date || date === today)} />
+    })}
+    {!supervised && (date
+      ? <Button variant="ghost" className="dim preview-action" onClick={() => { close(); dayOverrideSheet(date) }}>{t('Change what’s planned on one day')}</Button>
+      : <Button variant="ghost" className="dim preview-action" icon="swap" onClick={() => { close(); startPickerSheet() }}>{t('Choose a different workout')}</Button>)}
   </>
 }
-export const previewSheet = ids => ui().openSheet(close => <Preview ids={[].concat(ids || [])} close={close} />)
+export const previewSheet = ids => {
+  if (supervisedOf(useStore.getState())) return startOrPreview(ids)
+  return ui().openSheet(close => <Preview ids={[].concat(ids || [])} close={close} />)
+}
 export const plannedDayPreviewSheet = iso => ui().openSheet(close => <Preview iso={iso} close={close} />)

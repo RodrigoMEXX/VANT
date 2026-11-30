@@ -1,9 +1,10 @@
 import { supersetMeta } from './superset-meta.js'
 // Pure decisions for the active-workout superset flow. Keeping these independent of React and
 // the stores makes the uneven-round and re-check rules explicit and directly testable.
+import { entryHasWork } from './supervised-workout.js'
 import { isWarmupRow } from './workout-model.js'
 
-const hasWork = (entries, idx) => !!entries[idx]?.sets?.some(set => !set.done)
+const hasWork = (entries, idx) => entryHasWork(entries[idx])
 
 /**
  * The unit Prev (`dir` -1) or Next (+1) lands on from unit `from` in Cards and Focus, or -1 at

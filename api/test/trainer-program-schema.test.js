@@ -223,3 +223,21 @@ test('plyometric and ballistic rows keep the coach’s doses and compile without
     assert.deepEqual(ex.prescribedSets, [{ r: 5, w: 4, restSec: 30 }, { r: 5, w: 4, restSec: 30 }]);
   }
 });
+
+test('keeps approved alternatives with a prescription and removes duplicate or self references', () => {
+  const program = fixture();
+  program.weeks[0].sessions[0].exercises[0].approvedAlternatives = ['0025', '0027', '0027', '0043'];
+  const clean = cleanTrainerProgram(program);
+  assert.deepEqual(clean.weeks[0].sessions[0].exercises[0].approvedAlternatives, ['0027', '0043']);
+  const compiled = compileTrainerProgram(program, { trainer: { id: 'coach', name: 'Coach' }, startDate: '2026-11-30' });
+  assert.deepEqual(compiled.routines[0].ex[0].approvedAlternatives, ['0027', '0043']);
+});
+
+test('readiness adjustments are opt-in per prescribed session', () => {
+  const program = fixture();
+  program.weeks[0].sessions[0].allowReadinessAdaptation = true;
+  program.weeks[0].sessions[1].allowReadinessAdaptation = 'true';
+  const compiled = compileTrainerProgram(program, { trainer: { id: 'coach', name: 'Coach' }, startDate: '2026-11-30' });
+  assert.equal(compiled.routines[0].origin.allowReadinessAdaptation, true);
+  assert.equal(compiled.routines[1].origin.allowReadinessAdaptation, undefined);
+});

@@ -167,6 +167,14 @@ function cleanExercise(raw) {
   }
   const video = safeVideo(raw.video);
   if (video) out.video = video;
+  if (Array.isArray(raw.approvedAlternatives)) {
+    const alternatives = new Set();
+    for (const value of raw.approvedAlternatives.slice(0, 40)) {
+      if (typeof value === 'string' && value !== exerciseId && /^[A-Za-z0-9_.:-]{1,120}$/.test(value)) alternatives.add(value);
+      if (alternatives.size === 8) break;
+    }
+    if (alternatives.size) out.approvedAlternatives = [...alternatives];
+  }
   if (raw.pending === true) out.pending = true;
   if (raw.personal === true || !exerciseId) out.personal = true;
   return out;
@@ -184,6 +192,7 @@ function cleanSession(raw) {
     name: text(raw.name, 80) || `Day ${weekday}`,
     exercises: unique(exercises.map(cleanExercise), 'exercise row'),
   };
+  if (raw.allowReadinessAdaptation === true) out.allowReadinessAdaptation = true;
   if (slot === 'custom') out.slotLabel = text(raw.slotLabel, 40) || 'Session';
   return out;
 }

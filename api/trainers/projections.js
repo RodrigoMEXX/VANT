@@ -118,10 +118,14 @@ export function summarize(S, levels, { today, inactiveDays = 7, pending = 0 } = 
 }
 
 /* ---------- the detail ---------- */
-const SET_KEYS = ['w', 'r', 'done', 'phase', 'warmup', 'rpe', 'rir', 't', 'dist', 'kind'];
-function cleanSet(s) {
+const SET_KEYS = ['w', 'r', 'done', 'phase', 'warmup', 'rpe', 'rir', 't', 'dist', 'kind', 'sec', 'm', 'min', 'km', 'speed'];
+function cleanSet(s, notes) {
   const o = {};
   for (const k of SET_KEYS) if (s[k] !== undefined && (typeof s[k] !== 'object' || s[k] === null)) o[k] = s[k];
+  if (typeof s.skippedNote === 'string' && s.skippedNote) {
+    o.skipped = true;
+    if (notes) o.skippedNote = str(s.skippedNote, 300);
+  }
   if (Array.isArray(s.repTimes)) o.repTimes = s.repTimes.slice(0, 999).map(value =>
     typeof value === 'number' && value > 0 && value <= 86400 ? value : null);
   if (s.sides && typeof s.sides === 'object') {
@@ -134,7 +138,10 @@ const byOf = b => (b && typeof b === 'object' && b.kind === 'trainer' ? { kind: 
 /** A workout without media, photos and (unless notes are shared) notes. */
 export function cleanWorkout(w, { notes = false } = {}) {
   const entries = entriesOf(w).map(e => ({
-    id: e.id, sets: e.sets.map(cleanSet),
+    id: e.id, sets: e.sets.map(set => cleanSet(set, notes)),
+    ...(typeof e.prescribedId === 'string' && e.prescribedId !== e.id ? { prescribedId: str(e.prescribedId, 120) } : {}),
+    ...(e.skipped === true || e.skippedNote ? { skipped: true } : {}),
+    ...(notes && typeof e.skippedNote === 'string' && e.skippedNote ? { skippedNote: str(e.skippedNote, 300) } : {}),
     ...(e.topW ? { topW: e.topW } : {}), ...(e.sg ? { sg: e.sg } : {}),
     ...(notes && typeof e.note === 'string' && e.note ? { note: str(e.note, 500) } : {}),
   }));
@@ -143,6 +150,7 @@ export function cleanWorkout(w, { notes = false } = {}) {
     id: w.id ?? `${w.d}|${w.start}`, d: w.d, start: num(w.start) || null, end: num(w.end) || null, name: str(w.name, 80),
     routineId: w.routineId ?? null, entries, prs: Array.isArray(w.prs) ? w.prs.map(String).slice(0, 40) : [],
     volume: workoutVolume(w), sets: workoutSets(w), mins: minutes(w),
+    ...(w.partial === true ? { partial: true } : {}),
     ...(notes && typeof w.note === 'string' && w.note ? { note: str(w.note, 1000) } : {}),
     ...(by ? { _by: by } : {}), ...(byOf(w._edit) ? { _edit: byOf(w._edit) } : {}),
   };
@@ -237,7 +245,10 @@ export function project(S, levels, { today, before = null, limit = 20, nutrition
     const page = all.slice(0, Math.max(1, Math.min(100, limit)));
     const notes = on(levels, 'notes');
     out.workouts = { list: page.map(w => cleanWorkout(w, { notes })), next: all.length > page.length ? page[page.length - 1].d : null };
-    for (const w of page) for (const e of records(w.entries)) exIds.add(e.id);
+    for (const w of page) for (const e of records(w.entries)) {
+      exIds.add(e.id);
+      if (e.prescribedId) exIds.add(e.prescribedId);
+    }
     for (const l of out.metrics?.stats?.lifts || []) exIds.add(l.id);
   }
   if (on(levels, 'plans')) {

@@ -1057,6 +1057,9 @@ export function mergeStates(a0, b0, { prefer } = {}) {
   for (const f of ['exNotes', 'barWeights', 'exAliases', 'exShownName', 'programmes', 'modules']) {
     if (n[f] || o[f]) out[f] = clone({ ...(o[f] || {}), ...(n[f] || {}) })
   }
+  const overlaySource = !prefer && (Number(o.edited?.supervisedSchedule) || 0) > (Number(n.edited?.supervisedSchedule) || 0) ? o : n
+  if (overlaySource.supervisedSchedule) out.supervisedSchedule = clone(overlaySource.supervisedSchedule)
+  else delete out.supervisedSchedule
   if (n.trainerPrograms || o.trainerPrograms) out.trainerPrograms = mergeTrainerPrograms(a, b, prefer)
   if (n.trainerProgramAssignments || o.trainerProgramAssignments) out.trainerProgramAssignments = mergeAssignmentRefs(a, b, prefer)
   // The plate-loading choices (lib/plates.js) are stamped the same way: an exercise's loading and

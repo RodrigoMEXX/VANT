@@ -156,6 +156,8 @@ export function pinState(S, id, today = dayIn(Date.now(), S.reminder?.tz)) {
 // next session wins over the plain weekday assignment, falling back to the weekday only once the
 // queue is finished, not yet started, or absent.
 export function effectiveRoutineId(S, iso) {
+  const approved = S.supervisedSchedule?.[iso];
+  if (Array.isArray(approved)) return approved.find(id => S.routines?.some(r => r?.id === id)) ?? null;
   const ov = S.dayPlan?.[iso];
   if (ov === 'rest') return null;
   const pin = pinState(S, ov, iso);

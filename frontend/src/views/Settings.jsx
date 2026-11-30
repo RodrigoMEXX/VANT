@@ -1,3 +1,4 @@
+import { supervisedOf } from '../lib/supervised.js'
 import { showsDashboard } from '../lib/trainer-api.js'
 import { recordHintsOn } from '../lib/set-records.js'
 import { setRecoveryHint } from '../lib/recovery-hint.js'
@@ -135,6 +136,8 @@ let lastQuery = { q: '', key: null }
 
 // The route: /settings and /settings/<page>. An unknown page, or one this device does not have
 // (the Coach page off the phone app), goes back to the root.
+const ATHLETE_SETTINGS = ['account', 'trainer', 'units', 'look', 'alerts', 'reminders', 'data']
+
 export function SettingsRoute() {
   const { page } = useParams()
   const loc = useLocation()
@@ -146,6 +149,8 @@ export function SettingsRoute() {
   const trainers = useStore(s => !!s.config?.trainers?.on)
   const apiTokens = useStore(s => !!s.config?.api_tokens)
   const ctx = { user: useStore(s => s.user), mobile: MOBILE, offline: offlineBuild(), demo: DEMO, trainers, apiTokens, ios: MOBILE && platformNow() !== 'android', android: MOBILE && platformNow() !== 'ios', mod: id => isOn({ modules, checkIn }, id) }
+  const supervised = useStore(supervisedOf)
+  if (page && supervised && !ATHLETE_SETTINGS.includes(page)) return <Navigate to="/settings" replace />
   if (page && (!PAGES[page] || !pageVisible(PAGES[page].parent || page, ctx) || !pageVisible(page, ctx))) return <Navigate to="/settings" replace />
   if (page === 'coach') return <Navigate to="/coach/setup" replace />
   return <Settings key={page || 'root'} page={page || null} find={loc.state?.find || null} via={loc.state?.via || null} entryKey={loc.key} />
@@ -171,6 +176,7 @@ const APPLE_UA = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Macintosh
 export default function Settings({ page = null, find = null, via = null, entryKey = null }) {
   const nav = useNavigate()
   const S = useStore(s => s.S)
+  const supervised = useStore(supervisedOf)
   const user = useStore(s => s.user)
   const sync = useStore(s => s.sync)
   const coachLocal = useStore(s => s.coachLocal)
@@ -908,7 +914,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
     reminders: () => <>
       <NotificationsCard S={S} update={update} toast={toast} />
-      {MOBILE && gymReminder && <Section footer={t('A nudge when you walk into your gym.')}>
+      {!supervised && MOBILE && gymReminder && <Section footer={t('A nudge when you walk into your gym.')}>
         <Row icon="mapPin" iconTint="var(--green)" title={t('Gym reminder')} value={gymOn ? t('On') : t('Off')} accessory="chevron" onClick={() => nav('/settings/gym')} />
       </Section>}
        {/* Settings → Reminders → Sounds (components/ReminderSounds.jsx): the Android app only. */}
@@ -1241,19 +1247,19 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         {/* One row per set for spreadsheets and other apps (#647); our own importer reads it back. */}
         <Row icon="share" iconTint="var(--green)" title={t('Export as spreadsheet (CSV)')} subtitle={t('Workouts, body weight and measurements')} accessory="chevron" onClick={csvExportSheet} tour="data-csv" />
         {/* A daily copy in a WebDAV folder of your own (#582), the same sheet as Integrations'. */}
-        {!DEMO && !offline && <WebDavRow />}
+        {!supervised && !DEMO && !offline && <WebDavRow />}
         {/* 14 is AUTO_BACKUP_KEEP in lib/mobile.js, written out because the Settings tests mock
             that module wholesale; mobile.autobackup.test.js pins the two together. */}
-        {MOBILE && <Row icon="folder" iconTint="var(--blue)" title={t('Auto-backup on changes')} tour="data-auto"
+        {!supervised && MOBILE && <Row icon="folder" iconTint="var(--blue)" title={t('Auto-backup on changes')} tour="data-auto"
           subtitle={autoBackupSubtitle(android && S.autoBackup ? backupDir : null, 14)}>
           <Switch checked={!!S.autoBackup} onChange={v => update(s => { s.autoBackup = v })} />
         </Row>}
         {/* Android only: the system folder picker (#161). iOS shows Documents in Files already. */}
-        {MOBILE && android && S.autoBackup && <BackupFolderRow />}
+        {!supervised && MOBILE && android && S.autoBackup && <BackupFolderRow />}
       </Section>
       {/* Apple Health / Health Connect moved to Integrations (1.4.4); the way there stays here. */}
-      {MOBILE && on('health') && <HealthLinkRow android={android} nav={nav} />}
-      <Section title={t('Bring data in')}>
+      {!supervised && MOBILE && on('health') && <HealthLinkRow android={android} nav={nav} />}
+      {!supervised && <><Section title={t('Bring data in')}>
         <Row icon="download" iconTint="var(--teal)" title={t('Import backup')} accessory="chevron" onClick={() => fileRef.current.click()} tour="data-import" />
         <Row icon="download" iconTint="var(--teal)" title={t('Import from another app')}
           subtitle={t('Strong, Hevy, FitNotes, Liftosaur, Fitbod, StrongLifts, JEFIT and more, or body weight from Apple Health')}
@@ -1272,7 +1278,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
       <input ref={fileRef} type="file" accept=".json,.zip,application/json,application/zip" style={{ display: 'none' }} onChange={doImport} />
       {/* Reset after reading so picking the same file twice still fires onChange. */}
       <input ref={importRef} type="file" accept=".csv,.xml,.json,text/csv,text/xml,application/json" style={{ display: 'none' }}
-        onChange={ev => { const f = ev.target.files[0]; if (f) importFromApp(f); ev.target.value = '' }} />
+        onChange={ev => { const f = ev.target.files[0]; if (f) importFromApp(f); ev.target.value = '' }} /></>}
     </>,
 
     about: () => <>
@@ -1283,7 +1289,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
       <Section footer={MOBILE ? (selfUpdate ? t('Releases are checked on GitHub. The download is verified against its checksum before the installer opens.') : offline ? t('openGym Offline never checks for updates, it can’t. New versions come from wherever you got this one.') : fdroid ? t('F-Droid installs the updates for this build.') : null) : t('The web app updates together with your server. The Android app installs its own updates from here.')}>
         {/* The sideloaded APK comes in three kinds that differ only in the animations built in
             (lib/apk-variant.js): which one this is, so nobody has to guess from the file size. */}
-        <Row icon="info" iconTint="var(--grey)" title={t('Version')} value={'v' + __APP_VERSION__}
+        <Row icon="info" iconTint="var(--grey)" title={t('Version')} value={MOBILE ? 'v' + __APP_VERSION__ : 'VANT ' + __VANT_VERSION__}
           subtitle={MOBILE && selfUpdate ? t('{0} APK, animations at {1} px', VARIANT_NAMES[APK_VARIANT], BUILTIN_PX) : offline ? t('openGym Offline, no internet permission') : undefined} />
         {MOBILE
           ? selfUpdate && <Row icon="download" iconTint="var(--green)"
@@ -1449,6 +1455,25 @@ export default function Settings({ page = null, find = null, via = null, entryKe
       {pages[page]()}
     </div>
   }
+
+  if (supervised) return <div className="narrow">
+    <div className="sp-nav">
+      <button className="sp-back" onClick={() => nav('/home')} aria-label={t('Home')}><Icon name="chevronLeft" />{t('Home')}</button>
+    </div>
+    <h1 className="sp-root-title">{t('Settings')}</h1>
+    <Section footer={`VANT ${__VANT_VERSION__}`}>
+      {[
+        ['account', 'Account', 'person'],
+        ['trainer', 'My trainer', 'people'],
+        ['units', 'Language & units', 'globe'],
+        ['look', 'Appearance', 'palette'],
+        ['alerts', 'Timer alerts', 'timer'],
+        ['reminders', 'Reminders', 'bell'],
+        ['data', 'Export data', 'share'],
+      ].filter(([id]) => pageVisible(id, ctx)).map(([id, title, icon]) =>
+        <Row key={id} icon={icon} title={t(title)} accessory="chevron" onClick={() => nav('/settings/' + id)} />)}
+    </Section>
+  </div>
 
   /* ---------------- the root ---------------- */
   return <SettingsRoot ctx={ctx} preview={preview} open={open} user={user} sync={sync} entryKey={entryKey}

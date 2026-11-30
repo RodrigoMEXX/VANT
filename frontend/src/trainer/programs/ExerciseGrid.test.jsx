@@ -143,3 +143,20 @@ describe('ExerciseGrid shared catalogue', () => {
     expect(next).not.toHaveProperty('pending')
   })
 })
+
+it('the coach can approve a catalogue alternative without changing the prescribed dose', () => {
+  const onChange = vi.fn()
+  const row = { id: 'slot', exerciseId: '0025', name: 'Bench press', kind: 'strength', sets: 3, reps: 6 }
+  const host = render({ exercises: [row], catalogue: EXDB, onChange })
+  act(() => host.querySelector('[data-action="select-exercise"]').click())
+  clickText(host, 'Alternativas para atleta')
+  const alternatives = renderPicker()
+  clickText(alternatives, 'Agregar alternativa')
+  const picker = renderPicker()
+  const pick = picker.querySelector('button[aria-label^="Elegir alternativa aprobada:"]')
+  const exercise = EXDB.find(entry => pick.getAttribute('aria-label') === `Elegir alternativa aprobada: ${exerciseNameText(entry)}`)
+  act(() => pick.click())
+  clickText(alternatives, 'Guardar')
+
+  expect(onChange).toHaveBeenCalledWith([{ ...row, approvedAlternatives: [exercise.id] }])
+})

@@ -58,7 +58,7 @@ test('the whole road: gym, trainer, code, consent, confirm, change, disconnect, 
   const { call } = h;
   // Config tells a session the feature is on.
   assert.equal((await call('u_lea', 'GET', '/api/config')).body.trainers.on, true);
-  assert.deepEqual((await call('u_lea', 'GET', '/api/config')).body.trainers.roles, { trainer: false, lead: false, athlete: false });
+  assert.deepEqual((await call('u_lea', 'GET', '/api/config')).body.trainers.roles, { trainer: false, lead: false, athlete: false, supervised: false });
   assert.equal((await call(null, 'GET', '/api/config')).body.trainers, undefined);
 
   // The admin makes a gym and gives Marco the trainer role, Lena the lead role.
@@ -74,8 +74,8 @@ test('the whole road: gym, trainer, code, consent, confirm, change, disconnect, 
 
   // Tim is no trainer: no code for him.
   assert.equal((await call('u_tim', 'POST', '/api/trainer/codes', {})).status, 403);
-  assert.deepEqual((await call('u_marco', 'GET', '/api/config')).body.trainers.roles, { trainer: true, lead: false, athlete: false });
-  assert.deepEqual((await call('u_lena', 'GET', '/api/config')).body.trainers.roles, { trainer: false, lead: true, athlete: false });
+  assert.deepEqual((await call('u_marco', 'GET', '/api/config')).body.trainers.roles, { trainer: true, lead: false, athlete: false, supervised: false });
+  assert.deepEqual((await call('u_lena', 'GET', '/api/config')).body.trainers.roles, { trainer: false, lead: true, athlete: false, supervised: false });
   const made = (await call('u_marco', 'POST', '/api/trainer/codes', { gymId: gym.id, maxUses: 5 })).body;
   assert.match(made.code, /^TR-/);
   assert.match(made.link, /#\/settings\/trainer\?code=TR-/);

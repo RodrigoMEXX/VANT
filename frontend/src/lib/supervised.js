@@ -1,0 +1,78 @@
+import { todayISO } from './format.js'
+import { programmeStatus } from './programmes.js'
+
+export const isSupervised = config => config?.trainers?.roles?.supervised === true
+const coachSource = origin => origin?.kind === 'trainer-program'
+const workoutIds = workout => Array.isArray(workout?.routineIds) ? workout.routineIds : [workout?.routineId]
+
+export function assignedProgramme(S, iso = todayISO()) {
+  const status = programmeStatus(S, iso)
+  return coachSource(status?.programme?.src) ? status : null
+}
+
+export function assignedSessionsOn(S, iso = todayISO()) {
+  const assigned = assignedProgramme(S, iso)
+  const weekday = new Date(iso + 'T12:00:00').getDay()
+  if (!assigned) {
+    const override = S.dayPlan?.[iso]
+    const legacyIds = [].concat(override ?? S.week?.[weekday] ?? []).filter(id => id !== 'rest')
+    return [...new Set(legacyIds)].flatMap(id => {
+      const routine = (S.routines || []).find(r => r.id === id && r.origin?.kind === 'trainer')
+      const done = (S.workouts || []).some(workout => workout.d === iso && workoutIds(workout).includes(id))
+      return routine ? [{ ids: [id], routines: [routine], done }] : []
+    })
+  }
+  if (assigned.pending || assigned.done || assigned.paused || iso < (assigned.run.startsOn || assigned.run.startedOn)) return []
+  const rawWeek = S.programmes?.[assigned.run.id]?.weeks?.[assigned.week - 1]
+  const scheduled = rawWeek?.days || assigned.current?.days || assigned.programme.days
+  // Date-specific lists are written by the server after the coach approves a move.
+  // The athlete's older day overrides and regular weekly plan do not affect assignments.
+  const override = S.supervisedSchedule?.[iso]
+  const ids = Array.isArray(override) ? override : scheduled?.[weekday] || []
+  const source = assigned.programme.src
+  const routines = new Map((S.routines || []).filter(routine => {
+    const origin = routine.origin
+    return coachSource(origin) && origin.programId === source.programId && origin.trainerId === source.trainerId
+      && (!rawWeek?.id || origin.weekId === rawWeek.id)
+  }).map(routine => [routine.id, routine]))
+  const completed = new Set((S.workouts || []).flatMap(workoutIds))
+  return [...new Set(ids)].flatMap(id => {
+    const routine = routines.get(id)
+    return routine ? [{ ids: [id], routines: [routine], done: completed.has(id) }] : []
+  })
+}
+
+export function canStartSupervisedWorkout(S, ids, iso = todayISO()) {
+  return !S.active && Array.isArray(ids) && ids.length === 1 && assignedSessionsOn(S, iso).some(session =>
+    session.ids[0] === ids[0] && !session.done && session.routines[0].ex?.length > 0)
+}
+
+export function isAssignedActive(S) {
+  const active = S.active
+  if (!active?.d || active.editingWorkoutId || active.backfill) return false
+  const ids = workoutIds(active)
+  return ids.length === 1 && assignedSessionsOn(S, active.d).some(session => session.ids[0] === ids[0])
+}
+
+const roleKey = (server, memberId) => 'gym_supervised:' + JSON.stringify([server, memberId])
+
+export function cachedSupervised(server, memberId) {
+  if (!memberId) return false
+  try { return localStorage.getItem(roleKey(server, memberId)) === '1' } catch { return false }
+}
+
+export function rememberSupervised(server, memberId, enabled) {
+  if (!memberId) return
+  try {
+    const key = roleKey(server, memberId)
+    if (enabled) localStorage.setItem(key, '1')
+    else localStorage.removeItem(key)
+  } catch { /* local storage unavailable */ }
+}
+
+export function supervisedOf(state) {
+  if (!state.user?.id) return false
+  if (typeof state.supervisedLive === 'boolean') return state.supervisedLive
+  if (isSupervised(state.config)) return true
+  return (!state.config || state.config.signed_in === false) && state.supervisedCached === true
+}

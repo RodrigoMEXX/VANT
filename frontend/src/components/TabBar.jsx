@@ -9,6 +9,7 @@ import Icon from './Icon.jsx'
 import Elapsed from './Elapsed.jsx'
 import { useConnectionTrouble } from './SyncBanner.jsx'
 import { retapTab } from '../lib/scroll-top.js'
+import { supervisedOf } from '../lib/supervised.js'
 
 // Module scope, not TabBar's render body. Declared inside it, `Tab` was a new function on every
 // render, so React saw a different component type each time and threw the button away and built a
@@ -31,6 +32,7 @@ export default function TabBar({ onStart, onPick }) {
   const loc = useLocation()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
+  const supervised = useStore(supervisedOf)
   const isGuest = useStore(s => s.isGuest())
   // With the connection banner switched off, a sync problem shows as a dot on Home, the tab
   // Settings lives under (#369, #330).
@@ -78,6 +80,12 @@ export default function TabBar({ onStart, onPick }) {
     }, START_HOLD_MS)
   }
   const holdEnd = () => { if (hold.current !== 'fired') { clearTimeout(hold.current); hold.current = null } }
+
+  if (supervised) return <nav id="tabbar">
+    <Tab active={on('home')} icon="house" label={t('Home')} dot={trouble} onClick={() => switchTab('/home')} tour="tab-home" />
+    <Tab active={on('plan')} icon="calendar" label={t('My programme')} onClick={() => switchTab('/plan')} tour="tab-plan" />
+    <Tab active={on('stats')} icon="chart" label={t('Stats')} onClick={() => switchTab('/stats')} tour="tab-stats" />
+  </nav>
 
   return (
     <nav id="tabbar">

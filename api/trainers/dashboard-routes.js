@@ -34,7 +34,7 @@ const isISO = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Nu
 const isMap = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const UNDO_DAYS = 30;
 
-export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null }) {
+export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null, supervised = () => false }) {
   const { guard, nameOf, person, gymCard, pausedWhy, consentBody, text, idOf } = helpers;
   const nowMs = () => Date.now();
 
@@ -501,7 +501,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       });
       const undo = log.undos(user.id).reverse().slice(0, 50).map(u => ({
         id: u.id, at: u.at, by: u.by, accepted: !!u.accepted, cats: u.cats, summary: u.summary, undoneAt: u.undoneAt || null,
-        canUndo: !u.undoneAt && u.at > t - UNDO_DAYS * DAY
+        canUndo: !u.undoneAt && u.at > t - UNDO_DAYS * DAY && !(u.cats?.includes('plans') && supervised(user.id))
       }));
       const unseen = items.filter(i => !i.seen && (i.status === 'open')).length;
       json(res, 200, { items, undo, unseen });
@@ -564,6 +564,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       const body = await readBody(req);
       const u = log.undos(user.id).find(x => x.id === String(body.id || ''));
       if (!u) return json(res, 404, { error: 'nothing to undo there', code: 'no-undo' });
+      if (u.cats?.includes('plans') && supervised(user.id)) return json(res, 403, { error: 'This plan is managed by your trainer.', code: 'plan-supervised' });
       if (u.undoneAt) return json(res, 409, { error: 'already undone', code: 'already-undone' });
       if (u.at < nowMs() - UNDO_DAYS * DAY) return json(res, 410, { error: 'too old to undo', code: 'too-old' });
       try {

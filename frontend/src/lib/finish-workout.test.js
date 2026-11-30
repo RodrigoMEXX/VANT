@@ -387,3 +387,20 @@ describe('sessionEnd: a workout finished long after its last set', () => {
     expect(sessionEnd(active, T0 + FORGOTTEN_GAP_MS + 1)).toBe(T0)
   })
 })
+
+describe('supervised records', () => {
+  it('keeps every prescribed slot on a partial finish, with recorded alternatives and skip reasons', () => {
+    const workout = buildCompletedWorkout({
+      id: 'supervised', start: 1000, supervised: true,
+      entries: [
+        { id: '0043', prescribedId: '0025', target: { id: '0025', sets: 2 }, sets: [{ done: true, r: 5, w: 20 }, { done: false, r: 5, w: 20 }] },
+        { id: '0001', skippedNote: 'Machine in use', sets: [{ done: false, r: 8 }] },
+        { id: '0002', sets: [{ done: false, r: 8 }] },
+      ],
+    }, { end: 2000 })
+    expect(workout.supervised).toBe(true)
+    expect(workout.entries).toHaveLength(3)
+    expect(workout.entries[0]).toMatchObject({ id: '0043', prescribedId: '0025', target: { id: '0025', sets: 2 } })
+    expect(workout.entries[1]).toMatchObject({ id: '0001', skippedNote: 'Machine in use' })
+  })
+})

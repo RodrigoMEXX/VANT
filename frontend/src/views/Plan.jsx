@@ -36,6 +36,8 @@ import { groupRoutines, folderOpen, setFolderOpen, folderOf } from '../lib/routi
 import { isFavRoutine } from '../lib/routine-favs.js'
 import { routineFromWorkoutSheet } from '../components/RoutineFromWorkout.jsx'
 import { routineSources } from '../lib/session-routines.js'
+import { supervisedOf } from '../lib/supervised.js'
+import { AssignedPlan } from '../components/AssignedProgramme.jsx'
 
 // Plan has two views (v1.3.11): Schedule (how you train, and when) and Routines (what you
 // train). The last one you looked at comes back: a per-device convenience, never synced, so it
@@ -137,6 +139,11 @@ export function undoTakeOut({ id, at, label, snap, mark, marks }) {
 let flashSeq = 0
 
 export default function Plan() {
+  const supervised = useStore(supervisedOf)
+  return supervised ? <AssignedPlan /> : <PersonalPlan />
+}
+
+function PersonalPlan() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)

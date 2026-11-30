@@ -28,6 +28,9 @@ export default function SessionCard({ session, expanded, catalogue, onToggle, on
           {session.slot === 'custom' && <label>Nombre del turno<DraftLabel value={session.slotLabel || ''} maxLength={40}
             onSave={slotLabel => edit({ slotLabel })} /></label>}
           <div className="tr-session-tools">
+            <button type="button" aria-pressed={session.allowReadinessAdaptation === true}
+              title="Si el chequeo indica fatiga, permite elegir una opción más ligera en esta sesión."
+              onClick={() => edit({ allowReadinessAdaptation: !session.allowReadinessAdaptation })}>Permitir ajuste por readiness</button>
             {onDuplicate && <button type="button" onClick={onDuplicate}>Duplicar sesión</button>}
             {canMoveUp && <button type="button" onClick={() => onMove(-1)}>Subir sesión</button>}
             {canMoveDown && <button type="button" onClick={() => onMove(1)}>Bajar sesión</button>}

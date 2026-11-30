@@ -37,9 +37,16 @@ import RecoveryHint from '../components/RecoveryHint.jsx'
 import { FastingLine } from '../components/SisterApps.jsx'
 import { ChallengesCard } from '../components/Challenges.jsx'
 import { isOn } from '../lib/modules.js'
+import { supervisedOf } from '../lib/supervised.js'
+import { AssignedHome } from '../components/AssignedProgramme.jsx'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
 export default function Home() {
+  const supervised = useStore(supervisedOf)
+  return supervised ? <AssignedHome /> : <PersonalHome />
+}
+
+function PersonalHome() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)

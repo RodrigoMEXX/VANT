@@ -346,3 +346,10 @@ test('queue: a crafted state of any shape is read in time linear in its size', (
   // a long weekday list against many routines
   assert.ok(within({ ...base, routines: ids(R).map(id => ({ id })), week: { 1: ids(R).map(i => i + 'x') } }, '2026-10-12') < 1000);
 });
+
+test('approved training moves take precedence in coach summaries and reminders', () => {
+  const S = { routines: [{ id: 'r1' }, { id: 'r2' }], week: { 1: ['r1'], 2: ['r2'] },
+    supervisedSchedule: { '2026-09-07': [], '2026-09-08': ['r1', 'r2'] } };
+  assert.equal(effectiveRoutineId(S, '2026-09-07'), null);
+  assert.equal(effectiveRoutineId(S, '2026-09-08'), 'r1');
+});

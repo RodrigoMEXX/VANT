@@ -157,6 +157,7 @@ export default function MyTrainerPage() {
 
   const [inbox, setInbox] = useState(null)
   const load = () => {
+    useStore.getState().refreshConfig?.()
     getSharing().then(r => { setD(r); setErr(null) }).catch(e => setErr(sharingError(e)))
     sharingLog().then(r => setLog(r.log || [])).catch(() => setLog([]))
     getInbox().then(setInbox).catch(() => setInbox(null))

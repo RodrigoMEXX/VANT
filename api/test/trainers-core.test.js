@@ -8,6 +8,7 @@ import path from 'node:path';
 import { cleanScopes, leadScopes, sharesNothing, TRAINER_DEFAULTS, CATEGORY_IDS } from '../trainers/scopes.js';
 import { currentConsent, consentCurrent, consentRecord, CONSENT_KINDS } from '../consent.js';
 import { createOrgStore, makeCode, normalizeCode, OrgError } from '../trainers/org-store.js';
+import { cleanWorkout } from '../trainers/projections.js';
 import { createShareLog } from '../share-log.js';
 import { parseRoleMap, rolesFromGroups } from '../role-claims.js';
 import { cleanOrigin, originFor } from '../origin.js';
@@ -224,4 +225,21 @@ test('budgets: per key, per name, and the configured numbers are sane', () => {
   b.stop();
   assert.equal(BUDGETS['trainer.code'].max, 20);
   for (const [k, v] of Object.entries(BUDGETS)) assert.ok(v.max > 0 && v.windowMs >= 60000, k);
+});
+
+test('the coach sees prescribed versus performed, and omission notes follow consent', () => {
+  const workout = { id: 'w', partial: true, entries: [
+    { id: 'alt', prescribedId: 'planned', skipped: true, skippedNote: 'Private reason',
+      sets: [{ done: false, skippedNote: 'Round reason' }, { done: true, repTimes: [11.2] }] },
+  ] };
+  const summary = cleanWorkout(workout);
+  assert.equal(summary.partial, true);
+  assert.equal(summary.entries[0].prescribedId, 'planned');
+  assert.equal(summary.entries[0].skipped, true);
+  assert.equal(summary.entries[0].skippedNote, undefined);
+  assert.equal(summary.entries[0].sets[0].skippedNote, undefined);
+  assert.deepEqual(summary.entries[0].sets[1].repTimes, [11.2]);
+  const shared = cleanWorkout(workout, { notes: true });
+  assert.equal(shared.entries[0].skippedNote, 'Private reason');
+  assert.equal(shared.entries[0].sets[0].skippedNote, 'Round reason');
 });

@@ -1,3 +1,4 @@
+import { cachedSupervised, isSupervised, rememberSupervised } from '../lib/supervised.js'
 import { create } from 'zustand'
 import { unlink as unlinkNutrition } from '../lib/sister-nutrition.js'
 import { api, setRemoteAuth } from '../lib/api.js'
@@ -804,8 +805,12 @@ export const useStore = create((set, get) => {
     if (!base || owes()) return get().pullState()
     const tok = currentSession()
     try {
-      const { rev, wid } = await api('/api/data/rev')
+      const { rev, wid, supervised } = await api('/api/data/rev')
       if (!isCurrent(tok)) return
+      if (typeof supervised === 'boolean' && supervised !== get().supervisedLive) {
+        rememberSupervised(tok.server, tok.uid, supervised)
+        set({ supervisedCached: supervised, supervisedLive: supervised })
+      }
       if (rev !== base.rev || (base.wid && wid && wid !== base.wid)) return get().pullState()
       confirmed(get().S)   // nothing moved on either side
     } catch (e) {
@@ -1765,6 +1770,7 @@ export const useStore = create((set, get) => {
     // fetch — the login screen and boot both read it, so it is fetched once and cached here
     // rather than by each screen that happens to need it.
     config: null,
+    supervisedCached: cachedSupervised(serverBase(), user0?.id),
     async loadConfig() {
       if (get().config) return get().config
       return get().refreshConfig()
@@ -1776,7 +1782,16 @@ export const useStore = create((set, get) => {
     async refreshConfig() {
       if (configFetch) return configFetch
       configFetch = (async () => {
-        try { const c = await api('/api/config'); rememberDefaultLang(c); set({ config: c }); return c }
+        const tok = currentSession()
+        try {
+          const c = await api('/api/config')
+          if (!isCurrent(tok)) return null
+          rememberDefaultLang(c)
+          const signedIn = !!tok.uid && c.signed_in === true
+          if (signedIn) rememberSupervised(tok.server, tok.uid, isSupervised(c))
+          set({ config: c, ...(signedIn ? { supervisedCached: isSupervised(c), supervisedLive: isSupervised(c) } : {}) })
+          return c
+        }
         catch { return null }
         finally { configFetch = null }
       })()
@@ -1851,11 +1866,17 @@ export const useStore = create((set, get) => {
         // Coach entry point would stay hidden until the next reload. Ask again, unawaited:
         // nothing on this path waits for the answer. A copy that has the key was made for a
         // session and is already the right answer, Coach or no Coach.
-        if (get().config && !('coach' in get().config)) get().refreshConfig()
       } else { rejoined = false; adoptHold = false; localStorage.removeItem('gym_user') }
-      set({ user: u })
-      // Another account, or none: what is in flight was for the previous one (GHSA-656w-p99j-x8hf).
-      if ((u?.id ?? null) !== was) newSession()
+      const uid = u?.id ?? null
+      if (uid !== was) {
+        const pendingConfig = configFetch
+        set({ user: u, config: null, supervisedLive: undefined, supervisedCached: cachedSupervised(serverBase(), uid) })
+        newSession()
+        if (u) {
+          if (pendingConfig) pendingConfig.then(() => { if (get().user?.id === uid) get().refreshConfig() })
+          else get().refreshConfig()
+        }
+      } else set({ user: u })
       setSync({ held: adoptHold })
     },
 

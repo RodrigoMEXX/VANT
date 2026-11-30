@@ -1,5 +1,22 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Your coach has not assigned a programme yet.": "Tu coach todavía no te ha asignado un programa.",
+  "No workouts scheduled this week.": "No hay entrenamientos programados esta semana.",
+  "Schedule requests": "Solicitudes de cambio de fecha",
+  "Could not load schedule requests.": "No se pudieron cargar las solicitudes.",
+  "Schedule request sent": "Solicitud enviada al coach",
+  "Request a change": "Solicitar cambio de fecha",
+  "Requested date": "Fecha solicitada",
+  "Could not send the schedule request. Try again.": "No se pudo enviar la solicitud. Inténtalo de nuevo.",
+  "Send request": "Enviar solicitud",
+  "Reason for skipping": "Motivo para omitir el ejercicio",
+  "Skip exercise": "Omitir ejercicio",
+  "Exercise skipped": "Ejercicio omitido",
+  "Undo skip": "Deshacer omisión",
+  "Partial workout": "Entrenamiento parcial",
+  "Previous workout": "Entrenamiento anterior",
+  "Discard this unassigned session to start your coach’s workout.": "Descarta esta sesión sin asignar para iniciar el entrenamiento de tu coach.",
+  "Export data": "Exportar datos",
   '{0}% intensity': '{0}% de intensidad',
   '{0}% velocity loss': '{0}% de pérdida de velocidad',
   // --- Settings first screen in groups (#1105) ---

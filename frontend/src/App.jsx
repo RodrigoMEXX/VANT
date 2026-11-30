@@ -1,3 +1,4 @@
+import { supervisedOf } from './lib/supervised.js'
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEMO } from './lib/demo.js'
 import { useDailyWebdav } from './lib/use-daily-webdav.js'
@@ -270,6 +271,7 @@ function Shell() {
   // A profile that never picked a language follows the instance default or the browser (#303) —
   // worked out here, on this device, and never written into the synced state (lib/default-lang.js).
   const config = useStore(s => s.config)
+  const supervised = useStore(supervisedOf)
   const sync = useStore(s => s.sync)
   const trainerHome = trainerLandingPath(config, S.workspaceMode, hasOfflineTrainerDrafts(config, user, sync, S.trainerPrograms))
   const lang = effectiveLang(S, config)
@@ -425,35 +427,35 @@ function Shell() {
       <Route path="/home" element={trainerHome !== '/home' ? <Navigate to={trainerHome} replace /> : <Home />} />
       {/* A module switched off (Settings → Modules, lib/modules.js) takes its screens with it: the
           route falls through to the catch-all redirect below. The data stays where it is. */}
-      {isOn(S, 'checkin') && <Route path="/checkin" element={<CheckIn />} />}
+      {!supervised && isOn(S, 'checkin') && <Route path="/checkin" element={<CheckIn />} />}
       <Route path="/plan" element={<Plan />} />
-      <Route path="/plan/r/:id" element={<RoutineEdit />} />
-      <Route path="/plan/programmes" element={<Programmes />} />
-      <Route path="/plan/prog/:id" element={<ProgrammeEdit />} />
+      {!supervised && <Route path="/plan/r/:id" element={<RoutineEdit />} />}
+      {!supervised && <Route path="/plan/programmes" element={<Programmes />} />}
+      {!supervised && <Route path="/plan/prog/:id" element={<ProgrammeEdit />} />}
       <Route path="/workout" element={<Workout />} />
       <Route path="/stats" element={<Stats />} />
       <Route path="/history" element={<History />} />
-      <Route path="/library" element={<Library />} />
-      <Route path="/muscles" element={<Muscles />} />
-      {isOn(S, 'community') && <Route path="/community" element={<Community />} />}
-      <Route path="/structural-balance" element={<StructuralBalance />} />
-      <Route path="/tools" element={<Tools />} />
-      <Route path="/journal" element={<Journal />} />
-      {isOn(S, 'body') && <Route path="/progress-photos" element={<ProgressPhotos />} />}
-      {isOn(S, 'body') && <Route path="/measurements" element={<Measurements />} />}
+      {!supervised && <Route path="/library" element={<Library />} />}
+      {!supervised && <Route path="/muscles" element={<Muscles />} />}
+      {!supervised && isOn(S, 'community') && <Route path="/community" element={<Community />} />}
+      {!supervised && <Route path="/structural-balance" element={<StructuralBalance />} />}
+      {!supervised && <Route path="/tools" element={<Tools />} />}
+      {!supervised && <Route path="/journal" element={<Journal />} />}
+      {!supervised && isOn(S, 'body') && <Route path="/progress-photos" element={<ProgressPhotos />} />}
+      {!supervised && isOn(S, 'body') && <Route path="/measurements" element={<Measurements />} />}
       {/* The MCP connector's consent screen (api/oauth.js): an assistant sent the browser here. */}
-      <Route path="/connect/:id" element={<Connect />} />
+      {!supervised && <Route path="/connect/:id" element={<Connect />} />}
       {/* Use your subscription: openGym as a connector in Claude, ChatGPT or Gemini (sub-connect-146). */}
-      <Route path="/assistants" element={<Assistants />} />
+      {!supervised && <Route path="/assistants" element={<Assistants />} />}
       <Route path="/settings" element={<SettingsRoute />} />
       <Route path="/settings/:page" element={<SettingsRoute />} />
       {/* The Coach screens gate themselves on the instance config; the routes exist whenever the
           AI Coach module is on, so a deep link from a notification lands somewhere sane rather
           than on the catch-all. With the module off, Home is the sane place. */}
-      {isOn(S, 'coach') && <Route path="/coach" element={<CoachChat />} />}
-      {isOn(S, 'coach') && <Route path="/coach/intake" element={<CoachIntake />} />}
-      {isOn(S, 'coach') && <Route path="/coach/proposal" element={<Navigate to="/coach" replace />} />}
-      {isOn(S, 'coach') && <Route path="/coach/setup" element={<CoachSetup />} />}
+      {!supervised && isOn(S, 'coach') && <Route path="/coach" element={<CoachChat />} />}
+      {!supervised && isOn(S, 'coach') && <Route path="/coach/intake" element={<CoachIntake />} />}
+      {!supervised && isOn(S, 'coach') && <Route path="/coach/proposal" element={<Navigate to="/coach" replace />} />}
+      {!supervised && isOn(S, 'coach') && <Route path="/coach/setup" element={<CoachSetup />} />}
       {/* Until boot has asked /api/me, the cached user may be from before an admin grant (or there is
           none yet): a reload on /admin waits for the answer instead of bouncing to Home. */}
       <Route path="/admin" element={user?.admin ? <Admin /> : ready ? <Navigate to="/home" replace /> : null} />
