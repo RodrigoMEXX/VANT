@@ -82,29 +82,34 @@
 <link rel="icon" type="image/svg+xml" href="vant-app-icon.svg">
 </head>
 <body>
-<!-- The boot screen is present before the app bundle so the first web paint is dark. -->
+<!-- The boot screen follows the system appearance before the app bundle loads. -->
 <style>
   html,body{background:var(--bg,#0c0e12)}
-  #boot{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:#0c0e12;transition:opacity .22s ease-out;overflow:hidden}
+  #boot{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:var(--boot-bg,#0c0e12);transition:opacity .22s ease-out;overflow:hidden}
   #boot.out{opacity:0;pointer-events:none}
   #boot svg{width:clamp(150px,48vw,220px);height:auto;animation:vant-boot 1.18s cubic-bezier(.2,.72,.24,1) both;transform-origin:center}
   @keyframes vant-boot{0%{opacity:0;transform:scale(.18)}18%{opacity:1;transform:scale(.38)}66%{opacity:1;transform:scale(1.42)}82%{opacity:1;transform:scale(1.20)}100%{opacity:1;transform:scale(1.26)}}
-  #boot-status{position:absolute;top:calc(50% + clamp(130px,30vw,170px));color:#c4c7cc;font:14px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;text-align:center}
+  #boot-status{position:absolute;top:calc(50% + clamp(130px,30vw,170px));color:var(--boot-status,#c4c7cc);font:14px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;text-align:center}
   #boot.fail{place-items:center;padding:24px}
   #boot.fail div{max-width:340px;font:15px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;color:#e6e8ec;text-align:center}
   #boot.fail .h{font-size:19px;font-weight:600;margin:0 0 8px}
   #boot.fail code{display:block;margin:14px 0 18px;padding:10px;border-radius:10px;background:#1a1d24;color:#a9b0bc;font-size:12px;text-align:left;word-break:break-word;-webkit-user-select:text;user-select:text}
   #boot.fail button{font:inherit;font-weight:600;color:#0c0e12;background:#a3e635;border:0;border-radius:12px;min-height:44px;padding:0 28px}
+  @media (prefers-color-scheme:light){
+    html,body{background:var(--bg,#f8f8f8)}
+    #boot{--boot-bg:#f8f8f8;--boot-ink:#0e0f12;--boot-teal:#00857a;--boot-status:#555960}
+    #boot.fail div{color:#0e0f12}
+  }
   @media (prefers-reduced-motion:reduce){#boot svg{animation:none}#boot{transition:none}}
 </style>
 <div id="boot">
   <svg viewBox="0 0 384 256" role="img" aria-label="VANT">
   <g id="symbol" transform="translate(84.864,-5.3265) scale(0.837)">
-    <path fill="#FFFFFF" d="M 29.71 63.5 H 72.24 L 108.57 126.41 L 87.3 163.25 Z"/>
-    <path fill="#1FD1C2" d="M 187.61 39.5 H 230.15 L 130.27 212.5 H 115.73 L 101.73 188.25 Z"/>
+    <path fill="var(--boot-ink,#FFFFFF)" d="M 29.71 63.5 H 72.24 L 108.57 126.41 L 87.3 163.25 Z"/>
+    <path fill="var(--boot-teal,#1FD1C2)" d="M 187.61 39.5 H 230.15 L 130.27 212.5 H 115.73 L 101.73 188.25 Z"/>
   </g>
   <g id="wordmark" transform="translate(136.4,100.5) scale(0.6)">
-    <path fill="#FFFFFF" fill-rule="evenodd" d="M 0 172 H 10.35 L 20.61 210.26 L 30.86 172 H 41.21 L 26.21 228 H 15.01 Z M 60.72 172 H 71.92 L 86.92 228 H 76.57 L 73.13 215.16 H 59.5 L 56.06 228 H 45.71 Z M 66.32 189.74 L 61.92 206.16 H 70.72 Z M 97.92 172 H 107.92 L 129.51 209.4 V 172 H 139.51 V 228 H 129.51 L 107.92 190.6 V 228 H 97.92 Z M 145.01 172 H 185.33 V 181 H 170.17 V 228 H 160.17 V 181 H 145.01 Z"/>
+    <path fill="var(--boot-ink,#FFFFFF)" fill-rule="evenodd" d="M 0 172 H 10.35 L 20.61 210.26 L 30.86 172 H 41.21 L 26.21 228 H 15.01 Z M 60.72 172 H 71.92 L 86.92 228 H 76.57 L 73.13 215.16 H 59.5 L 56.06 228 H 45.71 Z M 66.32 189.74 L 61.92 206.16 H 70.72 Z M 97.92 172 H 107.92 L 129.51 209.4 V 172 H 139.51 V 228 H 129.51 L 107.92 190.6 V 228 H 97.92 Z M 145.01 172 H 185.33 V 181 H 170.17 V 228 H 160.17 V 181 H 145.01 Z"/>
   </g>
 </svg>
   <span id="boot-status" role="status" aria-live="polite"></span>
