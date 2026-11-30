@@ -4722,3 +4722,14 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .interval-time-fields .rep-time-input input{width:8em;min-width:8em;text-align:center}
 .interval-time-fields .rep-time-save{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:44px;color:#001a1a;background:#40c3d2}
 .interval-setrow .chk{flex:none}
+
+.rep-time-entry{min-width:0}
+.rep-time-input{display:flex;align-items:flex-end;gap:3px}
+.rep-time-fields .rep-time-unit{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:.58rem;line-height:1;color:var(--muted)}
+.rep-time-fields .rep-time-unit input,.interval-time-fields .rep-time-unit input{width:2.5em;min-width:0;height:30px;min-height:30px;padding:2px;text-align:center;font-size:.8rem}
+.rep-time-error{display:block;color:var(--red);font-size:.75rem;white-space:normal}
+.interval-setrow .interval-complete-label{flex:1}
+.interval-time-fields .rep-time-input{gap:3px}
+.interval-time-fields .rep-time-entry{width:auto}
+.interval-time-fields .rep-time-label{display:inline}
+.interval-time-fields .rep-time-save{min-width:40px;padding:4px}

@@ -1,63 +1,56 @@
+import { useEffect, useState } from 'react'
 import { t } from '../lib/i18n.js'
-import { useEffect, useRef, useState } from 'react'
 
-const parseTime = (raw, kind) => {
-  const digits = String(raw || '').replace(/\D/g, '')
-  if (!digits) return null
-  const padded = digits.padStart(kind === 'sprint' ? 4 : 8, '0')
-  const cents = Number(padded.slice(-2)), seconds = Number(padded.slice(-4, -2))
-  if (kind === 'sprint') return (seconds * 100 + cents) / 100
-  const minutes = Number(padded.slice(-6, -4)), hours = Number(padded.slice(-8, -6))
-  if (minutes > 59 || seconds > 59) return null
-  return hours * 3600 + minutes * 60 + seconds + cents / 100
+const partsOf = (value, kind) => {
+  const total = Math.max(0, Math.round((Number(value) || 0) * 100))
+  return { hours: String(Math.floor(total / 360000)), minutes: String(Math.floor(total / 6000) % 60),
+    seconds: String(kind === 'sprint' ? Math.floor(total / 100) : Math.floor(total / 100) % 60), cents: String(total % 100).padStart(2, '0') }
 }
 
-const formatTime = (seconds, kind) => {
-  if (!Number.isFinite(Number(seconds)) || Number(seconds) <= 0) return ''
-  const total = Math.round(Number(seconds) * 100)
-  const centiseconds = total % 100
-  const whole = Math.floor(total / 100)
-  if (kind === 'sprint') return `${whole}.${String(centiseconds).padStart(2, '0')}`
-  const hh = Math.floor(whole / 3600)
-  const mm = Math.floor((whole % 3600) / 60)
-  const ss = whole % 60
-  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}.${String(centiseconds).padStart(2, '0')}`
-}
-
-export default function RepTimeFields({ count, metres, values = [], onChange, disabled, kind = 'running', checked = false }) {
-  const reps = Math.max(1, Math.min(999, Math.round(Number(count) || 1)))
-  const inputRefs = useRef([])
-  const [drafts, setDrafts] = useState({})
+function TimeEntry({ value, kind, label, onSave, disabled }) {
+  const [parts, setParts] = useState(() => partsOf(value, kind))
+  const [error, setError] = useState(false)
+  useEffect(() => { setParts(partsOf(value, kind)) }, [value, kind])
   const sprint = kind === 'sprint'
-  useEffect(() => { setDrafts({}) }, [kind, checked])
-  return <div className={'rep-time-fields' + (checked ? ' rep-time-checked' : '')} role="group" aria-label={t('Time per repetition')}>
-    {Array.from({ length: reps }, (_, index) => {
-      const label = sprint ? t('Rep {0}', index + 1) : t('Rep {0} · {1} m', index + 1, metres || '–')
-      const display = formatTime(values[index], kind)
-      const draft = drafts[index] ?? display
-      const save = () => {
-        const parsed = parseTime(draft, kind)
-        if (parsed == null) {
-          setDrafts(current => ({ ...current, [index]: display }))
-          return
-        }
-        const next = Array.from(values)
-        next[index] = parsed
-        onChange(next)
-        setDrafts(current => { const updated = { ...current }; delete updated[index]; return updated })
-      }
-      return <div className="rep-time-row" key={index}>
-        <span className="rep-time-label">{label}</span>
-        {checked ? <div className="rep-time-input">
-          <input ref={el => { inputRefs.current[index] = el }} type="text" inputMode="numeric"
-            autoComplete="off" placeholder={sprint ? '00.00' : '00:00:00.00'}
-            aria-label={t('Time for {0}', label)} value={draft} disabled={disabled}
-            enterKeyHint="done" onChange={event => { const digits = event.target.value.replace(/\D/g, '').slice(-(sprint ? 4 : 8)); setDrafts(current => ({ ...current, [index]: digits ? formatTime(Number(digits) / 100, kind) : '' })) }}
-            onBlur={save} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); save(); event.currentTarget.blur() } }} />
-          <button type="button" className="rep-time-save" aria-label={t('Save time')} disabled={disabled}
-            onMouseDown={event => event.preventDefault()} onClick={() => { save(); inputRefs.current[index]?.blur() }}>{t('Done')}</button>
+  const fields = sprint
+    ? [['seconds', t('Seconds'), 'seg'], ['cents', t('Hundredths'), 'centés.']]
+    : [['hours', t('Hours'), 'h'], ['minutes', t('Minutes'), 'min'], ['seconds', t('Seconds'), 'seg'], ['cents', t('Hundredths'), 'centés.']]
+  const save = () => {
+    const { hours, minutes, seconds, cents } = parts
+    if (Number(minutes) > 59 || (!sprint && Number(seconds) > 59) || Number(cents) > 99) {
+      setError(true)
+      return
+    }
+    const total = (sprint ? 0 : Number(hours) * 3600 + Number(minutes) * 60) + Number(seconds) + Number(cents) / 100
+    setError(false)
+    onSave(total)
+  }
+  return <div className="rep-time-entry" aria-label={label}>
+    <div className="rep-time-input">
+      {fields.map(([key, name, short]) => <label className="rep-time-unit" key={key}>
+        <span>{short}</span>
+        <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} aria-label={name}
+          value={parts[key]} disabled={disabled}
+          onFocus={event => event.target.select()}
+          onChange={event => { setError(false); setParts(current => ({ ...current, [key]: event.target.value.replace(/\D/g, '').slice(0, 2) })) }}
+          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); save(); event.currentTarget.blur() } }} />
+      </label>)}
+      <button type="button" className="rep-time-save" disabled={disabled} onClick={save}>{t('Save')}</button>
+    </div>
+    {error && <span className="rep-time-error" role="alert">{t('Check the time: minutes and seconds must be below 60.')}</span>}
+  </div>
+}
 
-        </div> : <span className="rep-time-prompt">{t('Check the circle to record the time')}</span>}
+export default function RepTimeFields({ count, metres, values, onChange, disabled, kind = 'running', checked = false }) {
+  const times = Array.isArray(values) ? values : []
+  const reps = Math.max(1, Math.min(999, Math.round(Number(count) || 1)))
+  return <div className="rep-time-fields" role="group" aria-label={t('Time per repetition')}>
+    {Array.from({ length: reps }, (_, index) => {
+      const label = t('Rep {0} · {1} m', index + 1, metres || '–')
+      return <div className="rep-time-row" key={index}>
+        {reps > 1 && <span className="rep-time-label">{t('Rep {0}', index + 1)}</span>}
+        {checked && <TimeEntry value={times[index]} kind={kind} label={label} disabled={disabled}
+          onSave={value => { const next = [...times]; next[index] = value; onChange(next) }} />}
       </div>
     })}
   </div>

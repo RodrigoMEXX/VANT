@@ -217,7 +217,7 @@ function Running({ S, run, close }) {
         <button type="button" className="cp-round-btn" aria-label={t('More reps')} onClick={() => c.adjust(step.m, { reps: (st.reps || 0) + 1 })}><Icon name="plus" /></button>
       </div> : <span className="cp-target">{focus.k === 'work' && focus.sec != null && focusSt?.mode !== 'reps' && !focusSt?.doses ? fmtClock(focus.sec) : targetLine(S, run.stations[focus.m], focusSt)}</span>}
       {step.k === 'work' && st?.trackRepTime && <RepTimeFields count={st.targetReps} metres={st.m}
-        values={st.repTimes} onChange={repTimes => c.adjust(step.m, { repTimes })} />}
+        checked kind={st.prescriptionKind} values={st.repTimes} onChange={repTimes => c.adjust(step.m, { repTimes })} />}
       {step.k === 'work' && st?.prescriptionKind === 'strength' && <label className="rep-time-fields">{effortField.toUpperCase()}
         <input type="number" inputMode="decimal" min={effortField === 'rpe' ? 1 : 0} max="10" step={effortField === 'rpe' ? 0.5 : 1}
           aria-label={effortField.toUpperCase()} value={st[effortField] ?? ''}
