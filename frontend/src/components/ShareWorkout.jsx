@@ -134,7 +134,7 @@ export function workoutPhotos(w) {
   return workoutMediaOf(w).map(m => (m.kind === 'image' ? { key: m.hash, file: m, ref: m } : m.poster ? { key: m.poster.hash, file: m.poster, ref: m } : null)).filter(Boolean)
 }
 
-export default function ShareWorkout({ w, close }) {
+export default function ShareWorkout({ w, close, importedModel }) {
   const st = useStore(s => s.S)
   const update = useStore(s => s.update)
   const [pref, setPref] = useState(readSharePref)
@@ -152,10 +152,10 @@ export default function ShareWorkout({ w, close }) {
 
   const day = workoutDay(w) || todayISO()
   const warmups = countsWarmups(st)
-  const model = useMemo(() => shareCardModel(w, {
+  const model = useMemo(() => importedModel || shareCardModel(w, {
     unit: st.unit, warmups, streak: streakInfo(st, day).current, state: st, speedUnit: speedUnitOf(st),
     nameOf: e => (EXIDX[e.id] ? exerciseNameFor(EXIDX[e.id]) : (e.n || e.id)),
-  }), [w, st.unit, warmups, st.workouts, st.weekStart, day]) // eslint-disable-line react-hooks/exhaustive-deps
+  }), [importedModel, w, st.unit, warmups, st.workouts, st.weekStart, day]) // eslint-disable-line react-hooks/exhaustive-deps
   const hidden = hiddenOf(st)
   const show = shownElements(hidden)
   const photos = useMemo(() => workoutPhotos(w), [w])

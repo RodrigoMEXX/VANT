@@ -1,0 +1,25 @@
+# Contrato de VANT Connect
+
+## Subida de HealthySync
+
+`POST /api/apple-health/sync`. En despliegue con subruta, HealthySync recibe la URL base incluyendo esa subruta. Su propio cliente agrega el endpoint.
+
+- `Authorization: Bearer <token emitido por VANT>`, `Content-Type: application/json`, `X-Device-Id` coincidente con `device_id`. HealthySync también envía `X-App-Version`.
+- Se reciben `schema_version` 1 o 2, `source` igual a `ios-healthkit`, UUID de exportación y dispositivo, fechas de generación y rango con zona, zona IANA y las matrices `metrics`, `workouts`, `deletions`. **Save and Test** manda un lote vacío v1. Los lotes reales v2 contienen hasta 100 registros en el cliente v1.0.6. VANT limita cada petición a 256 KiB y 500 registros.
+- Respuesta compatible `200 {"ok":true,"received":0,"duplicates":0,"deleted":0}`. Se rechazan credenciales expiradas o revocadas y lotes estructuralmente inválidos con 401 o 422. Exceso de tamaño produce 413 y límites de tráfico 429. Los registros de un tipo fuera de consentimiento, valores de unidad incompatible y campos médicos ajenos se descartan. GPS y metadatos arbitrarios quedan excluidos.
+- Los reintentos conservan el UUID de lote. Se aplican actualizaciones posteriores del mismo identificador, y las eliminaciones del dispositivo de origen generan una marca de borrado. La misma identificación autenticada limita todo al propietario.
+
+## PWA
+
+Todos estos endpoints requieren sesión del propietario. El token de solo subida carece de permisos para llamarlos.
+
+| Verbo y ruta | Función |
+|---|---|
+| `GET /api/healthsync?days=30&page=1&through=YYYY-MM-DD` | Estado, tendencia, fecha de datos, fuentes observadas e historial de 50 entrenamientos por página |
+| `GET /api/healthsync/samples?type=hrv_sdnn&page=1` | Hasta 100 muestras individuales o agregadas por página y tipo |
+| `POST /api/healthsync/connect` | Consentimiento explícito y categorías; genera o rota el token y devuelve URL base |
+| `POST /api/healthsync/disconnect` | Revoca el token y conserva datos |
+| `POST /api/healthsync/workout-link` | Guarda o quita la relación privada con una rutina propia |
+| `DELETE /api/healthsync` | Revoca la conexión y elimina los datos del módulo |
+
+Contrato upstream [Swift y FastAPI v1.0.6](https://github.com/megabyte0x/healthysync/tree/73c7494c6446a12ba3fd9998b0a5b091893bde36).

@@ -281,3 +281,25 @@ describe('the Settings search', () => {
     expect(mocks.calls.find(c => c[0] === '/api/integrations/update')[1]).toEqual({ id: 'c_s', strength: true })
   })
 })
+
+describe('VANT Connect', () => {
+  it('shows the private HealthySync setup for an enabled session and requires consent', async () => {
+    mocks.user = { id: 'test-member' }
+    mocks.config = { healthsync: true }
+    mocks.answers['/api/healthsync'] = { connected: false, scopes: [] }
+    mocks.answers['/api/healthsync/connect'] = { url: 'https://vant.example.test', token: 'fixture-token' }
+    await mount()
+    const button = [...host.querySelectorAll('button')].find(item => item.textContent.includes('HealthySync'))
+    expect(button).toBeTruthy()
+    await act(async () => button.click())
+    await showSheet()
+    expect(sheetBtn('Generate token').disabled).toBe(true)
+    const consent = [...sheetHost.querySelectorAll('label')].find(item => item.textContent.includes('I consent'))
+    await act(async () => consent.querySelector('input').click())
+    await act(async () => sheetBtn('Generate token').click())
+    expect(mocks.calls).toContainEqual(['/api/healthsync/connect', { consent: true, scopes: ['workouts', 'recovery'] }])
+    expect(sheetHost.querySelector('input[aria-label="Server URL"]').value).toBe('https://vant.example.test')
+    expect(sheetHost.querySelector('input[aria-label="Sync token"]').value).toBe('fixture-token')
+    expect(sheetHost.querySelector('a[href*="id6776575569"]')).toBeTruthy()
+  })
+})

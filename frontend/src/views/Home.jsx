@@ -34,6 +34,7 @@ import { SeasonDeco } from '../components/Seasonal.jsx'
 import { WrappedHomeCard } from '../components/WrappedEntry.jsx'
 import { DeloadCard } from '../components/DeloadCard.jsx'
 import RecoveryHint from '../components/RecoveryHint.jsx'
+import { HealthSyncRecoveryLink } from '../components/HealthSync.jsx'
 import { FastingLine } from '../components/SisterApps.jsx'
 import { ChallengesCard } from '../components/Challenges.jsx'
 import { isOn } from '../lib/modules.js'
@@ -257,6 +258,7 @@ function PersonalHome() {
 
     {/* What has rested and what is still recovering, kindly (lib/recovery-hint.js). */}
     {on('health') && <RecoveryHint S={S} />}
+    <HealthSyncRecoveryLink />
 
     {/* A deload week now or next, or a lighter week suggested (lib/deload-cycle.js). */}
     <DeloadCard S={S} />

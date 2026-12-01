@@ -1,0 +1,13 @@
+# Probar HealthySync en el iPhone
+
+HealthySync se ofrece gratis en la [App Store de México](https://apps.apple.com/mx/app/healthysync/id6776575569). Requiere iOS 17+. Las etiquetas de HealthySync proceden de su código 1.0.6 en inglés. El recorrido de HealthKit necesita verificación física.
+
+1. En la copia de prueba de VANT, abre **Ajustes → Integraciones → VANT Connect → Apple Health**. Selecciona **Entrenamientos** y **VFC, pulso en reposo, sueño y frecuencia respiratoria**. Lee la finalidad, marca la autorización y toca **Generar token**. Usa la URL base y el token que aparecen. Guarda el token en privado. Regenerarlo revoca el anterior.
+2. En HealthySync, elige **Your Own Backend** en la pantalla de destino. Pega la URL base como se muestra en VANT, con puerto o subruta si corresponde. El cliente agrega la ruta de sincronización. Pega el token y toca **Save and Test**. Esa prueba envía un lote vacío.
+3. Continúa y autoriza las lecturas correspondientes en el diálogo de Salud. En **Dashboard**, pulsa **Sync Last 24 Hours**. Usa **Sync Logs** o la cola de **Pending Queue → Retry Uploads** si un envío queda pendiente.
+4. Vuelve a VANT y toca **Actualizar datos recibidos**. En **Progreso → Salud y recuperación**, revisa VFC, pulso en reposo y sueño. En **Historial**, abre un entreno de Apple Health. Repite la sincronización y comprueba que el número de sesiones no aumente sin datos nuevos.
+5. Para el historial, abre **Historical Sync**, elige las fechas y usa **Original Samples** cuando aparezca si quieres lecturas individuales de HRV. La opción **Daily summaries** conserva los resúmenes; en un rango grande puedes usar **Keep Screen On & Sync**. Empieza con 7 días y amplía a 30 o 90 de ser necesario.
+6. En **Settings**, ajusta la frecuencia a **Hourly best-effort**, **Daily best-effort** o **Manual only**. iOS decide cuándo permite sincronizar en segundo plano; VANT muestra lo recibido y el usuario puede forzar la lectura abriendo HealthySync y ejecutando la sincronización. Este modo no garantiza una entrega justo al acabar cada entrenamiento.
+7. Para terminar la prueba, elige **Desconectar** para revocar el token, o **Borrar los datos de Salud importados** para eliminar solo la copia de esta integración en VANT. Para revocar también la lectura del iPhone, abre **Salud → Resumen → tu foto → Apps → HealthySync**.
+
+Si **Save and Test** falla, revisa que la URL base abra desde Safari, que el certificado HTTPS sea de confianza, que el Mac siga visible en la misma Wi-Fi si usas la prueba local y que uses el token vigente. Si pasa y VANT sigue esperando datos, elige un intervalo con registros conocidos y revisa los tipos seleccionados en HealthySync y los permisos de Salud.
