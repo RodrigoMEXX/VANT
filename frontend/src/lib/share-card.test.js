@@ -44,6 +44,30 @@ describe('shareCardModel', () => {
     expect(m.stats.at(-1)).toMatchObject({ id: 'hr', value: '128 bpm', icon: 'heart' })
   })
 
+  it('puts the watch metrics and logged lifts on the same share card and sticker', () => {
+    const m = shareCardModel(workout(), { nameOf, watch: { seconds: 2100, kcal: 285, avgHr: 138, maxHr: 170 } })
+    expect(m.stats.find(s => s.id === 'duration')?.value).toBe('35 min')
+    expect(m.stats).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'kcal', value: '285 kcal' }),
+      expect.objectContaining({ id: 'hr', value: '138 bpm' }),
+      expect.objectContaining({ id: 'hrMax', value: '170 bpm' }),
+      expect.objectContaining({ id: 'sets', value: '8' }),
+    ]))
+    expect(m.lifts[0]).toMatchObject({ name: 'Bench Press', pr: true })
+    expect(texts(layoutShareCard(m, { template: 'sticker', measure }))).toEqual(expect.arrayContaining(['285 kcal', '170 bpm', 'Bench Press']))
+  })
+
+  it('uses logged loads, reps and RIR for a paired strength workout with uniform sets', () => {
+    const entries = [['squat', 3, 10, 100], ['deadlift', 3, 10, 100], ['bench', 3, 6, 100], ['pull-up', 4, 15, 0]]
+      .map(([id, count, reps, weight]) => ({ id, target: { mode: 'reps' },
+        sets: Array.from({ length: count }, () => S(weight, reps, weight ? { rir: 2 } : {})) }))
+    const m = shareCardModel(workout({ entries, prs: ['bench'] }), { nameOf, watch: { seconds: 2700, kcal: 300 } })
+    expect(m.stats.find(s => s.id === 'sets').value).toBe('13')
+    expect(m.stats.find(s => s.id === 'volume').value).toMatch(/7,800 kg/)
+    expect(m.lifts.find(lift => lift.id === 'bench')).toMatchObject({ pr: true, summary: '3×6 · 100 kg (RIR 2)' })
+    expect(texts(layoutShareCard(m, { template: 'sticker', measure }))).toContain('4×15')
+  })
+
   it('counts a lift done twice in one session once', () => {
     const w = workout()
     w.entries.push({ id: 'a', target: { mode: 'reps' }, sets: [S(80, 10)] })

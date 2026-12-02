@@ -77,6 +77,19 @@ describe('History grows as it is scrolled', () => {
     expect(rows(host)).toBe(3 * PAGE)
   })
 
+  it('uses a single history row for paired strength and offers choices for competing rows', async () => {
+    const { historyRows } = await import('./History.jsx')
+    install(1)
+    const S = useStore.getState().S
+    const w = S.workouts[0]
+    w.entries = [{ id: 'squat', sets: [{ done: true, r: 10, w: 100 }] }]
+    const watch = { id: 'watch', d: w.d, start: w.start, end: w.end, seconds: 3600, sport: 'strength' }
+    expect(historyRows(S, [watch])).toMatchObject([{ w: { id: w.id }, watch: { id: 'watch' } }])
+    const ambiguous = historyRows(S, [watch, { ...watch, id: 'another' }])
+    expect(ambiguous).toHaveLength(3)
+    expect(ambiguous.find(row => row.health?.id === 'watch').candidates.map(row => row.id)).toEqual([w.id])
+  })
+
   it('a short history is whole, with nothing observed', async () => {
     install(12)
     const host = mount(History)

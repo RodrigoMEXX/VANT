@@ -3634,6 +3634,30 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
    Integrations pass (REVIEW.md, "## Integrations pass"): text roles instead of px (P1), the row's
    press on --press-fill (P13), pills and the problem line in the status inks with a plain colour
    before every color-mix, the sheets' actions as grouped rows with Disconnect last and red (P4/P6). */
+.healthsync-example{margin:12px 0 4px;max-width:290px}
+.healthsync-example-image{position:relative;border-radius:12px;overflow:hidden;background:#eee}
+.healthsync-example img{display:block;width:100%;height:auto}
+.healthsync-example figcaption{font-size:var(--fs-footnote);color:var(--label-2);line-height:1.4;margin-top:6px}
+.healthsync-highlight{position:absolute;border:3px solid #e02739;border-radius:12px;pointer-events:none;box-shadow:0 0 0 2px white}
+.healthsync-highlight.welcome{left:6%;right:6%;top:91%;height:6%}
+.healthsync-highlight.choice{left:6%;right:6%;top:35%;height:13%}
+.healthsync-highlight.url{left:10%;right:10%;top:54%;height:5%}
+.healthsync-highlight.token{left:10%;right:10%;top:63%;height:5%}
+.healthsync-highlight.save-test{left:10%;right:10%;top:69%;height:7%}
+.healthsync-highlight.fitness{left:5%;right:5%;top:53%;height:10%}
+.healthsync-highlight.continue-access{left:10%;right:10%;top:72%;height:8%}
+.healthsync-highlight.history-options{left:5%;right:5%;top:55%;height:32%}
+.healthsync-highlight.historical-dates{left:6%;right:6%;top:40%;height:14%}
+.healthsync-highlight.historical-sync{left:7%;right:7%;top:75%;height:8%}
+.healthsync-highlight.retry-error{left:9%;right:9%;top:63%;height:6%}
+.healthsync-highlight.retry-success{left:5%;right:5%;top:89%;height:7%}
+.healthsync-highlight.sync{left:7%;right:7%;top:65.5%;height:6.5%}
+.healthsync-highlight.history{left:7%;right:7%;top:75%;height:7%}
+.healthsync-highlight.allow{right:3%;top:9%;width:14%;height:4%}
+.healthsync-highlight.destination{left:6%;right:6%;top:57%;height:14%}
+.healthsync-steps{display:grid;gap:14px;margin:0 0 16px;padding-inline-start:1.5rem;line-height:1.5}
+.healthsync-steps .btn{width:100%;margin-block:8px}
+.healthsync-steps .input{width:100%;min-width:0}
 .intg-intro{margin:-2px 4px 14px;padding:0;font-size:var(--fs-footnote);line-height:var(--lh-small);color:var(--label-2)}
 /* Settings → Modules (views/Modules.jsx): the same quiet line on top as Integrations. A module row's
    description may take two lines and wraps rather than ellipsing; the switch stays centred on it. */

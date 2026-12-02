@@ -48,6 +48,27 @@ it('uses the local session day and canonical completed volume', () => {
   expect(cell().classList.contains('l4')).toBe(true)
 })
 
+it('uses watch time once and keeps volume from the VANT sets', () => {
+  const start = new Date()
+  start.setDate(start.getDate() - 1)
+  const day = isoOf(start)
+  const previous = new Date(start)
+  previous.setDate(previous.getDate() - 1)
+  const runDay = isoOf(previous)
+  const workout = { id: 'lift', d: day, start: +start, end: +start + 60 * 60000,
+    entries: [{ sets: [{ w: 100, r: 10, done: true }] }] }
+  host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
+  act(() => root.render(<Heatmap S={{ workouts: [workout], unit: 'kg' }}
+    watchByWorkout={new Map([['lift', { seconds: 2700 }]])} importedWorkouts={[{ d: runDay, seconds: 1800 }]} />))
+  const cell = date => [...host.querySelectorAll('.hm-c[title]')].find(e => e.title.startsWith(date))
+  expect(cell(day).title).toMatch(/1 workout.*45 min.*1,000 kg/)
+  expect(cell(runDay).title).toMatch(/1 workout.*30 min/)
+  expect(cell(runDay).classList.contains('l0')).toBe(false)
+  act(() => [...host.querySelectorAll('button')].find(e => e.textContent === 'Volume').click())
+  expect(cell(runDay).classList.contains('l0')).toBe(true)
+  expect(cell(day).classList.contains('l0')).toBe(false)
+})
+
 it('keeps a valid saved day ahead of a mismatched timestamp', () => {
   const timestamp = new Date(); timestamp.setDate(timestamp.getDate() - 2)
   const savedDay = isoOf(new Date(timestamp)); timestamp.setDate(timestamp.getDate() - 1)

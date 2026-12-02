@@ -27,6 +27,7 @@ import {
   SHARE_TEMPLATES, SHARE_LOOKS, SHARE_FORMATS, SHARE_FORMAT_IDS, SHARE_BG_PRESETS, SHARE_INK_PRESETS, SHARE_HI_PRESETS, ZOOM_MAX,
 } from '../lib/share-card.js'
 import { CustomThumb } from './CustomMedia.jsx'
+import { useWorkoutWatch } from '../lib/use-healthsync-workouts.js'
 import { Button, Segmented, Slider } from './ui.jsx'
 import Icon from './Icon.jsx'
 
@@ -136,6 +137,7 @@ export function workoutPhotos(w) {
 
 export default function ShareWorkout({ w, close, importedModel }) {
   const st = useStore(s => s.S)
+  const watch = useWorkoutWatch(w, st, !importedModel)
   const update = useStore(s => s.update)
   const [pref, setPref] = useState(readSharePref)
   const [photo, setPhoto] = useState(null)       // { image, width, height, shade, key }
@@ -153,9 +155,9 @@ export default function ShareWorkout({ w, close, importedModel }) {
   const day = workoutDay(w) || todayISO()
   const warmups = countsWarmups(st)
   const model = useMemo(() => importedModel || shareCardModel(w, {
-    unit: st.unit, warmups, streak: streakInfo(st, day).current, state: st, speedUnit: speedUnitOf(st),
+    unit: st.unit, warmups, streak: streakInfo(st, day).current, state: st, speedUnit: speedUnitOf(st), watch,
     nameOf: e => (EXIDX[e.id] ? exerciseNameFor(EXIDX[e.id]) : (e.n || e.id)),
-  }), [importedModel, w, st.unit, warmups, st.workouts, st.weekStart, day]) // eslint-disable-line react-hooks/exhaustive-deps
+  }), [importedModel, w, st.unit, warmups, st.workouts, st.weekStart, day, watch]) // eslint-disable-line react-hooks/exhaustive-deps
   const hidden = hiddenOf(st)
   const show = shownElements(hidden)
   const photos = useMemo(() => workoutPhotos(w), [w])
@@ -287,9 +289,9 @@ export default function ShareWorkout({ w, close, importedModel }) {
   // Only what this workout has: no heart-rate switch without a reading, no map for pure cardio.
   const elements = [
     ['title', t('Title'), !!model.title], ['date', t('Date'), !!model.date],
-    ['duration', t('Duration'), model.stats.some(s => s.id === 'duration')], ['volume', t('Volume'), true], ['sets', t('Sets'), true],
-    ['prs', t('PRs'), true], ['exercises', t('Exercises'), model.lifts.length > 0], ['map', t('Muscle map'), !!model.levels],
-    ['streak', t('Streak'), model.streak > 0], ['hr', t('Heart rate'), !!model.hr], ['logo', t('Logo'), true],
+    ...model.stats.map(s => [s.id, s.label, true]),
+    ['exercises', t('Exercises'), model.lifts.length > 0], ['map', t('Muscle map'), !!model.levels],
+    ['streak', t('Streak'), model.streak > 0], ['logo', t('Logo'), true],
   ].filter(e => e[2])
 
   const sticker = pref.template === 'sticker'

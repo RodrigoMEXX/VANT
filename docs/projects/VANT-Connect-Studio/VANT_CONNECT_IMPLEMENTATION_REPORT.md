@@ -11,7 +11,7 @@
 
 - Pasaron las pruebas del contrato HTTP y del sueño cruzando medianoche. La suite de regresión focalizada de API tuvo 42 comprobaciones. Las pruebas HTTP del módulo verificaron también límite de tamaño, muestras individuales y aislamiento de vínculos.
 - Pasaron 63 pruebas focalizadas de PWA, incluyendo Integraciones, actividades, gráficas y compartir. La compilación de producción terminó con avisos de Vite sobre chunks. No se ejecutaron todas las suites del repositorio.
-- La copia local por HTTPS se verificó con lote vacío, VFC SDNN, pulso en reposo, etapa de sueño y entrenamiento representativos. Repetir el mismo lote conservó una sola sesión. El perfil físico está separado y comienza sin datos de ensayo. Falta la corrida real y la prueba con iOS bloqueado.
+- La copia local por HTTPS se verificó con lote vacío, VFC SDNN, pulso en reposo, etapa de sueño y entrenamiento representativos. Repetir el mismo lote conservó una sola sesión. El perfil físico está separado de los datos de ensayo. El propietario confirmó que una caminata real del Apple Watch apareció en Historial con origen, duración, calorías activas y frecuencia cardiaca media y máxima. Quedan por validar con datos reales la VFC, el pulso en reposo, el sueño, la reimportación y la entrega con iOS bloqueado.
 
 ## Activación en Railway, después de la autorización y el piloto físico
 

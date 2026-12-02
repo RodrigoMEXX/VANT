@@ -34,7 +34,7 @@ import { SeasonDeco } from '../components/Seasonal.jsx'
 import { WrappedHomeCard } from '../components/WrappedEntry.jsx'
 import { DeloadCard } from '../components/DeloadCard.jsx'
 import RecoveryHint from '../components/RecoveryHint.jsx'
-import { HealthSyncRecoveryLink } from '../components/HealthSync.jsx'
+import { HealthSyncRecoveryLink, HealthSyncWelcome } from '../components/HealthSync.jsx'
 import { FastingLine } from '../components/SisterApps.jsx'
 import { ChallengesCard } from '../components/Challenges.jsx'
 import { isOn } from '../lib/modules.js'
@@ -172,6 +172,7 @@ function PersonalHome() {
       </div>
     </div>
     <TrainerNotice />
+    <HealthSyncWelcome />
 
     <div className="card">
       <div className="row between" style={{ marginBottom: 8 }}>

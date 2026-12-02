@@ -147,7 +147,7 @@ export const effortOf = S => {
   return e === 'none' || EFFORT[e] ? e : (S && S.showRir ? 'rir' : 'none')
 }
 // The "(RIR 2)" / "(RPE 8)" tail on a set summary, empty when nothing was logged.
-const effortTail = s => {
+export const effortTail = s => {
   const k = s.rir != null ? 'rir' : s.rpe != null ? 'rpe' : null
   return k ? ` (${EFFORT[k].hd} ${fmtNum(s[k])})` : ''
 }

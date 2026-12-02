@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { t, tn } from '../lib/i18n.js'
@@ -10,35 +10,24 @@ import { dayNoteOf } from '../lib/day-notes.js'
 import { reportSheet } from '../components/ReportSheet.jsx'
 import { recoverySessionsOf } from '../lib/recovery-sessions.js'
 import { recoverySheet, RecoveryRow } from '../components/RecoverySheet.jsx'
-import { activitiesOf } from '../lib/activities.js'
 import { ActivityRow } from '../components/ActivitySheet.jsx'
-import { HealthSyncWorkoutRow, useHealthSync, useHealthSyncEnabled } from '../components/HealthSync.jsx'
+import { HealthSyncWorkoutRow } from '../components/HealthSync.jsx'
+import { healthActivitySources, matchStrengthWorkouts } from '../lib/healthsync-workouts.js'
+import { refreshHealthWorkouts, useHealthWorkouts } from '../lib/use-healthsync-workouts.js'
 
 // Newest first: every workout, and in between them the days off you left a note on (#261) and the
 // recovery sessions (sauna, ice bath, lib/recovery-sessions.js). A note on a day that has a workout
 // too stays in the day sheet; the workout speaks for that day. A recovery session is always its own row,
 // and so is an activity (a run, a match: lib/activities.js).
-const matches = (left, right) =>
-  left.sport === right.sport && left.sport !== 'other' && Math.abs(left.start - right.start) <= 90000 &&
-  Math.abs(left.seconds - right.seconds) <= 120 &&
-  (left.meters == null || right.meters == null || Math.abs(left.meters - right.meters) <= Math.max(100, left.meters * 0.04))
-
 export function historyRows(S, fromHealth = []) {
+  const { health, activities } = healthActivitySources(S, fromHealth)
+  const matches = matchStrengthWorkouts(S.workouts, health)
   const trained = new Set((S.workouts || []).map(w => w?.d))
   const notes = Object.keys(S.dayNotes || {}).filter(d => !trained.has(d)).map(d => ({ d, note: dayNoteOf(S, d) })).filter(x => x.note)
-  const activities = activitiesOf(S)
-  const activityKey = item => ({ sport: item.sport, start: item.at, seconds: item.min * 60, meters: item.km == null ? null : item.km * 1000 })
-  const health = []
-  for (const row of fromHealth) {
-    if (health.some(existing => matches(existing, row))) continue
-    if (activities.some(item => item.src === 'manual' && matches(activityKey(item), row))) continue
-    health.push(row)
-  }
-  const shownActivities = health.length ? activities.filter(item => item.src === 'manual' || !health.some(row => matches(activityKey(item), row))) : activities
   const rows = [
-    ...(S.workouts || []).map(w => ({ d: w.d, w })), ...notes,
-    ...recoverySessionsOf(S).map(r => ({ d: r.d, rec: r })), ...shownActivities.map(a => ({ d: a.d, act: a })),
-    ...health.map(row => ({ d: row.d, health: row })),
+    ...(S.workouts || []).map(w => ({ d: w.d, w, watch: matches.byWorkout.get(w.id) })), ...notes,
+    ...recoverySessionsOf(S).map(r => ({ d: r.d, rec: r })), ...activities.map(a => ({ d: a.d, act: a })),
+    ...health.filter(row => !matches.used.has(row.id)).reverse().map(row => ({ d: row.d, health: row, candidates: matches.candidates.get(row.id) })),
   ]
   // Stable, so workouts keep the order they are stored in (by day, then start) within a day.
   return rows.map((r, i) => [r, i]).sort((a, b) => (a[0].d < b[0].d ? 1 : a[0].d > b[0].d ? -1 : b[1] - a[1])).map(([r]) => r)
@@ -54,11 +43,9 @@ let grownTo = HISTORY_PAGE
 export default function History() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
-  const healthEnabled = useHealthSyncEnabled()
-  const [healthPage, setHealthPage] = useState(1)
-  const [healthRefresh, setHealthRefresh] = useState(0)
-  const health = useHealthSync(healthEnabled, 7, healthPage, healthRefresh)
-  const rows = historyRows(S, health?.data?.workouts)
+  const health = useHealthWorkouts()
+  const rows = useMemo(() => historyRows(S, health?.workouts), [S, health?.workouts])
+  const count = S.workouts.length + rows.filter(row => row.health && !row.candidates).length
   const [shown, setShown] = useState(() => Math.max(HISTORY_PAGE, grownTo))
   const end = useRef(null)
   const more = rows.length > shown
@@ -74,16 +61,16 @@ export default function History() {
   }, [more, shown])
   return <>
     <div className="hdr"><button className="iconbtn" data-back="/stats" data-tour="history-back" onClick={() => nav('/stats')} aria-label={t('Stats')}><Icon name="chevronLeft" /></button>
-      <div style={{ flex: 1, marginInlineStart: 12 }}><h1>{t('History')}</h1><div className="sub">{tn('{0} workout', '{0} workouts', S.workouts.length)}</div></div>
+      <div style={{ flex: 1, marginInlineStart: 12 }}><h1>{t('History')}</h1><div className="sub">{tn('{0} workout', '{0} workouts', count)}</div></div>
       {/* A sauna, an ice bath (components/RecoverySheet.jsx): logged from here, listed below with the workouts. */}
       {rows.length > 0 && <button className="iconbtn" onClick={() => recoverySheet()} aria-label={t('Log recovery')} title={t('Log recovery')} style={{ marginInlineEnd: 8 }}><Icon name="sparkles" /></button>}
       {S.workouts.length > 0 && <button className="iconbtn" onClick={reportSheet} aria-label={t('Performance report')} title={t('Performance report')}><Icon name="note" /></button>}</div>
     {rows.length > 0 && <Button icon="plus" data-tour="history-add" onClick={logPastWorkoutSheet} style={{ marginBottom: 12 }}>{t('Log a past workout')}</Button>}
     {rows.length ? <><div className="list">{(more ? rows.slice(0, shown) : rows).map((r, i) => r.w
-      ? <WorkoutRow key={r.w.id} w={r.w} tour={i === 0 ? 'history-row' : undefined} onClick={() => workoutDetailSheet(r.w)} />
+      ? <WorkoutRow key={r.w.id} w={r.w} watch={r.watch} tour={i === 0 ? 'history-row' : undefined} onClick={() => workoutDetailSheet(r.w)} />
       : r.rec ? <RecoveryRow key={'rec-' + r.rec.id} r={r.rec} />
       : r.act ? <ActivityRow key={'act-' + r.act.id} a={r.act} />
-      : r.health ? <HealthSyncWorkoutRow key={'hs-' + r.health.id} row={r.health} reload={() => setHealthRefresh(x => x + 1)} />
+      : r.health ? <HealthSyncWorkoutRow key={'hs-' + r.health.id} row={r.health} candidates={r.candidates} reload={refreshHealthWorkouts} />
       : <DayNoteRow key={'note-' + r.d} iso={r.d} note={r.note} />)}</div>
       {more && <div ref={end} aria-hidden="true" style={{ height: 1 }} />}</>
       : <EmptyState icon="history" text={t('No workouts yet. Your first one will land here.')}>
@@ -92,9 +79,5 @@ export default function History() {
         <Button variant="ghost" icon="sparkles" onClick={() => recoverySheet()}>{t('Log recovery')}</Button>
       </EmptyState>}
     {health?.error && <p role="alert">{t('Could not reach your server')}</p>}
-    {healthEnabled && (health?.data?.workoutMore || healthPage > 1) && <div className="row">
-      <Button disabled={healthPage <= 1} onClick={() => setHealthPage(n => n - 1)}>{t('Newer Apple Health workouts')}</Button>
-      <Button disabled={!health?.data?.workoutMore} onClick={() => setHealthPage(n => n + 1)}>{t('Older Apple Health workouts')}</Button>
-    </div>}
   </>
 }

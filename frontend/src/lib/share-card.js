@@ -10,7 +10,7 @@
 // GPS. Catalogue stills and animations never go on a card (licence, NOTICE.md): nothing here
 // knows where they live, and the photo slot only takes what the sheet decoded from the owner's
 // file.
-import { sessionSections, workoutVolume, workoutDuration, doneUnits, modeOf, isBw, setLabel } from './history.js'
+import { sessionSections, workoutVolume, workoutDuration, doneUnits, modeOf, isBw, setLabel, fmtSec, effortTail } from './history.js'
 import { EXIDX } from './exercises.js'
 import { isWarmupRow, hasCompletedWork, isSideSet } from './workout-model.js'
 import { bestSetOf } from './onerm.js'
@@ -34,7 +34,7 @@ export const SHARE_FORMATS = {
 }
 export const SHARE_FORMAT_IDS = Object.keys(SHARE_FORMATS)
 // Everything that can be switched off, in the order the sheet lists the switches.
-export const SHARE_ELEMENTS = ['title', 'date', 'duration', 'volume', 'sets', 'prs', 'exercises', 'map', 'streak', 'hr', 'logo']
+export const SHARE_ELEMENTS = ['title', 'date', 'duration', 'volume', 'sets', 'prs', 'exercises', 'map', 'streak', 'hr', 'hrMax', 'kcal', 'distance', 'pace', 'logo']
 export const MAX_LIFTS = 8
 const PAD = 96
 const HEART = 'M12 20c-.4 0-.8-.1-1-.4l-6.2-6a4.6 4.6 0 0 1 0-6.6 4.4 4.4 0 0 1 6.2 0l1 1 1-1a4.4 4.4 0 0 1 6.2 0 4.6 4.6 0 0 1 0 6.6l-6.2 6c-.2.3-.6.4-1 .4Z'
@@ -92,13 +92,32 @@ function bestSetText(entry, { unit = 'kg', speedUnit } = {}) {
   return top ? setLabel(entry.id, top, entry.target, speedUnit) : null
 }
 
+function repeatedSetsLabel(entry, unit) {
+  if (modeOf({ id: entry.id, ...entry.target }) !== 'reps') return null
+  const sets = (entry.sets || []).filter(s => hasCompletedWork(s) && !isWarmupRow(s))
+  const first = sets[0]
+  if (!first?.done || !(first.r > 0) || sets.some(s => isSideSet(s) || s.w !== first.w ||
+      s.r !== first.r || s.rir !== first.rir || s.rpe !== first.rpe)) return null
+  const weight = first.w > 0 ? ` · ${fmtNum(first.w)} ${unit}` : ''
+  return isoRun(`${sets.length}×${fmtNum(first.r)}${weight}${effortTail(first)}`)
+}
+
 /**
  * What the card can say. The same inputs as workoutCardModel, plus `state` (the profile, for an
  * exercise logged in a weight unit of its own) and `speedUnit` for cardio. `stats` are keyed by
  * element id so the switches can drop them; `lifts` is every exercise with a finished work set,
  * in the order the detail sheet lists them, a lift done twice counted once.
  */
-export function shareCardModel(w, { unit = 'kg', nameOf, warmups = false, streak = 0, state = null, speedUnit } = {}) {
+export function watchVitals(watch) {
+  if (!watch) return []
+  return [
+    ...(watch.kcal != null ? [{ id: 'kcal', label: t('Active calories'), value: fmtNum(Math.round(watch.kcal)) + ' kcal' }] : []),
+    ...(watch.avgHr != null ? [{ id: 'hr', label: t('Average heart rate'), value: t('{0} bpm', Math.round(watch.avgHr)), icon: 'heart' }] : []),
+    ...(watch.maxHr != null ? [{ id: 'hrMax', label: t('Maximum heart rate'), value: t('{0} bpm', Math.round(watch.maxHr)) }] : []),
+  ]
+}
+
+export function shareCardModel(w, { unit = 'kg', nameOf, warmups = false, streak = 0, state = null, speedUnit, watch } = {}) {
   const base = workoutCardModel(w, { unit, nameOf, warmups, streak })
   const prs = new Set(w.prs || [])
   const entries = w.entries || []
@@ -109,21 +128,25 @@ export function shareCardModel(w, { unit = 'kg', nameOf, warmups = false, streak
     const entry = state ? viewEntry(state, stored) : stored
     const sets = (entry.sets || []).reduce((n, s) => n + (isWarmupRow(s) ? 0 : doneUnits(s)), 0)
     if (!sets) continue
-    const best = bestSetLabel(entry, { unit: state ? exUnitOf(state, entry.id) : unit, speedUnit })
+    const weightUnit = state ? exUnitOf(state, entry.id) : unit
+    const best = bestSetLabel(entry, { unit: weightUnit, speedUnit })
     const seen = lifts.find(l => l.id === entry.id)
-    if (seen) { seen.sets += sets; continue }
+    if (seen) { seen.sets += sets; delete seen.summary; continue }
     const name = nameOf(entry)
-    lifts.push({ id: entry.id, name: exerciseNameClass(EXIDX[entry.id]) ? capWords(name) : name, sets, best, pr: prs.has(entry.id) })
+    const summary = watch && repeatedSetsLabel(entry, weightUnit)
+    lifts.push({ id: entry.id, name: exerciseNameClass(EXIDX[entry.id]) ? capWords(name) : name, sets, best,
+      ...(summary && { summary }), pr: prs.has(entry.id) })
   }
-  const ms = workoutDuration(w)
+  const ms = watch ? watch.seconds * 1000 : workoutDuration(w)
   const hr = workoutHr(w)
   const records = lifts.filter(l => l.pr).length
   const stats = [
-    ...(ms >= 60000 ? [{ id: 'duration', label: t('Duration'), value: fmtDur(ms) }] : []),
+    ...(ms >= 60000 || watch ? [{ id: 'duration', label: t('Duration'), value: ms >= 60000 ? fmtDur(ms) : fmtSec(Math.round(ms / 1000)) }] : []),
     { id: 'volume', label: t('Volume'), value: fmtVol(warmups ? workoutVolume(w, { warmups }) : (w.vol ?? workoutVolume(w)), unit) },
     { id: 'sets', label: t('Sets'), value: fmtNum(lifts.reduce((n, l) => n + l.sets, 0)) },
     { id: 'prs', label: t('PRs'), value: records ? fmtNum(records) : '–', ...(records ? { icon: 'trophy' } : {}) },
-    ...(hr ? [{ id: 'hr', label: t('Heart rate'), value: t('{0} bpm', hr.avg), icon: 'heart' }] : []),
+    ...(hr && watch?.avgHr == null ? [{ id: 'hr', label: t('Heart rate'), value: t('{0} bpm', hr.avg), icon: 'heart' }] : []),
+    ...watchVitals(watch),
   ]
   return { title: base.title, date: base.date, stats, lifts, records: base.records, streak: base.streak, levels: base.levels, hr }
 }
@@ -520,8 +543,8 @@ function pageLayout(ctx, items, F, height, tpl) {
     lifts.slice(0, rows).forEach((lift, i) => {
       if (lifted && i > 0) items.push({ kind: 'sep', x: PAD, y: y - Math.round((rowH - lh(rowSize)) / 2) - 1, w: ctx.inner })
       liftRow(ctx, items, y, lift, lifted
-        ? { size: rowSize, right: lift.best || '', rightColor: lift.pr ? 'accText' : 'label', rightWeight: 700 }
-        : { size: rowSize, right: tn('{0} set', '{0} sets', lift.sets) })
+        ? { size: rowSize, right: lift.summary || lift.best || '', rightColor: lift.pr ? 'accText' : 'label', rightWeight: 700 }
+        : { size: rowSize, right: lift.summary || tn('{0} set', '{0} sets', lift.sets) })
       y += rowH
     })
     if (lifts.length > rows) y = moreLine(ctx, items, y - (lifted ? 10 : 0), lifts.length - rows, moreSize)
@@ -646,7 +669,7 @@ function stickerLayout(ctx) {
   const prs = ctx.show.prs ? ctx.model.lifts.filter(l => l.pr) : []
   if (ctx.show.exercises && ctx.model.lifts.length) {
     const shown = ctx.model.lifts.slice(0, 5)
-    for (const lift of shown) { liftRow(ctx, items, y, lift, { size: 36, right: lift.best || '', rightColor: 'label', rightWeight: 700 }); y += lh(36) + 10 }
+    for (const lift of shown) { liftRow(ctx, items, y, lift, { size: 36, right: lift.summary || lift.best || '', rightColor: 'label', rightWeight: 700 }); y += lh(36) + 10 }
     if (ctx.model.lifts.length > shown.length) y = moreLine(ctx, items, y, ctx.model.lifts.length - shown.length, 30)
     y += 16
   } else if (prs.length) {

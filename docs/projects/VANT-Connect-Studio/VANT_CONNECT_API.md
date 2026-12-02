@@ -16,10 +16,12 @@ Todos estos endpoints requieren sesión del propietario. El token de solo subida
 | Verbo y ruta | Función |
 |---|---|
 | `GET /api/healthsync?days=30&page=1&through=YYYY-MM-DD` | Estado, tendencia, fecha de datos, fuentes observadas e historial de 50 entrenamientos por página |
+| `GET /api/healthsync/workouts?from=YYYY-MM-DD&through=YYYY-MM-DD&after=cursor` | Hasta 250 entrenamientos por página y su vínculo privado con la sesión registrada. Los filtros y el cursor son opcionales |
 | `GET /api/healthsync/samples?type=hrv_sdnn&page=1` | Hasta 100 muestras individuales o agregadas por página y tipo |
 | `POST /api/healthsync/connect` | Consentimiento explícito y categorías; genera o rota el token y devuelve URL base |
 | `POST /api/healthsync/disconnect` | Revoca el token y conserva datos |
 | `POST /api/healthsync/workout-link` | Guarda o quita la relación privada con una rutina propia |
+| `POST /api/healthsync/completed-workout-link` | Recibe `{id, workoutId}` y guarda la elección del propietario cuando existen varias coincidencias de fuerza. Responde 409 si otro entrenamiento de Salud ocupa la sesión |
 | `DELETE /api/healthsync` | Revoca la conexión y elimina los datos del módulo |
 
 Contrato upstream [Swift y FastAPI v1.0.6](https://github.com/megabyte0x/healthysync/tree/73c7494c6446a12ba3fd9998b0a5b091893bde36).

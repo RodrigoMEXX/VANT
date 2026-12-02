@@ -1,0 +1,93 @@
+import { doneUnits, modeOf } from './history.js'
+import { activitiesOf } from './activities.js'
+
+const DAY = 86400e3
+const START_TOLERANCE = 15 * 60000
+
+const matchesActivity = (left, right) =>
+  left.sport === right.sport && left.sport !== 'other' && Math.abs(left.start - right.start) <= 90000 &&
+  Math.abs(left.seconds - right.seconds) <= 120 &&
+  (left.meters == null || right.meters == null || Math.abs(left.meters - right.meters) <= Math.max(100, left.meters * 0.04))
+
+export function healthActivitySources(state, rows = []) {
+  const activities = activitiesOf(state)
+  const summary = item => ({ sport: item.sport, start: item.at, seconds: item.min * 60, meters: item.km == null ? null : item.km * 1000 })
+  const manual = activities.filter(item => item.src === 'manual').map(summary)
+  const health = []
+  const ids = new Set()
+  for (const row of rows) {
+    if (ids.has(row.id)) continue
+    ids.add(row.id)
+    // Distinct strength sessions can compete for the same logged session. Keep both for review.
+    if (row.sport !== 'strength' && health.some(existing => matchesActivity(existing, row))) continue
+    if (manual.some(item => matchesActivity(item, row))) continue
+    health.push(row)
+  }
+  return {
+    health,
+    activities: health.length ? activities.filter(item => item.src === 'manual' || !health.some(row => matchesActivity(summary(item), row))) : activities,
+  }
+}
+
+const recordedStrength = workout => workout.id && workout.entries?.some(entry =>
+  modeOf({ id: entry.id, ...entry.target }) === 'reps' && entry.sets?.some(set => doneUnits(set) > 0))
+
+function epoch(value) {
+  if (value == null || value === '') return NaN
+  const numeric = Number(value)
+  return Number.isFinite(numeric) ? numeric : Date.parse(value)
+}
+
+export function matchStrengthWorkouts(workouts = [], rows = []) {
+  const locals = new Map()
+  const starts = new Map()
+  for (const workout of workouts) {
+    if (!recordedStrength(workout)) continue
+    const start = epoch(workout.start), end = epoch(workout.end)
+    if (!Number.isFinite(start) || !(end > start)) continue
+    const interval = { workout, start, end }
+    locals.set(workout.id, interval)
+    const day = Math.floor(start / DAY)
+    if (!starts.has(day)) starts.set(day, [])
+    starts.get(day).push(interval)
+  }
+
+  const byWorkout = new Map()
+  const used = new Set()
+  for (const row of rows) {
+    if (row.sport !== 'strength' || !locals.has(row.completedWorkoutId) || byWorkout.has(row.completedWorkoutId)) continue
+    byWorkout.set(row.completedWorkoutId, row)
+    used.add(row.id)
+  }
+
+  const possible = new Map()
+  const occurrences = new Map()
+  for (const row of rows) {
+    if (row.sport !== 'strength' || used.has(row.id)) continue
+    const day = Math.floor(row.start / DAY)
+    const nearby = [day - 1, day, day + 1].flatMap(key => starts.get(key) || [])
+    const options = nearby.filter(({ workout, start, end }) =>
+      !byWorkout.has(workout.id) && Math.abs(start - row.start) <= START_TOLERANCE &&
+      Math.min(end, row.end) - Math.max(start, row.start) >= Math.max(end - start, row.end - row.start) / 2
+    ).map(({ workout }) => workout)
+    if (!options.length) continue
+    possible.set(row.id, options)
+    for (const workout of options) occurrences.set(workout.id, (occurrences.get(workout.id) || 0) + 1)
+  }
+
+  const candidates = new Map()
+  for (const row of rows) {
+    const options = possible.get(row.id)
+    if (!options) continue
+    if (options.length === 1 && occurrences.get(options[0].id) === 1) {
+      byWorkout.set(options[0].id, row)
+      used.add(row.id)
+    } else {
+      candidates.set(row.id, options)
+    }
+  }
+  return {
+    byWorkout, candidates, used,
+    separate: rows.filter(row => !used.has(row.id) && !candidates.has(row.id)),
+  }
+}

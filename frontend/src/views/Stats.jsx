@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { HealthSyncRecoveryLink } from '../components/HealthSync.jsx'
+import { HealthSyncRecoveryLink, HealthSyncWorkoutRow, openHealthWorkoutDay } from '../components/HealthSync.jsx'
 import { scrollToTop } from '../lib/scroll-top.js'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
+import { healthActivitySources, matchStrengthWorkouts } from '../lib/healthsync-workouts.js'
+import { refreshHealthWorkouts, useHealthWorkouts } from '../lib/use-healthsync-workouts.js'
 import { countedS } from '../lib/counted-log.js'
 import { dayPhotosOf, serverTakesDayPhotos } from '../lib/day-photos.js'
 import { EXIDX, matchExercise, betterWeight, isAssisted } from '../lib/exercises.js'
@@ -580,7 +582,13 @@ export function StatsIndex({ sections }) {
 export default function Stats() {
   const nav = useNavigate()
   // Exercises kept out of progression are kept out of the statistics too (lib/counted-log.js).
-  const S = countedS(useStore(s => s.S))
+  const profile = useStore(s => s.S)
+  const S = countedS(profile)
+  const health = useHealthWorkouts()
+  const healthActivity = useMemo(() => {
+    const { health: rows } = healthActivitySources(profile, health?.workouts)
+    return { rows, ...matchStrengthWorkouts(profile.workouts, rows) }
+  }, [profile, health])
   const photoUser = useStore(s => s.user)
   const photoConfig = useStore(s => s.config)
   const [range, setRange] = useState(90)
@@ -614,7 +622,26 @@ export default function Stats() {
   const bw30 = S.bodyweight.filter(b => weighInAt(b) > now - 30 * 86400000)
   const bwDelta30 = bw30.length > 1 ? bw30[bw30.length - 1].w - bw30[0].w : null
   const workouts = S.workouts
-  const monthW = workouts.filter(w => workoutDay(w)?.slice(0, 7) === todayISO().slice(0, 7)).length
+  const month = todayISO().slice(0, 7)
+  const monthW = workouts.filter(w => workoutDay(w)?.slice(0, 7) === month).length +
+    healthActivity.separate.filter(row => row.d.slice(0, 7) === month).length
+  const openActivityDay = iso => {
+    const local = workouts.filter(w => workoutDay(w) === iso)
+    const imported = healthActivity.rows.filter(row => row.d === iso && !healthActivity.used.has(row.id))
+    const openImported = row => <HealthSyncWorkoutRow key={row.id} row={row}
+      candidates={healthActivity.candidates.get(row.id)} reload={refreshHealthWorkouts} />
+    if (imported.length) {
+      openHealthWorkoutDay(() => <>
+        <h3>{fmtDate(iso, true)}</h3>
+        <div className="list">
+          {local.map(w => <WorkoutRow key={w.id} w={w} watch={healthActivity.byWorkout.get(w.id)} onClick={() => workoutDetailSheet(w)} />)}
+          {imported.map(openImported)}
+        </div>
+      </>)
+    } else if (local.length === 1) workoutDetailSheet(local[0])
+    else if (local.length) calendarSheet(iso)
+    else dayOverrideSheet(iso)
+  }
   const lifetime = lifetimeVolume(S)
   const totals = useMemo(() => lifetimeTotals(S), [S.workouts]) // eslint-disable-line react-hooks/exhaustive-deps
   const likeness = likenessOf(S.unit === 'lb' ? lifetime * LB_KG : lifetime)
@@ -927,7 +954,7 @@ export default function Stats() {
         full width (a few hundred sessions make a long number). The week streak is not a tile any
         more: it is the card right below, once. */}
     <div className={'kpis' + (bodyOn ? '' : ' two')} data-tour="stats-tiles">
-      <div className="tile"><div className="l">{t('Workouts')}</div><div className="v">{workouts.length}</div></div>
+      <div className="tile"><div className="l">{t('Workouts')}</div><div className="v">{workouts.length + healthActivity.separate.length}</div></div>
       <div className="tile"><div className="l">{t('This month')}</div><div className="v">{monthW}</div></div>
       {bodyOn && <div className="tile"><div className="l">{t('Weight 30d')}</div><div className="v" style={{ color: bwDelta30 === null ? 'inherit' : bwDeltaColor(bwDelta30, (lastBW(S) || {}).w || 0) }}>{bwDelta30 === null ? '–' : (bwDelta30 > 0 ? '+' : '') + fmtNum(bwDelta30) + ' ' + S.unit}</div></div>}
       {/* Everything ever lifted (Discord): imports included, warm-ups only when the profile
@@ -953,9 +980,11 @@ export default function Stats() {
       <h2>{t('Activity (last 12 months)')}</h2>
       <Heatmap
         S={S}
+        watchByWorkout={healthActivity.byWorkout}
+        importedWorkouts={healthActivity.separate}
         metric={S.heatmapMetric === 'vol' ? 'vol' : 'time'}
         onMetricChange={metric => useStore.getState().update(s => { s.heatmapMetric = metric })}
-        onDay={iso => { const ws = workouts.filter(w => workoutDay(w) === iso); if (ws.length === 1) workoutDetailSheet(ws[0]); else if (ws.length) calendarSheet(iso); else dayOverrideSheet(iso) }}
+        onDay={openActivityDay}
       />
     </div>
 

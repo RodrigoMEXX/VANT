@@ -12,7 +12,7 @@ const normalizeMetric = value => value === 'vol' ? 'vol' : 'time'
 // With `counts` ({ 'YYYY-MM-DD': n }) it draws those instead, with no Time/Volume switch: the
 // progress-photo gallery's chart of the days that have photos (#949). `legend` is then the
 // [fewer, more] words at the ends of the scale and `countLabel(n)` a day's tooltip.
-export default function Heatmap({ S, onDay, metric: selectedMetric, onMetricChange, counts, legend, countLabel }) {
+export default function Heatmap({ S, onDay, metric: selectedMetric, onMetricChange, counts, legend, countLabel, watchByWorkout, importedWorkouts = [] }) {
   const wrapRef = useRef(null)
   const [localMetric, setLocalMetric] = useState(() => normalizeMetric(selectedMetric ?? S?.heatmapMetric))
   useEffect(() => { if (wrapRef.current) wrapRef.current.scrollLeft = wrapRef.current.scrollWidth }, [])
@@ -28,19 +28,24 @@ export default function Heatmap({ S, onDay, metric: selectedMetric, onMetricChan
   const agg = {}
   if (counts) {
     for (const [day, n] of Object.entries(counts)) if (n > 0) agg[day] = { n }
-  } else (S.workouts || []).forEach(w => {
-    const day = workoutDay(w)
-    if (!day) return
-    const a = agg[day] = agg[day] || { n: 0, vol: 0, min: 0 }
-    a.n++
-    // Recounted from the sets (sessionVolume), so units, per-side and the warm-up switch apply.
-    a.vol += sessionVolume(w, S)
-    a.min += Math.max(0, Math.round(workoutDuration(w) / 60000))
-  })
+  } else {
+    const add = (day, seconds, volume = 0, local = false) => {
+      if (!day) return
+      const a = agg[day] = agg[day] || { n: 0, vol: 0, min: 0 }
+      a.n++
+      if (local) a.local = true
+      a.vol += volume
+      a.min += Math.max(!local && seconds > 0 ? 1 : 0, Math.round(seconds / 60))
+    }
+    for (const w of S.workouts || []) {
+      add(workoutDay(w), watchByWorkout?.get(w.id)?.seconds ?? workoutDuration(w) / 1000, sessionVolume(w, S), true)
+    }
+    for (const row of importedWorkouts) add(row.d, row.seconds)
+  }
   const values = Object.values(agg).map(a => a[metricValue]).filter(v => v > 0).sort((a, b) => a - b)
   const q = p => (values.length ? values[Math.min(values.length - 1, Math.floor(p * values.length))] : 0)
   const t1 = q(0.25), t2 = q(0.5), t3 = q(0.75)
-  const level = a => !a ? 0 : !a[metricValue] ? 1 : a[metricValue] >= t3 ? 4 : a[metricValue] >= t2 ? 3 : a[metricValue] >= t1 ? 2 : 1
+  const level = a => !a ? 0 : !a[metricValue] ? Number(!!a.local) : a[metricValue] >= t3 ? 4 : a[metricValue] >= t2 ? 3 : a[metricValue] >= t1 ? 2 : 1
 
   const today = new Date(); today.setHours(12, 0, 0, 0)
   const ws = weekStartOf(S)

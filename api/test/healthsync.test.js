@@ -14,7 +14,7 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
   const secret = 'd'.repeat(64);
   fs.writeFileSync(path.join(dir, 'secret'), secret);
   fs.writeFileSync(path.join(dir, 'db.json'), JSON.stringify({ users: ['u_one', 'u_two'].map(id => ({ id, name: id })) }));
-  fs.writeFileSync(path.join(dir, 'state-u_one.json'), JSON.stringify({ routines: [{ id: 'planned-run', name: 'Run', ex: [] }] }));
+  fs.writeFileSync(path.join(dir, 'state-u_one.json'), JSON.stringify({ routines: [{ id: 'planned-run', name: 'Run', ex: [] }], workouts: [{ id: 'completed-lift', entries: [] }] }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: fileURLToPath(new URL('..', import.meta.url)),
     env: { ...process.env, PORT: '0', DATA_DIR: dir, ORIGIN: origin, RP_ID: 'vant.example.test',
@@ -41,12 +41,15 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
   const config = await call('GET', '/api/config', { uid: 'u_one' });
   assert.equal(config[1].healthsync, true);
   const root = '/api/healthsync';
+  assert.deepEqual(await call('GET', root + '?setup=1', { uid: 'u_one' }), [200, { connected: false }]);
   assert.equal((await call('POST', root + '/connect', { uid: 'u_one', body: {} }))[0], 400);
   const connect = uid => call('POST', root + '/connect', { uid, body: { consent: true, scopes: ['recovery', 'workouts'] } });
   const [created, connection] = await connect('u_one');
   assert.equal(created, 201);
   assert.equal(connection.url, origin);
   const token = connection.token;
+  assert.deepEqual(await call('GET', root + '?setup=1', { uid: 'u_one' }), [200, { connected: true }]);
+  assert.deepEqual(await call('GET', root + '?setup=1', { uid: 'u_two' }), [200, { connected: false }]);
   const upload = (body, credential = token) => call('POST', '/api/apple-health/sync', { token: credential, body });
   const base = { device_id: device, export_id: randomUUID(), generated_at: '2026-11-25T12:00:00Z',
     timezone: 'America/Mexico_City', source: 'ios-healthkit', schema_version: 2,
@@ -83,6 +86,20 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
   assert.equal((await call('POST', root + '/workout-link', { uid: 'u_two', body: link }))[0], 404);
   assert.equal((await call('POST', root + '/workout-link', { uid: 'u_one', body: link }))[0], 200);
   assert.equal((await call('GET', query, { uid: 'u_one' }))[1].workouts[0].routineId, 'planned-run');
+  const lift = { ...workout, id: 'healthkit:' + randomUUID(), activity_type: 'traditionalStrengthTraining' };
+  const competingLift = { ...lift, id: 'healthkit:' + randomUUID() };
+  assert.equal((await upload({ ...batch, export_id: randomUUID(), workouts: [lift, competingLift], metrics: [] }))[1].received, 2);
+  const endpoint = root + '/workouts?from=2026-11-25&through=2026-11-25';
+  const choose = (uid, id) => call('POST', root + '/completed-workout-link', { uid, body: { id, workoutId: 'completed-lift' } });
+  assert.equal((await choose('u_two', lift.id))[0], 404);
+  assert.equal((await choose('u_one', workout.id))[0], 404);
+  assert.equal((await choose('u_one', lift.id))[0], 200);
+  assert.equal((await choose('u_one', competingLift.id))[0], 409);
+  const [, historical] = await call('GET', endpoint, { uid: 'u_one' });
+  assert.equal(historical.workouts.length, 3);
+  assert.equal(historical.workouts.find(row => row.id === lift.id).completedWorkoutId, 'completed-lift');
+  assert.equal((await call('GET', endpoint, { uid: 'u_two' }))[1].workouts.length, 0);
+  assert.equal((await call('GET', root + '/workouts?from=2026-11-26', { uid: 'u_one' }))[1].workouts.length, 0);
   assert.equal((await call('GET', root + '/samples?type=hrv_sdnn', { uid: 'u_two' }))[1].samples.length, 0);
   const [samplesCode, samples] = await call('GET', root + '/samples?type=hrv_sdnn', { uid: 'u_one' });
   assert.equal(samplesCode, 200);
@@ -92,6 +109,14 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
   assert.equal((await upload({ ...later, export_id: randomUUID(), device_id: otherDevice, deletions: [{ id: hrv.id, kind: 'metric' }] }))[1].deleted, 0);
   assert.equal((await upload({ ...later, export_id: randomUUID(), deletions: [{ id: hrv.id, kind: 'metric' }] }))[1].deleted, 1);
   assert.equal((await upload({ ...base, export_id: randomUUID(), metrics: [hrv] }))[1].received, 0);
+  const more = Array.from({ length: 248 }, () => ({ ...workout, id: 'healthkit:' + randomUUID() }));
+  assert.equal((await upload({ ...later, export_id: randomUUID(), workouts: more }))[1].received, 248);
+  const [, page] = await call('GET', endpoint, { uid: 'u_one' });
+  assert.equal(page.workouts.length, 250);
+  const [, lastPage] = await call('GET', endpoint + '&after=' + page.next, { uid: 'u_one' });
+  assert.equal(lastPage.workouts.length, 1);
+  assert.equal(lastPage.next, null);
+  assert.equal(new Set([...page.workouts, ...lastPage.workouts].map(row => row.id)).size, 251);
   assert.equal((await call('POST', root + '/disconnect', { uid: 'u_one' }))[0], 200);
   assert.equal((await upload(batch))[0], 401);
   assert.equal((await call('DELETE', root, { uid: 'u_one' }))[0], 200);

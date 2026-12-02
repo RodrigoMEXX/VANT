@@ -13,6 +13,11 @@ const SAMPLE_LIMIT = 6000;
 const UPLOAD = 'POST /api/apple-health/sync';
 const ROOT = '/api/healthsync';
 const hash = value => createHash('sha256').update(value).digest('hex');
+const isoDay = value => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
+  const ms = Date.parse(value + 'T00:00:00Z');
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+};
 
 export function createHealthSync({ dataDir, key, origin, requested, json, readBody, readSession, sessionVersion, findUser, limitAddress, readState }) {
   const authorized = requested && /^https:\/\//i.test(origin) && /^[a-f0-9]{64}$/i.test(key || '');
@@ -46,6 +51,10 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         CREATE INDEX IF NOT EXISTS healthsync_range ON records(owner,kind,date,started) WHERE payload IS NOT NULL;
         CREATE TABLE IF NOT EXISTS workout_links (
           owner TEXT NOT NULL, id TEXT NOT NULL, routine TEXT NOT NULL, PRIMARY KEY(owner,id)
+        );
+        CREATE TABLE IF NOT EXISTS completed_workout_links (
+          owner TEXT NOT NULL, id TEXT NOT NULL, workout TEXT NOT NULL,
+          PRIMARY KEY(owner,id), UNIQUE(owner,workout)
         );
         CREATE TABLE IF NOT EXISTS batches (
           owner TEXT NOT NULL, device TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL,
@@ -116,7 +125,10 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         const current = lookup.get(owner, row.kind, id);
         if (current && (current.device !== batch.device || current.updated > batch.updated)) continue;
         if (current?.payload) deleted++;
-        if (row.kind === 'workout') run('DELETE FROM workout_links WHERE owner=? AND id=?', owner, id);
+        if (row.kind === 'workout') {
+          run('DELETE FROM workout_links WHERE owner=? AND id=?', owner, id);
+          run('DELETE FROM completed_workout_links WHERE owner=? AND id=?', owner, id);
+        }
         store.run(owner, row.kind, id, batch.device, '', '', 0, batch.updated, now, null);
       }
       run('DELETE FROM batches WHERE owner=? AND at<?', owner, now - 45 * DAY);
@@ -125,7 +137,8 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
       owner, now - 180 * DAY, now - 90 * DAY);
       run('INSERT INTO batches VALUES (?,?,?,?,?,?)', owner, batch.device, batch.exportId, now, received, duplicates);
       const lastData = get('SELECT MAX(started) AS at FROM records WHERE owner=? AND payload IS NOT NULL', owner).at;
-      run('UPDATE connections SET last_sync=?,last_data=? WHERE owner=?', now, lastData, owner);
+      run('UPDATE connections SET last_sync=COALESCE(?,last_sync),last_data=? WHERE owner=?',
+        batch.rows.length || deleted ? now : null, lastData, owner);
       return { ok: true, received, duplicates, deleted };
     });
   }
@@ -133,7 +146,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
   function removeUser(owner) {
     if (!db && !fs.existsSync(file)) return;
     transaction(() => {
-      for (const table of ['connections', 'records', 'batches', 'workout_links']) run('DELETE FROM ' + table + ' WHERE owner=?', owner);
+      for (const table of ['connections', 'records', 'batches', 'workout_links', 'completed_workout_links']) run('DELETE FROM ' + table + ' WHERE owner=?', owner);
     });
   }
   const session = handler => async (req, res) => {
@@ -149,13 +162,14 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
     routes: {
       ['GET ' + ROOT]: session((req, res, user) => {
         const p = new URL(req.url, origin).searchParams;
+        const link = connection(user.id);
+        const connected = !!link?.hash && link.version === sessionVersion(user);
+        if (p.get('setup') === '1') return json(res, 200, { connected });
         const days = [7, 14, 30, 90].includes(Number(p.get('days'))) ? Number(p.get('days')) : 30;
         const date = p.get('through');
-        const dateAsTime = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? Date.parse(date + 'T00:00:00Z') : NaN;
-        const through = Number.isFinite(dateAsTime) && new Date(dateAsTime).toISOString().slice(0, 10) === date ? date : new Date().toISOString().slice(0, 10);
+        const through = isoDay(date) ? date : new Date().toISOString().slice(0, 10);
         const since = new Date(Date.parse(through) - (days - 1) * DAY).toISOString().slice(0, 10);
         const page = Math.min(999, Math.max(1, Math.trunc(Number(p.get('page'))) || 1));
-        const link = connection(user.id);
         const tally = all('SELECT kind, metric, COUNT(*) AS n FROM records WHERE owner=? AND payload IS NOT NULL GROUP BY kind,metric', user.id);
         const workouts = all(`SELECT * FROM records WHERE owner=? AND kind='workout' AND payload IS NOT NULL
           ORDER BY started DESC,id LIMIT 51 OFFSET ?`, user.id, 50 * (page - 1));
@@ -168,7 +182,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         const sources = [...new Set(observed.concat(recent).map(row => row.sourceName).filter(Boolean))].slice(0, 20);
         const daily = dailyRecovery(observed);
         return json(res, 200, {
-          connected: !!link?.hash && link.version === sessionVersion(user),
+          connected,
           disconnected: !!link && (!link.hash || link.version !== sessionVersion(user)),
           scopes: link ? JSON.parse(link.consent).scopes : [],
           lastSync: link?.last_sync ?? null, lastData: link?.last_data ?? null,
@@ -178,6 +192,44 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
           workoutMore: workouts.length > 50, truncated: recovery.length > SAMPLE_LIMIT,
           workouts: recent,
         });
+      }),
+      ['GET ' + ROOT + '/workouts']: session((req, res, user) => {
+        const params = new URL(req.url, origin).searchParams;
+        const from = params.get('from') ?? '0001-01-01';
+        const through = params.get('through') ?? '9999-12-31';
+        if (!isoDay(from) || !isoDay(through) || from > through) return json(res, 400, { error: 'invalid-range' });
+        const after = params.get('after');
+        const cursor = after && /^([\d-]{10})\.([0-9a-f]{64})$/.exec(after);
+        if (after && (!cursor || !isoDay(cursor[1]))) return json(res, 400, { error: 'invalid-cursor' });
+        const rows = all(`SELECT r.*, p.routine, c.workout FROM records r
+          LEFT JOIN workout_links p ON p.owner=r.owner AND p.id=r.id
+          LEFT JOIN completed_workout_links c ON c.owner=r.owner AND c.id=r.id
+          WHERE r.owner=? AND r.kind='workout' AND r.payload IS NOT NULL AND r.date BETWEEN ? AND ?
+          AND (r.date,r.id) < (?,?) ORDER BY r.date DESC,r.id DESC LIMIT 251`,
+          user.id, from, through, cursor?.[1] ?? through, cursor?.[2] ?? 'g');
+        const last = rows[249];
+        return json(res, 200, {
+          workouts: rows.slice(0, 250).map(row => ({ ...decode(user.id, row),
+            routineId: row.routine ?? undefined, completedWorkoutId: row.workout ?? undefined })),
+          next: rows.length > 250 ? last.date + '.' + last.id : null,
+        });
+      }),
+      ['POST ' + ROOT + '/completed-workout-link']: session(async (req, res, user) => {
+        const { id, workoutId } = await readBody(req, 4096);
+        if (readSession(req) !== user) return json(res, 401, { error: 'unauthorized' });
+        if (typeof id !== 'string' || id.length > 100 || typeof workoutId !== 'string' || workoutId.length > 200) {
+          return json(res, 400, { error: 'invalid-workout' });
+        }
+        const digest = hash(id);
+        const row = get("SELECT * FROM records WHERE owner=? AND kind='workout' AND id=? AND payload IS NOT NULL", user.id, digest);
+        if (!row || decode(user.id, row).sport !== 'strength' || !readState(user.id)?.workouts?.some(item => item.id === workoutId)) {
+          return json(res, 404, { error: 'workout-missing' });
+        }
+        const existing = get('SELECT id FROM completed_workout_links WHERE owner=? AND workout=?', user.id, workoutId);
+        if (existing && existing.id !== digest) return json(res, 409, { error: 'workout-already-linked' });
+        run('INSERT INTO completed_workout_links VALUES (?,?,?) ON CONFLICT(owner,id) DO UPDATE SET workout=excluded.workout',
+          user.id, digest, workoutId);
+        return json(res, 200, { ok: true });
       }),
       ['GET ' + ROOT + '/samples']: session((req, res, user) => {
         const query = new URL(req.url, origin).searchParams;

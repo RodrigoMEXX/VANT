@@ -1,0 +1,80 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+const mocks = vi.hoisted(() => ({
+  user: { id: 'athlete' }, config: { healthsync: true }, api: vi.fn(), sheet: vi.fn(),
+}))
+
+vi.mock('../store/useStore.js', () => {
+  const snapshot = () => ({ user: mocks.user, config: mocks.config })
+  const useStore = select => select(snapshot())
+  useStore.getState = snapshot
+  return { useStore }
+})
+vi.mock('../store/useUI.js', () => {
+  const snapshot = () => ({ openSheet: mocks.sheet, toast: vi.fn() })
+  const useUI = select => select(snapshot())
+  useUI.getState = snapshot
+  return { useUI }
+})
+vi.mock('../lib/api.js', () => ({ api: mocks.api }))
+vi.mock('../lib/mobile.js', () => ({ MOBILE: false }))
+vi.mock('../lib/i18n.js', () => ({ t: label => label }))
+
+import * as HealthSync from './HealthSync.jsx'
+
+let host, root
+beforeEach(() => {
+  localStorage.clear()
+  mocks.api.mockReset().mockResolvedValue({ connected: false })
+  mocks.sheet.mockReset()
+  mocks.user = { id: 'athlete' }
+  mocks.config = { healthsync: true }
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+async function render({ standalone = true, userAgent = 'iPhone' } = {}) {
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: userAgent })
+  Object.defineProperty(navigator, 'standalone', { configurable: true, value: standalone })
+  await act(async () => root.render(<HealthSync.HealthSyncWelcome />))
+}
+const button = label => [...host.querySelectorAll('button')].find(item => item.textContent === label)
+
+it('offers setup on the installed iPhone web app and opens the existing connection sheet', async () => {
+  await render()
+  expect(mocks.api).toHaveBeenCalledWith('/api/healthsync?setup=1', expect.anything())
+  await act(async () => button('Connect Apple Health').click())
+  expect(mocks.sheet).toHaveBeenCalledOnce()
+})
+
+it('remembers dismissal for this athlete and still offers setup to a different one', async () => {
+  await render()
+  await act(async () => button('Set up later').click())
+  expect(button('Connect Apple Health')).toBeUndefined()
+  await act(async () => root.render(null))
+  await render()
+  expect(button('Connect Apple Health')).toBeUndefined()
+  mocks.user = { id: 'second-athlete' }
+  await render()
+  expect(button('Connect Apple Health')).toBeTruthy()
+})
+
+it('skips a browser tab, Android, a guest, and an already connected athlete', async () => {
+  await render({ standalone: false })
+  await render({ userAgent: 'Android' })
+  mocks.user = null
+  await render()
+  expect(mocks.api).not.toHaveBeenCalled()
+  mocks.user = { id: 'athlete' }
+  mocks.api.mockResolvedValue({ connected: true })
+  await render()
+  expect(button('Connect Apple Health')).toBeUndefined()
+})
