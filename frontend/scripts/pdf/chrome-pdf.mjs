@@ -27,12 +27,12 @@ function findChrome() {
   throw new Error('No Chrome found. Set CHROME=/path/to/chrome.')
 }
 
-export async function launchChrome() {
+export async function launchChrome({ allowLoopback = false } = {}) {
   const profile = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'og-pdf-'))
   const proc = spawn(findChrome(), [
     '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
     '--no-first-run', '--no-default-browser-check', '--disable-extensions',
-    '--host-resolver-rules=MAP * ~NOTFOUND',
+    allowLoopback ? '--host-resolver-rules=EXCLUDE localhost, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND' : '--host-resolver-rules=MAP * ~NOTFOUND',
     `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] })
   let stderr = ''

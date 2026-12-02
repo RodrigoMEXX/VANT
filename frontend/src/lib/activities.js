@@ -77,10 +77,18 @@ export function readActivity(entry) {
   const at = Number(entry.at)
   const title = typeof entry.title === 'string' ? entry.title.trim().slice(0, TITLE_MAX) : ''
   const note = typeof entry.note === 'string' ? entry.note.trim().slice(0, NOTE_MAX) : ''
+  const kcal = entry.kcal == null || entry.kcal === '' ? NaN : Number(entry.kcal)
+  const hr = value => Number.isFinite(Number(value)) && Number(value) >= 20 && Number(value) <= 250
+  const laps = Array.isArray(entry.laps) ? entry.laps.map(Number).filter(v => Number.isFinite(v) && v > 0 && v <= 86400).slice(0, 500) : []
   return {
     d: entry.d, sport, min: Math.min(ACTIVITY_MIN_MAX, min),
     ...(km > 0 && km < 1000 ? { km: roundKm(km) } : {}),
     ...(at > 0 ? { at } : {}),
+    ...(Number.isFinite(kcal) && kcal >= 0 && kcal <= 30000 ? { kcal } : {}),
+    ...(hr(entry.avgHr) ? { avgHr: Number(entry.avgHr) } : {}),
+    ...(hr(entry.minHr) ? { minHr: Number(entry.minHr) } : {}),
+    ...(hr(entry.maxHr) ? { maxHr: Number(entry.maxHr) } : {}),
+    ...(laps.length ? { laps } : {}),
     ...(title ? { title } : {}),
     ...(note ? { note } : {}),
     src: SOURCES.includes(entry.src) ? entry.src : 'manual',

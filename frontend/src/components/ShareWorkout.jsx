@@ -19,11 +19,12 @@ import { workoutMediaOf } from '../lib/media-refs.js'
 import { mediaStore } from '../lib/media-store.js'
 import { fetchToStore } from '../lib/media-sync.js'
 import { makeCanvas, toPng, currentAccent, isRtl, shareImage, saveImage } from '../lib/share-image.js'
+import { decodePhoto } from '../lib/share-photo.js'
 import { MOBILE } from '../lib/mobile.js'
 import { viewAspect, CARD_FONT } from '../lib/workout-card.js'
 import { BRAND } from '../lib/card-draw.js'
 import {
-  shareCardModel, layoutShareCard, drawShareCard, sharePalette, customPalette, pickedColor, shownElements, panBy, zoomTo, shadeFor,
+  shareCardModel, layoutShareCard, drawShareCard, sharePalette, customPalette, pickedColor, shownElements, panBy, zoomTo,
   SHARE_TEMPLATES, SHARE_LOOKS, SHARE_FORMATS, SHARE_FORMAT_IDS, SHARE_BG_PRESETS, SHARE_INK_PRESETS, SHARE_HI_PRESETS, ZOOM_MAX,
 } from '../lib/share-card.js'
 import { CustomThumb } from './CustomMedia.jsx'
@@ -91,42 +92,6 @@ function writePref(p) { try { localStorage.setItem(PREF, JSON.stringify(p)) } ca
 export function hiddenOf(S) {
   const hide = Array.isArray(S.shareHide) ? S.shareHide.filter(x => typeof x === 'string') : []
   return S.shareMap === false ? [...new Set([...hide, 'map'])] : hide
-}
-
-const MAX_EDGE = 2400
-// A file or blob as something a canvas can paint, its long edge cut to MAX_EDGE (a 48 MP photo
-// would otherwise sit in memory at full size), turned upright by its EXIF on the way in.
-export async function decodePhoto(blob) {
-  let bmp = null
-  try { bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' }) } catch (e) { bmp = null }
-  if (!bmp) {
-    bmp = await new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(blob)
-      const img = new Image()
-      img.onload = () => { URL.revokeObjectURL(url); resolve(img) }
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')) }
-      img.src = url
-    })
-  }
-  const w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight
-  if (!w || !h) throw new Error('decode')
-  const s = Math.min(1, MAX_EDGE / Math.max(w, h))
-  let image = bmp, width = w, height = h
-  if (s < 1) {
-    width = Math.round(w * s); height = Math.round(h * s)
-    const c = makeCanvas(width, height, CARD_FONT)
-    if (c) { c.ctx.drawImage(bmp, 0, 0, width, height); image = c.canvas; bmp.close?.() }
-  }
-  // How dark the lower half is decides how much the shade under the type darkens it.
-  let shade = 0.7
-  const probe = makeCanvas(24, 24, CARD_FONT)
-  if (probe) {
-    try {
-      probe.ctx.drawImage(image, 0, height * 0.5, width, height * 0.5, 0, 0, 24, 24)
-      shade = shadeFor(probe.ctx.getImageData(0, 0, 24, 24).data)
-    } catch (e) { /* a tainted canvas cannot happen with a local blob, but never fail on it */ }
-  }
-  return { image, width, height, shade }
 }
 
 // The pictures on this workout that can go behind the card: its photos, and the poster of a
@@ -397,3 +362,5 @@ export async function shareCardPng(model, { template, format, look, show, photo 
   drawShareCard(c.ctx, layout, paletteOf({ template, look, bg, ink, hi }, acc), { map: shape ? { body: shape, levels: model.levels } : null, photo: template === 'photo' ? photo : null, logoInk })
   return toPng(c.canvas)
 }
+
+export { decodePhoto } from '../lib/share-photo.js'

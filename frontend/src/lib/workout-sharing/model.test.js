@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest'
+import { activityShareData, buildShareModel, SHARE_FAMILIES, shareAvailability, stickerMetricIds } from './model.js'
+
+const strength = (start, weight) => ({
+  id: String(start), start, end: start + 3150000,
+  entries: [{ id: 'squat', sets: [{ w: weight, r: 5, done: true }, { w: 200, r: 10, done: false }] }],
+  prs: ['squat'],
+})
+const state = { unit: 'kg', workouts: [] }
+const metric = (model, id) => model.metrics.find(m => m.id === id)?.value
+
+describe('workout sharing data', () => {
+  it('keeps only measured values and never treats unknown lap lengths as distance splits', () => {
+    const data = activityShareData({ d: '2026-11-30', sport: 'run', min: 25, km: 5, laps: [290, 320], title: 'Private' }, state, 'sport')
+    const run = buildShareModel(data, { distanceUnit: 'mi' })
+    expect(metric(run, 'distance')).toBe('3.11 mi')
+    expect(metric(run, 'energy')).toBeUndefined()
+    expect(run.series[0].values).toEqual([290, 320])
+    expect(run.rows.map(r => r.value)).toEqual(['4:50', '5:20'])
+    expect(JSON.stringify(run)).not.toContain('Private')
+  })
+
+  it('makes only duration available for a minimal activity', () => {
+    const data = activityShareData({ sport: 'other', min: 12 }, state, 'sport')
+    const model = buildShareModel(data)
+    expect(model.metrics.map(m => m.id)).toEqual(['duration'])
+    expect(model.date).toBe('')
+    expect(model.rows).toEqual([])
+    expect(model.series).toEqual([])
+  })
+
+  it('counts completed strength sets and checks a saved weight PR against earlier sessions', () => {
+    const workout = strength(2000, 100)
+    const data = activityShareData(workout, { ...state, workouts: [strength(1000, 95), workout, strength(4000, 120)] })
+    expect(data.records[0]).toMatchObject({ value: 100, previous: 95 })
+    const model = buildShareModel(data, { weightUnit: 'lb', metricIds: ['sets', 'volume'] })
+    expect(model.selected.map(m => m.id)).toEqual(['sets', 'volume'])
+    expect(metric(model, 'sets')).toBe('1')
+    expect(metric(model, 'reps')).toBe('5')
+    expect(model.rows).toHaveLength(1)
+    expect(model.record.value).toMatch(/lb$/)
+    expect(activityShareData(workout, state).records).toEqual([])
+  })
+
+  it('keeps distances of different hybrid positions separate', () => {
+    const workout = strength(2000, 100)
+    workout.entries.push(
+      { id: 'treadmill', target: { mode: 'cardio' }, sets: [{ km: 4, min: 20, done: true }] },
+      { id: 'bike', target: { mode: 'cardio' }, sets: [{ km: 6, min: 15, done: true }] },
+    )
+    const model = buildShareModel(activityShareData(workout, state))
+    expect(model.type).toBe('hybrid')
+    expect(model.metrics.filter(m => m.id.startsWith('distance:')).map(m => m.value)).toEqual(['4 km', '6 km'])
+    expect(metric(model, 'distance')).toBeUndefined()
+  })
+
+  it('requires a verified record and a local photo for their respective templates', () => {
+    const model = buildShareModel(activityShareData({ sport: 'other', min: 12 }, state, 'sport'))
+    expect(shareAvailability('09', model, {})).toBe('record')
+    expect(shareAvailability('10', model, {})).toBe('photo')
+    expect(shareAvailability('05', model, {})).toBeNull()
+  })
+})
+
+it('uses recorded treadmill interval time for pace and keeps elapsed session time separate', () => {
+  const session = {
+    start: 1000, end: 3601000,
+    entries: [{ id: 'treadmill', n: 'Treadmill run', target: { mode: 'cardio' }, sets: [{ km: 4, min: 20, done: true }] }],
+  }
+  const model = buildShareModel(activityShareData(session, state))
+  expect(model.type).toBe('running')
+  expect(metric(model, 'duration')).toBe('1:00:00')
+  expect(metric(model, 'pace')).toBe('5:00 /km')
+})
+
+it('uses only recorded effort from completed work for the optional RPE metric', () => {
+  const session = strength(1000, 100)
+  session.entries[0].sets[0].rpe = 8
+  session.entries[0].sets[1].rpe = 10
+  session.entries[0].sets.push({ w: 40, r: 8, done: true, phase: 'warmup', rpe: 6 })
+  const model = buildShareModel(activityShareData(session, state))
+  expect(metric(model, 'rpe')).toBe('8')
+  expect(model.rows[0].value).toContain('RPE 8')
+})
+
+it('selects the five new layouts from recorded data and gates missing laps or distance', () => {
+  const data = activityShareData({ sport: 'run', min: 33, km: 4.01, kcal: 206, laps: [495, 507, 497, 497] }, state, 'sport')
+  const model = buildShareModel(data)
+  const defaults = id => stickerMetricIds(SHARE_FAMILIES.find(f => f.id === id), model)
+  expect(defaults('11')).toEqual(['duration', 'energy'])
+  expect(defaults('12')).toEqual(['energy'])
+  expect(defaults('14')).toEqual(['distance', 'pace'])
+  expect(defaults('15')).toEqual(['distance', 'pace', 'duration', 'energy'])
+  expect(model.rows[0]).toMatchObject({ type: 'lap', seconds: 495, compact: '8′15″' })
+  expect(shareAvailability('13', model, {})).toBeNull()
+  const missing = buildShareModel(activityShareData({ sport: 'other', min: 30 }, state, 'sport'))
+  expect(shareAvailability('12', missing, {})).toBe('noCalories')
+  expect(shareAvailability('13', missing, {})).toBe('noLaps')
+  expect(shareAvailability('14', missing, {})).toBe('noPace')
+  expect(shareAvailability('15', missing, {})).toBe('noDistance')
+})
+
+it('shares precise Apple Health duration and recorded energy without exposing provider metadata', () => {
+  const row = { d: '2026-12-01', sport: 'run', seconds: 1968, meters: 4010, kcal: 206, avgHr: 150,
+    id: 'private-reference', sourceName: 'Private watch name' }
+  const model = buildShareModel(activityShareData(row, state, 'health'))
+  expect(metric(model, 'duration')).toBe('32:48')
+  expect(metric(model, 'distance')).toBe('4.01 km')
+  expect(metric(model, 'energy')).toBe('206 kcal')
+  expect(model.rows).toEqual([])
+  expect(JSON.stringify(model)).not.toMatch(/private-reference|Private watch name/)
+})
+
+it('uses the matched watch energy and pulse on a logged strength workout', () => {
+  const model = buildShareModel(activityShareData(strength(2000, 100), state, 'workout',
+    { kcal: 272, avgHr: 141, maxHr: 160 }))
+  expect(metric(model, 'energy')).toBe('272 kcal')
+  expect(metric(model, 'hr')).toBe('141 bpm')
+  expect(metric(model, 'sets')).toBe('1')
+  expect(shareAvailability('12', model, {})).toBeNull()
+})

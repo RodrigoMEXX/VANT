@@ -1,0 +1,118 @@
+.vant-sticker-heading,
+.vant-sticker-actions,
+.vant-sticker-units {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.vant-sticker-heading { justify-content: space-between; }
+.vant-sticker-heading h3 { margin: 0; }
+.vant-sticker-heading .btn { width: auto; }
+.vant-sticker-hint { margin-block: 6px 16px; }
+.vant-sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.vant-sticker {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--label-4);
+  border-radius: 14px;
+}
+.vant-sticker h4 { margin: 0 0 8px; font-size: var(--fs-body); }
+.vant-sticker-preview {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 112px;
+  padding: 6px;
+  background: repeating-conic-gradient(#252629 0% 25%, #323337 0% 50%) 0 / 18px 18px;
+  border: 1px solid #81848c55;
+  border-radius: 9px;
+  color: white;
+  cursor: copy;
+}
+.vant-sticker-preview.is-light {
+  background: repeating-conic-gradient(#ecebee 0% 25%, #d4d1d8 0% 50%) 0 / 18px 18px;
+  color: #171519;
+}
+.vant-sticker-preview:disabled { cursor: default; opacity: 1; }
+.vant-sticker-preview img {
+  display: block;
+  max-height: 275px;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.vant-sticker-actions { margin-block-start: 6px; }
+.vant-sticker-actions .btn,
+.vant-png-download {
+  width: auto;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.vant-sticker-actions .btn .icn { font-size: 16px; }
+.vant-png-download {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.vant-sticker-preview:focus-visible,
+.vant-png-download:focus-visible { outline: 2px solid var(--acc-ink); outline-offset: 3px; }
+.vant-sticker-status:not(:empty) { margin: 7px 3px 0; }
+.vant-sticker-editor {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--label-4);
+  margin-block-start: 8px;
+  padding-block-start: 10px;
+}
+.vant-sticker-metrics {
+  display: grid;
+  gap: 8px;
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+}
+.vant-sticker-metrics legend { margin-block-end: 6px; }
+.vant-sticker-field { display: grid; gap: 4px; min-width: 0; }
+.vant-sticker-field > .input { min-width: 0; width: 100%; }
+.vant-sticker-field > select { appearance: auto; }
+.vant-sticker-crop { display: grid; gap: 6px; }
+.vant-sticker-composition { display: grid; justify-items: start; }
+.vant-sticker-composition img { display: block; max-height: 300px; max-width: 100%; }
+
+.vant-sticker-ink {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+  margin-block: 10px 4px;
+  padding-block: 4px;
+  background: var(--bg-el);
+}
+:root[data-theme="light"] .vant-sticker-ink { background: var(--bg); }
+.vant-sticker-ink .btn {
+  width: auto;
+  min-height: 44px;
+  padding: 6px 14px;
+}
+
+.vant-sticker[data-sticker="12"] .vant-sticker-preview {
+  min-height: 128px;
+  padding: 16px 23px;
+  background: linear-gradient(145deg, #202125, #141518);
+  border-color: #ffffff29;
+  border-radius: 19px;
+}
+.vant-sticker[data-sticker="12"] .vant-sticker-preview.is-light {
+  background: linear-gradient(145deg, #f3f3f5, #dbdce1);
+  border-color: #00000026;
+}

@@ -2,7 +2,7 @@
   "name": "opengym-frontend",
   "private": true,
   "version": "1.4.5",
-  "vantVersion": "1.3.1",
+  "vantVersion": "1.3.2",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -183,6 +183,10 @@ export function buildDemoState() {
     week: { 1: push.id, 3: pull.id, 5: legs.id },
     dayPlan,
     workouts, bodyweight, measurements, exWeights,
+    activities: {
+      'demo-vant-run': { d: tIso, sport: 'run', min: 34, km: 4.01, kcal: 206, avgHr: 148,
+        laps: [495, 507, 497, 497], src: 'manual' },
+    },
     targetW: TARGET_W,
     // The history is rated, so the demo turns the column on and the stats get a scale to
     // label their aggregates with instead of guessing one (see displayScale).

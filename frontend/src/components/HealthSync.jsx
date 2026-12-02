@@ -15,7 +15,7 @@ import { MOBILE } from '../lib/mobile.js'
 import { Button, Row, Section, Segmented } from './ui.jsx'
 import { distText } from './ActivitySheet.jsx'
 import LineChart from './LineChart.jsx'
-import ShareWorkout from './ShareWorkout.jsx'
+import WorkoutStickers from './WorkoutStickers.jsx'
 import dashboardImage from '../assets/healthsync-guide/dashboard.jpg'
 import welcomeImage from '../assets/healthsync-guide/welcome.jpg'
 import destinationChoiceImage from '../assets/healthsync-guide/destination-choice.jpg'
@@ -422,7 +422,7 @@ function ImportedWorkout({ row, reload, close, candidates }) {
     catch { setError(true) }
     finally { setBusy(false) }
   }
-  const share = () => launch(done => <ShareWorkout close={done} w={{ id: row.id, d: row.d, entries: [] }}
+  const share = () => launch(done => <WorkoutStickers close={done} session={row} source="health"
     importedModel={{ title: workoutTitle(row), date: fmtDate(row.d, true), stats, lifts: [], records: [], streak: 0, levels: null }} />)
   return <>
     <h3>{workoutTitle(row)}</h3>

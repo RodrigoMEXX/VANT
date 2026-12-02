@@ -123,7 +123,7 @@ import { stampWorkout } from './lib/sync-merge.js'
 import { hrLabel } from './lib/heart-rate.js'
 import { weeklyWeights } from './lib/bodyweight.js'
 import { workoutText } from './lib/workout-text.js'
-import ShareWorkout from './components/ShareWorkout.jsx'
+import WorkoutStickers from './components/WorkoutStickers.jsx'
 import { watchVitals } from './lib/share-card.js'
 import { useWorkoutWatch } from './lib/use-healthsync-workouts.js'
 import { streakInfo } from './lib/streak.js'
@@ -3918,10 +3918,8 @@ function WorkoutDetail({ w, close }) {
     </div>
   </>
 }
-// The workout as a picture (#453, redone in 1.4.5): "Share" on the finish summary and "Share as
-// image" in a past workout's options open components/ShareWorkout.jsx: four templates, your own
-// photo, a switch per element, story, 4:5 or square.
-export const shareWorkoutSheet = w => ui().openSheet(close => <ShareWorkout w={w} close={close} />)
+// The finish summary and workout history share one gallery with the classic flow available inside.
+export const shareWorkoutSheet = w => ui().openSheet(close => <WorkoutStickers session={w} close={close} />)
 // The .fit file goes out the way a backup does: the share sheet in the phone app (Files, Drive,
 // Garmin Connect itself), a download in the browser.
 async function saveFitFile(blob, name) {
