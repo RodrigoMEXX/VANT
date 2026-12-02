@@ -97,6 +97,7 @@ import WatchSettingsPage from './WatchSettings.jsx'
 import GarminSettingsPage from './GarminSettings.jsx'
 import WearSettingsPage from './WearSettings.jsx'
 import IntegrationsPage from './Integrations.jsx'
+import { HealthSyncIntegration } from '../components/HealthSync.jsx'
 import ApiTokensPage from './ApiTokens.jsx'
 import MyTrainerPage from './MyTrainer.jsx'
 import { libraryOn } from '../lib/shared-api.js'
@@ -136,7 +137,7 @@ let lastQuery = { q: '', key: null }
 
 // The route: /settings and /settings/<page>. An unknown page, or one this device does not have
 // (the Coach page off the phone app), goes back to the root.
-const ATHLETE_SETTINGS = ['account', 'trainer', 'units', 'look', 'alerts', 'reminders', 'data']
+const ATHLETE_SETTINGS = ['account', 'trainer', 'units', 'look', 'alerts', 'reminders', 'data', 'integrations']
 
 export function SettingsRoute() {
   const { page } = useParams()
@@ -595,7 +596,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     watches: () => <Section>{WATCH_PAGES.filter(id => pageVisible(id, ctx)).map(id => <Row key={id} icon={PAGES[id].icon} iconTint={PAGES[id].tint}
       title={t(PAGES[id].title)} accessory="chevron" onClick={() => open(id)} />)}</Section>,
     watch: () => <WatchSettingsPage />,
-    integrations: () => <IntegrationsPage android={android} ios={ios} />,
+    integrations: () => supervised ? <HealthSyncIntegration /> : <IntegrationsPage android={android} ios={ios} />,
     'api-tokens': () => <ApiTokensPage />,
     trainer: () => <MyTrainerPage />,
     // The phone's health store (#200, #544): its switches, moved here from Data & backup in 1.4.4.
@@ -1469,6 +1470,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         ['look', 'Appearance', 'palette'],
         ['alerts', 'Timer alerts', 'timer'],
         ['reminders', 'Reminders', 'bell'],
+        ...(config?.healthsync && user ? [['integrations', 'Integrations', 'plug']] : []),
         ['data', 'Export data', 'share'],
       ].filter(([id]) => pageVisible(id, ctx)).map(([id, title, icon]) =>
         <Row key={id} icon={icon} title={t(title)} accessory="chevron" onClick={() => nav('/settings/' + id)} />)}
