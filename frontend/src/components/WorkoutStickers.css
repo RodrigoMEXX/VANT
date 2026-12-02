@@ -24,10 +24,11 @@
 }
 .vant-sticker h4 { margin: 0 0 8px; font-size: var(--fs-body); }
 .vant-sticker-preview {
+  position: relative;
   display: grid;
   place-items: center;
   width: 100%;
-  min-height: 112px;
+  block-size: clamp(140px, 45vw, 188px);
   padding: 6px;
   background: repeating-conic-gradient(#252629 0% 25%, #323337 0% 50%) 0 / 18px 18px;
   border: 1px solid #81848c55;
@@ -39,15 +40,25 @@
   background: repeating-conic-gradient(#ecebee 0% 25%, #d4d1d8 0% 50%) 0 / 18px 18px;
   color: #171519;
 }
+/* Reserve the same space for a placeholder and its finished image, even outside the viewport. */
+.vant-sticker[data-sticker="06"] .vant-sticker-preview,
+.vant-sticker[data-sticker="07"] .vant-sticker-preview,
+.vant-sticker[data-sticker="08"] .vant-sticker-preview,
+.vant-sticker[data-sticker="09"] .vant-sticker-preview,
+.vant-sticker[data-sticker="10"] .vant-sticker-preview,
+.vant-sticker[data-sticker="13"] .vant-sticker-preview {
+  block-size: clamp(210px, 68vw, 275px);
+}
 .vant-sticker-preview:disabled { cursor: default; opacity: 1; }
 .vant-sticker-preview img {
+  position: absolute;
+  inset: 6px;
   display: block;
-  max-height: 275px;
-  max-width: 100%;
-  width: auto;
-  height: auto;
+  width: calc(100% - 12px);
+  height: calc(100% - 12px);
   object-fit: contain;
 }
+.vant-sticker-actions .vant-reserved-action { visibility: hidden; }
 .vant-sticker-actions { margin-block-start: 6px; }
 .vant-sticker-actions .btn,
 .vant-png-download {
@@ -106,11 +117,16 @@
 }
 
 .vant-sticker[data-sticker="12"] .vant-sticker-preview {
-  min-height: 128px;
+  block-size: 128px;
   padding: 16px 23px;
   background: linear-gradient(145deg, #202125, #141518);
   border-color: #ffffff29;
   border-radius: 19px;
+}
+.vant-sticker[data-sticker="12"] .vant-sticker-preview img {
+  inset: 16px 23px;
+  width: calc(100% - 46px);
+  height: calc(100% - 32px);
 }
 .vant-sticker[data-sticker="12"] .vant-sticker-preview.is-light {
   background: linear-gradient(145deg, #f3f3f5, #dbdce1);

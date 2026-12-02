@@ -16,8 +16,8 @@ import './WorkoutStickers.css'
 const defaults = {}
 const basePan = { x: 0, y: 0, zoom: 1 }
 
-// Only one full-resolution canvas is encoded at a time. Jobs that leave the viewport or become
-// stale are skipped, and leaving the viewport releases that tile's PNG and object URL.
+// Encode one canvas at a time. Keep each prepared PNG until its options change or the sheet
+// closes, so returning to a card never restarts its rendering during a scroll.
 let renderQueue = Promise.resolve()
 function usePreparedImage(id, model, options, enabled) {
   const request = useMemo(() => ({ id, model, options }), [id, model, options])
@@ -51,17 +51,21 @@ function usePreparedImage(id, model, options, enabled) {
   return { result: enabled && result?.request === request ? result : null, retry: () => setAttempt(a => a + 1) }
 }
 
-function useInView() {
+function useNearViewport() {
   const ref = useRef(null)
   const supported = typeof IntersectionObserver === 'function'
-  const [visible, setVisible] = useState(!supported)
+  const [entered, setEntered] = useState(!supported)
   useEffect(() => {
     if (!supported || !ref.current) return
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { rootMargin: '120px 0px' })
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return
+      observer.disconnect()
+      setEntered(true)
+    }, { rootMargin: '180px 0px' })
     observer.observe(ref.current)
     return () => observer.disconnect()
   }, [supported])
-  return [ref, visible]
+  return [ref, entered]
 }
 
 function Choice({ label, value, options, onChange }) {
@@ -98,9 +102,10 @@ function Metrics({ family, model, slots, update }) {
   </fieldset>
 }
 
-function PngSave({ image, label, perform }) {
-  if (!image?.blob) return null
-  if (MOBILE) return <Button variant="plain" onClick={() => perform('save', image)}>{label}</Button>
+function PngSave({ image, label, perform, reserve = false }) {
+  if (!image?.blob && !reserve) return null
+  if (MOBILE || !image?.blob) return <Button variant="plain" className="vant-png-download" disabled={!image?.blob}
+    onClick={() => perform('save', image)}>{label}</Button>
   return <a className="btn plain vant-png-download" href={image.url} download={WORKOUT_PNG_NAME}>{label}</a>
 }
 
@@ -179,8 +184,8 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
     weightUnit: options.weightUnit || data.weightUnit,
   }), [data, options, slots])
   const reason = shareAvailability(family.id, model, options)
-  const [ref, visible] = useInView()
-  const { result, retry } = usePreparedImage(family.id, model, options, !reason && (visible || editor))
+  const [ref, entered] = useNearViewport()
+  const { result, retry } = usePreparedImage(family.id, model, options, !reason && (entered || editor))
   const [feedback, setFeedback] = useState(null)
   const [photoBusy, setPhotoBusy] = useState(false)
   const [photoError, setPhotoError] = useState(false)
@@ -190,6 +195,8 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
   useEffect(() => () => options.photo?.image.close?.(), [options.photo])
   const image = result?.blob ? result : null
   const guidanceId = useId()
+  const canOfferShare = MOBILE || typeof globalThis.navigator?.share === 'function'
+  const shareable = canOfferShare && canShareWorkoutPng(image?.file)
 
   const perform = async (action, target = image) => {
     if (!target || lock.current) return
@@ -247,17 +254,20 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
       aria-label={s('copy') + ' · ' + name} aria-busy={!reason && !result}
       aria-describedby={image ? undefined : guidanceId} aria-description={image ? description : undefined} aria-disabled={busy || undefined}
       disabled={!image} onClick={() => perform('copy')}>
-      {image ? <img src={image.url} alt="" width={image.width} height={image.height} draggable="false" />
+      {image ? <img src={image.url} alt="" width={image.width} height={image.height} draggable="false" decoding="async" />
         : <span id={guidanceId}>{unavailable || s(result?.error ? 'renderError' : 'preparing')}</span>}
     </button>
     {family.photo && <input type="file" accept="image/*" ref={fileRef} onChange={choosePhoto} hidden />}
     <div className="vant-sticker-actions">
-      {image && <Button variant="tinted" icon="copy" aria-disabled={busy || undefined} onClick={() => perform('copy')}>{s('copy')}</Button>}
+      {!reason && <Button variant="tinted" icon="copy" disabled={!image && !result?.error}
+        aria-disabled={busy || undefined} onClick={result?.error ? retry : () => perform('copy')}>
+        {result?.error ? t('Retry') : s('copy')}
+      </Button>}
       {!reason && <Button variant="plain" icon="edit" aria-expanded={editor} onClick={onEdit}>{t('Edit')}</Button>}
       {reason === 'photo' && <Button variant="tinted" icon="image" disabled={photoBusy} onClick={() => fileRef.current?.click()}>{t('Choose photo')}</Button>}
-      <PngSave image={image} label={s('save')} perform={perform} />
-      {canShareWorkoutPng(image?.file) && <Button variant="plain" icon="share" onClick={() => perform('share')}>{t('Share')}</Button>}
-      {result?.error && <Button variant="plain" onClick={retry}>{t('Retry')}</Button>}
+      {!reason && <PngSave image={image} label={s('save')} perform={perform} reserve />}
+      {!reason && canOfferShare && <Button variant="plain" icon="share" className={shareable ? '' : 'vant-reserved-action'}
+        disabled={!shareable} onClick={() => perform('share')}>{t('Share')}</Button>}
     </div>
     <div className="vant-sticker-status small" role="status" aria-live="polite">
       {photoError ? t('Could not open that photo.') : status?.label || (status?.key ? s(status.key) : '')}

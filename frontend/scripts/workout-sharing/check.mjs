@@ -223,7 +223,7 @@ async function showGallery() {
   const { default: { createRoot } } = await import(moduleUrl('react-dom_client'))
   const { default: WorkoutStickers } = await import('/src/components/WorkoutStickers.jsx')
   await import('/src/index.css?import')
-  document.body.innerHTML = '<main class="sheet" style="position:relative;width:100%;max-height:none;overflow:visible;animation:none;margin:0;padding:16px"><div id="qa-gallery"></div></main>'
+  document.body.innerHTML = '<main class="sheet" style="position:relative;width:100%;height:100dvh;max-height:none;overflow-y:auto;animation:none;margin:0;padding:16px"><div id="qa-gallery"></div></main>'
   document.documentElement.dataset.theme = 'dark'
   createRoot(document.getElementById('qa-gallery')).render(createElement(WorkoutStickers, { session: window.qaActivity, source: 'sport' }))
 }
@@ -299,6 +299,35 @@ try {
   } finally {
     rmSync(downloads, { recursive: true, force: true })
   }
+
+  const geometry = () => {
+    const sheet = document.querySelector('.sheet')
+    const tiles = [...sheet.querySelectorAll('[data-sticker]')]
+    return {
+      height: sheet.scrollHeight,
+      cards: tiles.map(tile => Math.round(tile.getBoundingClientRect().height)),
+    }
+  }
+  const before = await evaluate(geometry)
+  const firstPreview = await evaluate(() => document.querySelector('[data-sticker="01"] img')?.src)
+  const imageAt = id => !!document.querySelector('[data-sticker="' + id + '"] .vant-sticker-preview img')?.complete
+  for (const id of ['07', '08', '12', '15', '01']) {
+    const top = await evaluate(id => {
+      document.querySelector('[data-sticker="' + id + '"]').scrollIntoView({ block: 'center', behavior: 'instant' })
+      return document.querySelector('.sheet').scrollTop
+    }, id)
+    await waitFor(imageAt, id)
+    const after = await evaluate(geometry)
+    const afterTop = await evaluate(() => document.querySelector('.sheet').scrollTop)
+    if (JSON.stringify(before.cards) !== JSON.stringify(after.cards) || Math.abs(before.height - after.height) > 1 || Math.abs(top - afterTop) > 1) {
+      throw new Error('Gallery geometry shifted while scrolling to ' + id + ': ' + JSON.stringify({ before, after }))
+    }
+  }
+  if (await evaluate(() => document.querySelector('[data-sticker="01"] img')?.src) !== firstPreview) {
+    throw new Error('Returning to the first sticker rendered it again.')
+  }
+  console.log('Mobile-sized sheet kept card heights and scroll range stable while loading previews and scrolling back.')
+
 } finally {
   await chrome.close()
 }
