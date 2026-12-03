@@ -1,0 +1,14 @@
+.assigned-today h2, .assigned-today-recovery h2 { margin: 0 0 12px; }
+.assigned-today h3 { margin: 5px 0; font-size: var(--fs-title2); overflow-wrap: anywhere; }
+.assigned-today-status { color: var(--acc-ink); font-size: .8125rem; font-weight: 650; }
+.assigned-today p { margin: 5px 0; }
+.assigned-today p:empty { display: none; }
+.assigned-today .btn.primary { width: 100%; min-height: 48px; margin-top: 14px; }
+.assigned-today ul { padding: 0; margin: 14px 0 0; list-style: none; }
+.assigned-today li { display: grid; gap: 2px; padding-block: 9px; border-top: 1px solid var(--sep-op); }
+.assigned-today-recovery dl { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); margin: 0; }
+.assigned-today-recovery dl > div { min-width: 0; padding-inline: 8px; }
+.assigned-today-recovery dl > div:first-child { padding-inline-start: 0; }
+.assigned-today-recovery dl > div + div { border-inline-start: 1px solid var(--sep-op); }
+.assigned-today-recovery dt, .assigned-today-recovery dl span { color: var(--label-2); font-size: .75rem; overflow-wrap: anywhere; }
+.assigned-today-recovery dd { margin: 3px 0; font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }

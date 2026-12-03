@@ -435,3 +435,45 @@ test('an offer to stay privately lapses once the trainer may no longer train fre
   assert.equal((await call('u_lea', 'GET', '/api/sharing/inbox')).body.items.find(i => i.id === offer.id).status, 'lapsed');
   assert.equal((await call('u_lea', 'GET', '/api/sharing')).body.grants?.some?.(g => !g.gym && g.status === 'active') ?? false, false);
 });
+
+test('pilot: coach assigns strength and timed work, athlete syncs a result once and another athlete cannot read it', async t => {
+  const h = await start(t);
+  await connected(h, { workouts: 'view', plans: 'apply' });
+  const coach = h.state('u_marco');
+  coach.trainerPrograms = { pilot: { id: 'pilot', version: 1, status: 'published',
+    published: { version: 1, name: 'Pilot', weeks: [{ id: 'week', sessions: [{
+      id: 'today', weekday: new Date(today + 'T12:00:00Z').getUTCDay(), slot: 'AM', name: 'Pilot session',
+      exercises: [
+        { id: 'strength', exerciseId: '0025', name: 'Press', sets: 1, reps: 5 },
+        { id: 'clock', exerciseId: '0026', name: 'Hold', mode: 'time', sets: 1, sec: 30 },
+      ],
+    }] }] },
+  } };
+  fs.writeFileSync(path.join(h.dataDir, 'state-u_marco.json'), JSON.stringify(coach));
+  const { call } = h;
+  const assigned = await call('u_marco', 'POST', '/api/trainer/program/assign', {
+    programId: 'pilot', version: 1, startDate: today, memberIds: ['u_lea'],
+  });
+  assert.equal(assigned.body.results?.[0]?.outcome, 'applied', JSON.stringify(assigned.body));
+  const state = h.state('u_lea');
+  const routine = state.routines.find(r => r.origin?.programId === 'pilot');
+  assert.equal(routine.ex.length, 2);
+  const result = { id: 'pilot-result', name: routine.name, d: today, start: Date.now() - 60000, end: Date.now(),
+    routineId: routine.id, routineIds: [routine.id], supervised: true, entries: [
+      { id: routine.ex[0].id, target: routine.ex[0], sets: [{ done: true, w: 40, r: 5 }] },
+      { id: routine.ex[1].id, target: routine.ex[1], sets: [{ done: true, sec: 30 }] },
+    ],
+  };
+  const update = { baseRev: state._rev, stamped: true, state: { ...state, workouts: [...state.workouts, result] } };
+  assert.equal((await call('u_lea', 'PUT', '/api/data', update)).status, 200);
+  const retry = await call('u_lea', 'PUT', '/api/data', update);
+  assert.ok([200, 409].includes(retry.status), JSON.stringify(retry.body));
+  const saved = h.state('u_lea').workouts.filter(w => w.id === result.id);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].entries[0].sets[0].r, 5);
+  assert.equal(saved[0].entries[1].sets[0].sec, 30);
+  const coachRead = await call('u_marco', 'GET', '/api/trainer/member?id=u_lea&today=' + today);
+  assert.equal(coachRead.body.workouts.list.filter(w => w.id === result.id).length, 1);
+  assert.equal((await call('u_tim', 'GET', '/api/trainer/member?id=u_lea')).status, 404);
+  assert.ok(!JSON.stringify((await call('u_tim', 'GET', '/api/data')).body).includes(result.id));
+});

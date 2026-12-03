@@ -10,7 +10,8 @@ import { plannedDayPreviewSheet } from './StartSheets.jsx'
 import { AssignedScheduleRequests } from './AssignedScheduleRequest.jsx'
 import { StreakFlame } from './Streak.jsx'
 import Icon from './Icon.jsx'
-import { Button, Row } from './ui.jsx'
+import AssignedToday from './AssignedToday.jsx'
+import { Row } from './ui.jsx'
 
 function useAssignedWeek(S) {
   const [offset, setOffset] = useState(0)
@@ -63,8 +64,6 @@ export function AssignedHome() {
   const S = useStore(state => state.S)
   const user = useStore(state => state.user)
   const today = todayISO()
-  const programme = assignedProgramme(S, today)
-  const sessions = assignedSessionsOn(S, today)
   const week = useAssignedWeek(S)
   const streak = isOn(S, 'motivation') ? streakInfo(S, today) : null
 
@@ -79,15 +78,8 @@ export function AssignedHome() {
         <button type="button" className="iconbtn" data-tour="settings-gear" aria-label={t('Settings')} onClick={() => nav('/settings')}><Icon name="gear" /></button>
       </div>
     </div>
+    <AssignedToday />
     <AssignedWeek week={week} today={today} />
-    {S.active && <div className="card">
-      <Button variant="primary" icon="play" onClick={() => nav('/workout')}>{t('Resume')} · {S.active.name}</Button>
-    </div>}
-    <section className="card">
-      <h2 className="sec">{t('Today')}</h2>
-      {sessions.length ? <SessionRows sessions={sessions} iso={today} />
-        : <p className="muted">{programme ? t('Rest day') : t('Your coach has not assigned a programme yet.')}</p>}
-    </section>
   </div>
 }
 
