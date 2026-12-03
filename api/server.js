@@ -2441,6 +2441,14 @@ const healthsync = createHealthSync({
   requested: process.env.VANT_HEALTHSYNC === '1', json, readBody, readSession, sessionVersion,
   findUser: id => db.users.find(user => user.id === id), limitAddress, readState,
 });
+if (healthsync.enabled) {
+  const sweep = () => {
+    try { healthsync.pruneExpired(); }
+    catch { console.error('HealthSync retention sweep failed'); }
+  };
+  sweep();
+  setInterval(sweep, 3600000).unref();
+}
 // The address people paste into Claude or ChatGPT; a `resource` parameter has to name it.
 const MCP_RESOURCE = OAUTH_ORIGIN + '/mcp';
 const oauthPending = new Map();

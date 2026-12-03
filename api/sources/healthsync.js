@@ -4,12 +4,20 @@ import { createRequire } from 'node:module';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { seal, open } from '../integrations/crypto.js';
 import { createWindow } from '../rate-limit.js';
-import { dailyRecovery, metricSpecs, normalizeBatch, recoveryBaseline, SCOPES } from './healthsync-model.js';
+import { countDiscard, dailyRecovery, metricSpecs, normalizeBatch, recoveryBaseline, SCOPES } from './healthsync-model.js';
 
 const require = createRequire(import.meta.url);
 const DAY = 86400e3;
 const RECOVERY = "'hrv_sdnn','resting_heart_rate','sleep_analysis'";
 const SAMPLE_LIMIT = 6000;
+const RECEIPT_RETENTION = 45 * DAY;
+const SAMPLE_RETENTION = 90 * DAY;
+const TOMBSTONE_RETENTION = 180 * DAY;
+const RECEIPT_PAGE_SIZE = 100;
+const FREQUENT = new Set(['heart_rate', 'running_power', 'running_speed', 'cycling_power', 'cycling_cadence']);
+const EXPIRED_RECORD = `((payload IS NULL AND imported<?) OR
+  (metric IN (${[...FREQUENT].map(() => '?').join(',')}) AND started<?))`;
+const expiryArgs = now => [now - TOMBSTONE_RETENTION, ...FREQUENT, now - SAMPLE_RETENTION];
 const UPLOAD = 'POST /api/apple-health/sync';
 const ROOT = '/api/healthsync';
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -40,7 +48,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         PRAGMA secure_delete = ON;
         CREATE TABLE IF NOT EXISTS connections (
           owner TEXT PRIMARY KEY, hash TEXT, version INTEGER NOT NULL, consent TEXT NOT NULL,
-          last_sync INTEGER, last_data INTEGER
+          last_sync INTEGER, last_data INTEGER, verified_at INTEGER
         );
         CREATE TABLE IF NOT EXISTS records (
           owner TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, device TEXT NOT NULL,
@@ -61,7 +69,21 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
           accepted INTEGER NOT NULL, duplicates INTEGER NOT NULL,
           PRIMARY KEY(owner,device,id)
         );
+        CREATE INDEX IF NOT EXISTS healthsync_metric_range ON records(owner,metric,date) WHERE payload IS NOT NULL;
+        CREATE TABLE IF NOT EXISTS batch_reconciliation (
+          owner TEXT NOT NULL, device TEXT NOT NULL, id TEXT NOT NULL, counts TEXT NOT NULL,
+          PRIMARY KEY(owner,device,id)
+        );
+        CREATE INDEX IF NOT EXISTS healthsync_batches_received ON batches(owner,at DESC,id DESC,device DESC);
+        CREATE TRIGGER IF NOT EXISTS healthsync_remove_batch_reconciliation AFTER DELETE ON batches
+          BEGIN DELETE FROM batch_reconciliation WHERE owner=OLD.owner AND device=OLD.device AND id=OLD.id; END;
       `);
+      candidate.exec('BEGIN IMMEDIATE');
+      if (!candidate.prepare('PRAGMA table_info(connections)').all().some(column => column.name === 'verified_at')) {
+        candidate.exec('ALTER TABLE connections ADD COLUMN verified_at INTEGER');
+        candidate.exec("UPDATE connections SET verified_at=last_sync WHERE hash IS NOT NULL AND last_data IS NOT NULL AND last_sync>=json_extract(consent, '$.at')");
+      }
+      candidate.exec('COMMIT');
     } catch (error) { candidate.close(); throw error; }
     db = candidate;
     return db;
@@ -86,6 +108,9 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
     if (data === null) throw new Error('HealthSync unavailable: storage key does not decrypt a record.');
     return JSON.parse(data);
   };
+  const present = (owner, record) => ({
+    ...decode(owner, record), integrationProvider: 'healthysync', platform: 'apple_health', receivedAt: record.imported,
+  });
   function authenticate(header) {
     const match = /^Bearer ([\w-]{1,80})\.(vhs2_[\w-]{43})$/.exec(header || '');
     if (!match) return null;
@@ -104,26 +129,50 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
       const prior = get('SELECT accepted,duplicates FROM batches WHERE owner=? AND device=? AND id=?', owner, batch.device, batch.exportId);
       if (prior) return { ok: true, received: 0, duplicates: prior.accepted + prior.duplicates, deleted: 0 };
       let received = 0, duplicates = 0, deleted = 0;
+      const { reconciliation } = batch;
+      const usable = new Set();
       const lookup = database().prepare('SELECT * FROM records WHERE owner=? AND kind=? AND id=?');
       const store = database().prepare(`INSERT INTO records VALUES (?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(owner,kind,id) DO UPDATE SET metric=excluded.metric,date=excluded.date,started=excluded.started,
         updated=excluded.updated,imported=excluded.imported,payload=excluded.payload`);
       for (const row of batch.rows) {
         const id = hash(row.id);
+        const counts = row.kind === 'workout' ? reconciliation.workouts : reconciliation.metrics;
+        if (FREQUENT.has(row.type) && row.start < now - SAMPLE_RETENTION) {
+          countDiscard(counts, 'outside_retention');
+          continue;
+        }
         const existing = lookup.get(owner, row.kind, id);
-        if (existing && (existing.updated > batch.updated || existing.payload === null ||
-            JSON.stringify(decode(owner, existing)) === JSON.stringify(row))) {
+        if (existing && (existing.updated > batch.updated || existing.payload === null)) {
+          countDiscard(counts, existing.payload === null ? 'record_deleted' : 'stale_record');
+          duplicates++;
+          continue;
+        }
+        usable.add(row.kind + id);
+        if (existing && JSON.stringify(decode(owner, existing)) === JSON.stringify(row)) {
+          if (batch.updated > existing.updated) {
+            run('UPDATE records SET updated=? WHERE owner=? AND kind=? AND id=?', batch.updated, owner, row.kind, id);
+          }
+          counts.duplicates++;
           duplicates++;
           continue;
         }
         store.run(owner, row.kind, id, existing?.device ?? batch.device, row.type ?? row.activity, row.d, row.start,
           batch.updated, now, seal(storageKey, JSON.stringify(row), aad(owner, row.kind, id)));
+        counts.accepted++;
         received++;
       }
       for (const row of batch.deletions) {
         const id = hash(row.id);
         const current = lookup.get(owner, row.kind, id);
-        if (current && (current.device !== batch.device || current.updated > batch.updated)) continue;
+        const counts = reconciliation.deletions;
+        if (current && (current.device !== batch.device || current.updated > batch.updated)) {
+          countDiscard(counts, current.device !== batch.device ? 'different_device' : 'stale_record');
+          continue;
+        }
+        if (current?.payload === null) counts.duplicates++;
+        else counts.accepted++;
+        usable.delete(row.kind + id);
         if (current?.payload) deleted++;
         if (row.kind === 'workout') {
           run('DELETE FROM workout_links WHERE owner=? AND id=?', owner, id);
@@ -131,15 +180,27 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         }
         store.run(owner, row.kind, id, batch.device, '', '', 0, batch.updated, now, null);
       }
-      run('DELETE FROM batches WHERE owner=? AND at<?', owner, now - 45 * DAY);
-      run(`DELETE FROM records WHERE owner=? AND ((payload IS NULL AND imported<?) OR
-        (metric IN ('heart_rate','running_power','running_speed','cycling_power','cycling_cadence') AND started<?))`,
-      owner, now - 180 * DAY, now - 90 * DAY);
+      run('DELETE FROM batches WHERE owner=? AND at<?', owner, now - RECEIPT_RETENTION);
+      run(`DELETE FROM records WHERE owner=? AND ${EXPIRED_RECORD}`, owner, ...expiryArgs(now));
       run('INSERT INTO batches VALUES (?,?,?,?,?,?)', owner, batch.device, batch.exportId, now, received, duplicates);
+      run('INSERT INTO batch_reconciliation VALUES (?,?,?,?)', owner, batch.device, batch.exportId, JSON.stringify(reconciliation));
       const lastData = get('SELECT MAX(started) AS at FROM records WHERE owner=? AND payload IS NOT NULL', owner).at;
-      run('UPDATE connections SET last_sync=COALESCE(?,last_sync),last_data=? WHERE owner=?',
-        batch.rows.length || deleted ? now : null, lastData, owner);
+      run('UPDATE connections SET last_sync=COALESCE(?,last_sync),last_data=?,verified_at=COALESCE(?,verified_at) WHERE owner=?',
+        usable.size || deleted ? now : null, lastData, usable.size ? now : null, owner);
       return { ok: true, received, duplicates, deleted };
+    });
+  }
+
+  function pruneExpired(now = Date.now()) {
+    if (!authorized || (!db && !fs.existsSync(file))) return;
+    transaction(() => {
+      run('DELETE FROM batches WHERE at<?', now - RECEIPT_RETENTION);
+      const removed = run(`DELETE FROM records WHERE ${EXPIRED_RECORD}`, ...expiryArgs(now));
+      if (removed.changes) {
+        run(`UPDATE connections SET last_data=(
+          SELECT MAX(started) FROM records WHERE owner=connections.owner AND payload IS NOT NULL
+        ) WHERE last_data<?`, now - SAMPLE_RETENTION);
+      }
     });
   }
 
@@ -158,7 +219,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
   };
 
   return {
-    enabled: authorized, removeUser,
+    enabled: authorized, removeUser, pruneExpired,
     routes: {
       ['GET ' + ROOT]: session((req, res, user) => {
         const p = new URL(req.url, origin).searchParams;
@@ -171,26 +232,56 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         const since = new Date(Date.parse(through) - (days - 1) * DAY).toISOString().slice(0, 10);
         const page = Math.min(999, Math.max(1, Math.trunc(Number(p.get('page'))) || 1));
         const tally = all('SELECT kind, metric, COUNT(*) AS n FROM records WHERE owner=? AND payload IS NOT NULL GROUP BY kind,metric', user.id);
+        const status = {
+          connected, disconnected: !!link && !connected,
+          scopes: link ? JSON.parse(link.consent).scopes : [],
+          lastSync: link?.last_sync ?? null, lastData: link?.last_data ?? null, verifiedAt: link?.verified_at ?? null,
+          workoutCount: tally.filter(row => row.kind === 'workout').reduce((sum, row) => sum + row.n, 0),
+          metrics: tally.filter(row => row.kind === 'metric').map(row => row.metric),
+        };
+        if (p.get('status') === '1') return json(res, 200, status);
         const workouts = all(`SELECT * FROM records WHERE owner=? AND kind='workout' AND payload IS NOT NULL
           ORDER BY started DESC,id LIMIT 51 OFFSET ?`, user.id, 50 * (page - 1));
         const boundary = new Date(Date.parse(through) - Math.max(days, 30) * DAY).toISOString().slice(0, 10);
         const recovery = all(`SELECT * FROM records WHERE owner=? AND metric IN (${RECOVERY})
           AND date BETWEEN ? AND ? AND payload IS NOT NULL ORDER BY date DESC LIMIT ?`, user.id, boundary, through, SAMPLE_LIMIT + 1);
         const observed = recovery.slice(0, SAMPLE_LIMIT).map(row => decode(user.id, row));
-        const recent = workouts.slice(0, 50).map(row => ({ ...decode(user.id, row),
+        const recent = workouts.slice(0, 50).map(row => ({ ...present(user.id, row),
           routineId: get('SELECT routine FROM workout_links WHERE owner=? AND id=?', user.id, row.id)?.routine }));
         const sources = [...new Set(observed.concat(recent).map(row => row.sourceName).filter(Boolean))].slice(0, 20);
         const daily = dailyRecovery(observed);
         return json(res, 200, {
-          connected,
-          disconnected: !!link && (!link.hash || link.version !== sessionVersion(user)),
-          scopes: link ? JSON.parse(link.consent).scopes : [],
-          lastSync: link?.last_sync ?? null, lastData: link?.last_data ?? null,
-          workoutCount: tally.filter(row => row.kind === 'workout').reduce((sum, row) => sum + row.n, 0),
-          metrics: tally.filter(row => row.kind === 'metric').map(row => row.metric),
-          daily: daily.filter(row => row.d >= since), baseline: recoveryBaseline(daily, through), sources,
+          ...status,
+          daily: daily.filter(row => row.d >= since),
+          baseline: recoveryBaseline(recovery.length > SAMPLE_LIMIT ? [] : daily, through), sources,
           workoutMore: workouts.length > 50, truncated: recovery.length > SAMPLE_LIMIT,
           workouts: recent,
+        });
+      }),
+      ['GET ' + ROOT + '/batches']: session((req, res, user) => {
+        const params = new URL(req.url, origin).searchParams;
+        const from = params.get('from') ?? '0';
+        const through = params.get('through') ?? String(Date.now());
+        const page = params.get('page') ?? '1';
+        const exportId = params.get('exportId');
+        if (![from, through, page].every(value => /^\d{1,16}$/.test(value) && Number.isSafeInteger(Number(value))) ||
+            Number(from) > Number(through) || Number(page) < 1 ||
+            Number(page) > Math.floor(Number.MAX_SAFE_INTEGER / RECEIPT_PAGE_SIZE) ||
+            (exportId !== null && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(exportId))) {
+          return json(res, 400, { error: 'invalid-batch-query' });
+        }
+        const rows = all(`SELECT b.id, b.at, b.accepted, b.duplicates, r.counts
+          FROM batches b LEFT JOIN batch_reconciliation r USING (owner,device,id)
+          WHERE b.owner=? AND b.at BETWEEN ? AND ? ${exportId ? 'AND b.id=?' : ''}
+          ORDER BY b.at DESC,b.id DESC,b.device DESC LIMIT ? OFFSET ?`,
+          user.id, Math.max(Number(from), Date.now() - RECEIPT_RETENTION), Number(through),
+          ...(exportId ? [exportId.toLowerCase()] : []), RECEIPT_PAGE_SIZE + 1, (Number(page) - 1) * RECEIPT_PAGE_SIZE);
+        return json(res, 200, {
+          through: Number(through), more: rows.length > RECEIPT_PAGE_SIZE,
+          batches: rows.slice(0, RECEIPT_PAGE_SIZE).map(row => ({
+            exportId: row.id, receivedAt: row.at, received: row.accepted, duplicates: row.duplicates,
+            reconciliation: row.counts ? JSON.parse(row.counts) : null,
+          })),
         });
       }),
       ['GET ' + ROOT + '/workouts']: session((req, res, user) => {
@@ -209,7 +300,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
           user.id, from, through, cursor?.[1] ?? through, cursor?.[2] ?? 'g');
         const last = rows[249];
         return json(res, 200, {
-          workouts: rows.slice(0, 250).map(row => ({ ...decode(user.id, row),
+          workouts: rows.slice(0, 250).map(row => ({ ...present(user.id, row),
             routineId: row.routine ?? undefined, completedWorkoutId: row.workout ?? undefined })),
           next: rows.length > 250 ? last.date + '.' + last.id : null,
         });
@@ -238,7 +329,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         const page = Math.min(999, Math.max(1, Math.trunc(Number(query.get('page'))) || 1));
         const items = all(`SELECT * FROM records WHERE owner=? AND metric=? AND kind='metric' AND payload IS NOT NULL
           ORDER BY started DESC,id LIMIT 101 OFFSET ?`, user.id, type, (page - 1) * 100);
-        return json(res, 200, { more: items.length > 100, samples: items.slice(0, 100).map(item => decode(user.id, item)) });
+        return json(res, 200, { more: items.length > 100, samples: items.slice(0, 100).map(item => present(user.id, item)) });
       }),
       ['POST ' + ROOT + '/workout-link']: session(async (req, res, user) => {
         const { id, routineId } = await readBody(req, 4096);
@@ -268,7 +359,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         const token = 'vhs2_' + randomBytes(32).toString('base64url');
         const consent = JSON.stringify({ version: 1, at: Date.now(), scopes: [...new Set(body.scopes)] });
         run(`INSERT INTO connections(owner,hash,version,consent) VALUES (?,?,?,?)
-          ON CONFLICT(owner) DO UPDATE SET hash=excluded.hash,version=excluded.version,consent=excluded.consent`,
+          ON CONFLICT(owner) DO UPDATE SET hash=excluded.hash,version=excluded.version,consent=excluded.consent,verified_at=NULL`,
         user.id, hash(token), sessionVersion(user), consent);
         return json(res, 201, { token: user.id + '.' + token, url: origin });
       }),

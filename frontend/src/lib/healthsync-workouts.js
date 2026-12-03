@@ -15,9 +15,15 @@ export function healthActivitySources(state, rows = []) {
   const manual = activities.filter(item => item.src === 'manual').map(summary)
   const health = []
   const ids = new Set()
+  const copies = new Map()
   for (const row of rows) {
     if (ids.has(row.id)) continue
     ids.add(row.id)
+    const identity = [row.sport, row.activity, row.start, row.end, row.seconds].join('|')
+    const previous = copies.get(identity)
+    if (!previous || (!previous.completedWorkoutId && row.completedWorkoutId)) copies.set(identity, row)
+  }
+  for (const row of copies.values()) {
     // Distinct strength sessions can compete for the same logged session. Keep both for review.
     if (row.sport !== 'strength' && health.some(existing => matchesActivity(existing, row))) continue
     if (manual.some(item => matchesActivity(item, row))) continue

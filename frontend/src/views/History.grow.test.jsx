@@ -85,7 +85,10 @@ describe('History grows as it is scrolled', () => {
     w.entries = [{ id: 'squat', sets: [{ done: true, r: 10, w: 100 }] }]
     const watch = { id: 'watch', d: w.d, start: w.start, end: w.end, seconds: 3600, sport: 'strength' }
     expect(historyRows(S, [watch])).toMatchObject([{ w: { id: w.id }, watch: { id: 'watch' } }])
-    const ambiguous = historyRows(S, [watch, { ...watch, id: 'another' }])
+    expect(historyRows(S, [watch, { ...watch, id: 'copy' }])).toHaveLength(1)
+    const ambiguous = historyRows(S, [watch, {
+      ...watch, id: 'another', start: watch.start + 5 * 60000, end: watch.end + 5 * 60000,
+    }])
     expect(ambiguous).toHaveLength(3)
     expect(ambiguous.find(row => row.health?.id === 'watch').candidates.map(row => row.id)).toEqual([w.id])
   })

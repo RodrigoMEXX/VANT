@@ -64,20 +64,26 @@ function baseRecord(item, zone) {
 }
 
 function metric(item, zone, scopes) {
-  if (!item || typeof item.type !== 'string' || !Object.hasOwn(metricSpecs, item.type)) return null;
+  if (!item || typeof item.type !== 'string') return 'invalid_metric';
+  if (!Object.hasOwn(metricSpecs, item.type)) return 'unsupported_metric';
   const [scope, unit, max] = metricSpecs[item.type];
+  if (!scopes.includes(scope)) return 'scope_disabled';
+  if (item.unit !== unit) return 'invalid_unit';
   const value = amount(item.value, 0, max);
-  if (!scopes.includes(scope) || item.unit !== unit || value === undefined) return null;
+  if (value === undefined ||
+      (value === 0 && ['hrv_sdnn', 'resting_heart_rate', 'heart_rate', 'respiratory_rate', 'body_mass'].includes(item.type))) {
+    return 'invalid_value';
+  }
   const base = baseRecord(item, zone);
-  if (!base) return null;
+  if (!base) return 'invalid_record_identity_or_interval';
   const aggregate = base.id.match(/^healthkit:aggregate:([^:]+):(\d{4}-\d{2}-\d{2})$/);
-  if (aggregate && aggregate[1] !== item.type) return null;
+  if (aggregate && (aggregate[1] !== item.type || !Number.isFinite(time(aggregate[2] + 'T00:00:00Z')))) return 'invalid_aggregate';
   const row = { ...base, kind: 'metric', type: item.type, value, unit };
   if (aggregate) Object.assign(row, { aggregation: 'day', d: aggregate[2] });
   if (row.type === 'hrv_sdnn') row.method = 'SDNN';
   if (row.type === 'sleep_analysis') {
     const stage = item.metadata?.sleep_stage;
-    if (!stages.has(stage) || !(row.end > row.start) || row.end - row.start > 36 * 3600e3) return null;
+    if (!stages.has(stage) || !(row.end > row.start) || row.end - row.start > 36 * 3600e3) return 'invalid_sleep';
     Object.assign(row, { stage, d: dateKey(row.end, zone), value: (row.end - row.start) / 1000 });
   }
   return row;
@@ -87,7 +93,7 @@ function workout(item, zone) {
   const base = baseRecord(item, zone);
   const activity = shortText(item?.activity_type, 80);
   const seconds = amount(item?.duration_seconds, 1, 7 * 86400);
-  if (!base || !activity || seconds === undefined || !(base.end > base.start)) return null;
+  if (!base || base.id.startsWith('healthkit:aggregate:') || !activity || seconds === undefined || !(base.end > base.start)) return 'invalid_workout';
   const meters = amount(item.distance_meters, 0, 1000000);
   const meta = item.metadata;
   return { ...base, kind: 'workout', activity, sport: Object.hasOwn(sports, activity) ? sports[activity] : 'other', seconds, meters,
@@ -97,7 +103,13 @@ function workout(item, zone) {
   };
 }
 
+export function countDiscard(counts, reason) {
+  counts.discarded++;
+  counts.reasons[reason] = (counts.reasons[reason] || 0) + 1;
+}
+
 export function normalizeBatch(body, scopes) {
+  if (!body || typeof body !== 'object') return null;
   const { device_id: device, export_id: exportId, timezone: zone } = body;
   const updated = time(body.generated_at);
   const from = time(body.date_range?.start), to = time(body.date_range?.end);
@@ -106,76 +118,94 @@ export function normalizeBatch(body, scopes) {
       !Number.isFinite(updated) || updated > Date.now() + DAY || !(to >= from)) return null;
   const { metrics = [], workouts = [], deletions = [] } = body;
   if (![metrics, workouts, deletions].every(Array.isArray) || metrics.length + workouts.length + deletions.length > 500) return null;
+  const reconciliation = Object.fromEntries(Object.entries({ metrics, workouts, deletions }).map(([kind, inputs]) =>
+    [kind, { submitted: inputs.length, accepted: 0, duplicates: 0, discarded: 0, reasons: {} }]));
+  const rows = [];
+  for (const [kind, inputs] of Object.entries({ metrics, workouts })) {
+    for (const item of inputs) {
+      const result = kind === 'metrics' ? metric(item, zone, scopes)
+        : scopes.includes('workouts') ? workout(item, zone) : 'scope_disabled';
+      if (typeof result === 'string') countDiscard(reconciliation[kind], result);
+      else rows.push(result);
+    }
+  }
+  const validDeletions = [];
+  for (const item of deletions) {
+    const id = externalId(item?.id);
+    if (id && (item.kind === 'metric' || item.kind === 'workout')) validDeletions.push({ id, kind: item.kind });
+    else countDiscard(reconciliation.deletions, 'invalid_deletion');
+  }
   return {
     device: device.toLowerCase(), exportId: exportId.toLowerCase(), updated,
     empty: metrics.length + workouts.length + deletions.length === 0,
-    rows: [
-      ...metrics.map(row => metric(row, zone, scopes)),
-      ...(scopes.includes('workouts') ? workouts.map(row => workout(row, zone)) : []),
-    ].filter(Boolean),
-    deletions: deletions.flatMap(item => {
-      const id = externalId(item?.id);
-      return id && (item.kind === 'metric' || item.kind === 'workout') ? [{ id, kind: item.kind }] : [];
-    }),
+    rows, deletions: validDeletions, reconciliation,
   };
 }
 
-// Boundaries are swept once per source; simultaneous detailed stages remain ambiguous.
-function sleepDay(rows) {
-  const sources = Map.groupBy(rows.filter(row => row.stage.startsWith('asleep_')), row => row.sourceBundle || row.sourceName || '');
-  let best;
-  for (const source of sources.values()) {
-    const points = source.flatMap(row => [[row.start, row.stage, 1], [row.end, row.stage, -1]]).sort((a, b) => a[0] - b[0]);
-    const active = new Map(), phases = {};
-    let previous = points[0][0], seconds = 0;
-    for (const [at, stage, op] of points) {
-      const elapsed = (at - previous) / 1000;
-      if (elapsed && active.size) {
-        const detailed = Array.from(active.keys()).filter(key => key !== 'asleep_unspecified');
-        const phase = detailed.length === 1 ? detailed[0] : 'asleep_unspecified';
-        phases[phase] = (phases[phase] || 0) + elapsed;
-        seconds += elapsed;
-      }
-      const n = (active.get(stage) || 0) + op;
-      if (n) active.set(stage, n); else active.delete(stage);
-      previous = at;
+// Count each elapsed slice once. Keep a known phase when sources agree or only one is detailed.
+function summarizeSleepEpisode(rows) {
+  const points = rows.flatMap(row => [[row.start, row.stage, 1], [row.end, row.stage, -1]])
+    .sort((a, b) => a[0] - b[0]);
+  const active = new Map(), phases = {};
+  let previous = points[0][0], seconds = 0;
+  for (const [at, stage, change] of points) {
+    const elapsed = (at - previous) / 1000;
+    if (elapsed && active.size) {
+      const detailed = [...active.keys()].filter(key => key !== 'asleep_unspecified');
+      const phase = detailed.length === 1 ? detailed[0] : 'asleep_unspecified';
+      phases[phase] = (phases[phase] || 0) + elapsed;
+      seconds += elapsed;
     }
-    const detailed = seconds - (phases.asleep_unspecified || 0);
-    const bestDetailed = best ? best.sleep - (best.phases.asleep_unspecified || 0) : 0;
-    if (!best || seconds > best.sleep || (seconds === best.sleep && detailed > bestDetailed)) {
-      best = { sleep: seconds, phases, sleepStart: points[0][0], sleepEnd: points.at(-1)[0] };
-    }
+    const count = (active.get(stage) || 0) + change;
+    if (count) active.set(stage, count); else active.delete(stage);
+    previous = at;
   }
-  return best;
+  // If two sources agree on the end, use the dated detailed sample before an unspecified one.
+  const wake = rows.reduce((latest, row) => row.end > latest.end ||
+    (row.end === latest.end && latest.stage === 'asleep_unspecified' && row.stage !== latest.stage) ? row : latest);
+  return { sleep: seconds, phases, sleepStart: points[0][0], sleepEnd: wake.end, wakeDay: wake.d };
 }
 
 export function dailyRecovery(rows) {
+  // Cluster in absolute time, even if two sources reported a different local day.
   const nights = [];
-  const stageRows = rows.filter(row => row.type === 'sleep_analysis' && row.stage.startsWith('asleep_'));
-  const bySource = Map.groupBy(stageRows, row => row.sourceBundle || row.sourceName || '');
-  for (const source of bySource.values()) {
-    let end = -Infinity;
-    let cluster = [];
-    for (const row of source.sort((a, b) => a.start - b.start)) {
-      if (row.start - end > 2 * 3600e3) { if (cluster.length) nights.push(cluster); cluster = []; }
-      cluster.push(row);
-      end = Math.max(end, row.end);
-    }
-    if (cluster.length) nights.push(cluster);
+  const stages = rows.filter(row => row.type === 'sleep_analysis' && row.stage.startsWith('asleep_'));
+  let cluster = [];
+  let end = -Infinity;
+  for (const row of stages.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id))) {
+    if (row.start - end > 2 * 3600e3 && cluster.length) { nights.push(cluster); cluster = []; }
+    cluster.push(row);
+    end = Math.max(end, row.end);
   }
-  const assigned = nights.flatMap(night => {
-    const latest = night.reduce((last, row) => row.end > last.end ? row : last);
-    return night.map(row => ({ ...row, d: latest.d }));
-  });
-  const measured = rows.filter(row => row.type !== 'sleep_analysis').concat(assigned);
-  return Array.from(Map.groupBy(measured, row => row.d), ([d, day]) => {
+  if (cluster.length) nights.push(cluster);
+  const measured = Map.groupBy(rows.filter(row => row.type !== 'sleep_analysis'), row => row.d);
+  const sleepDays = new Map();
+  for (const night of nights) {
+    const { wakeDay, ...episode } = summarizeSleepEpisode(night);
+    const daySleep = sleepDays.get(wakeDay);
+    if (!daySleep) {
+      sleepDays.set(wakeDay, episode);
+      continue;
+    }
+    daySleep.sleep += episode.sleep;
+    daySleep.sleepEnd = episode.sleepEnd;
+    for (const [phase, seconds] of Object.entries(episode.phases)) {
+      daySleep.phases[phase] = (daySleep.phases[phase] || 0) + seconds;
+    }
+  }
+  const days = new Set([...measured.keys(), ...sleepDays.keys()]);
+  return Array.from(days, d => {
+    const day = measured.get(d) || [];
     const mean = type => {
-      const values = day.filter(row => row.type === type);
+      const values = day.filter(row => row.type === type && row.value > 0);
       const individuals = values.filter(row => row.aggregation !== 'day');
-      if (individuals.length) return individuals.reduce((sum, row) => sum + row.value, 0) / individuals.length;
+      if (individuals.length) {
+        const unique = new Map(individuals.map(row => [JSON.stringify([row.start, row.end, row.value]), row.value]));
+        return Array.from(unique.values()).reduce((sum, value) => sum + value, 0) / unique.size;
+      }
       return values[0]?.value;
     };
-    return { d, hrv: mean('hrv_sdnn'), restingHr: mean('resting_heart_rate'), ...sleepDay(day.filter(row => row.type === 'sleep_analysis')) };
+    return { d, hrv: mean('hrv_sdnn'), restingHr: mean('resting_heart_rate'), ...sleepDays.get(d) };
   }).sort((a, b) => a.d.localeCompare(b.d));
 }
 

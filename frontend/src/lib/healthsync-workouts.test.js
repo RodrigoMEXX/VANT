@@ -31,3 +31,15 @@ describe('watch strength sessions', () => {
     expect(confirmed.byWorkout.get('b')?.id).toBe('watch')
   })
 })
+
+it('counts exact imported copies once and preserves the confirmed link', async () => {
+  const { healthActivitySources } = await import('./healthsync-workouts.js')
+  const original = watch('original')
+  const linked = { ...original, id: 'copy', completedWorkoutId: 'gym' }
+  const later = watch('later', 80)
+  const { health } = healthActivitySources({}, [original, linked, later])
+  expect(health.map(row => row.id)).toEqual(['copy', 'later'])
+  const reconciled = matchStrengthWorkouts([lift('gym')], health)
+  expect(reconciled.byWorkout.get('gym').id).toBe('copy')
+  expect(reconciled.separate.map(row => row.id)).toEqual(['later'])
+})

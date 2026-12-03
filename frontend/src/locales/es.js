@@ -6053,6 +6053,8 @@ export default {
   "REM sleep": "Sueño REM",
   "Deep sleep": "Sueño profundo",
   "Unspecified sleep": "Sueño sin fase",
+  "Apple Health workouts": "Entrenamientos de Apple Salud",
+  "Could not load Apple Health workouts": "No se pudieron cargar los entrenamientos de Apple Salud",
   "Recorded training time": "Tiempo de entrenamiento registrado",
   "Some older samples are outside this view.": "Esta vista excluye algunas muestras antiguas.",
   "Link to a planned session": "Vincular a una sesión programada",
