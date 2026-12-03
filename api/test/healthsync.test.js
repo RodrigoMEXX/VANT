@@ -140,6 +140,16 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
   assert.equal(mine.daily.find(row => row.sleep != null).sleep, 14400);
   assert.equal((await call('GET', query, { uid: 'u_two' }))[1].workouts.length, 0);
   assert.equal((await call('GET', query, { uid: 'u_two' }))[1].daily.length, 0);
+  const recoveryReport = root + '/recovery?from=2026-11-25&through=2026-11-25';
+  assert.equal((await call('GET', recoveryReport, { token }))[0], 401);
+  assert.deepEqual(await call('GET', recoveryReport, { uid: 'u_two' }), [200, { daily: [], truncated: false }]);
+  assert.equal((await call('GET', root + '/recovery?from=2026-02-31&through=2026-11-25', { uid: 'u_one' }))[0], 400);
+  const [, report] = await call('GET', recoveryReport, { uid: 'u_one' });
+  assert.equal(report.daily.length, 1);
+  assert.equal(report.daily[0].sleep, 14400);
+  assert.equal(report.daily[0].hrv, undefined);
+  assert.equal(report.daily[0].restingHr, undefined);
+  assert.equal(report.truncated, false);
   const [adminStatus, adminProfile] = await call('GET', '/api/admin/user?id=u_one', { uid: 'u_two' });
   assert.equal(adminStatus, 200);
   assert.ok(!JSON.stringify(adminProfile).includes(workout.id));
@@ -343,4 +353,15 @@ test('scheduled maintenance purges expired data for inactive athletes and keeps 
       assert.equal(db.prepare('SELECT COUNT(*) AS n FROM batch_reconciliation').get().n, 0);
     } finally { db.close(); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('daily recovery reports respiratory rate only on days with an observed measurement', async () => {
+  const { dailyRecovery } = await import('../sources/healthsync-model.js');
+  assert.deepEqual(dailyRecovery([
+    { type: 'respiratory_rate', d: '2026-11-25', start: 1, end: 2, value: 15 },
+    { type: 'respiratory_rate', d: '2026-11-25', start: 1, end: 2, value: 15 },
+    { type: 'respiratory_rate', d: '2026-11-25', start: 2, end: 3, value: 17 },
+    { type: 'respiratory_rate', d: '2026-11-25', aggregation: 'day', value: 20 },
+    { type: 'resting_heart_rate', d: '2026-11-26', value: 50 },
+  ]).map(row => row.respiratoryRate), [16, undefined]);
 });

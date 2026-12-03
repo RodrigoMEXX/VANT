@@ -258,6 +258,25 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
           workouts: recent,
         });
       }),
+      ['GET ' + ROOT + '/recovery']: session((req, res, user) => {
+        const params = new URL(req.url, origin).searchParams;
+        const from = params.get('from'), through = params.get('through');
+        if (!isoDay(from) || !isoDay(through) || from > through) return json(res, 400, { error: 'invalid-range' });
+        const offset = (day, n) => new Date(Math.min(Date.parse('9999-12-31'), Math.max(Date.parse('0001-01-01'),
+          Date.parse(day) + n * DAY))).toISOString().slice(0, 10);
+        // A sleep episode may include samples dated on either side of the report boundary.
+        const rows = all(`SELECT * FROM records WHERE owner=? AND metric IN (${RECOVERY},'respiratory_rate')
+          AND date BETWEEN ? AND ? AND payload IS NOT NULL ORDER BY date DESC,started DESC,id LIMIT ?`,
+        user.id, offset(from, -2), offset(through, 2), SAMPLE_LIMIT + 1);
+        const truncated = rows.length > SAMPLE_LIMIT;
+        const daily = dailyRecovery(rows.slice(0, SAMPLE_LIMIT).map(row => decode(user.id, row)));
+        // The oldest date and adjacent sleep may be incomplete after hitting the sample cap.
+        const cutoff = truncated ? offset(rows[SAMPLE_LIMIT - 1].date, 2) : null;
+        return json(res, 200, {
+          daily: daily.filter(row => row.d >= from && row.d <= through && (!cutoff || row.d > cutoff)),
+          truncated,
+        });
+      }),
       ['GET ' + ROOT + '/batches']: session((req, res, user) => {
         const params = new URL(req.url, origin).searchParams;
         const from = params.get('from') ?? '0';

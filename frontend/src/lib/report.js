@@ -18,6 +18,8 @@ import { isAssisted } from './exercises.js'
 import { weighInAt } from './bodyweight.js'
 import { isoOf, todayISO, weekKey, weekStartOf } from './format.js'
 import { activityTotals } from './activities.js'
+import { reportRecovery } from './report-recovery.js'
+import { reportSessions } from './report-sessions.js'
 import { nutritionSummary } from './sister-nutrition.js'
 
 const DAY = 86400000
@@ -215,7 +217,7 @@ function longestDayRun(workouts) {
  * (lib/sister-nutrition.js daysIn), summed up as `R.nutrition`; null leaves it out. Activities
  * (lib/activities.js: runs, matches) are always counted, as `R.activities`.
  */
-export function reportData(S, { range = '4w', from, to, today = todayISO(), nutrition = null } = {}) {
+export function reportData(S, { range = '4w', from, to, today = todayISO(), nutrition = null, healthRows = [], recovery = null } = {}) {
   const r = reportRange(range, { from, to, today })
   const ws = weekStartOf(S)
   const workouts = inRange(S, r)
@@ -226,6 +228,8 @@ export function reportData(S, { range = '4w', from, to, today = todayISO(), nutr
   return {
     range: { ...r, kind: range },
     workouts,
+    recovery: reportRecovery(recovery, r),
+    sessionReport: reportSessions(S, workouts, healthRows, r),
     totals,
     prev: totalsOf(prevWorkouts, weighInsIn(S, before), S),
     perWeek: Math.round(workouts.length / (r.days / 7) * 10) / 10,

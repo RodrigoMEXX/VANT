@@ -13,6 +13,7 @@ import { printedName } from './plan-share.js'
 import { esc, printShell, printDocument, probeMarks, paperDate } from './print-doc.js'
 import { reportData, workSetsOf } from './report.js'
 import { viewEntry, exUnitTag } from './ex-unit.js'
+import { SESSION_METRICS } from './report-sessions.js'
 import { SPORT_LABEL } from './activities.js'
 import { isoRun } from './bidi.js'
 
@@ -404,6 +405,62 @@ function activitiesHTML(R, unit) {
   return `<div class="cards">${cards.join('')}</div><div class="note-line">${esc(by.join('   '))}</div>`
 }
 
+function sessionMetricsHTML({ sessions, coverage, pending }, unit, status) {
+  const count = sessions.length
+  const titles = [t('Duration'), t('Distance') + (unit === 'lb' ? ' (mi)' : ' (km)'),
+    t('Active calories') + ' (kcal)', t('Average heart rate') + ' (bpm)', t('Maximum heart rate') + ' (bpm)']
+  const labels = { ...SPORT_LABEL, walk: 'Walk', strength: 'Strength training', hybrid: 'Hybrid', vant: 'Workout' }
+  const origins = { vant: 'VANT', linked: 'VANT + Apple Health', healthsync: 'Apple Health', ah: 'Apple Health', hc: 'Health Connect' }
+  const values = row => SESSION_METRICS.map(key => {
+    const value = row[key]
+    if (value === null) return '—'
+    if (key === 'seconds') return value < 60 ? t('{0} sec', Math.round(value)) : fmtDur(value * 1000)
+    const divisor = key === 'meters' ? (unit === 'lb' ? 1609.344 : 1000) : 1
+    return fmtNum(Math.round(value / divisor * 100) / 100)
+  })
+  const note = text => '<p class="note-line">' + esc(t(text)) + '</p>'
+  const headings = titles.map((title, index) =>
+    '<th scope="col">' + esc(title) + '<br />' + esc(fmtNum(coverage[SESSION_METRICS[index]]) + '/' + fmtNum(count)) + '</th>').join('')
+  const rows = sessions.map(row => {
+    const name = row.title || t(labels[row.sport] || labels.other)
+    const origin = origins[row.source]
+    return '<tr><th scope="row">' + esc(listDate(row.d) + ' · ' + name) +
+      (origin ? '<br /><small>' + esc(t(origin)) + '</small>' : '') + '</th>' +
+      values(row).map(value => '<td>' + esc(value) + '</td>').join('') + '</tr>'
+  }).join('')
+  return '<div class="panel list"><h3 class="sec-h">' + esc(t('Session metrics')) + '</h3>' +
+    (count ? note('The fractions show how many sessions have each metric. A dash means no data available.') +
+      '<table><thead><tr><th scope="col">' + esc(t('Workout')) + '</th>' + headings + '</tr></thead><tbody>' + rows + '</tbody></table>'
+      : note('No workouts in this period.')) +
+    (status === 'error' ? note('Apple Health workouts could not be refreshed. The report may be incomplete.') : '') +
+    (pending ? note('Unconfirmed Apple Health matches are excluded. Review them in History.') : '') +
+    '</div>'
+}
+
+function recoveryHTML({ daily, metrics, truncated, error }) {
+  const format = (value, unit) => {
+    if (value === null) return '—'
+    if (unit === 'seconds') return value < 60 ? t('{0} sec', Math.round(value)) : fmtDur(value * 1000)
+    return fmtNum(Math.round(value * 10) / 10) + ' ' + t(unit)
+  }
+  const note = text => '<p class="note-line">' + esc(t(text)) + '</p>'
+  const headings = metrics.map(metric => '<th scope="col">' + esc(t(metric.label)) + '</th>').join('')
+  const rows = daily.map(row => '<tr><th scope="row">' + esc(listDate(row.d)) + '</th>' +
+    metrics.map(metric => '<td>' + esc(format(row[metric.key], metric.unit)) + '</td>').join('') +
+    '<td>' + (row.phases.length ? row.phases.map(phase =>
+      esc(t(phase.label) + ' · ' + format(phase.seconds, 'seconds'))).join('<br />') : '—') + '</td></tr>').join('')
+  const summary = metrics.map(metric => card(t(metric.label), esc(format(metric.average, metric.unit)),
+    '<div class="c-s">' + esc(t('{0} of {1} days', fmtNum(metric.observedDays), fmtNum(metric.selectedDays))) + '</div>')).join('')
+  return '<div class="panel list"><h3 class="sec-h">' + esc(t('Sleep and recovery')) + '</h3>' +
+    (error ? note('Sleep and recovery data could not be loaded.') :
+      '<div class="cards">' + summary + '</div>' +
+      note('Averages use only days with readings. Sleep is grouped by wake date. A dash means no data available.') +
+      (truncated ? note('Only complete days from the most recent available samples are shown.') : '') +
+      (daily.length ? '<table><thead><tr><th scope="col">' + esc(t('Date')) + '</th>' + headings +
+        '<th scope="col">' + esc(t('Sleep stages')) + '</th></tr></thead><tbody>' + rows + '</tbody></table>'
+        : note('No data available'))) + '</div>'
+}
+
 // What you ate over the range, from openNutrition (lib/sister-nutrition.js nutritionSummary).
 function nutritionHTML(R) {
   const N = R.nutrition
@@ -482,19 +539,17 @@ function workoutListItem(S, w, unit, speedUnit, m, id, lead = '') {
  * calendar, muscles, estimated 1RM of the top lifts, body weight), and the lists (new bests,
  * every workout with its sets).
  */
-export function reportPrintHTML(S, { range = '4w', from, to, owner = '', probe = false, today, nutrition = null } = {}) {
+export function reportPrintHTML(S, { range = '4w', from, to, owner = '', probe = false, today, nutrition = null, healthRows = [], healthStatus = 'off', recovery = null } = {}) {
   const m = probeMarks(probe)
   const unit = S.unit || 'kg'
   const speedUnit = speedUnitOf(S)
-  const R = reportData(S, { range, from, to, today, nutrition })
+  const R = reportData(S, { range, from, to, today, nutrition, healthRows, recovery })
   const r = R.range
   // A section: its heading travels with its first block, which stays whole on a page.
   const section = (id, title, html) => `<div class="keep panel">${m.s(id)}${m.h(id)}<h3 class="sec-h">${esc(title)}</h3>${html}${m.e(id)}</div>`
   const parts = []
   parts.push(`<div class="keep">${m.s('summary')}${summaryHTML(R, unit)}${m.e('summary')}</div>`)
-  if (!R.workouts.length) {
-    parts.push(`<p class="none">${esc(t('No workouts in this period.'))}</p>`)
-  } else {
+  if (R.workouts.length) {
     const vol = volumeHTML(R, unit)
     parts.push(section('volume', vol.title, vol.html))
     parts.push(section('consistency', t('Consistency'), calendarHTML(R)))
@@ -514,7 +569,9 @@ export function reportPrintHTML(S, { range = '4w', from, to, owner = '', probe =
       + `<div class="note-line">${esc(unit)} · ${esc(tn('{0} weigh-in', '{0} weigh-ins', R.bodyweight.length))}</div>`))
   }
   // Beyond the gym (gm-hooks): runs and matches, and what openNutrition says you ate.
-  if (R.activities?.n) parts.push(section('sport', t('Runs, rides and matches'), activitiesHTML(R, unit)))
+  if (R.activities?.n && !healthRows.length) parts.push(section('sport', t('Runs, rides and matches'), activitiesHTML(R, unit)))
+  parts.push(sessionMetricsHTML(R.sessionReport, unit, healthStatus))
+  if (R.recovery) parts.push(recoveryHTML(R.recovery))
   if (R.nutrition) parts.push(section('food', t('Nutrition'), nutritionHTML(R)))
   // A long list may run over a page: its rows never split and its header row repeats. The heading
   // stays with the first rows (break-after: avoid, and the probe checks it).
@@ -523,7 +580,7 @@ export function reportPrintHTML(S, { range = '4w', from, to, owner = '', probe =
     const lead = `<tr><th colspan="2" class="t-h">${m.h('T-wk0')}${esc(t('All workouts'))}</th></tr>`
     R.workouts.forEach((w, i) => parts.push(workoutListItem(S, w, unit, speedUnit, m, 'wk' + i, i === 0 ? lead : '')))
   }
-  const facts = [`${paperDate(r.from)} – ${paperDate(r.to)}`, tn('{0} workout', '{0} workouts', R.workouts.length)]
+  const facts = [`${paperDate(r.from)} – ${paperDate(r.to)}`, tn('{0} workout', '{0} workouts', R.sessionReport.sessions.length)]
   return printShell({ title: rangeTitle(r), kicker: t('Performance report'), facts, owner, date: today || todayISO(), body: parts.join(''), css: REPORT_CSS })
 }
 

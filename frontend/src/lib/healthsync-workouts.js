@@ -9,6 +9,8 @@ const matchesActivity = (left, right) =>
   Math.abs(left.seconds - right.seconds) <= 120 &&
   (left.meters == null || right.meters == null || Math.abs(left.meters - right.meters) <= Math.max(100, left.meters * 0.04))
 
+const measuredFields = row => ['meters', 'kcal', 'avgHr', 'maxHr'].filter(key => Number.isFinite(row[key])).length
+
 export function healthActivitySources(state, rows = []) {
   const activities = activitiesOf(state)
   const summary = item => ({ sport: item.sport, start: item.at, seconds: item.min * 60, meters: item.km == null ? null : item.km * 1000 })
@@ -21,7 +23,12 @@ export function healthActivitySources(state, rows = []) {
     ids.add(row.id)
     const identity = [row.sport, row.activity, row.start, row.end, row.seconds].join('|')
     const previous = copies.get(identity)
-    if (!previous || (!previous.completedWorkoutId && row.completedWorkoutId)) copies.set(identity, row)
+    const linked = Boolean(row.completedWorkoutId)
+    const previouslyLinked = Boolean(previous?.completedWorkoutId)
+    if (!previous || (linked && !previouslyLinked) ||
+        (linked === previouslyLinked && measuredFields(row) > measuredFields(previous))) {
+      copies.set(identity, row)
+    }
   }
   for (const row of copies.values()) {
     // Distinct strength sessions can compete for the same logged session. Keep both for review.
