@@ -1,0 +1,6528 @@
+{
+  "schema_version": 1,
+  "locale": "es-MX",
+  "name_placeholder": "{name}",
+  "total": 500,
+  "categories": {
+    "general": "Entrenamiento habitual",
+    "discipline": "Disciplina y constancia",
+    "competition": "Competición",
+    "recovery": "Recuperación y descanso",
+    "completed": "Sesiones completadas",
+    "progress": "Progreso y superación",
+    "return": "Regreso tras una ausencia",
+    "humor": "Humor deportivo"
+  },
+  "category_counts": {
+    "general": 140,
+    "discipline": 85,
+    "competition": 55,
+    "recovery": 55,
+    "completed": 50,
+    "progress": 45,
+    "return": 35,
+    "humor": 35
+  },
+  "greetings": [
+    {
+      "id": "GEN-001",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A trabajar,",
+        "{name}"
+      ],
+      "template": "A trabajar, {name}",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "GEN-002",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Es hoy,",
+        "{name}"
+      ],
+      "template": "Es hoy, {name}",
+      "fixed_text_chars": 8
+    },
+    {
+      "id": "GEN-003",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "es tuyo"
+      ],
+      "template": "{name}, es tuyo",
+      "fixed_text_chars": 9
+    },
+    {
+      "id": "GEN-004",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "haz que suceda"
+      ],
+      "template": "{name}, haz que suceda",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-005",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Tú contra tú,",
+        "{name}"
+      ],
+      "template": "Tú contra tú, {name}",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-006",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hazlo contar,",
+        "{name}"
+      ],
+      "template": "Hazlo contar, {name}",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-007",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Vamos por más,",
+        "{name}"
+      ],
+      "template": "Vamos por más, {name}",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "GEN-008",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "tu momento"
+      ],
+      "template": "{name}, tu momento",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "GEN-009",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A darlo todo,",
+        "{name}"
+      ],
+      "template": "A darlo todo, {name}",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-010",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "al ataque"
+      ],
+      "template": "{name}, al ataque",
+      "fixed_text_chars": 11
+    },
+    {
+      "id": "GEN-011",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Que empiece,",
+        "{name}"
+      ],
+      "template": "Que empiece, {name}",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "GEN-012",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "vamos con todo"
+      ],
+      "template": "{name}, vamos con todo",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-013",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hora de moverse,",
+        "{name}"
+      ],
+      "template": "Hora de moverse, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "GEN-014",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a lo nuestro"
+      ],
+      "template": "{name}, a lo nuestro",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-015",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy toca entrenar,",
+        "{name}"
+      ],
+      "template": "Hoy toca entrenar, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-016",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "entra en juego"
+      ],
+      "template": "{name}, entra en juego",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-017",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Toma la iniciativa,",
+        "{name}"
+      ],
+      "template": "Toma la iniciativa, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "GEN-018",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sube el nivel"
+      ],
+      "template": "{name}, sube el nivel",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "GEN-019",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Marca el ritmo,",
+        "{name}"
+      ],
+      "template": "Marca el ritmo, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-020",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "da el primer paso"
+      ],
+      "template": "{name}, da el primer paso",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-021",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Arranca fuerte,",
+        "{name}"
+      ],
+      "template": "Arranca fuerte, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-022",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "empieza por ti"
+      ],
+      "template": "{name}, empieza por ti",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-023",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Hazlo a tu manera,",
+        "{name}"
+      ],
+      "template": "Hazlo a tu manera, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-024",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "ve por ello"
+      ],
+      "template": "{name}, ve por ello",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "GEN-025",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Ponle intención,",
+        "{name}"
+      ],
+      "template": "Ponle intención, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "GEN-026",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "enfócate"
+      ],
+      "template": "{name}, enfócate",
+      "fixed_text_chars": 10
+    },
+    {
+      "id": "GEN-027",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Aquí empieza todo,",
+        "{name}"
+      ],
+      "template": "Aquí empieza todo, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-028",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "adelante"
+      ],
+      "template": "{name}, adelante",
+      "fixed_text_chars": 10
+    },
+    {
+      "id": "GEN-029",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Vamos a ello,",
+        "{name}"
+      ],
+      "template": "Vamos a ello, {name}",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-030",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "un día más"
+      ],
+      "template": "{name}, un día más",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "GEN-031",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A darle al día,",
+        "{name}"
+      ],
+      "template": "A darle al día, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-032",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "haz que cuente"
+      ],
+      "template": "{name}, haz que cuente",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-033",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy toca sumar,",
+        "{name}"
+      ],
+      "template": "Hoy toca sumar, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-034",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "muévete con ganas"
+      ],
+      "template": "{name}, muévete con ganas",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-035",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Ponte en marcha,",
+        "{name}"
+      ],
+      "template": "Ponte en marcha, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "GEN-036",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "activa el modo atleta"
+      ],
+      "template": "{name}, activa el modo atleta",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "GEN-037",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Motor en marcha,",
+        "{name}"
+      ],
+      "template": "Motor en marcha, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "GEN-038",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hora de acción"
+      ],
+      "template": "{name}, hora de acción",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-039",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Ponlo en marcha,",
+        "{name}"
+      ],
+      "template": "Ponlo en marcha, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "GEN-040",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hazlo posible"
+      ],
+      "template": "{name}, hazlo posible",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "GEN-041",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Tienes el control,",
+        "{name}"
+      ],
+      "template": "Tienes el control, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-042",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "da lo mejor de ti"
+      ],
+      "template": "{name}, da lo mejor de ti",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-043",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Aprovecha el día,",
+        "{name}"
+      ],
+      "template": "Aprovecha el día, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "GEN-044",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "busca tu mejor versión"
+      ],
+      "template": "{name}, busca tu mejor versión",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "GEN-045",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Ve con confianza,",
+        "{name}"
+      ],
+      "template": "Ve con confianza, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "GEN-046",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "todo empieza aquí"
+      ],
+      "template": "{name}, todo empieza aquí",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-047",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy tienes cancha,",
+        "{name}"
+      ],
+      "template": "Hoy tienes cancha, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-048",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "elige avanzar"
+      ],
+      "template": "{name}, elige avanzar",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "GEN-049",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Un reto más,",
+        "{name}"
+      ],
+      "template": "Un reto más, {name}",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "GEN-050",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "toma el control"
+      ],
+      "template": "{name}, toma el control",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "GEN-051",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Haz espacio para ti,",
+        "{name}"
+      ],
+      "template": "Haz espacio para ti, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "GEN-052",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "que hable el trabajo"
+      ],
+      "template": "{name}, que hable el trabajo",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "GEN-053",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Mantén el rumbo,",
+        "{name}"
+      ],
+      "template": "Mantén el rumbo, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "GEN-054",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "ve a lo tuyo"
+      ],
+      "template": "{name}, ve a lo tuyo",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-055",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Dale forma al día,",
+        "{name}"
+      ],
+      "template": "Dale forma al día, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-056",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "haz tuyo el día"
+      ],
+      "template": "{name}, haz tuyo el día",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "GEN-057",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Haz tu parte,",
+        "{name}"
+      ],
+      "template": "Haz tu parte, {name}",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-058",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "encuentra tu ritmo"
+      ],
+      "template": "{name}, encuentra tu ritmo",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "GEN-059",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A construir,",
+        "{name}"
+      ],
+      "template": "A construir, {name}",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "GEN-060",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "da el salto"
+      ],
+      "template": "{name}, da el salto",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "GEN-061",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Ponle energía,",
+        "{name}"
+      ],
+      "template": "Ponle energía, {name}",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "GEN-062",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sal a buscarlo"
+      ],
+      "template": "{name}, sal a buscarlo",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-063",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Arranca con ganas,",
+        "{name}"
+      ],
+      "template": "Arranca con ganas, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-064",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "de aquí hacia delante"
+      ],
+      "template": "{name}, de aquí hacia delante",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "GEN-065",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Haz que valga,",
+        "{name}"
+      ],
+      "template": "Haz que valga, {name}",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "GEN-066",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hoy es una oportunidad"
+      ],
+      "template": "{name}, hoy es una oportunidad",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "GEN-067",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Juega a tu favor,",
+        "{name}"
+      ],
+      "template": "Juega a tu favor, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "GEN-068",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "con toda la actitud"
+      ],
+      "template": "{name}, con toda la actitud",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "GEN-069",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Dale vida al día,",
+        "{name}"
+      ],
+      "template": "Dale vida al día, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "GEN-070",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "toma impulso"
+      ],
+      "template": "{name}, toma impulso",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-071",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hora de empezar,",
+        "{name}"
+      ],
+      "template": "Hora de empezar, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "GEN-072",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "ve a tu ritmo"
+      ],
+      "template": "{name}, ve a tu ritmo",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "GEN-073",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Pon el cuerpo en marcha,",
+        "{name}"
+      ],
+      "template": "Pon el cuerpo en marcha, {name}",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "GEN-074",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "aquí y ahora"
+      ],
+      "template": "{name}, aquí y ahora",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-075",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hazlo con ganas,",
+        "{name}"
+      ],
+      "template": "Hazlo con ganas, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "GEN-076",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "activa tu día"
+      ],
+      "template": "{name}, activa tu día",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "GEN-077",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Elige moverte,",
+        "{name}"
+      ],
+      "template": "Elige moverte, {name}",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "GEN-078",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "enfoca tu energía"
+      ],
+      "template": "{name}, enfoca tu energía",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-079",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Dale dirección,",
+        "{name}"
+      ],
+      "template": "Dale dirección, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-080",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hoy puedes sumar"
+      ],
+      "template": "{name}, hoy puedes sumar",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "GEN-081",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Da otro paso,",
+        "{name}"
+      ],
+      "template": "Da otro paso, {name}",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-082",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "ve por tu mejor día"
+      ],
+      "template": "{name}, ve por tu mejor día",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "GEN-083",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Que nada te distraiga,",
+        "{name}"
+      ],
+      "template": "Que nada te distraiga, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "GEN-084",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "ponle cabeza"
+      ],
+      "template": "{name}, ponle cabeza",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-085",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Entra en ritmo,",
+        "{name}"
+      ],
+      "template": "Entra en ritmo, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-086",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a lo que vinimos"
+      ],
+      "template": "{name}, a lo que vinimos",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "GEN-087",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hora de enfocarte,",
+        "{name}"
+      ],
+      "template": "Hora de enfocarte, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-088",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hazlo tuyo"
+      ],
+      "template": "{name}, hazlo tuyo",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "GEN-089",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Empieza con intención,",
+        "{name}"
+      ],
+      "template": "Empieza con intención, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "GEN-090",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "un día para ti"
+      ],
+      "template": "{name}, un día para ti",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-091",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Ve con decisión,",
+        "{name}"
+      ],
+      "template": "Ve con decisión, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "GEN-092",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "tú pones el ritmo"
+      ],
+      "template": "{name}, tú pones el ritmo",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-093",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "marca la diferencia"
+      ],
+      "template": "{name}, marca la diferencia",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "GEN-094",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "toma las riendas"
+      ],
+      "template": "{name}, toma las riendas",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "GEN-095",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Haz tu movimiento,",
+        "{name}"
+      ],
+      "template": "Haz tu movimiento, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-096",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "que se note"
+      ],
+      "template": "{name}, que se note",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "GEN-097",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Pon tu energía aquí,",
+        "{name}"
+      ],
+      "template": "Pon tu energía aquí, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "GEN-098",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "abre camino"
+      ],
+      "template": "{name}, abre camino",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "GEN-099",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Hoy cuenta,",
+        "{name}"
+      ],
+      "template": "Hoy cuenta, {name}",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "GEN-100",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a por el reto"
+      ],
+      "template": "{name}, a por el reto",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "GEN-101",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hazlo bien,",
+        "{name}"
+      ],
+      "template": "Hazlo bien, {name}",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "GEN-102",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "pon el foco"
+      ],
+      "template": "{name}, pon el foco",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "GEN-103",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Que fluya,",
+        "{name}"
+      ],
+      "template": "Que fluya, {name}",
+      "fixed_text_chars": 11
+    },
+    {
+      "id": "GEN-104",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "atrévete a empezar"
+      ],
+      "template": "{name}, atrévete a empezar",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "GEN-105",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A ganar el día,",
+        "{name}"
+      ],
+      "template": "A ganar el día, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-106",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "dale sentido"
+      ],
+      "template": "{name}, dale sentido",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-107",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Tu día empieza aquí,",
+        "{name}"
+      ],
+      "template": "Tu día empieza aquí, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "GEN-108",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "ve con todo"
+      ],
+      "template": "{name}, ve con todo",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "GEN-109",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Con ganas y cabeza,",
+        "{name}"
+      ],
+      "template": "Con ganas y cabeza, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "GEN-110",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a romper la rutina"
+      ],
+      "template": "{name}, a romper la rutina",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "GEN-111",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Que empiece lo bueno,",
+        "{name}"
+      ],
+      "template": "Que empiece lo bueno, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "GEN-112",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "activa el enfoque"
+      ],
+      "template": "{name}, activa el enfoque",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-113",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Es momento,",
+        "{name}"
+      ],
+      "template": "Es momento, {name}",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "GEN-114",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "tú decides"
+      ],
+      "template": "{name}, tú decides",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "GEN-115",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy se construye,",
+        "{name}"
+      ],
+      "template": "Hoy se construye, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "GEN-116",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "pon tu sello"
+      ],
+      "template": "{name}, pon tu sello",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-117",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Haz el intento,",
+        "{name}"
+      ],
+      "template": "Haz el intento, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-118",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a tu manera"
+      ],
+      "template": "{name}, a tu manera",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "GEN-119",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Ve a tu objetivo,",
+        "{name}"
+      ],
+      "template": "Ve a tu objetivo, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "GEN-120",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "enfoque total"
+      ],
+      "template": "{name}, enfoque total",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "GEN-121",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Aquí vamos,",
+        "{name}"
+      ],
+      "template": "Aquí vamos, {name}",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "GEN-122",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "pulsa inicio"
+      ],
+      "template": "{name}, pulsa inicio",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-123",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "En marcha,",
+        "{name}"
+      ],
+      "template": "En marcha, {name}",
+      "fixed_text_chars": 11
+    },
+    {
+      "id": "GEN-124",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "tú marcas el paso"
+      ],
+      "template": "{name}, tú marcas el paso",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-125",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Empieza por hoy,",
+        "{name}"
+      ],
+      "template": "Empieza por hoy, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "GEN-126",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sin perder el foco"
+      ],
+      "template": "{name}, sin perder el foco",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "GEN-127",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Elige el movimiento,",
+        "{name}"
+      ],
+      "template": "Elige el movimiento, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "GEN-128",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "dale tu toque"
+      ],
+      "template": "{name}, dale tu toque",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "GEN-129",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Disfruta el esfuerzo,",
+        "{name}"
+      ],
+      "template": "Disfruta el esfuerzo, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "GEN-130",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "crea tu momento"
+      ],
+      "template": "{name}, crea tu momento",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "GEN-131",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Ve al frente,",
+        "{name}"
+      ],
+      "template": "Ve al frente, {name}",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "GEN-132",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hora de entrar en ritmo"
+      ],
+      "template": "{name}, hora de entrar en ritmo",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "GEN-133",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Tu terreno,",
+        "{name}"
+      ],
+      "template": "Tu terreno, {name}",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "GEN-134",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hazlo con calma"
+      ],
+      "template": "{name}, hazlo con calma",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "GEN-135",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Hoy con intención,",
+        "{name}"
+      ],
+      "template": "Hoy con intención, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-136",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "vamos paso a paso"
+      ],
+      "template": "{name}, vamos paso a paso",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "GEN-137",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Que sea un buen día,",
+        "{name}"
+      ],
+      "template": "Que sea un buen día, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "GEN-138",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a movernos"
+      ],
+      "template": "{name}, a movernos",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "GEN-139",
+      "category": "general",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Ponlo en juego,",
+        "{name}"
+      ],
+      "template": "Ponlo en juego, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "GEN-140",
+      "category": "general",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "todo a tu favor"
+      ],
+      "template": "{name}, todo a tu favor",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "DIS-001",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Un paso más,",
+        "{name}"
+      ],
+      "template": "Un paso más, {name}",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "DIS-002",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sigue sumando"
+      ],
+      "template": "{name}, sigue sumando",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "DIS-003",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Constancia ante todo,",
+        "{name}"
+      ],
+      "template": "Constancia ante todo, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "DIS-004",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "haz lo que toca"
+      ],
+      "template": "{name}, haz lo que toca",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "DIS-005",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Cumple contigo,",
+        "{name}"
+      ],
+      "template": "Cumple contigo, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "DIS-006",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sigue el plan"
+      ],
+      "template": "{name}, sigue el plan",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "DIS-007",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Confía en el proceso,",
+        "{name}"
+      ],
+      "template": "Confía en el proceso, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "DIS-008",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "lo de hoy importa"
+      ],
+      "template": "{name}, lo de hoy importa",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "DIS-009",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Paso firme,",
+        "{name}"
+      ],
+      "template": "Paso firme, {name}",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "DIS-010",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a mantener el ritmo"
+      ],
+      "template": "{name}, a mantener el ritmo",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-011",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Construye el hábito,",
+        "{name}"
+      ],
+      "template": "Construye el hábito, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-012",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sin atajos"
+      ],
+      "template": "{name}, sin atajos",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "DIS-013",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hazlo con intención,",
+        "{name}"
+      ],
+      "template": "Hazlo con intención, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-014",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "repite lo que funciona"
+      ],
+      "template": "{name}, repite lo que funciona",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "DIS-015",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Vuelve a elegirte,",
+        "{name}"
+      ],
+      "template": "Vuelve a elegirte, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "DIS-016",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "suma otro día"
+      ],
+      "template": "{name}, suma otro día",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "DIS-017",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "La base cuenta,",
+        "{name}"
+      ],
+      "template": "La base cuenta, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "DIS-018",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "cuida los detalles"
+      ],
+      "template": "{name}, cuida los detalles",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "DIS-019",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Hazlo sostenible,",
+        "{name}"
+      ],
+      "template": "Hazlo sostenible, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "DIS-020",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "paciencia y trabajo"
+      ],
+      "template": "{name}, paciencia y trabajo",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-021",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Hoy también cuenta,",
+        "{name}"
+      ],
+      "template": "Hoy también cuenta, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "DIS-022",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sigue en marcha"
+      ],
+      "template": "{name}, sigue en marcha",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "DIS-023",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Respeta el proceso,",
+        "{name}"
+      ],
+      "template": "Respeta el proceso, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "DIS-024",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "una cosa a la vez"
+      ],
+      "template": "{name}, una cosa a la vez",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "DIS-025",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Poco a poco,",
+        "{name}"
+      ],
+      "template": "Poco a poco, {name}",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "DIS-026",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "mantén la constancia"
+      ],
+      "template": "{name}, mantén la constancia",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "DIS-027",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "No pierdas el hilo,",
+        "{name}"
+      ],
+      "template": "No pierdas el hilo, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "DIS-028",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "trabaja con cabeza"
+      ],
+      "template": "{name}, trabaja con cabeza",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "DIS-029",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "La constancia gana,",
+        "{name}"
+      ],
+      "template": "La constancia gana, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "DIS-030",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a cumplir el plan"
+      ],
+      "template": "{name}, a cumplir el plan",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "DIS-031",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "El hábito manda,",
+        "{name}"
+      ],
+      "template": "El hábito manda, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "DIS-032",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "enfócate en lo tuyo"
+      ],
+      "template": "{name}, enfócate en lo tuyo",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-033",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hazlo constante,",
+        "{name}"
+      ],
+      "template": "Hazlo constante, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "DIS-034",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el trabajo suma"
+      ],
+      "template": "{name}, el trabajo suma",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "DIS-035",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Mantén el compromiso,",
+        "{name}"
+      ],
+      "template": "Mantén el compromiso, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "DIS-036",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "una sesión a la vez"
+      ],
+      "template": "{name}, una sesión a la vez",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-037",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Elige la constancia,",
+        "{name}"
+      ],
+      "template": "Elige la constancia, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-038",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sigue construyendo"
+      ],
+      "template": "{name}, sigue construyendo",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "DIS-039",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Paso a paso,",
+        "{name}"
+      ],
+      "template": "Paso a paso, {name}",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "DIS-040",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "haz bien lo básico"
+      ],
+      "template": "{name}, haz bien lo básico",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "DIS-041",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Calidad primero,",
+        "{name}"
+      ],
+      "template": "Calidad primero, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "DIS-042",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "cada paso suma"
+      ],
+      "template": "{name}, cada paso suma",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "DIS-043",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Con calma y firmeza,",
+        "{name}"
+      ],
+      "template": "Con calma y firmeza, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-044",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "pon orden al esfuerzo"
+      ],
+      "template": "{name}, pon orden al esfuerzo",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "DIS-045",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A sostener el ritmo,",
+        "{name}"
+      ],
+      "template": "A sostener el ritmo, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-046",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el proceso es tuyo"
+      ],
+      "template": "{name}, el proceso es tuyo",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "DIS-047",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Honra tu compromiso,",
+        "{name}"
+      ],
+      "template": "Honra tu compromiso, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-048",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "repite con intención"
+      ],
+      "template": "{name}, repite con intención",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "DIS-049",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A cuidar la técnica,",
+        "{name}"
+      ],
+      "template": "A cuidar la técnica, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-050",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "lo simple también suma"
+      ],
+      "template": "{name}, lo simple también suma",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "DIS-051",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Sigue tu camino,",
+        "{name}"
+      ],
+      "template": "Sigue tu camino, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "DIS-052",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "no pierdas el rumbo"
+      ],
+      "template": "{name}, no pierdas el rumbo",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-053",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy toca cumplir,",
+        "{name}"
+      ],
+      "template": "Hoy toca cumplir, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "DIS-054",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "cuida tu base"
+      ],
+      "template": "{name}, cuida tu base",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "DIS-055",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A hacer lo básico,",
+        "{name}"
+      ],
+      "template": "A hacer lo básico, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "DIS-056",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "dale tiempo al trabajo"
+      ],
+      "template": "{name}, dale tiempo al trabajo",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "DIS-057",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Mantén tu palabra,",
+        "{name}"
+      ],
+      "template": "Mantén tu palabra, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "DIS-058",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "construye con paciencia"
+      ],
+      "template": "{name}, construye con paciencia",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "DIS-059",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Hazlo con propósito,",
+        "{name}"
+      ],
+      "template": "Hazlo con propósito, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-060",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "suma calidad"
+      ],
+      "template": "{name}, suma calidad",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "DIS-061",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Que el hábito crezca,",
+        "{name}"
+      ],
+      "template": "Que el hábito crezca, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "DIS-062",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "respeta tus tiempos"
+      ],
+      "template": "{name}, respeta tus tiempos",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-063",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Mantén el foco,",
+        "{name}"
+      ],
+      "template": "Mantén el foco, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "DIS-064",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a seguir la ruta"
+      ],
+      "template": "{name}, a seguir la ruta",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "DIS-065",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "El plan tiene sentido,",
+        "{name}"
+      ],
+      "template": "El plan tiene sentido, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "DIS-066",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "que cuente cada rep"
+      ],
+      "template": "{name}, que cuente cada rep",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-067",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "last",
+      "parts": [
+        "Lo pequeño también suma,",
+        "{name}"
+      ],
+      "template": "Lo pequeño también suma, {name}",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "DIS-068",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sé fiel a tu ritmo"
+      ],
+      "template": "{name}, sé fiel a tu ritmo",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "DIS-069",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Pon calidad al día,",
+        "{name}"
+      ],
+      "template": "Pon calidad al día, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "DIS-070",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "cuida el proceso"
+      ],
+      "template": "{name}, cuida el proceso",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "DIS-071",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Haz lo necesario,",
+        "{name}"
+      ],
+      "template": "Haz lo necesario, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "DIS-072",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "que cuente cada paso"
+      ],
+      "template": "{name}, que cuente cada paso",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "DIS-073",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Enfócate en ejecutar,",
+        "{name}"
+      ],
+      "template": "Enfócate en ejecutar, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "DIS-074",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "mantén el paso"
+      ],
+      "template": "{name}, mantén el paso",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "DIS-075",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Sigue haciendo camino,",
+        "{name}"
+      ],
+      "template": "Sigue haciendo camino, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "DIS-076",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a sumar con cabeza"
+      ],
+      "template": "{name}, a sumar con cabeza",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "DIS-077",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy toca constancia,",
+        "{name}"
+      ],
+      "template": "Hoy toca constancia, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-078",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "construye sin prisa"
+      ],
+      "template": "{name}, construye sin prisa",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "DIS-079",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Dale continuidad,",
+        "{name}"
+      ],
+      "template": "Dale continuidad, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "DIS-080",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el trabajo sigue"
+      ],
+      "template": "{name}, el trabajo sigue",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "DIS-081",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A pulir lo básico,",
+        "{name}"
+      ],
+      "template": "A pulir lo básico, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "DIS-082",
+      "category": "discipline",
+      "tone": "supportive",
+      "neutral_fallback": true,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "constancia sin prisa"
+      ],
+      "template": "{name}, constancia sin prisa",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "DIS-083",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Suma con intención,",
+        "{name}"
+      ],
+      "template": "Suma con intención, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "DIS-084",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sin acelerar el proceso"
+      ],
+      "template": "{name}, sin acelerar el proceso",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "DIS-085",
+      "category": "discipline",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A entrenar con propósito,",
+        "{name}"
+      ],
+      "template": "A entrenar con propósito, {name}",
+      "fixed_text_chars": 26
+    },
+    {
+      "id": "COM-001",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "impón el ritmo"
+      ],
+      "template": "{name}, impón el ritmo",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "COM-002",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Enséñales cómo se hace,",
+        "{name}"
+      ],
+      "template": "Enséñales cómo se hace, {name}",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "COM-003",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Confía en tu trabajo,",
+        "{name}"
+      ],
+      "template": "Confía en tu trabajo, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "COM-004",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hoy es tu escenario"
+      ],
+      "template": "{name}, hoy es tu escenario",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "COM-005",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Corre tu carrera,",
+        "{name}"
+      ],
+      "template": "Corre tu carrera, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "COM-006",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "disfruta el reto"
+      ],
+      "template": "{name}, disfruta el reto",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "COM-007",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Toma tu lugar,",
+        "{name}"
+      ],
+      "template": "Toma tu lugar, {name}",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "COM-008",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "deja que fluya"
+      ],
+      "template": "{name}, deja que fluya",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "COM-009",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Sal con confianza,",
+        "{name}"
+      ],
+      "template": "Sal con confianza, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "COM-010",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el escenario es tuyo"
+      ],
+      "template": "{name}, el escenario es tuyo",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "COM-011",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Cabeza fría,",
+        "{name}"
+      ],
+      "template": "Cabeza fría, {name}",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "COM-012",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a competir"
+      ],
+      "template": "{name}, a competir",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "COM-013",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Juega tu juego,",
+        "{name}"
+      ],
+      "template": "Juega tu juego, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "COM-014",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "es tu oportunidad"
+      ],
+      "template": "{name}, es tu oportunidad",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "COM-015",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Conquista tu momento,",
+        "{name}"
+      ],
+      "template": "Conquista tu momento, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "COM-016",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "que hable tu preparación"
+      ],
+      "template": "{name}, que hable tu preparación",
+      "fixed_text_chars": 26
+    },
+    {
+      "id": "COM-017",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Respira y ejecuta,",
+        "{name}"
+      ],
+      "template": "Respira y ejecuta, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "COM-018",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hoy toca mostrarlo"
+      ],
+      "template": "{name}, hoy toca mostrarlo",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "COM-019",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Haz tuyo el momento,",
+        "{name}"
+      ],
+      "template": "Haz tuyo el momento, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "COM-020",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "tu trabajo está hecho"
+      ],
+      "template": "{name}, tu trabajo está hecho",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "COM-021",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Todo en su lugar,",
+        "{name}"
+      ],
+      "template": "Todo en su lugar, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "COM-022",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "confía en tu preparación"
+      ],
+      "template": "{name}, confía en tu preparación",
+      "fixed_text_chars": 26
+    },
+    {
+      "id": "COM-023",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Haz tu carrera,",
+        "{name}"
+      ],
+      "template": "Haz tu carrera, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "COM-024",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "controla lo controlable"
+      ],
+      "template": "{name}, controla lo controlable",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "COM-025",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A vivir el momento,",
+        "{name}"
+      ],
+      "template": "A vivir el momento, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "COM-026",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "aplica lo aprendido"
+      ],
+      "template": "{name}, aplica lo aprendido",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "COM-027",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Tú contra el reloj,",
+        "{name}"
+      ],
+      "template": "Tú contra el reloj, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "COM-028",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hora del reto"
+      ],
+      "template": "{name}, hora del reto",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "COM-029",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Sin miedo al reto,",
+        "{name}"
+      ],
+      "template": "Sin miedo al reto, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "COM-030",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "ve por tu objetivo"
+      ],
+      "template": "{name}, ve por tu objetivo",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "COM-031",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Es hora de demostrarlo,",
+        "{name}"
+      ],
+      "template": "Es hora de demostrarlo, {name}",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "COM-032",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "mantén la cabeza fría"
+      ],
+      "template": "{name}, mantén la cabeza fría",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "COM-033",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "El reto te espera,",
+        "{name}"
+      ],
+      "template": "El reto te espera, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "COM-034",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "deja huella"
+      ],
+      "template": "{name}, deja huella",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "COM-035",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Tu prueba a tu ritmo,",
+        "{name}"
+      ],
+      "template": "Tu prueba a tu ritmo, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "COM-036",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "pon en marcha el plan"
+      ],
+      "template": "{name}, pon en marcha el plan",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "COM-037",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Dale carácter,",
+        "{name}"
+      ],
+      "template": "Dale carácter, {name}",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "COM-038",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "disfruta competir"
+      ],
+      "template": "{name}, disfruta competir",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "COM-039",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "El momento llegó,",
+        "{name}"
+      ],
+      "template": "El momento llegó, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "COM-040",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "pon a prueba tu trabajo"
+      ],
+      "template": "{name}, pon a prueba tu trabajo",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "COM-041",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A buscar tu marca,",
+        "{name}"
+      ],
+      "template": "A buscar tu marca, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "COM-042",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "ejecuta con confianza"
+      ],
+      "template": "{name}, ejecuta con confianza",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "COM-043",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hazlo como entrenaste,",
+        "{name}"
+      ],
+      "template": "Hazlo como entrenaste, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "COM-044",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "concentración total"
+      ],
+      "template": "{name}, concentración total",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "COM-045",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Que brille tu esfuerzo,",
+        "{name}"
+      ],
+      "template": "Que brille tu esfuerzo, {name}",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "COM-046",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "tu estrategia primero"
+      ],
+      "template": "{name}, tu estrategia primero",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "COM-047",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Ve a competir contigo,",
+        "{name}"
+      ],
+      "template": "Ve a competir contigo, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "COM-048",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a disfrutar la salida"
+      ],
+      "template": "{name}, a disfrutar la salida",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "COM-049",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Mantén la compostura,",
+        "{name}"
+      ],
+      "template": "Mantén la compostura, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "COM-050",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el reto es tuyo"
+      ],
+      "template": "{name}, el reto es tuyo",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "COM-051",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy toca competir,",
+        "{name}"
+      ],
+      "template": "Hoy toca competir, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "COM-052",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sal a hacer lo tuyo"
+      ],
+      "template": "{name}, sal a hacer lo tuyo",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "COM-053",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Confía en tu estrategia,",
+        "{name}"
+      ],
+      "template": "Confía en tu estrategia, {name}",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "COM-054",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "con calma y carácter"
+      ],
+      "template": "{name}, con calma y carácter",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "COM-055",
+      "category": "competition",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Haz valer tu trabajo,",
+        "{name}"
+      ],
+      "template": "Haz valer tu trabajo, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "REC-001",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hora de recargar,",
+        "{name}"
+      ],
+      "template": "Hora de recargar, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "REC-002",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Recargar también cuenta,",
+        "{name}"
+      ],
+      "template": "Recargar también cuenta, {name}",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "REC-003",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Descansa con intención,",
+        "{name}"
+      ],
+      "template": "Descansa con intención, {name}",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "REC-004",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hoy toca recuperar"
+      ],
+      "template": "{name}, hoy toca recuperar",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "REC-005",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Cuida tu cuerpo,",
+        "{name}"
+      ],
+      "template": "Cuida tu cuerpo, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "REC-006",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "baja el ritmo"
+      ],
+      "template": "{name}, baja el ritmo",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "REC-007",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Recupera energía,",
+        "{name}"
+      ],
+      "template": "Recupera energía, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "REC-008",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "respira con calma"
+      ],
+      "template": "{name}, respira con calma",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "REC-009",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Dale tiempo al cuerpo,",
+        "{name}"
+      ],
+      "template": "Dale tiempo al cuerpo, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "REC-010",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "pausa productiva"
+      ],
+      "template": "{name}, pausa productiva",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "REC-011",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy toca calma,",
+        "{name}"
+      ],
+      "template": "Hoy toca calma, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "REC-012",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "recupera con ganas"
+      ],
+      "template": "{name}, recupera con ganas",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "REC-013",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Descansar es entrenar,",
+        "{name}"
+      ],
+      "template": "Descansar es entrenar, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "REC-014",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "cuidarte es avanzar"
+      ],
+      "template": "{name}, cuidarte es avanzar",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "REC-015",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Baja una marcha,",
+        "{name}"
+      ],
+      "template": "Baja una marcha, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "REC-016",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a recargar pilas"
+      ],
+      "template": "{name}, a recargar pilas",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "REC-017",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy toca cuidarte,",
+        "{name}"
+      ],
+      "template": "Hoy toca cuidarte, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "REC-018",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "respeta la pausa"
+      ],
+      "template": "{name}, respeta la pausa",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "REC-019",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Día para recuperar,",
+        "{name}"
+      ],
+      "template": "Día para recuperar, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "REC-020",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "deja espacio al descanso"
+      ],
+      "template": "{name}, deja espacio al descanso",
+      "fixed_text_chars": 26
+    },
+    {
+      "id": "REC-021",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "La calma también suma,",
+        "{name}"
+      ],
+      "template": "La calma también suma, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "REC-022",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "recupera a tu ritmo"
+      ],
+      "template": "{name}, recupera a tu ritmo",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "REC-023",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy sin prisa,",
+        "{name}"
+      ],
+      "template": "Hoy sin prisa, {name}",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "REC-024",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "cuida tu energía"
+      ],
+      "template": "{name}, cuida tu energía",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "REC-025",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hazle caso al cuerpo,",
+        "{name}"
+      ],
+      "template": "Hazle caso al cuerpo, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "REC-026",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el descanso cuenta"
+      ],
+      "template": "{name}, el descanso cuenta",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "REC-027",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A soltar tensión,",
+        "{name}"
+      ],
+      "template": "A soltar tensión, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "REC-028",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "dale tregua al cuerpo"
+      ],
+      "template": "{name}, dale tregua al cuerpo",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "REC-029",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "También se vale parar,",
+        "{name}"
+      ],
+      "template": "También se vale parar, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "REC-030",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "respira y recupera"
+      ],
+      "template": "{name}, respira y recupera",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "REC-031",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Un día para recargar,",
+        "{name}"
+      ],
+      "template": "Un día para recargar, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "REC-032",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "tiempo para asimilar"
+      ],
+      "template": "{name}, tiempo para asimilar",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "REC-033",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Baja revoluciones,",
+        "{name}"
+      ],
+      "template": "Baja revoluciones, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "REC-034",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "pausa con propósito"
+      ],
+      "template": "{name}, pausa con propósito",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "REC-035",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Dale espacio a la calma,",
+        "{name}"
+      ],
+      "template": "Dale espacio a la calma, {name}",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "REC-036",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a renovar energía"
+      ],
+      "template": "{name}, a renovar energía",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "REC-037",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Tu cuerpo merece cuidado,",
+        "{name}"
+      ],
+      "template": "Tu cuerpo merece cuidado, {name}",
+      "fixed_text_chars": 26
+    },
+    {
+      "id": "REC-038",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "la pausa tiene sentido"
+      ],
+      "template": "{name}, la pausa tiene sentido",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "REC-039",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Menos también suma,",
+        "{name}"
+      ],
+      "template": "Menos también suma, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "REC-040",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "descansa sin culpa"
+      ],
+      "template": "{name}, descansa sin culpa",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "REC-041",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Un respiro viene bien,",
+        "{name}"
+      ],
+      "template": "Un respiro viene bien, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "REC-042",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "recupera el equilibrio"
+      ],
+      "template": "{name}, recupera el equilibrio",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "REC-043",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Dale tiempo al descanso,",
+        "{name}"
+      ],
+      "template": "Dale tiempo al descanso, {name}",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "REC-044",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hoy toca reconstruir"
+      ],
+      "template": "{name}, hoy toca reconstruir",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "REC-045",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Escucha tu cuerpo,",
+        "{name}"
+      ],
+      "template": "Escucha tu cuerpo, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "REC-046",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "tiempo para ti"
+      ],
+      "template": "{name}, tiempo para ti",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "REC-047",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A cuidar las reservas,",
+        "{name}"
+      ],
+      "template": "A cuidar las reservas, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "REC-048",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "que vuelva la energía"
+      ],
+      "template": "{name}, que vuelva la energía",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "REC-049",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy toca ir suave,",
+        "{name}"
+      ],
+      "template": "Hoy toca ir suave, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "REC-050",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "descanso bien ganado"
+      ],
+      "template": "{name}, descanso bien ganado",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "REC-051",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "La recuperación importa,",
+        "{name}"
+      ],
+      "template": "La recuperación importa, {name}",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "REC-052",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "amígate con la pausa"
+      ],
+      "template": "{name}, amígate con la pausa",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "REC-053",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A respirar un poco,",
+        "{name}"
+      ],
+      "template": "A respirar un poco, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "REC-054",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "modo recuperación"
+      ],
+      "template": "{name}, modo recuperación",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "REC-055",
+      "category": "recovery",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Recupera para seguir,",
+        "{name}"
+      ],
+      "template": "Recupera para seguir, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "FIN-001",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Bien hecho,",
+        "{name}"
+      ],
+      "template": "Bien hecho, {name}",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "FIN-002",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "trabajo cumplido"
+      ],
+      "template": "{name}, trabajo cumplido",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "FIN-003",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Misión cumplida,",
+        "{name}"
+      ],
+      "template": "Misión cumplida, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "FIN-004",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sesión hecha"
+      ],
+      "template": "{name}, sesión hecha",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "FIN-005",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Día resuelto,",
+        "{name}"
+      ],
+      "template": "Día resuelto, {name}",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "FIN-006",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "lo hiciste"
+      ],
+      "template": "{name}, lo hiciste",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "FIN-007",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy sumaste,",
+        "{name}"
+      ],
+      "template": "Hoy sumaste, {name}",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "FIN-008",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "buen trabajo"
+      ],
+      "template": "{name}, buen trabajo",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "FIN-009",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Te lo ganaste,",
+        "{name}"
+      ],
+      "template": "Te lo ganaste, {name}",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "FIN-010",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "otro día cumplido"
+      ],
+      "template": "{name}, otro día cumplido",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "FIN-011",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Objetivo del día logrado,",
+        "{name}"
+      ],
+      "template": "Objetivo del día logrado, {name}",
+      "fixed_text_chars": 26
+    },
+    {
+      "id": "FIN-012",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "así se hace"
+      ],
+      "template": "{name}, así se hace",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "FIN-013",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Trabajo acumulado,",
+        "{name}"
+      ],
+      "template": "Trabajo acumulado, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "FIN-014",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "día bien aprovechado"
+      ],
+      "template": "{name}, día bien aprovechado",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "FIN-015",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Celebra tu esfuerzo,",
+        "{name}"
+      ],
+      "template": "Celebra tu esfuerzo, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "FIN-016",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "cumpliste contigo"
+      ],
+      "template": "{name}, cumpliste contigo",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "FIN-017",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "El plan se cumplió,",
+        "{name}"
+      ],
+      "template": "El plan se cumplió, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "FIN-018",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "lo de hoy cuenta"
+      ],
+      "template": "{name}, lo de hoy cuenta",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "FIN-019",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Eso cuenta,",
+        "{name}"
+      ],
+      "template": "Eso cuenta, {name}",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "FIN-020",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "una sesión más"
+      ],
+      "template": "{name}, una sesión más",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "FIN-021",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Otro paso dado,",
+        "{name}"
+      ],
+      "template": "Otro paso dado, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "FIN-022",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "lo de hoy está hecho"
+      ],
+      "template": "{name}, lo de hoy está hecho",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "FIN-023",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Sumaste calidad,",
+        "{name}"
+      ],
+      "template": "Sumaste calidad, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "FIN-024",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "buen cierre"
+      ],
+      "template": "{name}, buen cierre",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "FIN-025",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Tarea completada,",
+        "{name}"
+      ],
+      "template": "Tarea completada, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "FIN-026",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hoy dejaste tu marca"
+      ],
+      "template": "{name}, hoy dejaste tu marca",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "FIN-027",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Día de trabajo completo,",
+        "{name}"
+      ],
+      "template": "Día de trabajo completo, {name}",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "FIN-028",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "ese logro es tuyo"
+      ],
+      "template": "{name}, ese logro es tuyo",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "FIN-029",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Bien jugado,",
+        "{name}"
+      ],
+      "template": "Bien jugado, {name}",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "FIN-030",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "cerraste el día"
+      ],
+      "template": "{name}, cerraste el día",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "FIN-031",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Qué buen trabajo,",
+        "{name}"
+      ],
+      "template": "Qué buen trabajo, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "FIN-032",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el esfuerzo contó"
+      ],
+      "template": "{name}, el esfuerzo contó",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "FIN-033",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Otro punto a favor,",
+        "{name}"
+      ],
+      "template": "Otro punto a favor, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "FIN-034",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "día en la bolsa"
+      ],
+      "template": "{name}, día en la bolsa",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "FIN-035",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Sesión en la bolsa,",
+        "{name}"
+      ],
+      "template": "Sesión en la bolsa, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "FIN-036",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hoy pusiste de tu parte"
+      ],
+      "template": "{name}, hoy pusiste de tu parte",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "FIN-037",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Lo sacaste,",
+        "{name}"
+      ],
+      "template": "Lo sacaste, {name}",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "FIN-038",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "compromiso cumplido"
+      ],
+      "template": "{name}, compromiso cumplido",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "FIN-039",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Un buen día de trabajo,",
+        "{name}"
+      ],
+      "template": "Un buen día de trabajo, {name}",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "FIN-040",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "ya puedes cerrar"
+      ],
+      "template": "{name}, ya puedes cerrar",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "FIN-041",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy avanzaste,",
+        "{name}"
+      ],
+      "template": "Hoy avanzaste, {name}",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "FIN-042",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sesiones al día"
+      ],
+      "template": "{name}, sesiones al día",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "FIN-043",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Lo sacaste adelante,",
+        "{name}"
+      ],
+      "template": "Lo sacaste adelante, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "FIN-044",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "trabajo entregado"
+      ],
+      "template": "{name}, trabajo entregado",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "FIN-045",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Otro objetivo logrado,",
+        "{name}"
+      ],
+      "template": "Otro objetivo logrado, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "FIN-046",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "un día más al banco"
+      ],
+      "template": "{name}, un día más al banco",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "FIN-047",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Lo lograste,",
+        "{name}"
+      ],
+      "template": "Lo lograste, {name}",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "FIN-048",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a disfrutar lo hecho"
+      ],
+      "template": "{name}, a disfrutar lo hecho",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "FIN-049",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Objetivo cumplido,",
+        "{name}"
+      ],
+      "template": "Objetivo cumplido, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "FIN-050",
+      "category": "completed",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "terreno ganado"
+      ],
+      "template": "{name}, terreno ganado",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "PRO-001",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Otro nivel,",
+        "{name}"
+      ],
+      "template": "Otro nivel, {name}",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "PRO-002",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "un paso adelante"
+      ],
+      "template": "{name}, un paso adelante",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "PRO-003",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Vas creciendo,",
+        "{name}"
+      ],
+      "template": "Vas creciendo, {name}",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "PRO-004",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "más cerca"
+      ],
+      "template": "{name}, más cerca",
+      "fixed_text_chars": 11
+    },
+    {
+      "id": "PRO-005",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "El trabajo se nota,",
+        "{name}"
+      ],
+      "template": "El trabajo se nota, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "PRO-006",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "estás haciendo camino"
+      ],
+      "template": "{name}, estás haciendo camino",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "PRO-007",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Tu esfuerzo suma,",
+        "{name}"
+      ],
+      "template": "Tu esfuerzo suma, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "PRO-008",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "vas por buen camino"
+      ],
+      "template": "{name}, vas por buen camino",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "PRO-009",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Buen avance,",
+        "{name}"
+      ],
+      "template": "Buen avance, {name}",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "PRO-010",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "tu versión evoluciona"
+      ],
+      "template": "{name}, tu versión evoluciona",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "PRO-011",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Un escalón más,",
+        "{name}"
+      ],
+      "template": "Un escalón más, {name}",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "PRO-012",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sigue ganando terreno"
+      ],
+      "template": "{name}, sigue ganando terreno",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "PRO-013",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Mira lo que construyes,",
+        "{name}"
+      ],
+      "template": "Mira lo que construyes, {name}",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "PRO-014",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "avanzas a tu ritmo"
+      ],
+      "template": "{name}, avanzas a tu ritmo",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "PRO-015",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Tu progreso cuenta,",
+        "{name}"
+      ],
+      "template": "Tu progreso cuenta, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "PRO-016",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el avance es tuyo"
+      ],
+      "template": "{name}, el avance es tuyo",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "PRO-017",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Crece a tu manera,",
+        "{name}"
+      ],
+      "template": "Crece a tu manera, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "PRO-018",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "lo de ayer te impulsa"
+      ],
+      "template": "{name}, lo de ayer te impulsa",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "PRO-019",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Celebra el avance,",
+        "{name}"
+      ],
+      "template": "Celebra el avance, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "PRO-020",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a seguir mejorando"
+      ],
+      "template": "{name}, a seguir mejorando",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "PRO-021",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Más camino recorrido,",
+        "{name}"
+      ],
+      "template": "Más camino recorrido, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "PRO-022",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el cambio ya se nota"
+      ],
+      "template": "{name}, el cambio ya se nota",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "PRO-023",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Tu trabajo toma forma,",
+        "{name}"
+      ],
+      "template": "Tu trabajo toma forma, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "PRO-024",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "vas hacia delante"
+      ],
+      "template": "{name}, vas hacia delante",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "PRO-025",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Un nuevo paso,",
+        "{name}"
+      ],
+      "template": "Un nuevo paso, {name}",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "PRO-026",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el progreso lleva tiempo"
+      ],
+      "template": "{name}, el progreso lleva tiempo",
+      "fixed_text_chars": 26
+    },
+    {
+      "id": "PRO-027",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Lo pequeño se acumula,",
+        "{name}"
+      ],
+      "template": "Lo pequeño se acumula, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "PRO-028",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "estás construyendo algo"
+      ],
+      "template": "{name}, estás construyendo algo",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "PRO-029",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Tu ritmo te lleva lejos,",
+        "{name}"
+      ],
+      "template": "Tu ritmo te lleva lejos, {name}",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "PRO-030",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "un poco más lejos"
+      ],
+      "template": "{name}, un poco más lejos",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "PRO-031",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A superar tu versión,",
+        "{name}"
+      ],
+      "template": "A superar tu versión, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "PRO-032",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "mira tu avance"
+      ],
+      "template": "{name}, mira tu avance",
+      "fixed_text_chars": 16
+    },
+    {
+      "id": "PRO-033",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Tu camino toma forma,",
+        "{name}"
+      ],
+      "template": "Tu camino toma forma, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "PRO-034",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el esfuerzo da frutos"
+      ],
+      "template": "{name}, el esfuerzo da frutos",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "PRO-035",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Otro escalón arriba,",
+        "{name}"
+      ],
+      "template": "Otro escalón arriba, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "PRO-036",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "cada mejora importa"
+      ],
+      "template": "{name}, cada mejora importa",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "PRO-037",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "El avance tiene mérito,",
+        "{name}"
+      ],
+      "template": "El avance tiene mérito, {name}",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "PRO-038",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sigues en ascenso"
+      ],
+      "template": "{name}, sigues en ascenso",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "PRO-039",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Vas más allá,",
+        "{name}"
+      ],
+      "template": "Vas más allá, {name}",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "PRO-040",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "tu progreso es real"
+      ],
+      "template": "{name}, tu progreso es real",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "PRO-041",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Date crédito,",
+        "{name}"
+      ],
+      "template": "Date crédito, {name}",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "PRO-042",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el cambio cuenta"
+      ],
+      "template": "{name}, el cambio cuenta",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "PRO-043",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Lo estás construyendo,",
+        "{name}"
+      ],
+      "template": "Lo estás construyendo, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "PRO-044",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "tu historia sigue"
+      ],
+      "template": "{name}, tu historia sigue",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "PRO-045",
+      "category": "progress",
+      "tone": "sport",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A celebrar lo ganado,",
+        "{name}"
+      ],
+      "template": "A celebrar lo ganado, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "RET-001",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Volvemos,",
+        "{name}"
+      ],
+      "template": "Volvemos, {name}",
+      "fixed_text_chars": 10
+    },
+    {
+      "id": "RET-002",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "de vuelta"
+      ],
+      "template": "{name}, de vuelta",
+      "fixed_text_chars": 11
+    },
+    {
+      "id": "RET-003",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Aquí estás,",
+        "{name}"
+      ],
+      "template": "Aquí estás, {name}",
+      "fixed_text_chars": 12
+    },
+    {
+      "id": "RET-004",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "retoma el ritmo"
+      ],
+      "template": "{name}, retoma el ritmo",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "RET-005",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A empezar de nuevo,",
+        "{name}"
+      ],
+      "template": "A empezar de nuevo, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "RET-006",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "qué gusto tenerte aquí"
+      ],
+      "template": "{name}, qué gusto tenerte aquí",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "RET-007",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Vamos desde aquí,",
+        "{name}"
+      ],
+      "template": "Vamos desde aquí, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "RET-008",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "cada regreso cuenta"
+      ],
+      "template": "{name}, cada regreso cuenta",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "RET-009",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Vuelve a tu ritmo,",
+        "{name}"
+      ],
+      "template": "Vuelve a tu ritmo, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "RET-010",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sin prisa por volver"
+      ],
+      "template": "{name}, sin prisa por volver",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "RET-011",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Otra oportunidad,",
+        "{name}"
+      ],
+      "template": "Otra oportunidad, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "RET-012",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el regreso es tuyo"
+      ],
+      "template": "{name}, el regreso es tuyo",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "RET-013",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Empieza donde estás,",
+        "{name}"
+      ],
+      "template": "Empieza donde estás, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "RET-014",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "bien por volver"
+      ],
+      "template": "{name}, bien por volver",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "RET-015",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy retomamos,",
+        "{name}"
+      ],
+      "template": "Hoy retomamos, {name}",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "RET-016",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "aquí empieza otra etapa"
+      ],
+      "template": "{name}, aquí empieza otra etapa",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "RET-017",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Vuelve con calma,",
+        "{name}"
+      ],
+      "template": "Vuelve con calma, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "RET-018",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "retoma a tu manera"
+      ],
+      "template": "{name}, retoma a tu manera",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "RET-019",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Un nuevo comienzo,",
+        "{name}"
+      ],
+      "template": "Un nuevo comienzo, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "RET-020",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "no empiezas de cero"
+      ],
+      "template": "{name}, no empiezas de cero",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "RET-021",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Qué gusto verte,",
+        "{name}"
+      ],
+      "template": "Qué gusto verte, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "RET-022",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a reconectar"
+      ],
+      "template": "{name}, a reconectar",
+      "fixed_text_chars": 14
+    },
+    {
+      "id": "RET-023",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Recupera el hábito,",
+        "{name}"
+      ],
+      "template": "Recupera el hábito, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "RET-024",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hoy damos el primer paso"
+      ],
+      "template": "{name}, hoy damos el primer paso",
+      "fixed_text_chars": 26
+    },
+    {
+      "id": "RET-025",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Vuelve a lo que te gusta,",
+        "{name}"
+      ],
+      "template": "Vuelve a lo que te gusta, {name}",
+      "fixed_text_chars": 26
+    },
+    {
+      "id": "RET-026",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "reinicia a tu ritmo"
+      ],
+      "template": "{name}, reinicia a tu ritmo",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "RET-027",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A encontrar el ritmo,",
+        "{name}"
+      ],
+      "template": "A encontrar el ritmo, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "RET-028",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "de nuevo en marcha"
+      ],
+      "template": "{name}, de nuevo en marcha",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "RET-029",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Qué bueno que volviste,",
+        "{name}"
+      ],
+      "template": "Qué bueno que volviste, {name}",
+      "fixed_text_chars": 24
+    },
+    {
+      "id": "RET-030",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "sigue desde aquí"
+      ],
+      "template": "{name}, sigue desde aquí",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "RET-031",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy puedes retomar,",
+        "{name}"
+      ],
+      "template": "Hoy puedes retomar, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "RET-032",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "retomamos sin prisa"
+      ],
+      "template": "{name}, retomamos sin prisa",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "RET-033",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Tu camino te espera,",
+        "{name}"
+      ],
+      "template": "Tu camino te espera, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "RET-034",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "volver también suma"
+      ],
+      "template": "{name}, volver también suma",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "RET-035",
+      "category": "return",
+      "tone": "supportive",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Dale otra oportunidad,",
+        "{name}"
+      ],
+      "template": "Dale otra oportunidad, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "HUM-001",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Modo atleta activado,",
+        "{name}"
+      ],
+      "template": "Modo atleta activado, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "HUM-002",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el sofá puede esperar"
+      ],
+      "template": "{name}, el sofá puede esperar",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "HUM-003",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Calentar no muerde,",
+        "{name}"
+      ],
+      "template": "Calentar no muerde, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "HUM-004",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a calentar los tenis"
+      ],
+      "template": "{name}, a calentar los tenis",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "HUM-005",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hoy toca modo pro,",
+        "{name}"
+      ],
+      "template": "Hoy toca modo pro, {name}",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "HUM-006",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "café y a lo nuestro"
+      ],
+      "template": "{name}, café y a lo nuestro",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "HUM-007",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "VANT en modo acción,",
+        "{name}"
+      ],
+      "template": "VANT en modo acción, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "HUM-008",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "desempolva los tenis"
+      ],
+      "template": "{name}, desempolva los tenis",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "HUM-009",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A mover el esqueleto,",
+        "{name}"
+      ],
+      "template": "A mover el esqueleto, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "HUM-010",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "los tenis te esperan"
+      ],
+      "template": "{name}, los tenis te esperan",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "HUM-011",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Tiembla, cronómetro,",
+        "{name}"
+      ],
+      "template": "Tiembla, cronómetro, {name}",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "HUM-012",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "modo avión al ruido"
+      ],
+      "template": "{name}, modo avión al ruido",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "HUM-013",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A sudar con estilo,",
+        "{name}"
+      ],
+      "template": "A sudar con estilo, {name}",
+      "fixed_text_chars": 20
+    },
+    {
+      "id": "HUM-014",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el gym no se mueve solo"
+      ],
+      "template": "{name}, el gym no se mueve solo",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "HUM-015",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Play al entrenamiento,",
+        "{name}"
+      ],
+      "template": "Play al entrenamiento, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "HUM-016",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "que trabaje el crono"
+      ],
+      "template": "{name}, que trabaje el crono",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "HUM-017",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "A despertar los músculos,",
+        "{name}"
+      ],
+      "template": "A despertar los músculos, {name}",
+      "fixed_text_chars": 26
+    },
+    {
+      "id": "HUM-018",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "pista libre"
+      ],
+      "template": "{name}, pista libre",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "HUM-019",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Modo entrenamiento ON,",
+        "{name}"
+      ],
+      "template": "Modo entrenamiento ON, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "HUM-020",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "que luzca el outfit"
+      ],
+      "template": "{name}, que luzca el outfit",
+      "fixed_text_chars": 21
+    },
+    {
+      "id": "HUM-021",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Hasta el lunes cuenta,",
+        "{name}"
+      ],
+      "template": "Hasta el lunes cuenta, {name}",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "HUM-022",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "el botón de inicio llama"
+      ],
+      "template": "{name}, el botón de inicio llama",
+      "fixed_text_chars": 26
+    },
+    {
+      "id": "HUM-023",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Dale play al día,",
+        "{name}"
+      ],
+      "template": "Dale play al día, {name}",
+      "fixed_text_chars": 18
+    },
+    {
+      "id": "HUM-024",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "motor listo"
+      ],
+      "template": "{name}, motor listo",
+      "fixed_text_chars": 13
+    },
+    {
+      "id": "HUM-025",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Ponte en modo deportivo,",
+        "{name}"
+      ],
+      "template": "Ponte en modo deportivo, {name}",
+      "fixed_text_chars": 25
+    },
+    {
+      "id": "HUM-026",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a estrenar el día"
+      ],
+      "template": "{name}, a estrenar el día",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "HUM-027",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Sofá en pausa,",
+        "{name}"
+      ],
+      "template": "Sofá en pausa, {name}",
+      "fixed_text_chars": 15
+    },
+    {
+      "id": "HUM-028",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "que suene la playlist"
+      ],
+      "template": "{name}, que suene la playlist",
+      "fixed_text_chars": 23
+    },
+    {
+      "id": "HUM-029",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Elige la música,",
+        "{name}"
+      ],
+      "template": "Elige la música, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "HUM-030",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a darle uso al reloj"
+      ],
+      "template": "{name}, a darle uso al reloj",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "HUM-031",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "El reloj pide acción,",
+        "{name}"
+      ],
+      "template": "El reloj pide acción, {name}",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "HUM-032",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "hoy toca despeinarse"
+      ],
+      "template": "{name}, hoy toca despeinarse",
+      "fixed_text_chars": 22
+    },
+    {
+      "id": "HUM-033",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Tenis en acción,",
+        "{name}"
+      ],
+      "template": "Tenis en acción, {name}",
+      "fixed_text_chars": 17
+    },
+    {
+      "id": "HUM-034",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "first",
+      "parts": [
+        "{name},",
+        "a quitar el polvo"
+      ],
+      "template": "{name}, a quitar el polvo",
+      "fixed_text_chars": 19
+    },
+    {
+      "id": "HUM-035",
+      "category": "humor",
+      "tone": "playful",
+      "neutral_fallback": false,
+      "name_position": "last",
+      "parts": [
+        "Sin drama y con ritmo,",
+        "{name}"
+      ],
+      "template": "Sin drama y con ritmo, {name}",
+      "fixed_text_chars": 23
+    }
+  ]
+}

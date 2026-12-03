@@ -1,0 +1,82 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { api } from '../lib/api.js'
+import { useStore } from '../store/useStore.js'
+import catalog from './greetings.es-MX.json'
+import { chooseGreeting, localDay, renderParts } from './greetings.mjs'
+import './greeting.css'
+
+let animatedUser = null
+useStore.subscribe(state => { if (!state.user || (animatedUser && state.user.id !== animatedUser)) animatedUser = null })
+const byId = id => catalog.greetings.find(g => g.id === id)
+const cacheKey = id => `vant-greetings:${id}`
+function readCache(id) { try { return JSON.parse(localStorage.getItem(cacheKey(id))) || [] } catch { return [] } }
+function saveCache(id, history) { try { localStorage.setItem(cacheKey(id), JSON.stringify(history)) } catch {} }
+
+export default function Greeting({ user, training = false }) {
+  const title = useRef(null)
+  const [selection, setSelection] = useState(null)
+  const [day, setDay] = useState(() => localDay())
+  const [play, setPlay] = useState(false)
+  const userId = user?.id, name = user?.name
+  useEffect(() => {
+    const check = () => setDay(localDay())
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('focus', check)
+    return () => { document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check) }
+  }, [])
+  useEffect(() => {
+    if (!userId || typeof name !== 'string' || !name.trim()) { setSelection(null); return }
+    let cancelled = false
+    const select = async () => {
+      if (document.fonts?.ready) await document.fonts.ready
+      if (cancelled) return
+      const el = title.current, style = el && getComputedStyle(el)
+      let ctx = null
+      try { ctx = document.createElement('canvas').getContext('2d') } catch {}
+      if (ctx && style) ctx.font = `${style.fontWeight} 16px ${style.fontFamily}`
+      const fits = parts => !ctx || !el || !el.clientWidth || ctx.measureText(parts.join(' ')).width <= el.clientWidth
+      const options = { catalog, athleteId: userId, name, day, context: training ? 'training' : 'unknown', fits }
+      let cached = readCache(userId)
+      const known = cached.find(x => x.day === day && byId(x.id))
+      if (known) setSelection({ id: known.id, owner: userId, day })
+      try {
+        const { history } = await api('/api/greetings', { timeout: 4000 })
+        if (cancelled) return
+        const chosen = chooseGreeting({ ...options, history })
+        const entry = chosen.reused ? chosen.entry : (await api('/api/greetings', { method: 'POST', body: JSON.stringify(chosen.entry), timeout: 4000 })).entry
+        if (cancelled || !byId(entry?.id)) return
+        cached = [...history.filter(x => x.day !== day), entry]
+        saveCache(userId, cached)
+        setSelection(current => current?.owner === userId && current.day === day && current.provisional ? current : { id: entry.id, owner: userId, day })
+      } catch {
+        if (cancelled || known) return
+        const provisional = chooseGreeting({ ...options, context: 'unknown', history: [] })
+        if (provisional) setSelection(current => current?.owner === userId && current.day === day ? current : { id: provisional.greeting.id, owner: userId, day, provisional: true })
+      }
+    }
+    select()
+    window.addEventListener('online', select)
+    return () => { cancelled = true; window.removeEventListener('online', select) }
+  }, [userId, day, name])
+  const greeting = selection?.owner === userId && selection.day === day && byId(selection.id)
+  const parts = greeting && renderParts(greeting, name)
+  useLayoutEffect(() => {
+    if (!parts || !title.current) return
+    if (animatedUser !== userId) { animatedUser = userId; setPlay(true) }
+    const el = title.current
+    const fit = () => {
+      el.style.fontSize = ''
+      el.classList.remove('vant-greeting--wrap')
+      const base = parseFloat(getComputedStyle(el).fontSize)
+      const floor = Math.min(base, parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)
+      for (let size = base; el.scrollWidth > el.clientWidth && size > floor;) { size = Math.max(floor, size - 0.5); el.style.fontSize = `${size}px` }
+      if (el.scrollWidth > el.clientWidth) el.classList.add('vant-greeting--wrap')
+    }
+    fit()
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null
+    if (observer && el.parentElement) observer.observe(el.parentElement)
+    window.addEventListener('resize', fit)
+    return () => { observer?.disconnect(); window.removeEventListener('resize', fit) }
+  }, [selection?.id, name, userId])
+  return <h1 ref={title} className={'vant-greeting' + (play ? ' vant-greeting--play' : '')} aria-label={parts ? parts.join(' ') : undefined}>{parts && <><span className="vant-greeting__part" aria-hidden="true">{parts[0]}</span>{' '}<span className="vant-greeting__part" aria-hidden="true">{parts[1]}</span></>}</h1>
+}

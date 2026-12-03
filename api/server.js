@@ -1,3 +1,4 @@
+import { greetingHistory, assignGreeting, removeGreetings } from './greetings-store.js';
 /* opengym-api — passkey (WebAuthn) auth + per-user state storage for openGym
    No framework, JSON-file storage, signed session cookies.               */
 import http from 'node:http';
@@ -1624,6 +1625,7 @@ function removeAccount(u) {
   try { MEDIA.removeUser(u.id); } catch (e) { console.error('media: could not remove uploads of', u.id, e.message); }
   // Their integrations: connections, sealed secrets and anything still waiting to be sent.
   try { integrations.removeUser(u.id); } catch (e) { console.error('integrations: could not remove', u.id, e.message); }
+  try { removeGreetings(DATA, u.id); } catch (e) { console.error('greetings: could not remove', u.id, e.message); }
   // Their grants, consents, roles and sharing log; as a trainer their name leaves members' logs.
   try {
     const members = org.removeUser(u.id);
@@ -3178,6 +3180,21 @@ const routes = {
   // `_unstamped` is the server's note of what it stamped for an older app's last push
   // (sync-stamps.js ownRecord), `_prior` what each field held before (notePrior): read back only
   // by the next PUT, never sent to a client.
+  'GET /api/greetings': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    try { return json(res, 200, { history: greetingHistory(DATA, user.id) }); }
+    catch { return json(res, 503, { error: 'greetings unavailable' }); }
+  },
+  'POST /api/greetings': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    if (typeof body.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.day) || typeof body.id !== 'string' || !/^[A-Z]{3}-\d{3}$/.test(body.id)) return json(res, 400, { error: 'invalid greeting' });
+    try { return json(res, 200, { entry: assignGreeting(DATA, user.id, body.day, body.id) }); }
+    catch { return json(res, 503, { error: 'greetings unavailable' }); }
+  },
+
   'GET /api/data': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });

@@ -1,0 +1,12 @@
+/* Apply only to the existing VANT greeting; inherit all visual tokens. */
+.vant-greeting { --greeting-sweep:420ms; --greeting-delay:600ms; min-width:0; margin:0; white-space:nowrap; }
+.vant-greeting__part { display:inline-block; }
+.vant-greeting--play .vant-greeting__part { animation:vant-greeting-reveal var(--greeting-sweep) cubic-bezier(.2,.7,.2,1) both; }
+.vant-greeting--play .vant-greeting__part:nth-child(2) { animation-delay:var(--greeting-delay); }
+@keyframes vant-greeting-reveal { from { clip-path:inset(0 100% 0 0); opacity:0; } to { clip-path:inset(0 0 0 0); opacity:1; } }
+.vant-greeting--wrap { white-space:normal; overflow-wrap:anywhere; }
+.vant-greeting--wrap .vant-greeting__part { display:inline; }
+@media(prefers-reduced-motion:reduce) { .vant-greeting--play .vant-greeting__part { animation:none; } }
+.hdr > .home-greeting-container { flex: 1 1 0; min-width: 0; }
+.hdr > .home-header-actions { flex: none; }
+.vant-greeting { min-height: 1em; }
