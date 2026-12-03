@@ -13,6 +13,7 @@ describe('Today for an assigned athlete', () => {
     expect(assignedToday({ ...state, active: { routineId: 'A' } }, day, fresh).kind).toBe('active')
     expect(assignedToday({ ...state, workouts: [result] }, day, fresh).next.ids).toEqual(['B'])
     expect(assignedToday({ ...state, workouts: [result, { ...result, routineIds: ['B'] }] }, day, fresh).kind).toBe('completed')
+    expect(assignedToday({ ...state, workouts: [result, { ...result, id: 'w2', routineIds: ['B'] }] }, day, fresh).completed.map(w => w.id)).toEqual(['w', 'w2'])
   })
 
   it('distinguishes rest, missing plan and unavailable sync', () => {

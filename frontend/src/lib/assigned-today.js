@@ -12,16 +12,17 @@ const includesRoutine = (workout, id) => (workout.routineIds || [workout.routine
 export function assignedToday(S, today, { ready, sync }) {
   const sessions = assignedSessionsOn(S, today)
   const pending = sessions.filter(({ done }) => !done)
-  const active = S.active
-  if (active && !active.editingWorkoutId && !active.backfill) return { kind: 'active', active, pending }
-  const next = pending.find(({ ids }) => canStartSupervisedWorkout(S, ids, today))
-  if (next) return { kind: 'pending', next, pending }
-  const result = (S.workouts || []).findLast(workout => workout.d === today &&
+  const completed = (S.workouts || []).filter(workout => workout.d === today &&
     (workout.supervised === true || sessions.some(({ ids }) => includesRoutine(workout, ids[0]))))
-  if (result) return { kind: 'completed', result, pending }
-  if (pending.length) return { kind: 'unavailable', pending }
-  if (['offline', 'auth', 'error', 'held', 'pending'].includes(sync?.status)) return { kind: sync.status, pending }
-  if (!ready || !sync?.lastSynced) return { kind: 'loading', pending }
+  const active = S.active
+  if (active && !active.editingWorkoutId && !active.backfill) return { kind: 'active', active, pending, completed }
+  const next = pending.find(({ ids }) => canStartSupervisedWorkout(S, ids, today))
+  if (next) return { kind: 'pending', next, pending, completed }
+  const result = completed.at(-1)
+  if (result) return { kind: 'completed', result, pending, completed }
+  if (pending.length) return { kind: 'unavailable', pending, completed }
+  if (['offline', 'auth', 'error', 'held', 'pending'].includes(sync?.status)) return { kind: sync.status, pending, completed }
+  if (!ready || !sync?.lastSynced) return { kind: 'loading', pending, completed }
 
   const programme = assignedProgramme(S, today)
   const start = programme?.run.startsOn || programme?.run.startedOn

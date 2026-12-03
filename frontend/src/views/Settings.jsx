@@ -1451,7 +1451,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         <button className="sp-back" data-tour="sp-back" data-back={((window.history.state?.idx || 0) > 0 ? pathBefore() : null) || (parent ? '/settings/' + parent : '/settings')} onClick={back}>
           <Icon name="chevronLeft" /><span>{parent ? t(PAGES[parent].title) : t('Settings')}</span>
         </button>
-        <h1 className="sp-title">{t(PAGES[page].title)}</h1>
+        <h1 className="sp-title">{t(supervised && page === 'trainer' ? 'My coach' : PAGES[page].title)}</h1>
       </div>
       {pages[page]()}
     </div>
@@ -1465,7 +1465,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     <Section footer={`VANT ${__VANT_VERSION__}`}>
       {[
         ['account', 'Account', 'person'],
-        ['trainer', 'My trainer', 'people'],
+        ['trainer', 'My coach', 'coachCap'],
         ['units', 'Language & units', 'globe'],
         ['look', 'Appearance', 'palette'],
         ['alerts', 'Timer alerts', 'timer'],

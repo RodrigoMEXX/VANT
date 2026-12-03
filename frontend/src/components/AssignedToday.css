@@ -1,14 +1,54 @@
-.assigned-today h2, .assigned-today-recovery h2 { margin: 0 0 12px; }
-.assigned-today h3 { margin: 5px 0; font-size: var(--fs-title2); overflow-wrap: anywhere; }
-.assigned-today-status { color: var(--acc-ink); font-size: .8125rem; font-weight: 650; }
-.assigned-today p { margin: 5px 0; }
+.assigned-session-header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.assigned-today h2, .assigned-today-recovery h2 { margin: 0 0 9px; }
+.assigned-session-track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 87%;
+  gap: 8px;
+  margin: 0 -8px -4px;
+  padding: 2px 8px 5px;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: inline mandatory;
+  scroll-padding-inline: 8px;
+}
+.assigned-session-track.single { grid-auto-columns: 100%; }
+.assigned-session-card {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  scroll-snap-align: start;
+  border: 1px solid var(--sep-op);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--acc) 6%, var(--surface-2));
+}
+.assigned-session-card + .assigned-session-card { background: var(--surface-2); }
+.assigned-today h3 { margin: 3px 0; font-size: 1rem; overflow-wrap: anywhere; }
+.assigned-today-status { color: var(--acc-ink); font-size: .75rem; font-weight: 650; }
+.assigned-today p { margin: 3px 0; }
 .assigned-today p:empty { display: none; }
-.assigned-today .btn.primary { width: 100%; min-height: 48px; margin-top: 14px; }
-.assigned-today ul { padding: 0; margin: 14px 0 0; list-style: none; }
-.assigned-today li { display: grid; gap: 2px; padding-block: 9px; border-top: 1px solid var(--sep-op); }
-.assigned-today-recovery dl { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); margin: 0; }
-.assigned-today-recovery dl > div { min-width: 0; padding-inline: 8px; }
+.assigned-session-card .btn { inline-size: 100%; min-height: 44px; margin-top: auto; }
+.assigned-session-card p:last-of-type { margin-bottom: 8px; }
+.assigned-readiness-summary h3 { font-size: 1rem; margin: 0 0 3px; }
+.assigned-readiness-summary p { color: var(--label-2); font-size: .875rem; margin: 0; line-height: 1.4; }
+.assigned-sleep-chart { margin: 10px 0; }
+.assigned-sleep-chart figcaption { display: flex; justify-content: space-between; align-items: baseline; font-size: .75rem; color: var(--label-2); }
+.assigned-sleep-chart p { margin: 5px 0; }
+.assigned-sleep-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: end; gap: 4px; height: 26px; margin-top: 5px; }
+.assigned-sleep-bars span { border-radius: 3px; background: var(--assigned-sleep-ink); }
+.assigned-sleep-bars span[data-missing] { height: 3px; background: var(--sep-op); }
+.assigned-today-recovery { --assigned-sleep-ink: #c29bff; }
+:root[data-theme="light"] .assigned-today-recovery { --assigned-sleep-ink: #6b3aaa; }
+.assigned-today-recovery dl { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); margin: 0; padding-top: 8px; border-top: 1px solid var(--sep-op); }
+.assigned-today-recovery dl > div { min-width: 0; padding-inline: 7px; }
 .assigned-today-recovery dl > div:first-child { padding-inline-start: 0; }
 .assigned-today-recovery dl > div + div { border-inline-start: 1px solid var(--sep-op); }
-.assigned-today-recovery dt, .assigned-today-recovery dl span { color: var(--label-2); font-size: .75rem; overflow-wrap: anywhere; }
-.assigned-today-recovery dd { margin: 3px 0; font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.assigned-today-recovery dt { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: .75rem; overflow-wrap: anywhere; }
+.assigned-today-recovery dd { margin: 3px 0; font-size: .875rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.assigned-today-recovery dd small { color: var(--label-2); display: block; font-weight: 400; font-size: .6875rem; }
+.assigned-metric-sleep { --metric-ink: var(--assigned-sleep-ink); }
+.assigned-metric-hrv { --metric-ink: var(--teal-ink, #40c8e0); }
+.assigned-metric-load { --metric-ink: var(--blue-ink, #66a8ff); }
+.assigned-today-recovery :is(dt, dd) { color: var(--metric-ink); }

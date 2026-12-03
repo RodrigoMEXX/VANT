@@ -78,8 +78,8 @@ export function AssignedHome() {
         <button type="button" className="iconbtn" data-tour="settings-gear" aria-label={t('Settings')} onClick={() => nav('/settings')}><Icon name="gear" /></button>
       </div>
     </div>
-    <AssignedToday />
     <AssignedWeek week={week} today={today} />
+    <AssignedToday />
   </div>
 }
 

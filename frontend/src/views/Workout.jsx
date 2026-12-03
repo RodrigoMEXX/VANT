@@ -3,6 +3,7 @@ import { approvedAlternatives, exerciseResolved, isSupervisedWorkout, updateSkip
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import SwipeCards from '../components/SwipeCards.jsx'
 import SwipeRow from '../components/SwipeRow.jsx'
+import QuickRIR from '../components/QuickRIR.jsx'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { workoutControls } from '../lib/workout-controls.js'
@@ -210,9 +211,11 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   const entry = S.active.entries[entryIdx]
   // The set whose form video plays under its row (SetVideo.jsx), by index; one at a time.
   const [videoAt, setVideoAt] = useState(null)
+  const [quickRow, setQuickRow] = useState(null)
   // Rows are keyed by index: one added or removed above would put the player under another set.
   const rowCount = entry?.sets?.length
   useEffect(() => { setVideoAt(null) }, [rowCount])
+  useEffect(() => { setQuickRow(null) }, [S.active.id, entry.id, rowCount, editing])
   // Drops/bursts mutate the row in place — same card, not a new set with its own long rest.
   // A planned exercise (see the exercise's "Intensifier" config) arrives with these already
   // filled in by applyIntensifierPlan; these only add/edit/remove entries live from here on.
@@ -220,10 +223,19 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   // A row as it is now in the store (not the render's copy), in the exercise's unit.
   const liveRow = i => { const st = useStore.getState().S; return viewEntry(st, st.active?.entries[entryIdx], st.active)?.sets[i] }
   // Warm-up or work is the row's phase; switching it moves the row to the edge of the warm-ups.
-  const setPhaseAt = (i, warm) => update(s => {
+  const setPhaseAt = (i, warm) => {
+    setQuickRow(null)
+    update(s => {
     const e = s.active.entries[entryIdx]
     e.sets = warm ? makeWarmupAt(e.sets, i) : makeWorkAt(e.sets, i)
-  }, true)
+    }, true)
+  }
+  const recordEffort = (i, field, value) => {
+    onField(i, field, value)
+    if (value == null) return
+    const fresh = useStore.getState().S.active?.entries[entryIdx]?.sets[i]
+    if (fresh && !fresh.done) onToggle(i)
+  }
   const toggleFailureAt = i => update(s => {
     const e = s.active.entries[entryIdx]
     const [start, count] = setSpanAt(e.sets, i)
@@ -748,6 +760,8 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
           // as RIR 0 wherever effort is read, unless a rating was logged on the set. A timed
           // per-side pair is one set, so both halves get it.
           !warm && mode !== 'cardio' && { icon: 'gauge', label: t('Taken to failure'), sub: t('Nothing left in the tank'), on: isFailureSet(s), onClick: () => toggleFailureAt(i) },
+          !warm && !editing && mode === 'reps' && kind === 'rir' && !isSideSet(s) && { icon: 'gauge', label: t('Exact {0}', 'RIR'), sub: s.rir == null ? t('Not rated yet') : fmtNum(s.rir), onClick: () => effortPickerSheet('rir', s.rir ?? null, nv => recordEffort(i, 'rir', nv)) },
+          !warm && !editing && mode === 'reps' && kind === 'rir' && !isSideSet(s) && s.rir != null && { icon: 'xmark', label: t('Clear rating'), onClick: () => recordEffort(i, 'rir', null) },
           // Cardio's effort lives here, not in a column (the third one is the incline): RPE only,
           // whatever the profile logs, since reps in reserve mean nothing on a treadmill. Stored as
           // `rpe` on the set, which the fatigue model already reads (recovery.js via rirOf).
@@ -804,13 +818,11 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
     // second confirmation. Clearing a rating (null) never un-ticks: ending a set stays a manual
     // undo via the checkmark. Reads `done` live from the store, since a superset re-render can
     // stale the closure's `s`, and only ticks a set that is not already done.
-    const pickEffort = nv => {
-      onField(i, col.f, nv)
-      if (nv == null) return
-      const fresh = useStore.getState().S.active?.entries[entryIdx]?.sets[i]
-      if (fresh && !fresh.done) onToggle(i)
+    const open = () => {
+      if (col.eff === 'rir' && !editing && !isSideSet(s) && !isWarmupRow(s)) {
+        setQuickRow(quickRow?.index === i ? null : { index: i, workout: S.active.id, entry: entry.id, count: entry.sets.length })
+      } else effortPickerSheet(col.eff, v, nv => recordEffort(i, col.f, nv))
     }
-    const open = () => effortPickerSheet(col.eff, v, pickEffort)
     if (v == null) return (
       <button className="effcell is-empty" aria-label={inSet(s, i, col.hd)} onClick={open}>{col.hd}</button>
     )
@@ -1108,6 +1120,14 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
               </div>
             </div>
           ) : pairHead ? <>{plainRow(s, i)}{plainRow(entry.sets[i + 1], i + 1)}</> : plainRow(s, i))}
+          {!pairTail && quickRow?.index === i && quickRow.workout === S.active.id && quickRow.entry === entry.id && quickRow.count === entry.sets.length &&
+            <QuickRIR key={`${S.active.id}:${entry.id}:${i}`} value={s.rir ?? null}
+              onCancel={() => setQuickRow(null)} onCommit={value => {
+                const current = useStore.getState().S.active
+                setQuickRow(null)
+                if (current?.id !== quickRow.workout || current.entries?.[entryIdx]?.id !== quickRow.entry || current.entries[entryIdx].sets?.length !== quickRow.count || !current.entries[entryIdx].sets[i]) return
+                recordEffort(i, 'rir', value)
+              }} />}
           {doseDetails && <div className="small dim planline">{doseDetails}</div>}
 
           {/* Cardio's "how hard it felt", on the row instead of only in the set menu (Q5). Its own

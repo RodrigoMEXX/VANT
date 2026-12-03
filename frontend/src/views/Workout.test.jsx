@@ -1469,11 +1469,15 @@ describe('effort cell (colour-coded RIR/RPE quick picker)', () => {
     expect(effCellList()[0].getAttribute('style')).toContain('--yellow')
   })
 
-  it('opens the picker for the set on tap, passing scale, current value and a writer', async () => {
+  it('opens Quick RIR inline on tap and keeps exact editing in the set menu', async () => {
     await mountEffort([2])
-    await act(async () => {
-      effCells()[0].dispatchEvent(new dom.Event('click', { bubbles: true }))
-    })
+    await click(effCells()[0])
+    expect(container.querySelector('.quick-rir')).toBeTruthy()
+    expect(mocks.effortPickerSheet).not.toHaveBeenCalled()
+    await click(container.querySelector('.setrow .n'))
+    const exact = menuItemsOf(mocks.menuSheet.mock.calls.at(-1)[0]).find(item => item.label === 'Exact RIR')
+    expect(exact).toBeTruthy()
+    await act(async () => { exact.onClick() })
     expect(mocks.effortPickerSheet).toHaveBeenCalledOnce()
     const [scale, value, onPick] = mocks.effortPickerSheet.mock.calls[0]
     expect(scale).toBe('rir')
@@ -3260,11 +3264,33 @@ describe('workout controls: the more menu and the set menu', () => {
 // Rating a set's effort concludes it (issue #64): picking an RIR/RPE value ticks the set and
 // starts the rest timer, so you don't confirm a finished set twice.
 describe('effort rating auto-ends the set', () => {
-  // Open the effort picker for set `index` and return the onPick callback the cell handed it.
+  it('commits Quick RIR to the selected row, completes it and starts one rest', async () => {
+    await mount([exercise('plain-bench', [false, false])], 0, { effort: 'rir' })
+    const cells = container.querySelectorAll('.setrow .effcell.is-empty')
+    await click(cells[1])
+    expect(container.querySelector('.quick-rir')).toBeTruthy()
+    expect(mocks.S.active.entries[0].sets[1].rir).toBeUndefined()
+    const zero = [...container.querySelectorAll('.quick-rir__ticks button')].find(button => button.textContent === '0')
+    await click(zero)
+    expect(mocks.S.active.entries[0].sets[0].rir).toBeUndefined()
+    expect(mocks.S.active.entries[0].sets[1]).toMatchObject({ rir: 0, done: true })
+    expect(mocks.startRest).toHaveBeenCalledOnce()
+    expect(container.querySelector('.quick-rir')).toBeNull()
+  })
+
+  it('opens no rating on a checkmark and leaves a completed set done when re-rated', async () => {
+    await mount([exercise('plain-bench', [true, false])], 0, { effort: 'rir' })
+    await click(container.querySelector('.setrow .effcell.is-empty'))
+    await click([...container.querySelectorAll('.quick-rir__ticks button')].find(button => button.textContent === '1'))
+    expect(mocks.S.active.entries[0].sets[0]).toMatchObject({ rir: 1, done: true })
+    expect(mocks.startRest).not.toHaveBeenCalled()
+  })
+  // The menu retains exact editing/clearing; the visible cell opens the quick selector.
   async function openEffortPicker(index = 0) {
-    const cell = container.querySelectorAll('.setrow .effcell.is-empty, .setrow .effcell-stp .val')[index]
-    expect(cell).toBeTruthy()
-    await act(async () => { cell.dispatchEvent(new dom.Event('click', { bubbles: true })) })
+    await click(container.querySelectorAll('.setrow .n')[index])
+    const exact = menuItemsOf(mocks.menuSheet.mock.calls.at(-1)[0]).find(item => item.label === 'Exact RIR')
+    expect(exact).toBeTruthy()
+    await act(async () => { exact.onClick() })
     const call = mocks.effortPickerSheet.mock.calls.at(-1)
     expect(call?.[2]).toEqual(expect.any(Function))
     return call[2]

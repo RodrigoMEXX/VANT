@@ -136,22 +136,24 @@ describe('the superset card after a rating', () => {
     })
   }
 
-  it.each(['rir', 'rpe'])('%s: the scroll waits for the sheet to hand the page back, then lands on the partner row', async kind => {
+  it.each(['rir', 'rpe'])('%s: rating centres the partner row after the relevant UI closes', async kind => {
     await mount(superset(), 0)
     mocks.S = { ...mocks.S, effort: kind }; await rerender()
     const seen = watchScrolls()
     await press(container.querySelector('.setrow:not(.done) .effcell.is-empty'))
-    const [pickedKind, , pick] = effortPickerSheet.mock.calls.at(-1)
-    expect(pickedKind).toBe(kind)
+    const pick = kind === 'rir' ? null : effortPickerSheet.mock.calls.at(-1)?.[2]
+    if (kind === 'rpe') expect(effortPickerSheet.mock.calls.at(-1)?.[0]).toBe(kind)
     // The picker closes in this same commit: Modals.jsx hands the page back later.
     const queued = []
-    mocks.afterScrollRestore.mockImplementationOnce(fn => { queued.push(fn); return () => {} })
+    if (kind === 'rpe') mocks.afterScrollRestore.mockImplementationOnce(fn => { queued.push(fn); return () => {} })
     const rating = kind === 'rpe' ? 8 : 2
-    await act(async () => { pick(rating) })
+    if (kind === 'rir') await press([...container.querySelectorAll('.quick-rir__ticks button')].find(button => button.textContent === '2'))
+    else await act(async () => { pick(rating) })
     await rerender()
     expect(mocks.S.active.entries[0].sets[0].done).toBe(true)
     expect(mocks.S.active.entries[0].sets[0][kind]).toBe(rating)
     expect(mocks.S.active.cur).toBe(1)
+    if (kind === 'rir') { expect(queued).toHaveLength(0); expect(seen).toEqual([partnerFirstRow()]); return }
     expect(queued).toHaveLength(1)
     expect(seen).toHaveLength(0)
     // Another write lands before the wait is over. Every write clones the whole state, so the
@@ -194,7 +196,7 @@ describe('the superset card after a rating', () => {
 
   it('unpairing during the wait cancels the queued scroll', async () => {
     await mount(superset(), 0)
-    mocks.S = { ...mocks.S, effort: 'rir' }; await rerender()
+    mocks.S = { ...mocks.S, effort: 'rpe' }; await rerender()
     const seen = watchScrolls()
     await press(container.querySelector('.setrow:not(.done) .effcell.is-empty'))
     const [, , pick] = effortPickerSheet.mock.calls.at(-1)
@@ -295,23 +297,15 @@ describe('the superset card after a rating', () => {
     expect(mocks.S.active.cur).toBe(1)
     expect(seen).toEqual([container.querySelectorAll('.setrow')[3]])
   })
-  // Two rows of the same exercise in one superset: the tick from one to the other is a move all
-  // the same (judged by index), so rating the first still centres the second, through the wait,
-  // with the picker's restore pending.
+  // Quick RIR is inline, so the next row is centred without waiting for a sheet restore.
   it('rating a set in a same-exercise superset still centres the partner row', async () => {
     await mount([lifted('0025', 'g'), lifted('0025', 'g'), lifted('0001')], 0, {}, () => rowsAt(400))
     mocks.S = { ...mocks.S, effort: 'rir' }; await rerender()
     const seen = watchScrolls()
     await press(container.querySelector('.setrow:not(.done) .effcell.is-empty'))
-    const [, , pick] = effortPickerSheet.mock.calls.at(-1)
-    mocks.scrollRestorePending.mockImplementation(() => true)
-    const queued = []
-    mocks.afterScrollRestore.mockImplementationOnce(fn => { queued.push(fn); return () => {} })
-    await act(async () => { pick(2) })
+    await press([...container.querySelectorAll('.quick-rir__ticks button')].find(button => button.textContent === '2'))
     await rerender()
     expect(mocks.S.active.cur).toBe(1)
-    expect(queued).toHaveLength(1)
-    await act(async () => { queued[0]() })
     expect(seen).toEqual([partnerFirstRow()])
   })
   // The installed app runs under the translucent status bar, and the connection bar sits below it

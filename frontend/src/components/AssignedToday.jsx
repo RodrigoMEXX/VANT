@@ -1,6 +1,9 @@
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useHealthSync, useHealthSyncEnabled } from './HealthSync.jsx'
+import { canStartSupervisedWorkout } from '../lib/supervised.js'
+import Icon from './Icon.jsx'
+import { formOf, isRough } from '../lib/daily-form.js'
 import { assignedToday } from '../lib/assigned-today.js'
 import { fmtSec, modeOf, workoutDuration } from '../lib/history.js'
 import { dayOffset } from '../lib/use-healthsync-workouts.js'
@@ -31,6 +34,37 @@ function prescription(entries = []) {
   ].filter(Boolean).join(' · ')
 }
 
+function readinessSummary(state, today, health, enabled) {
+  const form = formOf(state, today)
+  if (isRough(form)) return t('Your check-in points to a tougher day.')
+  if (form?.energy != null && form.energy <= 2) return t('You reported low energy today.')
+  if (form?.energy != null && form.energy >= 4) return t('You reported good energy today.')
+  if (form) return t('Your check-in is recorded. Review today’s readings below.')
+  if (enabled && !health) return t('Loading today’s readings…')
+  if (health?.error) return t('Could not reach your server')
+  const current = health?.data?.daily?.find(row => row.d === today)
+  return current && (Number.isFinite(current.sleep) || Number.isFinite(current.hrv))
+    ? t('Today’s readings are available. Add your check-in to complete the picture.')
+    : t('Not enough data to summarize today.')
+}
+
+function SleepHistory({ daily, today }) {
+  const values = new Map(daily.map(row => [row.d, row.sleep]))
+  const days = Array.from({ length: 7 }, (_, i) => dayOffset(today, i - 6))
+  const max = Math.max(0, ...days.map(day => values.get(day) || 0))
+  return <figure className="assigned-sleep-chart">
+    <figcaption><span>{t('Sleep')}</span><small>{t('Last 7 days')}</small></figcaption>
+    {max > 0 ? <div className="assigned-sleep-bars" role="img" aria-label={days.map(day =>
+      fmtDate(day) + ': ' + (values.get(day) > 0 ? fmtDur(values.get(day) * 1000) : t('No data available'))).join(' · ')}>
+      {days.map(day => {
+        const seconds = values.get(day)
+        return <span key={day} data-missing={seconds > 0 ? undefined : true}
+          style={seconds > 0 ? { height: seconds / max * 100 + '%' } : undefined} />
+      })}
+    </div> : <p className="small muted">{t('No sleep history yet.')}</p>}
+  </figure>
+}
+
 function Recovery({ state, today }) {
   const enabled = useHealthSyncEnabled()
   const health = useHealthSync(enabled, 7)
@@ -43,15 +77,19 @@ function Recovery({ state, today }) {
   const trainingMs = logged.reduce((sum, ms) => sum + ms, 0)
   const missing = enabled && !health ? t('Loading…') : t('No data available')
   const values = [
-    ['Sleep', sleep ? fmtDur(sleep.sleep * 1000) : '—', sleep ? fmtDate(sleep.d) : missing],
-    ['HRV (SDNN)', hrv ? fmtNum(hrv.hrv) + ' ms' : '—', hrv ? fmtDate(hrv.d) : missing],
-    ['Load', trainingMs >= 60000 ? fmtDur(trainingMs) : trainingMs > 0 ? fmtSec(Math.ceil(trainingMs / 1000)) : '—', t('Time logged in VANT · 7 days')],
+    ['sleep', 'moon', 'Sleep', sleep ? fmtDur(sleep.sleep * 1000) : '—', sleep ? fmtDate(sleep.d) : missing],
+    ['hrv', 'heart', 'HRV (SDNN)', hrv ? fmtNum(hrv.hrv) + ' ms' : '—', hrv ? fmtDate(hrv.d) : missing],
+    ['load', 'bolt', 'Load', trainingMs >= 60000 ? fmtDur(trainingMs) : trainingMs > 0 ? fmtSec(Math.ceil(trainingMs / 1000)) : '—', t('Time logged in VANT · 7 days')],
   ]
   return <section className="card assigned-today-recovery">
-    <h2>{t('Recovery')}</h2>
-    {health?.error && <p className="small muted" role="status">{t('Could not reach your server')}</p>}
-    <dl>{values.map(([label, value, note]) => <div key={label}>
-      <dt>{t(label)}</dt><dd>{value}</dd><span>{note}</span>
+    <h2>{t('Readiness')}</h2>
+    <div className="assigned-readiness-summary">
+      <h3>{t('Daily assessment')}</h3>
+      <p role="status">{readinessSummary(state, today, health, enabled)}</p>
+    </div>
+    <SleepHistory daily={daily} today={today} />
+    <dl>{values.map(([key, icon, label, value, note]) => <div key={key} className={'assigned-metric assigned-metric-' + key}>
+      <dt><Icon name={icon} />{t(label)}</dt><dd>{value}<small>{note}</small></dd>
     </div>)}</dl>
   </section>
 }
@@ -72,23 +110,40 @@ export default function AssignedToday() {
   }[view.kind]
   const other = view.pending.filter(session => session !== view.next &&
     !((view.active?.routineIds || [view.active?.routineId]).includes(session.ids[0])))
+  const earlierResults = (view.completed || []).filter(workout => workout !== view.result).reverse()
+  const cardCount = (primary ? 1 : 0) + other.length + earlierResults.length
   return <>
     <section className="card assigned-today" data-today-state={view.kind}>
-      <h2>{t('Today')}</h2>
-      {primary ? <>
-        <div className="assigned-today-status">{t({ pending: 'Session pending', active: 'In progress', completed: 'Completed' }[view.kind])}</div>
-        <h3>{routine?.name || record?.name || t('Workout')}</h3>
-        <p className="muted small">{prescription(routine?.ex || record?.entries)}</p>
-        {view.kind === 'completed' && sync?.status && sync.status !== 'ok' &&
-          <p className="small muted" role="status">{t('Recorded on this device. Sync is pending.')}</p>}
-        <Button type="button" variant="primary" icon={primary[1]} onClick={primary[2]}>{t(primary[0])}</Button>
-      </> : <>
+      <div className="assigned-session-header">
+        <h2>{t('Today')}</h2>
+        {cardCount > 1 && <span className="small muted">{t('{0} sessions', cardCount)}</span>}
+      </div>
+      {!primary && <>
         <p role="status">{t(status[view.kind])}</p>
         {view.upcoming && <p className="small muted">{t('Next: {0} · {1}', fmtDate(view.date, true), view.upcoming.routines[0].name)}</p>}
       </>}
-      {other.length > 0 && <ul aria-label={t('Pending sessions')}>
-        {other.map(({ ids, routines }) => <li key={ids[0]}><strong>{routines[0].name}</strong>
-          <span className="small muted">{prescription(routines[0].ex)}</span></li>)}
+      {cardCount > 0 && <ul className={'assigned-session-track' + (cardCount === 1 ? ' single' : '')} aria-label={t('Today’s sessions')}>
+        {primary && <li className="assigned-session-card">
+          <div className="assigned-today-status">{t({ pending: 'Session pending', active: 'In progress', completed: 'Completed' }[view.kind])}</div>
+          <h3>{routine?.name || record?.name || t('Workout')}</h3>
+          <p className="muted small">{prescription(routine?.ex || record?.entries)}</p>
+          {view.kind === 'completed' && sync?.status && sync.status !== 'ok' &&
+            <p className="small muted" role="status">{t('Recorded on this device. Sync is pending.')}</p>}
+          <Button type="button" variant="primary" icon={primary[1]} onClick={primary[2]}>{t(primary[0])}</Button>
+        </li>}
+        {other.map(({ ids, routines }) => <li key={ids[0]} className="assigned-session-card">
+          <div className="assigned-today-status">{t('Session pending')}</div>
+          <h3>{routines[0].name}</h3>
+          <p className="small muted">{prescription(routines[0].ex)}</p>
+          {canStartSupervisedWorkout(S, ids, today) && <Button type="button" variant="tinted" icon="play"
+            aria-label={t('Start session') + ' · ' + routines[0].name} onClick={() => startFlow(ids)}>{t('Start')}</Button>}
+        </li>)}
+        {earlierResults.map(workout => <li key={workout.id} className="assigned-session-card">
+          <div className="assigned-today-status">{t('Completed')}</div>
+          <h3>{S.routines.find(routine => (workout.routineIds || [workout.routineId]).includes(routine.id))?.name || workout.name || t('Workout')}</h3>
+          <p className="small muted">{prescription(workout.entries)}</p>
+          <Button type="button" variant="tinted" icon="checkCircle" onClick={() => workoutDetailSheet(workout)}>{t('View result')}</Button>
+        </li>)}
       </ul>}
     </section>
     <Recovery state={S} today={today} />
