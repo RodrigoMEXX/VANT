@@ -1,5 +1,5 @@
 /* Apply only to the existing VANT greeting; inherit all visual tokens. */
-.vant-greeting { --greeting-sweep:420ms; --greeting-delay:600ms; min-width:0; margin:0; white-space:nowrap; }
+.vant-greeting { --greeting-sweep:800ms; --greeting-delay:1150ms; min-width:0; margin:0; white-space:nowrap; }
 .vant-greeting__part { display:inline-block; }
 .vant-greeting--play .vant-greeting__part { animation:vant-greeting-reveal var(--greeting-sweep) cubic-bezier(.2,.7,.2,1) both; }
 .vant-greeting--play .vant-greeting__part:nth-child(2) { animation-delay:var(--greeting-delay); }

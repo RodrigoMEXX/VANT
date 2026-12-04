@@ -1,5 +1,5 @@
 // Framework-agnostic reference. No dependencies, AI, network or implicit storage.
-export const MOTION = Object.freeze({ sweep: 420, pause: 180, total: 1020 });
+export const MOTION = Object.freeze({ sweep: 800, pause: 350, total: 1950 });
 export function localDay(date = new Date(), timeZone) {
   const parts = new Intl.DateTimeFormat('en-CA', {year:'numeric',month:'2-digit',day:'2-digit', ...(timeZone ? {timeZone} : {})}).formatToParts(date);
   const p = Object.fromEntries(parts.map(({type,value})=>[type,value]));

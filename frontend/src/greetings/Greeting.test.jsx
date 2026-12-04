@@ -14,3 +14,16 @@ it('renders the complete registered name as text in the supplied order', async (
   expect(h.getAttribute('aria-label')).toBe('María $& <b>, haz que suceda')
   expect(h.querySelector('b')).toBeNull()
 })
+it('replays the same greeting after reopening without replaying on a rerender', async () => {
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const user = { id: 'reopen-athlete', name: 'Rodrigo' }
+  await act(async () => { root.render(<Greeting user={user} />); await new Promise(r => setTimeout(r, 10)) })
+  const first = host.querySelector('.vant-greeting__part')
+  expect(first).not.toBeNull()
+  await act(async () => { root.render(<Greeting user={user} />) })
+  expect(host.querySelector('.vant-greeting__part')).toBe(first)
+  await act(async () => { window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })); window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })) })
+  expect(host.querySelector('.vant-greeting__part')).not.toBe(first)
+  expect(host.querySelector('h1').getAttribute('aria-label')).toBe('Rodrigo, haz que suceda')
+})

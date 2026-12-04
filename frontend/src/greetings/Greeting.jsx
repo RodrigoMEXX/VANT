@@ -6,6 +6,9 @@ import { chooseGreeting, localDay, renderParts } from './greetings.mjs'
 import './greeting.css'
 
 let animatedUser = null
+// A restored page or app returning from the background is a new visible opening.
+window.addEventListener('pagehide', () => { animatedUser = null })
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') animatedUser = null })
 useStore.subscribe(state => { if (!state.user || (animatedUser && state.user.id !== animatedUser)) animatedUser = null })
 const byId = id => catalog.greetings.find(g => g.id === id)
 const cacheKey = id => `vant-greetings:${id}`
@@ -17,6 +20,7 @@ export default function Greeting({ user, training = false }) {
   const [selection, setSelection] = useState(null)
   const [day, setDay] = useState(() => localDay())
   const [play, setPlay] = useState(false)
+  const [replay, setReplay] = useState(0)
   const userId = user?.id, name = user?.name
   useEffect(() => {
     const check = () => setDay(localDay())
@@ -60,6 +64,19 @@ export default function Greeting({ user, training = false }) {
   }, [userId, day, name])
   const greeting = selection?.owner === userId && selection.day === day && byId(selection.id)
   const parts = greeting && renderParts(greeting, name)
+  useEffect(() => {
+    const resume = () => {
+      if (!parts || animatedUser === userId) return
+      animatedUser = userId
+      setPlay(true)
+      setReplay(value => value + 1)
+    }
+    const visible = () => { if (document.visibilityState === 'visible') resume() }
+    const restored = event => { if (event.persisted) resume() }
+    document.addEventListener('visibilitychange', visible)
+    window.addEventListener('pageshow', restored)
+    return () => { document.removeEventListener('visibilitychange', visible); window.removeEventListener('pageshow', restored) }
+  }, [userId, selection?.id, name])
   useLayoutEffect(() => {
     if (!parts || !title.current) return
     if (animatedUser !== userId) { animatedUser = userId; setPlay(true) }
@@ -78,5 +95,5 @@ export default function Greeting({ user, training = false }) {
     window.addEventListener('resize', fit)
     return () => { observer?.disconnect(); window.removeEventListener('resize', fit) }
   }, [selection?.id, name, userId])
-  return <h1 ref={title} className={'vant-greeting' + (play ? ' vant-greeting--play' : '')} aria-label={parts ? parts.join(' ') : undefined}>{parts && <><span className="vant-greeting__part" aria-hidden="true">{parts[0]}</span>{' '}<span className="vant-greeting__part" aria-hidden="true">{parts[1]}</span></>}</h1>
+  return <h1 ref={title} className={'vant-greeting' + (play ? ' vant-greeting--play' : '')} aria-label={parts ? parts.join(' ') : undefined}>{parts && <><span key={`first-${replay}`} className="vant-greeting__part" aria-hidden="true">{parts[0]}</span>{' '}<span key={`second-${replay}`} className="vant-greeting__part" aria-hidden="true">{parts[1]}</span></>}</h1>
 }
