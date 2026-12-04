@@ -28,7 +28,7 @@ function serializeExercise(row) {
   if (row.rir != null) out.rir = integer(row.rir, 0, 10, 0)
   if (row.rpe != null) out.rpe = Math.max(1, Math.min(10, Number(row.rpe) || 1))
   if (row.restSec != null) out.restSec = integer(row.restSec, 0, 3600, 0)
-  if (row.note != null) out.note = text(row.note, 500)
+  if (row.note != null) out.note = String(row.note).slice(0, 500)
   return out
 }
 

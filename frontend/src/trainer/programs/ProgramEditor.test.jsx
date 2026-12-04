@@ -85,6 +85,18 @@ afterEach(() => {
 })
 
 describe('ProgramEditor', () => {
+  it('preserves spaces while typing exercise notes and when the editor rerenders', () => {
+    const host = mount()
+    const note = () => host.querySelector('[data-exercise-row="e1"] [data-field="note"]')
+    input(note(), 'Hola')
+    input(note(), 'Hola ')
+    expect(note().value).toBe('Hola ')
+    input(note(), 'Hola como ')
+    expect(note().value).toBe('Hola como ')
+    input(note(), 'Hola como estas')
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].exercises[0].note).toBe('Hola como estas')
+  })
+
   it('keeps the reusable custom exercise metadata when selected from autocomplete', () => {
     const personal = { id: 'custom-sled', n: 'Sprint con trineo', bp: 'upper legs', eq: 'sled machine', custom: true }
     useStore.setState(state => ({ S: { ...state.S, customEx: [personal] } }))
