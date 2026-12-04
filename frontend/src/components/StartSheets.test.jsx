@@ -88,7 +88,7 @@ describe('the preview (#976)', () => {
     click('Start Push')
     expect(started).toEqual([['push'], ['push']])
   })
-  it('previews separate workouts scheduled for another date without starting them', () => {
+  it('allows starting separate workouts scheduled for another date', () => {
     const tomorrow = new Date(todayISO() + 'T12:00:00')
     tomorrow.setDate(tomorrow.getDate() + 1)
     act(() => useStore.getState().update(s => {
@@ -98,8 +98,8 @@ describe('the preview (#976)', () => {
     plannedDayPreviewSheet(isoOf(tomorrow)); renderTop()
     expect([...host.querySelectorAll('h4')].map(h => h.textContent)).toEqual(['Pull', 'Morning mobility'])
     expect(host.querySelectorAll('.preview-list li')).toHaveLength(2)
-    expect([...host.querySelectorAll('button')].map(b => b.textContent)).not.toContain('Start Pull')
-    expect(started).toEqual([])
+    click('Start Pull')
+    expect(started).toEqual([['pull']])
   })
 
   it('keeps the cardio start duration out of the preview when the dose has only speed', () => {

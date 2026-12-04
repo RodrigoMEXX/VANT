@@ -5,6 +5,8 @@ import { beginWorkout } from './sheets.jsx'
 import { EXDB } from './lib/exercises.js'
 import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
+import { todayISO, isoOf } from './lib/format.js'
+import { buildCompletedWorkout } from './lib/finish-workout.js'
 
 const clone = v => JSON.parse(JSON.stringify(v))
 const ids = EXDB.filter(e => e.bp !== 'cardio').slice(0, 3).map(e => e.id)
@@ -29,6 +31,24 @@ beforeEach(() => {
 })
 
 describe('beginWorkout with a routine-id list', () => {
+  it('starts a future assigned workout and retains both actual and scheduled dates', () => {
+    const tomorrow = new Date(todayISO() + 'T12:00:00')
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    const date = isoOf(tomorrow)
+    const S = clone(DEF)
+    const origin = { kind: 'trainer-program', trainerId: 'coach', programId: 'p', weekId: 'w' }
+    S.routines = [{ id: 'future', name: 'Future', origin, ex: [{ id: ids[0], sets: 3, reps: 5 }] }]
+    S.programmes = { p: { id: 'p', src: origin, weeks: [{ id: 'w', days: { [tomorrow.getDay()]: ['future'] } }] } }
+    S.programme = { id: 'p', startedOn: date, startsOn: date }
+    S.active = null
+    S.workouts = []
+    useStore.setState({ S, user: { id: 'athlete' }, supervisedLive: true })
+    act(() => beginWorkout(['future'], null, { scheduledDate: date }))
+    const active = useStore.getState().S.active
+    expect(active).toMatchObject({ d: todayISO(), scheduledDate: date, routineIds: ['future'] })
+    expect(buildCompletedWorkout(active).scheduledDate).toBe(date)
+    useStore.setState({ supervisedLive: false })
+  })
   it('concatenates the routines’ entries in order, stamps rid, derives the name', () => {
     act(() => beginWorkout(['strength', 'core'], null))
     const a = useStore.getState().S.active

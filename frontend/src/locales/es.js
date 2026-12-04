@@ -1,5 +1,6 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "You can only start an assigned workout.": "Solo puedes iniciar un entrenamiento asignado.",
   "My coach": "Mi coach",
   "Readiness": "Readiness",
   "Daily assessment": "Diagnóstico",

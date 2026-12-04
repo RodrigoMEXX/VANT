@@ -51,4 +51,14 @@ describe('supervised athlete session access', () => {
     S.active = { ...S.active, editingWorkoutId: 'previous' }
     expect(isAssignedActive(S)).toBe(false)
   })
+
+  it('resumes and marks a future assignment completed using its scheduled date', () => {
+    const S = state()
+    S.active = { d: '2026-11-22', scheduledDate: monday, routineIds: ['run'] }
+    expect(isAssignedActive(S)).toBe(true)
+    S.active = null
+    S.workouts = [{ d: '2026-11-22', scheduledDate: monday, routineIds: ['run'] }]
+    expect(assignedSessionsOn(S, monday).find(s => s.ids[0] === 'run').done).toBe(true)
+    expect(canStartSupervisedWorkout(S, ['run'], monday)).toBe(false)
+  })
 })

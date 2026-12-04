@@ -185,6 +185,7 @@ export function buildCompletedWorkout(active, { end = Date.now(), prs = [], snap
   return {
     id: active.id,
     d: active.d,
+    ...(active.scheduledDate ? { scheduledDate: active.scheduledDate } : {}),
     start: active.start,
     // Finished while paused (#976): it ended at the pause, not while it sat waiting.
     end: stopAt(active, end),

@@ -156,8 +156,8 @@ const allowsReadinessAdaptation = routines => routines.length > 0 && routines.ev
 
 function mayStartWorkout(routineIds, date = todayISO()) {
   if (!supervisedOf(useStore.getState())) return true
-  if (date === todayISO() && canStartSupervisedWorkout(S(), [].concat(routineIds || []), date)) return true
-  toast(t('You can only start an assigned workout for today.'))
+  if (canStartSupervisedWorkout(S(), [].concat(routineIds || []), date)) return true
+  toast(t('You can only start an assigned workout.'))
   return false
 }
 
@@ -4066,7 +4066,7 @@ export function DayNoteRow({ iso, note }) {
 // `effectiveRoutineIds(...)` for today's planned session, `[]` / null for explicit freestyle.
 // `opts.lead`: exercises a last session did not get to (lib/leftovers.js, #985), done first.
 export function startFlow(routineIds, opts = {}) {
-  if (!mayStartWorkout(routineIds)) return
+  if (!mayStartWorkout(routineIds, opts.scheduledDate || todayISO())) return
   // The daily-form check-in comes first (v1.4.5, lib/daily-form.js): only when switched on
   // (Settings → Workout), never with the Health module off, once a day.
   if (!opts.checked && checkinMode(S(), todayISO(), useStore.getState().config)) { dailyCheckinSheet(routineIds, opts); return }
@@ -4098,12 +4098,12 @@ function dailyCheckinSheet(routineIds, opts) {
 }
 // `opts` from the Apple Watch (lib/watch-sync.js): a session started there keeps the watch's id,
 // so the sets ticked on it find it, and its start time, however late the phone hears of it.
-export function beginWorkout(routineIds, bw, { id = null, start = null, lead = null, lighter = null } = {}) {
+export function beginWorkout(routineIds, bw, { id = null, start = null, lead = null, lighter = null, scheduledDate = null } = {}) {
   const st = S()
   const coachPlan = supervisedOf(useStore.getState())
   const date = id && start ? isoOf(new Date(start)) : todayISO()
-  if (!mayStartWorkout(routineIds, date)) return
-  const built = buildCombinedEntries(st, routineIds, { supervised: coachPlan })
+  if (!mayStartWorkout(routineIds, scheduledDate || date)) return
+  const built = buildCombinedEntries(st, routineIds, { supervised: coachPlan, ...(coachPlan && scheduledDate ? { date: scheduledDate } : {}) })
   const { routineIds: rids, routines } = built
   // The leftovers keep their own routine's `rid`, so the history reads them back per routine;
   // the session stays today's (routineIds), so the plan and the queue count today only.
@@ -4113,6 +4113,7 @@ export function beginWorkout(routineIds, bw, { id = null, start = null, lead = n
   update(s => {
     s.active = {
       id: id || uid(), d: date, start: startAt,
+      ...(coachPlan && scheduledDate && scheduledDate !== date ? { scheduledDate } : {}),
       ...(coachPlan ? { supervised: true } : {}),
       // A session tracks its routines as a list; per-entry `rid` carries which one each
       // exercise came from. No top-level `excludeFromProgression` — per-entry `noProg` does it.

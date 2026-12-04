@@ -18,7 +18,7 @@ export function assignedSessionsOn(S, iso = todayISO()) {
     const legacyIds = [].concat(override ?? S.week?.[weekday] ?? []).filter(id => id !== 'rest')
     return [...new Set(legacyIds)].flatMap(id => {
       const routine = (S.routines || []).find(r => r.id === id && r.origin?.kind === 'trainer')
-      const done = (S.workouts || []).some(workout => workout.d === iso && workoutIds(workout).includes(id))
+      const done = (S.workouts || []).some(workout => (workout.scheduledDate || workout.d) === iso && workoutIds(workout).includes(id))
       return routine ? [{ ids: [id], routines: [routine], done }] : []
     })
   }
@@ -51,7 +51,7 @@ export function isAssignedActive(S) {
   const active = S.active
   if (!active?.d || active.editingWorkoutId || active.backfill) return false
   const ids = workoutIds(active)
-  return ids.length === 1 && assignedSessionsOn(S, active.d).some(session => session.ids[0] === ids[0])
+  return ids.length === 1 && assignedSessionsOn(S, active.scheduledDate || active.d).some(session => session.ids[0] === ids[0])
 }
 
 const roleKey = (server, memberId) => 'gym_supervised:' + JSON.stringify([server, memberId])

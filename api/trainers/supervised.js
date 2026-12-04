@@ -83,7 +83,7 @@ export function protectSupervisedState(cur, next, supervised, now = Date.now()) 
       if (!w || kept.has(keyFor(w))) continue;
       const earlier = old.get(keyFor(w));
       if (earlier) {
-        const sameStructure = earlier.d === w.d && earlier.routineId === w.routineId &&
+        const sameStructure = earlier.d === w.d && earlier.scheduledDate === w.scheduledDate && earlier.routineId === w.routineId &&
           isDeepStrictEqual(earlier.routineIds, w.routineIds) &&
           list(earlier.entries).length === list(w.entries).length &&
           list(earlier.entries).every((e, ix) => e?.id === w.entries[ix]?.id &&
@@ -93,12 +93,13 @@ export function protectSupervisedState(cur, next, supervised, now = Date.now()) 
       }
       const ids = Array.isArray(w.routineIds) ? w.routineIds : [w.routineId];
       const id = ids[0];
-      const day = assignedDay(stored, w.d);
+      const scheduledDate = w.scheduledDate || w.d;
+      const day = assignedDay(stored, scheduledDate);
       const direct = validDate(w.d) && stored.programmes?.[stored.programme?.id]?.src?.kind !== 'trainer-program' &&
-        [].concat(stored.dayPlan?.[w.d] ?? stored.week?.[new Date(w.d).getUTCDay()] ?? []).includes(id);
+        validDate(scheduledDate) && [].concat(stored.dayPlan?.[scheduledDate] ?? stored.week?.[new Date(scheduledDate).getUTCDay()] ?? []).includes(id);
       const routine = list(stored.routines).find(r => r?.id === id &&
         (day?.ids.includes(id) || (direct && r.origin?.kind === 'trainer')));
-      if (ids.length !== 1 || !routine || (w.routineId != null && w.routineId !== id)) continue;
+      if (!validDate(w.d) || ids.length !== 1 || !routine || (w.routineId != null && w.routineId !== id)) continue;
       const remaining = [...list(routine.ex)];
       const entries = list(w.entries);
       const matches = entries.length > 0 && entries.every(e => {
