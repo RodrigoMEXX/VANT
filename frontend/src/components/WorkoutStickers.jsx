@@ -15,6 +15,13 @@ import './WorkoutStickers.css'
 
 const defaults = {}
 const basePan = { x: 0, y: 0, zoom: 1 }
+const groups = {
+  social: ['01', '02', '03', '04', '11', '12'],
+  typography: ['05', '06', '14', '15'],
+  performanceFilter: ['07', '08', '13'],
+  moments: ['09', '10'],
+}
+
 
 // Encode one canvas at a time. Keep each prepared PNG until its options change or the sheet
 // closes, so returning to a card never restarts its rendering during a scroll.
@@ -280,6 +287,7 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
   const state = useStore(store => store.S)
   const lang = useLang()
   const [editor, setEditor] = useState(null)
+  const [group, setGroup] = useState('all')
   const [legacy, setLegacy] = useState(false)
   const [galleryInk, setGalleryInk] = useState('white')
   const lock = useRef(false)
@@ -294,19 +302,28 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
       </>
       : <>
         <div className="vant-sticker-heading">
-          <h3>{t('Share workout')}</h3>
+          <div><h3>{s('galleryTitle')}</h3><p>{s('gallerySubtitle')}</p></div>
           {(source === 'workout' || importedModel) && <Button variant="plain" onClick={() => setLegacy(true)}>{s('legacy')}</Button>}
         </div>
+        <div className="vant-sticker-toolbar">
+          <div className="vant-sticker-filters" role="group" aria-label={s('styles')}>
+            {['all', ...Object.keys(groups)].map(id => <button key={id} type="button"
+              className={'vant-sticker-filter' + (group === id ? ' is-selected' : '')}
+              aria-pressed={group === id} onClick={() => setGroup(id)}>{s(id)}</button>)}
+          </div>
         <div className="vant-sticker-ink" role="group" aria-label={s('textColor')}>
           {['white', 'black'].map(ink => <Button key={ink} variant={galleryInk === ink ? 'tinted' : 'plain'}
             aria-pressed={galleryInk === ink} onClick={() => setGalleryInk(ink)}>
             {s(ink === 'white' ? 'lightText' : 'darkText')}
           </Button>)}
         </div>
+        </div>
         <p className="small muted vant-sticker-hint">{s('copyHint')}</p>
         <div className="vant-sticker-grid">
-          {SHARE_FAMILIES.map(family => <StickerTile key={family.id} family={family} data={data} base={model} galleryInk={galleryInk}
-            editor={editor === family.id} onEdit={() => setEditor(editor === family.id ? null : family.id)} lock={lock} />)}
+          {SHARE_FAMILIES.map(family => <div key={family.id} hidden={group !== 'all' && !groups[group].includes(family.id)}>
+            <StickerTile family={family} data={data} base={model} galleryInk={galleryInk}
+              editor={editor === family.id} onEdit={() => setEditor(editor === family.id ? null : family.id)} lock={lock} />
+          </div>)}
         </div>
       </>}
   </div>

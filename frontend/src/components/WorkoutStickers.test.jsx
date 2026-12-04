@@ -113,3 +113,16 @@ it('changes the prepared sticker when the gallery text switches to dark', async 
   await ready(() => preview.querySelector('img')?.src && preview.querySelector('img').src !== before)
   expect(renderWorkoutPng).toHaveBeenCalledWith('05', expect.anything(), expect.objectContaining({ ink: 'black' }))
 })
+
+it('filters styles and keeps each sticker configuration when navigating categories', async () => {
+  act(() => root.render(<WorkoutStickers session={session} source="sport" />))
+  const card = host.querySelector('[data-sticker="01"]')
+  await ready(() => card.querySelector('img'))
+  act(() => byText(card, 'Edit').click())
+  act(() => byText(host, 'Performance').click())
+  expect(card.closest('[hidden]')).toBeTruthy()
+  expect(host.querySelector('[data-sticker="08"]').closest('[hidden]')).toBeFalsy()
+  act(() => byText(host, 'All').click())
+  expect(card.closest('[hidden]')).toBeFalsy()
+  expect(card.querySelector('select')).toBeTruthy()
+})

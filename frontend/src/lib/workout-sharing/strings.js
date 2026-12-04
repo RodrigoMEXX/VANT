@@ -2,6 +2,14 @@ import { baseLang, getLang } from '../i18n-core.js'
 
 // Workout-sharing copy is available in Spanish and English. Common labels still use the app packs.
 const strings = {
+  all: ['All', 'Todos'],
+  social: ['Social', 'Social'],
+  typography: ['Typography', 'Tipografía'],
+  performanceFilter: ['Performance', 'Rendimiento'],
+  moments: ['Moments', 'Momentos'],
+  galleryTitle: ['Share your effort', 'Comparte tu esfuerzo'],
+  gallerySubtitle: ['Find a style that feels like you.', 'Elige el estilo que va contigo.'],
+  styles: ['Styles', 'Estilos'],
   gallery: ['Workout stickers', 'Stickers de entrenamiento'],
   legacy: ['Classic sharing', 'Compartir clásico'],
   message: ['Message', 'Mensaje'],

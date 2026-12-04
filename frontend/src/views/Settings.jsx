@@ -1877,7 +1877,7 @@ function seasonWithIcon(S) {
 
 function accentLabel(S) {
   const k = accentKey(S)
-  return k === CUSTOM ? t('Your own color') : t(ACCENT_NAMES[k] || 'Green')
+  return k === CUSTOM ? t('Your own color') : t(k === 'brand' ? 'Green' : ACCENT_NAMES[k] || 'Green')
 }
 
 /**
@@ -1948,7 +1948,7 @@ function AccentSwatches({ S, update }) {
   ].filter(Boolean) : []
   return <>
     <div className="swatches" style={{ flexBasis: '100%', paddingInlineStart: 41 }}>
-      {Object.entries(ACCENTS).map(([k, c]) => (
+      {Object.entries(ACCENTS).filter(([key]) => key !== 'brand').map(([k, c]) => (
         <button key={k} className={'swatch' + (key === k ? ' on' : '')}
           style={{ background: c }} onClick={() => pickPreset(k)} aria-label={t(ACCENT_NAMES[k] || k)} />
       ))}

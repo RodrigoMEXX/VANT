@@ -81,3 +81,11 @@ describe('helpers', () => {
     expect(workoutPhotos({ entries: [{ id: '0001' }] })).toEqual([])
   })
 })
+
+it('removes legacy openGym colour choices and resets saved brand selections', () => {
+  localStorage.setItem('og_share_workout', JSON.stringify({ bg: 'brand', ink: 'brand', hi: 'brand' }))
+  const el = render()
+  expect(el.textContent).not.toContain('openGym green')
+  expect(el.textContent).not.toContain('openGym dark')
+  expect(readSharePref()).toMatchObject({ bg: 'auto', ink: 'auto', hi: 'auto' })
+})

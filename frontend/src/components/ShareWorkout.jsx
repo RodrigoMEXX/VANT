@@ -38,7 +38,7 @@ const toast = m => useUI.getState().toast(m)
 const PREF = 'og_share_workout'
 const LOGO_INKS = ['auto', 'white', 'black']
 // A colour pick: a preset's id or a custom #rrggbb (customPalette in lib/share-card.js).
-const colorPick = (v, presets) => (presets.includes(v) || (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) ? v : 'auto')
+const colorPick = (v, presets) => (v !== 'brand' && (presets.includes(v) || (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v))) ? v : 'auto')
 export function readSharePref() {
   try {
     const v = JSON.parse(localStorage.getItem(PREF) || '{}')
@@ -56,9 +56,9 @@ export function readSharePref() {
 const BG_NAMED = { brand: BRAND.ink, black: '#000000', white: '#ffffff' }
 const INK_NAMED = { white: '#ffffff', black: '#000000', brand: BRAND.green }
 const HI_NAMED = { brand: BRAND.green, white: '#ffffff', black: '#000000' }
-const SWATCH_LABEL = () => ({ auto: t('Auto'), brand: t('openGym dark'), black: t('Black'), white: t('White'), accent: t('Accent'), clear: t('See-through') })
-const INK_LABEL = () => ({ auto: t('Auto'), white: t('White'), black: t('Black'), brand: t('openGym green') })
-const HI_LABEL = () => ({ auto: t('Accent'), brand: t('openGym green'), white: t('White'), black: t('Black') })
+const SWATCH_LABEL = () => ({ auto: t('Auto'), black: t('Black'), white: t('White'), accent: t('Accent'), clear: t('See-through') })
+const INK_LABEL = () => ({ auto: t('Auto'), white: t('White'), black: t('Black') })
+const HI_LABEL = () => ({ auto: t('Accent'), white: t('White'), black: t('Black') })
 
 /** One row of colour swatches, with a custom colour at its end. Each swatch carries its name, not
  *  only its colour, so the row reads without colour vision. */
@@ -78,7 +78,7 @@ function ColorRow({ title, value, presets, labels, named, acc, onPick }) {
       <label className={'sharew-sw' + (custom ? ' on' : '')}>
         <span className="sharew-dot is-custom" style={custom ? { background: value } : undefined} aria-hidden="true" />
         <span>{t('Custom')}</span>
-        <input type="color" className="sharew-cpick" aria-label={t('Custom colour for {0}', title)} value={custom ? value : '#a3e635'} onChange={e => onPick(e.target.value)} />
+        <input type="color" className="sharew-cpick" aria-label={t('Custom colour for {0}', title)} value={custom ? value : '#00857a'} onChange={e => onPick(e.target.value)} />
       </label>
     </div>
   </div>
@@ -316,9 +316,9 @@ export default function ShareWorkout({ w, close, importedModel }) {
 
     {/* The background control only belongs to templates with a page behind the text. */}
     <div className="sharew-colors">
-      {(pref.template === 'classic' || pref.template === 'lifts') && <ColorRow title={t('Background')} value={pref.bg} presets={SHARE_BG_PRESETS} labels={SWATCH_LABEL} named={BG_NAMED} acc={acc} onPick={bg => set({ bg })} />}
-      <ColorRow title={t('Text')} value={pref.ink} presets={SHARE_INK_PRESETS} labels={INK_LABEL} named={INK_NAMED} acc={acc} onPick={ink => set({ ink })} />
-      <ColorRow title={t('Highlights')} value={pref.hi} presets={SHARE_HI_PRESETS} labels={HI_LABEL} named={HI_NAMED} acc={acc} onPick={hi => set({ hi })} />
+      {(pref.template === 'classic' || pref.template === 'lifts') && <ColorRow title={t('Background')} value={pref.bg} presets={SHARE_BG_PRESETS.filter(id => id !== 'brand')} labels={SWATCH_LABEL} named={BG_NAMED} acc={acc} onPick={bg => set({ bg })} />}
+      <ColorRow title={t('Text')} value={pref.ink} presets={SHARE_INK_PRESETS.filter(id => id !== 'brand')} labels={INK_LABEL} named={INK_NAMED} acc={acc} onPick={ink => set({ ink })} />
+      <ColorRow title={t('Highlights')} value={pref.hi} presets={SHARE_HI_PRESETS.filter(id => id !== 'brand')} labels={HI_LABEL} named={HI_NAMED} acc={acc} onPick={hi => set({ hi })} />
       {pref.bg === 'clear' && (pref.template === 'classic' || pref.template === 'lifts') && <p className="small muted sharew-hint">{t('A see-through PNG: only the type, the tiles and the logo. Lay it over anything.')}</p>}
     </div>
 

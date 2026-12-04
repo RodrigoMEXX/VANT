@@ -61,7 +61,7 @@ describe('finish summary: Share', () => {
     expect(useUI.getState().sheets.length).toBe(before + 1)
     renderTopSheet()
     await settle()
-    expect(host.querySelector('h3').textContent).toBe('Share workout')
+    expect(host.querySelector('h3').textContent).toBe('Share your effort')
     expect(host.querySelectorAll('[data-sticker]')).toHaveLength(15)
     act(() => [...host.querySelectorAll('button')].find(b => b.textContent === 'Classic sharing').click())
     expect([...host.querySelectorAll('.sharew-tpl button')].map(b => b.textContent)).toEqual(['Classic', 'Photo', 'Lifts', 'Sticker'])
