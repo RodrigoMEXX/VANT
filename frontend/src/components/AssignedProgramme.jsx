@@ -70,7 +70,7 @@ export function AssignedHome() {
 
   return <div className="narrow">
     <div className="hdr">
-      <div className="home-greeting-container">{user ? <Greeting user={user} training={sessions.length > 0} /> : <h1>VANT</h1>}<div className="sub">{new Date().toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
+      <div className="home-greeting-container">{user ? <Greeting user={user} training={assignedSessionsOn(S, today).length > 0} /> : <h1>VANT</h1>}<div className="sub">{new Date().toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
       <div className="home-header-actions">
         {streak && <button type="button" className="home-streak" aria-label={t('{0} week streak', streak.current)} onClick={() => nav('/stats')}>
           <span className="streak-flame-wrap" aria-hidden="true"><StreakFlame lit={streak.current > 0} /></span>
