@@ -11,6 +11,7 @@ export default {
   "Loading today’s readings…": "Cargando tus lecturas de hoy…",
   "Today’s readings are available. Add your check-in to complete the picture.": "Ya hay lecturas de hoy. Completa el cuestionario para añadir cómo te sientes.",
   "Not enough data to summarize today.": "Aún faltan datos para resumir cómo estás hoy.",
+  "Import earlier sleep": "Importar noches anteriores",
   "No sleep history yet.": "Aún no hay registros de sueño.",
   "Today’s sessions": "Sesiones de hoy",
   "Session pending": "Pendiente",

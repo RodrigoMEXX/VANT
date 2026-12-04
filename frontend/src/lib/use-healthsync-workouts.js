@@ -5,11 +5,11 @@ import { isoOf } from './format.js'
 import { workoutDay } from './history.js'
 import { healthActivitySources, matchStrengthWorkouts } from './healthsync-workouts.js'
 
-const changed = 'vant:healthsync-workouts'
+export const HEALTHSYNC_UPDATED = 'vant:healthsync-workouts'
 const EMPTY = []
 
 export function refreshHealthWorkouts() {
-  window.dispatchEvent(new Event(changed))
+  window.dispatchEvent(new Event(HEALTHSYNC_UPDATED))
 }
 
 export function dayOffset(day, offset) {
@@ -27,10 +27,10 @@ export function useHealthWorkouts({ from, through, enabled = true } = {}) {
   useEffect(() => {
     if (!key) return
     const refreshVisible = () => { if (!document.hidden) setRefresh(value => value + 1) }
-    window.addEventListener(changed, refreshVisible)
+    window.addEventListener(HEALTHSYNC_UPDATED, refreshVisible)
     document.addEventListener('visibilitychange', refreshVisible)
     return () => {
-      window.removeEventListener(changed, refreshVisible)
+      window.removeEventListener(HEALTHSYNC_UPDATED, refreshVisible)
       document.removeEventListener('visibilitychange', refreshVisible)
     }
   }, [key])

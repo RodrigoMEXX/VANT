@@ -45,7 +45,7 @@ const scopeLabels = () => ({
   body: [L('Body weight','Peso corporal'),L('Weight recorded in Apple Health.','Peso registrado en Apple Salud.')],
   advanced: [L('Advanced metrics','Métricas avanzadas'),L('Pulse, power, speed, cadence, oxygen and wrist temperature.','Pulso, potencia, velocidad, cadencia, oxígeno y temperatura de muñeca.')],
 })
-const metricLabels = () => ({workouts:L('Workouts','Entrenamientos'),hrv:L('Heart rate variability','Variabilidad cardíaca (VFC)'),resting:L('Resting heart rate','Pulso en reposo'),sleep:L('Sleep','Sueño'),respiratory:L('Respiratory rate','Frecuencia respiratoria'),activity:L('Daily activity','Actividad diaria'),body:L('Body weight','Peso corporal'),advanced:L('Advanced metrics','Métricas avanzadas')})
+const metricLabels = () => ({workouts:L('Apple Health workouts','Entrenamientos de Apple Salud'),hrv:L('Heart rate variability','Variabilidad cardíaca (VFC)'),resting:L('Resting heart rate','Pulso en reposo'),sleep:L('Sleep','Sueño'),respiratory:L('Respiratory rate','Frecuencia respiratoria'),activity:L('Daily activity','Actividad diaria'),body:L('Body weight','Peso corporal'),advanced:L('Advanced metrics','Métricas avanzadas')})
 function Crop({ name, label }) {
   const [src,w,h,start,fraction,x,y,width,height] = crops[name]
   return <figure className="vhs-figure">
@@ -59,7 +59,7 @@ function Crop({ name, label }) {
 }
 function StatusRows({ data, scopes }) {
   const labels = metricLabels()
-  return <ul className="vhs-metrics">{metricStatus(data, scopes).map(([id,ok])=><li key={id}><span>{labels[id]}</span><span className={ok?'vhs-ok':'vhs-muted'}>{ok?'✓ ': '○ '}{ok?L('Received','Recibidos'):L('No data yet','Sin datos todavía')}</span></li>)}</ul>
+  return <ul className="vhs-metrics">{metricStatus(data, scopes).map(([id,ok])=><li key={id}><span>{labels[id]}</span><span className={ok?'vhs-ok':'vhs-muted'}>{ok?'✓ ': '○ '}{ok ? (id === 'workouts' ? data.workoutCount.toLocaleString() + ' ' + L('received', 'recibidos') : L('Received','Recibidos')) : L('No data yet','Sin datos todavía')}</span></li>)}</ul>
 }
 function Help({ children }) {return <details className="vhs-help"><summary>{L('Need help?','¿Necesitas ayuda?')}</summary><div>{children}</div></details>}
 function Primary({ children, ...props }) { return <Button variant="primary" {...props}>{children}</Button> }
@@ -70,23 +70,23 @@ function History({ close, back }) {
   useLayoutEffect(()=>{heading.current?.closest('.sheet, .center')?.scrollTo?.(0,0);heading.current?.focus({preventScroll:true})},[step])
   const title=[L('Choose a date range','Elige el periodo'),L('Open historical sync','Abre la sincronización histórica'),L('Set the dates','Selecciona las fechas'),L('Start the import','Inicia la importación')][step]
   return <section className="vhs"><header><p className="vhs-eyebrow">{L('OPTIONAL · HISTORY','OPCIONAL · HISTORIAL')} · {step+1}/4</p><h3 ref={heading} tabIndex={-1}>{title}</h3></header>
-    {step===0&&<><p>{L('Start with 30 days. You can import more later.','Empieza con 30 días. Puedes importar más después.')}</p><label>{L('How far back?','¿Cuántos días?')}<select className="input" value={days} onChange={e=>setDays(Number(e.target.value))}>{[30,90,365].map(n=><option key={n} value={n}>{n} {L('days','días')}</option>)}</select></label><Help>{L('For older records, HealthySync may need permission to access all recorded data in Apple Health.','Para registros más antiguos, HealthySync puede necesitar permiso para leer todo el historial de Apple Salud.')}</Help></>}
+    {step===0&&<><p>{L('Choose the period for the sleep and workouts you want to import from Apple Health.','Elige el periodo del sueño y los entrenamientos que quieres importar de Apple Salud.')}</p><label>{L('How far back?','¿Cuántos días?')}<select className="input" value={days} onChange={e=>setDays(Number(e.target.value))}>{[30,90,365].map(n=><option key={n} value={n}>{n} {L('days','días')}</option>)}</select></label><Help>{L('For older records, HealthySync may need permission to access all recorded data in Apple Health.','Para registros más antiguos, HealthySync puede necesitar permiso para leer todo el historial de Apple Salud.')}</Help></>}
     {step===1&&<><p>{L('In HealthySync, tap Sync historical data.','En HealthySync, pulsa Sync historical data.')}</p><Crop name="history" label="Sync historical data"/></>}
     {step===2&&<><p>{L('Enter the following dates in HealthySync:','Introduce estas fechas en HealthySync:')}</p><div className="vhs-panel"><strong>Start Date</strong><span>{fmtDate(dayOffset(todayISO(),-days),true,true)}</span><strong>End Date</strong><span>{L('Today','Hoy')}</span><strong>Data detail</strong><span>Daily summaries</span></div><Crop name="dates" label="Start Date / End Date"/></>}
     {step===3&&<><p>{L('Tap Keep Screen On & Sync. Leave HealthySync open until Historical Sync Complete appears.','Pulsa Keep Screen On & Sync. Deja HealthySync abierto hasta ver Historical Sync Complete.')}</p><Crop name="historical" label="Keep Screen On & Sync"/><Help>{L('If it fails, try a shorter date range.','Si falla, intenta con un periodo más corto.')}</Help></>}
-    <Footer close={close} back={step?()=>setStep(step-1):back}><Primary onClick={()=>{if(step<3)setStep(step+1);else{refreshHealthWorkouts();closeThenNav(close,'/history')}}}>{step===3?L('View received workouts','Ver entrenamientos recibidos'):L('Continue','Continuar')}</Primary></Footer>
+    <Footer close={close} back={step?()=>setStep(step-1):back}><Primary onClick={()=>{if(step<3)setStep(step+1);else{refreshHealthWorkouts();closeThenNav(close,'/history')}}}>{step===3?L('View workout history','Ver historial de entrenamientos'):L('Continue','Continuar')}</Primary>{step === 3 && <Button onClick={() => { refreshHealthWorkouts(); closeThenNav(close, '/home') }}>{L('View sleep chart','Ver gráfica de sueño')}</Button>}</Footer>
   </section>
 }
 
 // The host owns the session, API, feature flag and the existing owner guard.
-export default function HealthSyncWizard({close,onConnect,useHealthSync,request}) {
+export default function HealthSyncWizard({close,onConnect,showHistory=false,useHealthSync,request}) {
   const owner=useStore(s=>s.user?.id)
   const [refresh,setRefresh]=useState(0)
   const state=useHealthSync(true,7,1,refresh,true), data=state?.data
   const [draft,setDraft]=useState(null),[initialized,setInitialized]=useState(false)
   const [scopes,setScopes]=useState(DEFAULT_SCOPES),[credential,setCredential]=useState(null)
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[copyResult,setCopyResult]=useState('')
-  const [history,setHistory]=useState(false),[deleteCheck,setDeleteCheck]=useState(false)
+  const [history,setHistory]=useState(showHistory),[deleteCheck,setDeleteCheck]=useState(false)
   const heading=useRef(null), lock=useRef(false), alive=useRef(true)
   const activeOwner=()=>!!owner&&useStore.getState().user?.id===owner
   useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
@@ -109,9 +109,9 @@ export default function HealthSyncWizard({close,onConnect,useHealthSync,request}
   useEffect(()=>{
     if(step!=='verify')return
     const check=()=>{if(document.visibilityState!=='hidden')reload()}
-    check(); document.addEventListener('visibilitychange',check);window.addEventListener('focus',check)
+    check()
     const id=setInterval(check,15000)
-    return()=>{clearInterval(id);document.removeEventListener('visibilitychange',check);window.removeEventListener('focus',check)}
+    return()=>clearInterval(id)
   },[step])
   useEffect(()=>{
     if(step==='verify'&&!state?.error&&received(data,draft?.baseline)){
@@ -146,7 +146,9 @@ export default function HealthSyncWizard({close,onConnect,useHealthSync,request}
     {data?.lastSync!=null&&<p className="vhs-muted">{L('Last upload with records','Última recepción de registros')}: {new Date(data.lastSync).toLocaleString()}</p>}
     {data?.lastData!=null&&<p className="vhs-muted">{L('Latest recorded measurement','Medición más reciente')}: {new Date(data.lastData).toLocaleString()}</p>}
     {data?.connected&&<p className="vhs-muted">{L('The list shows what you allowed in VANT. To check iPhone permissions, open Health → profile → Apps → HealthySync.', 'La lista muestra lo que autorizaste en VANT. Para revisar los permisos del iPhone, abre Salud → perfil → Apps → HealthySync.')}</p>}
-    {data?.connected&&<><StatusRows data={data} scopes={data.scopes||scopes}/><Primary onClick={openHistory}>{L('Import past workouts','Importar entrenamientos anteriores')}</Primary><Button onClick={()=>{reload();refreshHealthWorkouts()}}>{t('Refresh received data')}</Button><Button variant="ghost" onClick={start}>{L('Reconfigure connection','Reconfigurar conexión')}</Button><Help>{L('HealthySync sends data when iOS allows it. To send now, use Sync Last 24 Hours in HealthySync.','HealthySync envía datos cuando iOS lo permite. Para enviar ahora, pulsa Sync Last 24 Hours en HealthySync.')}</Help><Button disabled={busy} onClick={()=>task(async()=>{await request('/disconnect','POST');if(valid()){setCredential(null);update(null);reload()}})}>{t('Disconnect')}</Button></>}
+    {data?.connected&&<><StatusRows data={data} scopes={data.scopes||scopes}/>{data.scopes?.includes('workouts') && !data.workoutCount && <p className="vhs-muted">
+      {L('VANT history also includes sessions logged in the app. To send Apple Health workouts, check that Workouts is selected in HealthySync and import a date range that contains a workout.', 'El historial de VANT también incluye sesiones registradas en la app. Para enviar entrenamientos de Apple Salud, comprueba que Workouts esté activado en HealthySync e importa un periodo en el que hayas entrenado.')}
+    </p>}<Primary onClick={openHistory}>{L('Import past sleep and workouts','Importar sueño y entrenamientos anteriores')}</Primary><Button onClick={()=>{reload();refreshHealthWorkouts()}}>{t('Refresh received data')}</Button><Button variant="ghost" onClick={start}>{L('Reconfigure connection','Reconfigurar conexión')}</Button><Help>{L('HealthySync sends data when iOS allows it. To send now, use Sync Last 24 Hours in HealthySync.','HealthySync envía datos cuando iOS lo permite. Para enviar ahora, pulsa Sync Last 24 Hours en HealthySync.')}</Help><Button disabled={busy} onClick={()=>task(async()=>{await request('/disconnect','POST');if(valid()){setCredential(null);update(null);reload()}})}>{t('Disconnect')}</Button></>}
     {!data?.connected&&<Primary onClick={start}>{L('Connect Apple Health','Conectar Apple Salud')}</Primary>}
     {(data?.connected||data?.disconnected||data?.lastSync)&&<Button variant="ghost" disabled={busy} onClick={()=>setDeleteCheck(v=>!v)}>{t('Delete imported health data')}</Button>}
     {deleteCheck&&<div className="vhs-panel" role="group" aria-label={t('Delete imported health data')}><p>{t('This removes the Apple Health data in VANT and revokes the token.')}</p><Button disabled={busy} onClick={()=>task(async()=>{await request('','DELETE');if(valid()){setDeleteCheck(false);setCredential(null);update({step:'intro',baseline:null,pasted:false});refreshHealthWorkouts();reload()}})}>{t('Delete')}</Button><Button variant="ghost" onClick={()=>setDeleteCheck(false)}>{t('Cancel')}</Button></div>}
