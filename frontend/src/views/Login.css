@@ -1,0 +1,37 @@
+/* The entry screen uses VANT's fixed brand colours, independently of a profile's accent. */
+.vant-auth {
+  --acc: #1fd1c2;
+  --acc-ink: #1fd1c2;
+  --acc-2: #18b3a8;
+  --on-acc: #0e0f12;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: min(100dvh, 900px);
+  padding: calc(32px + var(--sat)) 24px calc(32px + var(--sab));
+  text-align: center;
+}
+.vant-auth__brand { display: flex; flex-direction: column; align-items: center; margin-bottom: 4px; }
+.vant-auth__symbol { width: 72px; height: 72px; border-radius: 17px; }
+.vant-auth__wordmark { margin: 9px 0 0; line-height: 0; }
+.vant-auth__wordmark img { width: 210px; height: 60px; object-fit: cover; }
+.vant-auth__wordmark-light { display: none; }
+.vant-auth__tagline { color: var(--label-2); font-size: var(--fs-subhead); line-height: 1.5; margin: 0 0 32px; }
+.vant-auth .btn { min-height: 50px; border-radius: 14px; }
+.vant-auth .btn.primary { background: #1fd1c2; color: #0e0f12; font-weight: 650; }
+.vant-auth .btn.primary:active { background: #18b3a8; }
+.vant-auth .btn.plain { color: var(--label); background: var(--surface-2); font-weight: 600; }
+.vant-auth .btn.ghost.dim { color: var(--label-2); }
+.vant-auth .btn:focus-visible { outline: 2px solid #1fd1c2; outline-offset: 3px; }
+:root[data-theme="light"] .vant-auth__wordmark-dark { display: none; }
+:root[data-theme="light"] .vant-auth__wordmark-light { display: inline-block; }
+:root[data-theme="light"] .vant-auth { --acc-ink: #087d74; }
+@media (max-height: 700px) {
+  .vant-auth { justify-content: flex-start; min-height: 100dvh; }
+  .vant-auth__symbol { width: 58px; height: 58px; }
+  .vant-auth__tagline { margin-bottom: 22px; }
+}
+.vant-auth .btn.ghost.dim { text-wrap: normal; }
+.vant-auth-form { --acc: #1fd1c2; --acc-ink: #1fd1c2; --acc-2: #18b3a8; --on-acc: #0e0f12; }
+.vant-auth-form .btn.primary { background: #1fd1c2; color: #0e0f12; }
+:root[data-theme="light"] .vant-auth-form { --acc-ink: #087d74; }

@@ -52,6 +52,14 @@ beforeEach(() => { mocks.webauthn = true; mocks.config = null; mocks.sheets.leng
 afterEach(() => { act(() => { mounted.splice(0).forEach(({ root, host }) => { root.unmount(); host.remove() }) }) })
 
 describe('Login with password sign-in', () => {
+  it('presents VANT branding and keeps the sign-in choices available', () => {
+    mocks.config = { password_login: true, allow_guest: true }
+    const page = mount(<Login />)
+    expect(page.querySelector('h1 img[alt="VANT"]')).toBeTruthy()
+    expect(page.querySelector('.vant-auth')).toBeTruthy()
+    expect(buttons(page).slice(0, 3)).toEqual(['Sign in with passkey', 'Sign in with password', 'Create new profile'])
+  })
+
   it('an instance without it looks exactly as before', () => {
     const page = mount(<Login />)
     expect(buttons(page)).not.toContain('Sign in with password')

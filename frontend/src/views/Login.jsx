@@ -6,7 +6,10 @@ import { t } from '../lib/i18n.js'
 import { DEMO, REPO } from '../lib/demo.js'
 import { guestAllowed } from '../lib/guest.js'
 import { useState, useRef, useEffect } from 'react'
-import BrandLogo from '../components/BrandLogo.jsx'
+import vantSymbol from '../assets/vant/vant-symbol-app-icon.svg'
+import vantWordmark from '../assets/vant/vant-wordmark-white.svg'
+import vantWordmarkLight from '../assets/vant/vant-wordmark-obsidian.svg'
+import './Login.css'
 import { Button, Segmented } from '../components/ui.jsx'
 import { askAddDeviceData } from '../sheets.jsx'
 import { passwordOn, PasswordRegisterForm, openPasswordSignIn } from '../components/PasswordAuth.jsx'
@@ -45,13 +48,13 @@ function RegisterSheet({ close }) {
       value={how} onChange={setHow} />
     <div style={{ height: 12 }} />
   </>
-  if (pwOn && how === 'password') return <>
+  if (pwOn && how === 'password') return <section className="vant-auth-form">
     <h3>{t('Create your profile')}</h3>
     {choose}
     <div className="muted small" style={{ marginBottom: 14 }}>{t('Pick a name and a password. You sign in with both.')}</div>
     <PasswordRegisterForm close={close} inviteOnly={inviteOnly} name={name} setName={setName} code={code} setCode={setCode} />
-  </>
-  return <>
+  </section>
+  return <section className="vant-auth-form">
     <h3>{t('Create your profile')}</h3>
     {choose}
     <div className="muted small" style={{ marginBottom: 14 }}>{t('Pick a name, then confirm with {0}. The passkey lives on your device, so no password needed.', bio())}</div>
@@ -64,7 +67,7 @@ function RegisterSheet({ close }) {
     </>}
     <div style={{ height: 12 }} />
     <Button variant="primary" onClick={go}>{t('Create passkey')}</Button>
-  </>
+  </section>
 }
 
 export default function Login() {
@@ -97,15 +100,14 @@ export default function Login() {
     try { const u = await passkeyLogin(); setUser(u, { adopt: true }); await adoptProfile(askAddDeviceData); useUI.getState().toast(t('Welcome back, {0}', u.name)) }
     catch (e) { if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') useUI.getState().toast(passkeyError(e, t('Sign-in failed'))) }
   }
-  const head = <>
-    {/* The official lockup (assets/logo), not an icon from the app's set. */}
-    <h1 style={{ margin: '0 0 10px', display: 'flex', justifyContent: 'center' }}><BrandLogo size={36} /></h1>
-  </>
-  const wrap = { display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '78vh', textAlign: 'center' }
+  const head = <header className="vant-auth__brand">
+    <img className="vant-auth__symbol" src={vantSymbol} alt="" aria-hidden="true" />
+    <h1 className="vant-auth__wordmark"><img className="vant-auth__wordmark-dark" src={vantWordmark} alt="VANT" /><img className="vant-auth__wordmark-light" src={vantWordmarkLight} alt="VANT" /></h1>
+  </header>
 
   // Demo build: no backend to sign in against — the only way in is the local guest profile.
   if (DEMO) return (
-    <div className="narrow" style={wrap}>
+    <div className="narrow vant-auth">
       {head}
       <div className="muted" style={{ marginBottom: 30 }}>{t('Live demo. Everything stays in this browser.')}</div>
       <Button variant="primary" icon="play" onClick={() => setGuest(true)}>{t('Start the demo')}</Button>
@@ -119,9 +121,9 @@ export default function Login() {
   )
 
   if (ssoOnly) return (
-    <div className="narrow" style={wrap}>
+    <div className="narrow vant-auth">
       {head}
-      <div className="muted" style={{ marginBottom: 34 }}>{t('Your workouts. Your weights. Your profile.')}</div>
+      <div className="vant-auth__tagline">{t('Your workouts. Your weights. Your profile.')}</div>
       {ssoNote}
       {ssoButton}
       {canGuest && <Button variant="ghost" className="dim" onClick={() => setGuest(true)}>{t('Continue without account')}</Button>}
@@ -134,9 +136,9 @@ export default function Login() {
   )
 
   return (
-    <div className="narrow" style={wrap}>
+    <div className="narrow vant-auth">
       {head}
-      <div className="muted" style={{ marginBottom: 34 }}>{t('Your workouts. Your weights. Your profile.')}</div>
+      <div className="vant-auth__tagline">{t('Your workouts. Your weights. Your profile.')}</div>
       {ssoNote}
       {ssoButton}
       {webauthnOK() ? <>
