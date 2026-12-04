@@ -62,6 +62,9 @@ describe('Login: Lost access?', () => {
     expect(all.indexOf('Lost access?')).toBe(all.indexOf('Use a code from your other device') + 1)
     act(() => button(page, 'Lost access?').click())
     expect(mocks.sheets).toHaveLength(1)
+    const sheet = mount(mocks.sheets[0](() => {}))
+    expect(sheet.textContent).toContain('your VANT server')
+    expect(sheet.textContent).not.toContain('openGym')
   })
   it('is there on a password-only browser too', () => {
     mocks.webauthn = false

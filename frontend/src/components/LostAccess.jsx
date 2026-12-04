@@ -11,28 +11,28 @@ import { openDeviceLinkRedeem } from './Passkeys.jsx'
 import Icon from './Icon.jsx'
 import { Button } from './ui.jsx'
 
-const STEPS = () => [
+const STEPS = (vant = false) => [
   ['fingerprint', t('Your passkey may be synced'), t('Passkeys kept in iCloud Keychain, Google Password Manager or a password manager are on your other devices too. Try “Sign in with passkey” there.')],
   ['qr', t('Another device still signed in?'), t('On that one, open Settings → Account → Add another device, then enter its code here with “I have a code”.')],
-  ['person', t('Ask your admin'), t('Whoever runs your openGym server can make you a recovery code in the admin dashboard. Enter it with “I have a code”, and this device gets a new passkey.')],
+  ['person', t('Ask your admin'), (vant ? t('Whoever runs your openGym server can make you a recovery code in the admin dashboard. Enter it with “I have a code”, and this device gets a new passkey.').replaceAll('openGym', 'VANT') : t('Whoever runs your openGym server can make you a recovery code in the admin dashboard. Enter it with “I have a code”, and this device gets a new passkey.'))],
   ['wrench', t('Running the server yourself?'), t('Get a recovery code for any profile, the owner’s too, on the server: docker compose exec api node recover.js "Your name"')],
 ]
 
-export function LostAccessSheet({ close }) {
+export function LostAccessSheet({ close, vant = false }) {
   return <>
     <h3>{t('Lost access?')}</h3>
     <div className="muted small" style={{ marginBottom: 14, lineHeight: 1.5 }}>{t('No panic: your training is safe on the server. One of these gets you back in.')}</div>
     <div style={{ display: 'grid', gap: 14, marginBottom: 18 }}>
-      {STEPS().map(([icon, title, body]) => <div key={title} className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
+      {STEPS(vant).map(([icon, title, body]) => <div key={title} className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
         <span style={{ color: 'var(--acc-ink)', fontSize: 'var(--fs-title3)', marginTop: 1 }}><Icon name={icon} /></span>
         <div><div style={{ fontWeight: 600, marginBottom: 2 }}>{title}</div><div className="small muted" style={{ lineHeight: 1.45, overflowWrap: 'anywhere' }}>{body}</div></div>
       </div>)}
     </div>
     {MOBILE
-      ? <div className="small dim" style={{ marginBottom: 14, lineHeight: 1.45 }}>{t('In this app: enter the code on your openGym site in a browser, then pair the app again from Settings → Account there.')}</div>
+      ? <div className="small dim" style={{ marginBottom: 14, lineHeight: 1.45 }}>{(vant ? t('In this app: enter the code on your openGym site in a browser, then pair the app again from Settings → Account there.').replaceAll('openGym', 'VANT') : t('In this app: enter the code on your openGym site in a browser, then pair the app again from Settings → Account there.'))}</div>
       : <><Button variant="primary" icon="qr" onClick={() => { close(); openDeviceLinkRedeem() }}>{t('I have a code')}</Button><div style={{ height: 8 }} /></>}
     <Button variant="ghost" className="dim" onClick={close}>{t('Done')}</Button>
   </>
 }
 
-export const openLostAccess = () => useUI.getState().openSheet(close => <LostAccessSheet close={close} />)
+export const openLostAccess = ({ vant = false } = {}) => useUI.getState().openSheet(close => <LostAccessSheet close={close} vant={vant} />)

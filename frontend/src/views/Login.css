@@ -35,3 +35,15 @@
 .vant-auth-form { --acc: #1fd1c2; --acc-ink: #1fd1c2; --acc-2: #18b3a8; --on-acc: #0e0f12; }
 .vant-auth-form .btn.primary { background: #1fd1c2; color: #0e0f12; }
 :root[data-theme="light"] .vant-auth-form { --acc-ink: #087d74; }
+/* Sheets live outside Login in the modal portal, so they need the same scoped brand tokens. */
+body.vant-auth-active .sheet,
+body.vant-auth-active .center {
+  --acc: #1fd1c2;
+  --acc-ink: #1fd1c2;
+  --acc-2: #18b3a8;
+  --on-acc: #0e0f12;
+  --acc-soft: color-mix(in srgb, #1fd1c2 16%, transparent);
+  --acc-line: color-mix(in srgb, #1fd1c2 38%, transparent);
+}
+:root[data-theme="light"] body.vant-auth-active .sheet,
+:root[data-theme="light"] body.vant-auth-active .center { --acc-ink: #087d74; }

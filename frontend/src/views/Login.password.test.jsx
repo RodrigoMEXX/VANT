@@ -57,6 +57,7 @@ describe('Login with password sign-in', () => {
     const page = mount(<Login />)
     expect(page.querySelector('h1 img[alt="VANT"]')).toBeTruthy()
     expect(page.querySelector('.vant-auth')).toBeTruthy()
+    expect(document.body.classList.contains('vant-auth-active')).toBe(true)
     expect(buttons(page).slice(0, 3)).toEqual(['Sign in with passkey', 'Sign in with password', 'Create new profile'])
   })
 
@@ -66,7 +67,7 @@ describe('Login with password sign-in', () => {
     expect(page.textContent).toContain('Passkeys use your fingerprint. No passwords to remember.')
     mocks.webauthn = false
     const noPasskeys = mount(<Login />)
-    expect(noPasskeys.textContent).toContain("This browser doesn't do passkeys, but you can still use openGym locally on this device.")
+    expect(noPasskeys.textContent).toContain("This browser doesn't do passkeys, but you can still use VANT locally on this device.")
     expect(buttons(noPasskeys)).not.toContain('Sign in with password')
   })
 
