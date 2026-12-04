@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
-import { useHealthSync, useHealthSyncEnabled } from './HealthSync.jsx'
+import { openHealthHistory, useHealthSync, useHealthSyncEnabled } from './HealthSync.jsx'
 import { canStartSupervisedWorkout } from '../lib/supervised.js'
 import Icon from './Icon.jsx'
 import { formOf, isRough } from '../lib/daily-form.js'
@@ -48,10 +48,11 @@ function readinessSummary(state, today, health, enabled) {
     : t('Not enough data to summarize today.')
 }
 
-function SleepHistory({ daily, today }) {
+function SleepHistory({ daily, today, canImport }) {
   const values = new Map(daily.map(row => [row.d, row.sleep]))
   const days = Array.from({ length: 7 }, (_, i) => dayOffset(today, i - 6))
-  const max = Math.max(0, ...days.map(day => values.get(day) || 0))
+  const recorded = days.map(day => values.get(day) || 0)
+  const max = Math.max(0, ...recorded)
   return <figure className="assigned-sleep-chart">
     <figcaption><span>{t('Sleep')}</span><small>{t('Last 7 days')}</small></figcaption>
     {max > 0 ? <div className="assigned-sleep-bars" role="img" aria-label={days.map(day =>
@@ -62,6 +63,8 @@ function SleepHistory({ daily, today }) {
           style={seconds > 0 ? { height: seconds / max * 100 + '%' } : undefined} />
       })}
     </div> : <p className="small muted">{t('No sleep history yet.')}</p>}
+    {canImport && recorded.some(seconds => seconds <= 0) &&
+      <Button variant="ghost" onClick={openHealthHistory}>{t('Import earlier sleep')}</Button>}
   </figure>
 }
 
@@ -87,7 +90,7 @@ function Recovery({ state, today }) {
       <h3>{t('Daily assessment')}</h3>
       <p role="status">{readinessSummary(state, today, health, enabled)}</p>
     </div>
-    <SleepHistory daily={daily} today={today} />
+    <SleepHistory daily={daily} today={today} canImport={health?.data?.connected && health.data.scopes?.includes('recovery')} />
     <dl>{values.map(([key, icon, label, value, note]) => <div key={key} className={'assigned-metric assigned-metric-' + key}>
       <dt><Icon name={icon} />{t(label)}</dt><dd>{value}<small>{note}</small></dd>
     </div>)}</dl>

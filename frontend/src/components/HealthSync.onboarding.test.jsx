@@ -78,3 +78,17 @@ it('skips a browser tab, Android, a guest, and an already connected athlete', as
   await render()
   expect(button('Connect Apple Health')).toBeUndefined()
 })
+
+it('refreshes the recovery history when the athlete returns from HealthySync', async () => {
+  const initial = [{ d: '2026-12-04', sleep: 21600 }]
+  const imported = [{ d: '2026-12-03', sleep: 25200 }, ...initial]
+  mocks.api.mockResolvedValueOnce({ daily: initial }).mockResolvedValueOnce({ daily: imported })
+  function Recovery() {
+    const result = HealthSync.useHealthSync(true, 7)
+    return <div>{result?.data?.daily.length}</div>
+  }
+  await act(async () => root.render(<Recovery />))
+  expect(host.textContent).toBe('1')
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  expect(host.textContent).toBe('2')
+})

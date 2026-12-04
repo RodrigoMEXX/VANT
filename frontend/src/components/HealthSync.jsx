@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { api } from '../lib/api.js'
-import { dayOffset, refreshHealthWorkouts, useHealthWorkouts } from '../lib/use-healthsync-workouts.js'
+import { dayOffset, HEALTHSYNC_UPDATED, refreshHealthWorkouts, useHealthWorkouts } from '../lib/use-healthsync-workouts.js'
 import { healthActivitySources, matchStrengthWorkouts } from '../lib/healthsync-workouts.js'
 import { t } from '../lib/i18n.js'
 import { todayISO, fmtDate, fmtNum, fmtDur, fmtDaysAgo } from '../lib/format.js'
@@ -52,6 +52,19 @@ export function useHealthSyncEnabled() {
 export function useHealthSync(enabled, days = 30, page = 1, refresh = 0, statusOnly = false) {
   const userId = useStore(s => s.user?.id)
   const [result, setResult] = useState(null)
+  const [resume, setResume] = useState(0)
+  useEffect(() => {
+    if (!enabled) return
+    const reload = () => { if (!document.hidden) setResume(value => value + 1) }
+    window.addEventListener('focus', reload)
+    document.addEventListener('visibilitychange', reload)
+    window.addEventListener(HEALTHSYNC_UPDATED, reload)
+    return () => {
+      window.removeEventListener('focus', reload)
+      document.removeEventListener('visibilitychange', reload)
+      window.removeEventListener(HEALTHSYNC_UPDATED, reload)
+    }
+  }, [enabled])
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
@@ -59,7 +72,7 @@ export function useHealthSync(enabled, days = 30, page = 1, refresh = 0, statusO
       .then(data => { if (!controller.signal.aborted) setResult({ userId, data }) })
       .catch(() => { if (!controller.signal.aborted) setResult({ userId, error: true }) })
     return () => controller.abort()
-  }, [enabled, userId, days, page, refresh, statusOnly])
+  }, [enabled, userId, days, page, refresh, statusOnly, resume])
   return enabled && result?.userId === userId ? result : null
 }
 
@@ -74,10 +87,11 @@ function connectionState(data, error) {
   return t('Sync received')
 }
 
-function Connection({ close, onConnect }) {
-  return <HealthSyncWizard close={close} onConnect={onConnect} useHealthSync={useHealthSync} request={request} />
+function Connection({ close, onConnect, showHistory }) {
+  return <HealthSyncWizard close={close} onConnect={onConnect} showHistory={showHistory} useHealthSync={useHealthSync} request={request} />
 }
 
+export const openHealthHistory = () => launch(close => <Connection close={close} showHistory />)
 const openConnection = onConnect => launch(close => <Connection close={close} onConnect={onConnect} />)
 
 export function HealthSyncWelcome() {
