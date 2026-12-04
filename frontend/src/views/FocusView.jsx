@@ -1,3 +1,4 @@
+import { intervalDistance } from '../lib/prescribed-set.js'
 import { TempoTag, tempoGuideSheet } from '../components/Tempo.jsx'
 import { tempoOf, guideReps } from '../lib/tempo.js'
 import { useEffect, useState } from 'react'
@@ -407,6 +408,7 @@ export default function FocusView({
         </>}
         {!isWarmupRow(set) && ['running', 'sprint'].includes(entry.target?.prescriptionKind)
           ? <div className="focus-interval-row">
+              {intervalDistance(set, entry.target, setIdx) && <strong className="interval-distance">{intervalDistance(set, entry.target, setIdx)}</strong>}
               <span>{t('Repetition completed')}</span>
               {entry.target?.trackRepTime && set.done && <RepTimeFields count={set.targetReps} metres={set.m}
                 kind={entry.target.prescriptionKind} checked values={set.repTimes}

@@ -57,6 +57,11 @@ afterEach(() => {
 })
 
 describe('Focus workout view', () => {
+  it('shows the current running interval distance next to the completion control', () => {
+    mount({ id: SQUAT, target: { mode: 'distance', prescriptionKind: 'running', prescribedSets: [{ m: 400 }] }, sets: [{ m: 400, targetReps: 1, done: false }] })
+    expect(container.querySelector('.focus-interval-row .interval-distance')?.textContent).toBe('400 m')
+  })
+
   it('shows the exercise demonstration in the athlete focus view', () => {
     mount({ id: SQUAT, target: { sets: 1, reps: 5 }, sets: [{ w: 20, r: 5, done: false }] })
     expect(container.querySelector('.focus-card .exmedia video')?.getAttribute('src')).toBe('exercise-media/clip/0043.mp4')

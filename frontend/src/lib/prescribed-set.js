@@ -17,3 +17,10 @@ export function completionSetDetails(target, index, unit) {
   return [prescribedSetDetails({ targetReps: r }), w > 0 && `${fmtNum(w)} ${unit}`,
     prescribedSetDetails({ restSec: restSec > 0 ? restSec : undefined })].filter(Boolean).join(' · ')
 }
+
+// The active row keeps the individual interval distance; older sessions can use the plan.
+export function intervalDistance(set, target, index) {
+  const metres = [set?.m, target?.prescribedSets?.[index]?.m, target?.m]
+    .find(value => typeof value === 'number' && Number.isFinite(value) && value > 0)
+  return metres == null ? null : `${fmtNum(metres)} m`
+}

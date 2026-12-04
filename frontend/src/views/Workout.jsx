@@ -26,7 +26,7 @@ import RepTimeFields from '../components/RepTimeFields.jsx'
 import { nameIn, said } from '../lib/a11y-name.js'
 import { api, beacon } from '../lib/api.js'
 import { pyramidRestFor, maxRecordAt, isPyramid, pyramidLabel } from '../lib/pyramid.js'
-import { completionSetDetails, prescribedSetDetails } from '../lib/prescribed-set.js'
+import { completionSetDetails, prescribedSetDetails, intervalDistance } from '../lib/prescribed-set.js'
 import { insertionIndexAfterCurrentUnit, nextUnfinishedUnit, setProgressHighWater, supersetFlowStep, restAfterSet, restOnRecheck, restSecFor, warmupRestSecFor, sideRestFor, ownSetRest, ownExerciseRest, stepUnitIndex, advanceAfterTimedRest, transitionRestFor, restKindAfter } from '../lib/supersetFlow.js'
 import Media from '../components/Media.jsx'
 import WorkoutScrollAnchor from '../components/WorkoutScrollAnchor.jsx'
@@ -955,6 +955,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   const intervalKind = cfg.prescriptionKind
   const intervalRow = (s, i) => {
     const label = t('Repetition completed')
+    const distance = intervalDistance(s, cfg, i)
     const timing = !!cfg.trackRepTime
     const startTiming = () => {
       if (s.done) {
@@ -967,7 +968,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
     return <div ref={el => onSetRowRef?.(i, el)} className={'setrow interval-setrow' + (s.done ? ' done' : '')}
       aria-current={activeSupersetSet === i ? 'step' : undefined}>
       <span className="n" aria-hidden="true">{setNumOf(s, i)}</span>
-      <span className="interval-complete-label">{label}</span>
+      <span className="interval-complete-label">{distance && <strong className="interval-distance">{distance}</strong>}<span>{label}</span></span>
       {timing && s.done && <div className="interval-time-fields"><RepTimeFields count={s.targetReps} metres={s.m}
         kind={intervalKind} checked values={s.repTimes}
         onChange={value => onField(i, 'repTimes', value.length ? value : null)} /></div>}

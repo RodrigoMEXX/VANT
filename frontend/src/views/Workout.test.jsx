@@ -3110,6 +3110,18 @@ describe('workout controls: the more menu and the set menu', () => {
     expect('rpe' in mocks.S.active.entries[0].sets[0]).toBe(false)
   })
 
+  it('shows the prescribed distance in each running interval, even when distances differ', async () => {
+    await mount([exercise('plain-treadmill', [false, false, false], {
+      target: { mode: 'distance', prescriptionKind: 'running', trackRepTime: true, prescribedSets: [{ m: 400 }, { m: 800 }, { m: 200 }] },
+      sets: [{ m: 400, targetReps: 1, done: true }, { m: 800, targetReps: 1, done: false }, { m: 0, targetReps: 1, done: false }],
+    })])
+    const rows = [...container.querySelectorAll('.interval-setrow')]
+    expect(rows).toHaveLength(3)
+    expect(rows[0].textContent).toContain('400 m')
+    expect(rows[1].textContent).toContain('800 m')
+    expect(rows[2].textContent).toContain('200 m')
+  })
+
   it('logs perceived effort separately from the prescribed RPE for a running interval', async () => {
     await mount([exercise('plain-treadmill', [false], {
       target: { mode: 'distance', prescriptionKind: 'running', prescribedSets: [{ m: 800, targetRpe: 8 }] },

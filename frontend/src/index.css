@@ -4770,3 +4770,7 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .interval-time-fields .rep-time-entry{width:auto}
 .interval-time-fields .rep-time-label{display:inline}
 .interval-time-fields .rep-time-save{min-width:40px;padding:4px}
+
+/* Keep the distance legible beside each interval as well as in the plan summary. */
+.interval-complete-label{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;white-space:normal;overflow:visible}
+.interval-distance{color:var(--label);font-size:var(--fs-callout);font-weight:650;white-space:nowrap}
