@@ -101,10 +101,12 @@ export function compileTrainerProgram(raw, { trainer, startDate, initialWeek = 1
         const explicitRounds = stations.find(({ row }) => row.circuitRounds != null)?.row.circuitRounds;
         const rest = stations.find(({ row }) => row.circuitRestSec != null)?.row.circuitRestSec;
         const rounds = explicitRounds ?? Math.max(...stations.map(({ ex }) => ex.prescribedSets.length));
+        const format = stations.find(({ row }) => row.circuitFormat)?.row.circuitFormat;
         circuitNumber++;
         const name = stations.find(({ row }) => row.circuitName)?.row.circuitName || `Circuito ${circuitNumber}`;
         for (const [index, { ex }] of stations.entries()) {
           ex.sgName = name;
+          if (format) ex.circuitFormat = format;
           ex.sgCircuit = { mode: 'circuit', rounds, gap: 0, stationDoses: true };
           if (explicitRounds != null || rest != null) {
             ex.sets = rounds;

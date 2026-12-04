@@ -10,7 +10,7 @@ import { dropGrid } from './plates.js'
 import { backoffStepOf, applyBackoff } from './backoff.js'
 import { dbLoadFor, historyAs, ownedWeightsFor, withMeaning } from './dumbbells.js'
 import { isAssisted } from './exercises.js'
-import { sessionHistory } from './backfill.js'
+import { historyAsOf, sessionHistory } from './backfill.js'
 import { programmeSlot, pctWeight, programmeStatus } from './programmes.js'
 import { isDeloadDay, deloadSets } from './deload-cycle.js'
 import { todayISO } from './format.js'
@@ -345,7 +345,8 @@ function freestyleEntry(st, id, cfg) {
 // into real work must exclude only its own exercises. The merge helper (lib/session-merge.js)
 // stamps `entry.rid`, so the single-routine and combined paths share this builder unchanged; it
 // only reads the routine's id, to start each exercise from that routine's own history (#216).
-export function buildSessionEntries(st, r, { supervised = false } = {}) {
+export function buildSessionEntries(st, r, { supervised = false, date } = {}) {
+  if (date && date !== (st?.active?.d || todayISO())) st = { ...historyAsOf(st, { d: date }), active: { d: date } }
   // The prescription is applied as the session is built, so you walk up to the bar with the
   // right weight already on the screen instead of being told about it afterwards.
   const noProg = r?.excludeFromProgression === true

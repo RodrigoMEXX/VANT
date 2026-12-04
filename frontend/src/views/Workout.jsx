@@ -94,6 +94,7 @@ import { setNoteOf } from '../lib/set-notes.js'
 import { SET_TAGS, setTagOf, setTagName, withSetTag } from '../lib/set-tags.js'
 import { isOn } from '../lib/modules.js'
 import CardioEffortChip from '../components/CardioEffortChip.jsx'
+import { InlineRpeSlider } from '../components/RpeSlider.jsx'
 import { tempoSheet, tempoGuideSheet, TempoTag } from '../components/Tempo.jsx'
 import { tempoOf, normalizeTempo, guideReps } from '../lib/tempo.js'
 import { usesBands, setBandsOf, toggleSetBand } from '../lib/bands.js'
@@ -212,9 +213,9 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   // The set whose form video plays under its row (SetVideo.jsx), by index; one at a time.
   const [videoAt, setVideoAt] = useState(null)
   const [quickRow, setQuickRow] = useState(null)
-  // Rows are keyed by index: one added or removed above would put the player under another set.
+  const [rpeAt, setRpeAt] = useState(null)
   const rowCount = entry?.sets?.length
-  useEffect(() => { setVideoAt(null) }, [rowCount])
+  useEffect(() => { setVideoAt(null); setRpeAt(null) }, [entry?.id, rowCount])
   useEffect(() => { setQuickRow(null) }, [S.active.id, entry.id, rowCount, editing])
   // Drops/bursts mutate the row in place — same card, not a new set with its own long rest.
   // A planned exercise (see the exercise's "Intensifier" config) arrives with these already
@@ -623,6 +624,8 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   const videosOn = isOn(S, 'videos')
   // Settings → Modules → Effort off: no cardio chip either (the set menu keeps its row).
   const effortOn = isOn(S, 'effort')
+  const ratesRpe = row => !isWarmupRow(row) && !isCompletionOnly(cfg) &&
+    (mode !== 'reps' && (row.targetRpe != null || (effortOn && (cardio || row.rpe != null))))
   const filmAt = videosOn ? filmTarget(entry) : -1
   const setTitle = (s, i) => isWarmupRow(s) ? t('Warm-up') : sideTagOf(s) ? t('Set {0} ({1})', setNumOf(s, i), sideTagOf(s)) : t('Set {0}', setNumOf(s, i))
   // A timed per-side hold is one set over two rows; its video sits on the first of them.
@@ -740,6 +743,21 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
       ].filter(Boolean) }],
     })
   }
+  const openRpe = (i, side = null) => setRpeAt(current =>
+    current?.i === i && current.side === side ? null : { i, side })
+  const pickRpe = (i, side, value) => {
+    setRpeAt(null)
+    const row = liveRow(i)
+    if (!row) return
+    if (side) {
+      setSide(i, side, 'rpe', value)
+      if (value != null && row.sides?.[side] && !row.sides[side].done) onToggleSide(i, side)
+    } else {
+      onField(i, 'rpe', value)
+      if (value != null && !row.done) onToggle(i)
+    }
+  }
+
   const openSetMenu = (s, i) => {
     const warm = isWarmupRow(s)
     const sideTag = sideTagOf(s)
@@ -765,7 +783,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
           // Cardio's effort lives here, not in a column (the third one is the incline): RPE only,
           // whatever the profile logs, since reps in reserve mean nothing on a treadmill. Stored as
           // `rpe` on the set, which the fatigue model already reads (recovery.js via rirOf).
-          !warm && cardio && { icon: 'gauge', label: t('How hard it felt'), sub: s.rpe != null ? t(EFFORT.rpe.hd) + ' ' + fmtNum(s.rpe) : t('Not rated yet'), onClick: () => effortPickerSheet('rpe', s.rpe ?? null, nv => onField(i, 'rpe', nv), { cardio: true }) },
+          !warm && cardio && { icon: 'gauge', label: t('How hard it felt'), sub: s.rpe != null ? t(EFFORT.rpe.hd) + ' ' + fmtNum(s.rpe) : t('Not rated yet'), onClick: () => openRpe(i) },
           !restricted && !warm && mode === 'reps' && !isRestPauseSet(s) && { icon: 'arrowDown', label: t('Drop set'), sub: t('+ Drop'), onClick: () => addDropRow(i) },
           !restricted && !warm && mode === 'reps' && !isDropSet(s) && (isClusterSet(s)
             ? { icon: 'bolt', label: t('One more mini-set'), sub: t('+ Mini-set'), onClick: () => addBurstRow(i) }
@@ -821,8 +839,10 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
     const open = () => {
       if (col.eff === 'rir' && !editing && !isSideSet(s) && !isWarmupRow(s)) {
         setQuickRow(quickRow?.index === i ? null : { index: i, workout: S.active.id, entry: entry.id, count: entry.sets.length })
-      } else effortPickerSheet(col.eff, v, nv => recordEffort(i, col.f, nv))
+      } else if (col.eff === 'rpe') openRpe(i)
+      else effortPickerSheet(col.eff, v, nv => recordEffort(i, col.f, nv))
     }
+
     if (v == null) return (
       <button className="effcell is-empty" aria-label={inSet(s, i, col.hd)} onClick={open}>{col.hd}</button>
     )
@@ -861,7 +881,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
     const v = sd[col.f] ?? null
     const rir = col.eff === 'rpe' ? (v == null ? null : 10 - v) : v
     const color = effortColor(rir)
-    const open = () => effortPickerSheet(col.eff, v, nv => {
+    const open = () => col.eff === 'rpe' ? openRpe(i, side) : effortPickerSheet(col.eff, v, nv => {
       setSide(i, side, col.f, nv)
       const fresh = useStore.getState().S.active?.entries[entryIdx]?.sets[i]?.sides?.[side]
       if (nv != null && fresh && !fresh.done) onToggleSide(i, side)
@@ -1132,9 +1152,12 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
 
           {/* Cardio's "how hard it felt", on the row instead of only in the set menu (Q5). Its own
               line under the inputs, so a narrow phone keeps all three columns. */}
-          {!pairTail && cardio && effortOn && !isWarmupRow(s) && <div className="cardio-eff-line">
-            <CardioEffortChip value={s.rpe ?? null} onOpen={() => effortPickerSheet('rpe', s.rpe ?? null, nv => onField(i, 'rpe', nv), { cardio: true })} />
+          {!pairTail && ratesRpe(s) && <div className="cardio-eff-line">
+            <CardioEffortChip value={s.rpe ?? null} onOpen={() => openRpe(i)} />
           </div>}
+          {rpeAt?.i === i && <InlineRpeSlider key={rpeAt.side || 'set'}
+            value={(rpeAt.side ? s.sides?.[rpeAt.side]?.rpe : s.rpe) ?? null}
+            onCommit={value => pickRpe(i, rpeAt.side, value)} onClose={() => setRpeAt(null)} />}
           {swipeHint && swipeHint.i === i && swipeOn && <div className="swhint">
             <button type="button" onClick={() => setUI({ swipeHint: null })}>
               <Icon name="swap" /><span>{t('Psst: swipe a set. Left deletes, right copies.')}</span><Icon name="xmark" />
@@ -1405,17 +1428,21 @@ function ActiveWorkout() {
   const collapseOn = listMode && !!(A.collapseCompleted ?? S.collapseCompleted)
   // Cards and Focus: Prev, Next and the swipe jump over finished exercises (#523).
   const skipDone = !listMode && S.skipCompleted === true
-  // A routine that is one circuit and nothing else (Plan → routine → Routine type) opens on its
-  // player, ready to start: that is the whole point of it. Once per workout, and only before any set.
+  // Open each circuit when it first becomes the current unit. Closing the player exposes the
+  // expanded workout and does not open it again until another circuit is selected.
   useEffect(() => {
     const live = useStore.getState().S.active
-    if (!live || live.editingWorkoutId || live.backfill || circuitAutoOpened.has(live.id)) return
-    const us = supersetUnits(live.entries || [])
-    if (us.length !== 1 || !circuitOf(live.entries, us[0], { onTarget: true })) return
-    if (live.entries.some(e => e.sets?.some(x => x.done))) return
-    circuitAutoOpened.add(live.id)
-    if (!useCircuit.getState().run) useCircuit.getState().openAt(us[0][0])
-  }, [A.id])
+    if (!live || live.editingWorkoutId || live.backfill) return
+    const current = unitOf(supersetUnits(live.entries || []), live.cur || 0)
+    if (!current?.length || !circuitOf(live.entries, current, { onTarget: true })) return
+    const key = `${live.id}:${current.join('-')}`
+    if (circuitAutoOpened.has(key)) return
+    const running = useCircuit.getState().run
+    if (running && !running.ended && (running.wid !== live.id || running.sg !== live.entries[current[0]]?.sg)) return
+    if (!running && current.every(idx => live.entries[idx]?.sets?.every(set => set.done))) return
+    circuitAutoOpened.add(key)
+    useCircuit.getState().openAt(current[0])
+  }, [A.id, cur])
   // Cards and Focus: when the rest after a timed exercise's last set runs out, the next exercise
   // comes up on its own (#532, lib/supersetFlow.js advanceAfterTimedRest), and after any exercise
   // with Settings → Workout → "Next exercise when the rest ends" on (#1017). Once per rest.

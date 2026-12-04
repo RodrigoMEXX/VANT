@@ -102,6 +102,18 @@ describe('the preview (#976)', () => {
     expect(started).toEqual([])
   })
 
+  it('keeps the cardio start duration out of the preview when the dose has only speed', () => {
+    act(() => useStore.getState().update(s => {
+      s.routines.push({ id: 'cardio', name: 'Cardio', ex: [{
+        id: '2197', mode: 'cardio', prescribedSets: [{ speed: 10 }],
+      }] })
+    }))
+    previewSheet(['cardio']); renderTop()
+    expect(host.querySelector('.preview-list li').textContent).toContain('Duration unknown')
+    expect(host.querySelector('.preview-list li').textContent).not.toContain('20 min')
+    expect(host.querySelector('.workout-effort')).toBeNull()
+  })
+
   it('can swap to another workout from the preview', () => {
     previewSheet(['pull']); renderTop()
     click('Choose a different workout')

@@ -11,7 +11,7 @@ import { create } from 'zustand'
 import { useStore } from './useStore.js'
 import { useUI } from './useUI.js'
 import {
-  startRun, tickRun, doneStep, skipStep, pauseRun, resumeRun, stopRun, runStep, stepEndsAt, leftOf,
+  startRun, tickRun, doneStep, doneRound, skipStep, pauseRun, resumeRun, stopRun, runStep, stepEndsAt, leftOf,
   logStation, trimUnlogged, runResult, circuitOf, stationsOf, lockCues, programAdvance, stationNow,
 } from '../lib/circuit.js'
 import { cueWords } from '../lib/circuit-copy.js'
@@ -138,7 +138,7 @@ export const useCircuit = create((set, get) => ({
     useUI.getState().stopWork?.()
     useUI.getState().stopCountIn?.()
     const stations = stationsOf(A.entries, g.unit, cfg => modeOf(cfg))
-    const run = startRun({ wid: A.id ?? null, sg: g.sg, unit: g.unit, cfg: g.cfg, stations, roundRest: g.roundRest }, Date.now())
+    const run = { ...startRun({ wid: A.id ?? null, sg: g.sg, unit: g.unit, cfg: g.cfg, stations, roundRest: g.roundRest }, Date.now()), simple: true, format: A.entries[g.unit[0]]?.target?.circuitFormat }
     set({ run, open: true, ask: null, result: null, pending: null })
     save(run)
     bookLock(run)
@@ -160,7 +160,7 @@ export const useCircuit = create((set, get) => ({
         // The station the clock caught you in: its reps are asked for before the result is kept.
         const p = run.partial
         const station = p && run.stations[p.m]
-        if (station?.mode === 'reps' && !isCompletionOnly(station) && (run.cfg.mode === 'amrap' || end.reason === 'stopped')) set({ ask: { m: p.m } })
+        if (station?.mode === 'reps' && !isCompletionOnly(station) && (run.cfg.mode === 'amrap' || (!run.simple && end.reason === 'stopped'))) set({ ask: { m: p.m } })
         else get().finish()
       }
     }
@@ -191,11 +191,30 @@ export const useCircuit = create((set, get) => ({
   },
 
   done() { const run = get().run; if (run) { unlock(sound()); get().apply(doneStep(run, Date.now())) } },
+  completeRound() {
+    const outcome = doneRound(get().run, Date.now())
+    const lastStep = outcome.events.findLast(event => event.type === 'step')
+    get().apply({ ...outcome, events: outcome.events.filter(event => event.type !== 'step' || event === lastStep) })
+  },
+  setLoad(m, w, stepIndex) {
+    const run = get().run
+    if (!run || run.ended || (stepIndex != null && run.i !== stepIndex) || runStep(run)?.m !== m || runStep(run)?.k !== 'work') return
+    const loads = { ...run.loads }
+    if (w == null) delete loads[m]
+    else if (Number.isFinite(w) && w >= 0) loads[m] = w
+    else return
+    const next = { ...run, loads }
+    set({ run: next }); save(next)
+  },
   skip() { const run = get().run; if (run) get().apply(skipStep(run, Date.now())) },
   pause() {
     const run = get().run
     if (!run || run.paused != null || run.ended) return
-    const next = pauseRun(run, Date.now())
+    const now = Date.now()
+    get().apply(tickRun(run, now), now)
+    const current = get().run
+    if (!current || current.ended) return
+    const next = pauseRun(current, now)
     set({ run: next }); save(next)
     if (MOBILE) disarmRestAlert()
   },
@@ -209,11 +228,11 @@ export const useCircuit = create((set, get) => ({
   },
   stop() { const run = get().run; if (run && !run.ended) get().apply(stopRun(run, Date.now())) },
 
-  /** Reps or weight changed on the player, for this station's rounds from now on. */
-  adjust(m, patch) {
+  /** Record an exception for the station and round shown on the player. */
+  adjust(m, patch, stepIndex) {
     const run = get().run
-    if (!run || isCompletionOnly(run.stations[m])) return
-    const key = run.cfg.stationDoses ? `${m}:${runStep(run)?.r ?? 0}` : m
+    if (!run || run.ended || (stepIndex != null && run.i !== stepIndex) || isCompletionOnly(run.stations[m])) return
+    const key = (run.simple || run.cfg.stationDoses) ? `${m}:${runStep(run)?.r ?? 0}` : m
     const next = { ...run, adj: { ...run.adj, [key]: { ...(run.adj?.[key] || {}), ...patch } } }
     if (patch.reps != null) next.adj[key].reps = Math.max(0, Math.min(999, Math.round(patch.reps)))
     if (patch.w != null) next.adj[key].w = Math.max(0, Math.round(patch.w * 100) / 100)
@@ -232,8 +251,8 @@ export const useCircuit = create((set, get) => ({
       const A = s.active
       if (!A || (run.wid != null && A.id !== run.wid)) return
       if (ask && partialReps > 0) {
-        const st = run.stations[ask.m]
-        if (st) logStation(A.entries, st, run.partial.r, { reps: partialReps, w: stationNow(run, ask.m)?.w ?? st.w, sec: 0, at: run.endedAt })
+        const st = stationNow(run, ask.m, run.partial.r)
+        if (st) logStation(A.entries, st, run.partial.r, { reps: partialReps, w: st.w, sec: 0, at: run.endedAt })
       }
       trimUnlogged(A.entries, run.unit)
       // The run/walk ladder moves up after its finished sessions, in the routine it came from,

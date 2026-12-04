@@ -1,3 +1,5 @@
+import { CIRCUIT_FORMATS } from '../../../../api/trainers/circuit-formats.js'
+import { t } from '../../lib/i18n.js'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { uid } from '../../lib/format.js'
 import { exercisePicker } from '../../sheets.jsx'
@@ -52,7 +54,7 @@ const withoutOrphanGroups = rows => {
   })
 }
 
-const ungroup = ({ group: _group, groupKind: _kind, circuitRounds, circuitRestSec, circuitRestUnit, circuitName, ...row }) => row
+const ungroup = ({ group: _group, groupKind: _kind, circuitRounds, circuitRestSec, circuitRestUnit, circuitName, circuitFormat, ...row }) => row
 
 export function cloneExerciseSelection(rows, selectedIds, makeId = () => uid()) {
   const selected = selectedIds instanceof Set ? selectedIds : new Set(selectedIds || [])
@@ -112,7 +114,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     circuit.last = index
     circuit.count++
     circuit.rounds = Math.max(circuit.rounds, row.variableSets?.length || row.sets || 1)
-    for (const key of ['circuitRounds', 'circuitName', 'circuitRestSec', 'circuitRestUnit']) {
+    for (const key of ['circuitRounds', 'circuitName', 'circuitRestSec', 'circuitRestUnit', 'circuitFormat']) {
       if (circuit[key] == null && row[key] != null) circuit[key] = row[key]
     }
     if (row.id === variableRowId) circuit.variableRow = row
@@ -434,7 +436,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
                       toggleSelected(row.id)
                     }}>{selected.has(row.id) ? '✓' : ''}</button>
                   {circuit ? <button type="button" className="tr-group-badge tr-circuit-badge" title={circuitLabel}
-                    aria-expanded={openCircuit === row.group} onClick={() => toggleCircuit(row.group)}>{groupLabels.get(row.id) || 'Circuito'}</button>
+                    aria-expanded={openCircuit === row.group} onClick={() => toggleCircuit(row.group)}>{groupLabels.get(row.id) || 'Circuito'}{circuit.circuitFormat && ' · ' + t(CIRCUIT_FORMATS[circuit.circuitFormat])}</button>
                     : groupLabels.has(row.id) && <span className="tr-group-badge">{groupLabels.get(row.id)}</span>}
                   {hasVariables && <button type="button" className="tr-variable-link" aria-label={`Series variables · ${row.name}`}
                     aria-expanded={variableRowId === row.id} onClick={() => toggleVariable(row.id)}>SV</button>}
@@ -509,6 +511,12 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
               <td colSpan={shownFields.length + 3} className="tr-circuit-detail">
                 <label>Nombre del circuito <input value={circuit.circuitName || ''} placeholder={groupLabels.get(row.id)} maxLength={80}
                   onInput={event => updateCircuit(row.group, { circuitName: event.target.value })} /></label>
+                <label>Formato del circuito
+                  <select aria-label="Formato del circuito" value={circuit.circuitFormat || ''} onChange={event => updateCircuit(row.group, { circuitFormat: event.target.value || undefined })}>
+                    <option value="">Sin formato</option>
+                    {Object.entries(CIRCUIT_FORMATS).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
+                  </select>
+                </label>
                 <div><span>Descanso entre vueltas</span><UnitValueInput mode="time" field="circuitRestSec" value={circuit.circuitRestSec}
                   unit={circuit.circuitRestUnit || 's'} label="Descanso entre vueltas"
                   onCommit={(circuitRestSec, circuitRestUnit) => updateCircuit(row.group, { circuitRestSec: Math.min(3600, Math.round(circuitRestSec ?? 0)), circuitRestUnit })}

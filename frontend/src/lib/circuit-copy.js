@@ -48,6 +48,12 @@ export function resultLine(res) {
   return `${tn('{0} round', '{0} rounds', res.rounds)} · ${fmtClock(res.sec)}`
 }
 
+export function unconfirmedLine(result) {
+  return result?.unconfirmed > 0
+    ? tn('{0} station advanced without confirmation', '{0} stations advanced without confirmation', result.unconfirmed)
+    : ''
+}
+
 /** Today against last time (lib/circuit.js compareResult), or ''. */
 export function compareLine(cmp) {
   if (!cmp) return ''

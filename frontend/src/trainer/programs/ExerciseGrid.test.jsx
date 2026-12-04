@@ -160,3 +160,19 @@ it('the coach can approve a catalogue alternative without changing the prescribe
 
   expect(onChange).toHaveBeenCalledWith([{ ...row, approvedAlternatives: [exercise.id] }])
 })
+
+it('edits the format from the circuit badge and applies it only to that circuit', () => {
+  const first = { id: 'run', name: 'Run', kind: 'running', group: 'c1', groupKind: 'circuit' }
+  const second = { id: 'ski', name: 'SkiErg', kind: 'distance', group: 'c1', groupKind: 'circuit' }
+  const single = { id: 'squat', name: 'Squat', kind: 'strength' }
+  const onChange = vi.fn()
+  const host = render({ exercises: [first, second, single], onChange })
+  act(() => host.querySelector('.tr-circuit-badge').click())
+  const select = host.querySelector('select[aria-label="Formato del circuito"]')
+  expect(select).not.toBeNull()
+  act(() => {
+    select.value = 'tabata'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  expect(onChange.mock.calls.at(-1)[0].map(row => row.circuitFormat)).toEqual(['tabata', 'tabata', undefined])
+})

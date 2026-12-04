@@ -127,7 +127,7 @@ describe('the effort picker commits once', () => {
   })
 })
 
-// Cardio (Discord thehypetrainhobo): the same bands in RPE, worded for a run, not for reps left.
+// Cardio uses the overall-exertion RPE slider. The RIR picker keeps its reps-left wording.
 describe('the effort picker for cardio', () => {
   it('talks about how it felt and logs RPE', () => {
     const onPick = vi.fn()
@@ -139,13 +139,16 @@ describe('the effort picker for cardio', () => {
     mounted.push(root)
     act(() => root.render(sheet.render(() => {})))
     expect(host.textContent).toContain('How hard did that feel?')
-    expect(host.textContent).toContain('All out, nothing left')
-    expect(host.textContent).toContain('Easy, you could chat the whole way')
+    expect(host.textContent).toContain('Borg')
     expect(host.textContent).not.toContain('reps')
-    const rows = presetRows(host)
-    expect(rows[0].textContent).toContain('10')
-    tap(rows.at(-1))
-    expect(onPick).toHaveBeenCalledWith(6)
+    const slider = host.querySelector('[role="slider"]')
+    expect(slider.getAttribute('aria-valuemin')).toBe('0')
+    expect(slider.getAttribute('aria-valuemax')).toBe('10')
+    act(() => slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })))
+    expect(slider.getAttribute('aria-valuenow')).toBe('0.5')
+    expect(onPick).not.toHaveBeenCalled()
+    tap(buttonSaying(host, 'Done'))
+    expect(onPick).toHaveBeenCalledExactlyOnceWith(0.5)
   })
 
   it('a lift keeps its reps-left wording', () => {

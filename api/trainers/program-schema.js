@@ -1,3 +1,4 @@
+import { CIRCUIT_FORMATS } from './circuit-formats.js';
 import { OpError } from './ops.js';
 
 export const MAX_PROGRAM_WEEKS = 16;
@@ -133,6 +134,7 @@ function cleanExercise(raw) {
     if (rounds != null) out.circuitRounds = rounds;
     if (rest != null) out.circuitRestSec = rest;
     if (name) out.circuitName = name;
+    if (typeof raw.circuitFormat === 'string' && Object.hasOwn(CIRCUIT_FORMATS, raw.circuitFormat)) out.circuitFormat = raw.circuitFormat;
   }
   if (raw.variableBlocks != null) {
     if (!Array.isArray(raw.variableBlocks) || !raw.variableBlocks.length || raw.variableBlocks.length > 20 || !raw.variableBlocks.every(isMap)) {

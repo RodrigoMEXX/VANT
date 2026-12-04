@@ -7,11 +7,12 @@ import { useStore } from '../store/useStore.js'
 import { useCircuit } from '../store/useCircuit.js'
 import { t, tn } from '../lib/i18n.js'
 import RepTimeFields from './RepTimeFields.jsx'
+import RpeSlider from './RpeSlider.jsx'
 import { EXIDX } from '../lib/exercises.js'
 import { exerciseNameText, fmtNum } from '../lib/format.js'
-import { viewRow, exUnitOf } from '../lib/ex-unit.js'
-import { runStep, stepEndsAt, leftOf, nextWorkAfter, stationNow, stationSuggestions, compareResult, previousResult, plannedLength, stepAt, cleanCircuit, nextProgram } from '../lib/circuit.js'
-import { circuitLine, roundLabel, resultLine, compareLine, fmtClock } from '../lib/circuit-copy.js'
+import { viewRow, storedRow, exUnitOf } from '../lib/ex-unit.js'
+import { runStep, stepEndsAt, leftOf, elapsedOf, nextWorkAfter, stationNow, stationSuggestions, compareResult, previousResult, plannedLength, stepAt, cleanCircuit, nextProgram } from '../lib/circuit.js'
+import { circuitLine, roundLabel, resultLine, compareLine, fmtClock, unconfirmedLine } from '../lib/circuit-copy.js'
 import { useWakeLock } from '../lib/wakelock.js'
 import { setOverlayBack } from '../lib/back.js'
 import { circuitUnitAt } from '../store/useCircuit.js'
@@ -21,7 +22,7 @@ import { isCompletionOnly } from '../lib/workout-model.js'
 import { prescribedSetDetails } from '../lib/prescribed-set.js'
 import Media, { Thumb } from './Media.jsx'
 import Icon from './Icon.jsx'
-import { Button } from './ui.jsx'
+import { Button, NumberField } from './ui.jsx'
 
 const nameOf = id => (EXIDX[id] ? exerciseNameText(EXIDX[id]) : String(id ?? ''))
 
@@ -67,6 +68,25 @@ function VoiceToggle() {
   </button>
 }
 
+function RoundSummary({ S, stations, run, step }) {
+  const active = step?.k === 'work' && !(step.emom && run?.split) ? step.m : null
+  return <section className="cp-round-summary" aria-label={t('Round overview')}>
+    <ol>{stations.map((station, index) => {
+      const dose = run ? stationNow(run, index, step?.r ?? 0) : { ...station, ...station.doses?.[0] }
+      const quantity = dose.m > 0 ? fmtMetres(dose.m)
+        : dose.sec > 0 && ['time', 'cardio'].includes(station.mode) ? fmtClock(dose.sec)
+          : dose.reps > 0 ? tn('{0} rep', '{0} reps', dose.reps) : ''
+      const load = dose.w > 0 ? `${fmtNum(viewRow(S, station.id, { w: dose.w }, S?.active).w)} ${exUnitOf(S, station.id, S?.active)}` : ''
+      const rest = dose.restSec > 0 ? t('{0} rest', `${fmtNum(dose.restSec)} s`) : ''
+      const name = nameOf(station.id).replace(/\s*\([^()]*\)\s*$/, '')
+      return <li key={index} className={index === active ? 'is-current' : undefined}
+        aria-current={index === active ? 'step' : undefined}>
+        {[quantity, name, load && `(${load})`, rest].filter(Boolean).join(' · ')}
+      </li>
+    })}</ol>
+  </section>
+}
+
 function Ready({ S, close }) {
   const pending = useCircuit(s => s.pending)
   const A = S.active
@@ -82,6 +102,8 @@ function Ready({ S, close }) {
       <span className="cp-top-t">{circuitLine(g.cfg)}</span>
       <VoiceToggle />
     </div>
+    <RoundSummary S={S} stations={stations} />
+    <button type="button" className="cp-expanded" onClick={close}>{t('Expanded view')}</button>
     <h2 className="cp-ready-h">{t('Ready when you are')}</h2>
     {len != null && <p className="cp-ready-s">{t('{0} on the clock, get ready included', fmtClock(len + 10))}</p>}
     {last && <p className="cp-ready-s">{t('Last time: {0}', resultLine(last))}</p>}
@@ -108,6 +130,7 @@ function Ask({ S, run, m }) {
       <button type="button" className="cp-round-btn" aria-label={t('More reps')} onClick={() => setReps(r => Math.min(999, r + 1))}><Icon name="plus" /></button>
     </div>
     <Button variant="primary" onClick={() => useCircuit.getState().finish(reps)}>{t('Save')}</Button>
+    <Button variant="ghost" onClick={() => useCircuit.getState().finish()}>{t('Finish without partial reps')}</Button>
   </div>
 }
 
@@ -145,6 +168,7 @@ function Result({ S, run, result, close }) {
     <div className="cp-result-ico" aria-hidden="true"><Icon name="checkCircle" /></div>
     <h2 className="cp-ready-h">{result.ended === 'stopped' ? t('Stopped. What you did is saved.') : t('Done and dusted')}</h2>
     <div className="cp-score">{resultLine(result)}</div>
+    {result.unconfirmed > 0 && <p className="cp-ready-s">{unconfirmedLine(result)}</p>}
     {cmp && <p className="cp-ready-s">{cmp}</p>}
     {nextLevel && <p className="cp-ready-s cp-level-up" data-level-up={nextLevel}><Icon name="figureRun" /> {t('Level {0} next time', nextLevel)}</p>}
     {result.roundTimes.length > 1 && <ol className="cp-rounds">{result.roundTimes.map((s, r) => <li key={r}>
@@ -162,6 +186,7 @@ function Result({ S, run, result, close }) {
 
 function Running({ S, run, close }) {
   const now = useNow(run.paused == null && !run.ended)
+  const [detailsStep, setDetailsStep] = useState(null)
   const step = runStep(run)
   const c = useCircuit.getState()
   if (!step) return null
@@ -180,6 +205,7 @@ function Running({ S, run, close }) {
   const focus = ahead ? upNext || step : step
   const focusSt = stationNow(run, focus.m, focus.r)
   const ex = EXIDX[focusSt?.id]
+  const detailsOpen = !ahead && detailsStep === run.i
   const after = ahead ? (upNext ? nextWorkAfter(run.cfg, run.stations, stepIndexOf(run, upNext)) : null) : upNext
   const total = step.sec
   const frac = end != null && total ? (end - (run.paused ?? now)) / (total * 1000) : run.capEndsAt ? (run.capEndsAt - (run.paused ?? now)) / (run.cfg.cap * 1000) : null
@@ -187,15 +213,25 @@ function Running({ S, run, close }) {
   // An AMRAP's open station shows the cap, which is the clock that matters; a circuit's open
   // station counts up, so you see how long you have been at it.
   const capLeft = run.capEndsAt ? leftOf({ ...run, i: -1 }, now) : null
-  const clock = end != null ? fmtClock(left) : capLeft != null ? fmtClock(capLeft) : fmtClock(Math.floor(((run.paused ?? now) - run.at) / 1000))
+  const clock = run.format === 'for_time' && phase !== 'prep' ? fmtClock(elapsedOf(run, now))
+    : end != null ? fmtClock(left) : capLeft != null ? fmtClock(capLeft) : fmtClock(elapsedOf(run, now))
+  const adjust = patch => c.adjust(step.m, patch, run.i)
   const repsStation = !ahead && step.k === 'work' && base?.mode === 'reps' && !isCompletionOnly(base)
-  const doneLabel = step.k === 'work' ? (emomDone ? t('Next now') : t('Done')) : t('Go now')
+  const roundAction = run.cfg.mode === 'amrap' && !run.stations.some(station => station.mode === 'time') && !ahead
+  const canLoad = !ahead && !isCompletionOnly(st) && ['reps', 'distance', 'time'].includes(st.mode) && st.prescriptionKind !== 'running'
+  const canRateRpe = !ahead && !isCompletionOnly(st) &&
+    (st.targetRpe != null || st.rpe != null || (st.prescriptionKind === 'strength' && effortField === 'rpe'))
+  const canRateRir = !ahead && st.prescriptionKind === 'strength' && effortField === 'rir'
+  const canAdjust = !ahead && (repsStation || canLoad || st.trackRepTime || canRateRpe || canRateRir)
+  const doneLabel = roundAction ? t('Complete round') : step.k === 'work' ? (emomDone ? t('Wait for next interval') : t('Done')) : t('Go now')
   return <div className={'cp-body cp-run is-' + phase}>
     <div className="cp-top">
       <button type="button" className="iconbtn" aria-label={t('Close')} onClick={close}><Icon name="chevronDown" /></button>
       <span className="cp-top-t">{roundLabel(run.cfg, step.k === 'work' ? step : focus.k === 'work' ? focus : step, run.stations.length)}</span>
       <VoiceToggle />
     </div>
+    <RoundSummary S={S} stations={run.stations} run={run} step={step} />
+    <button type="button" className="cp-expanded" onClick={close}>{t('Expanded view')}</button>
     <div className="cp-clock" role="timer" aria-live="off">
       <Ring frac={frac} phase={phase} />
       <div className="cp-clock-in">
@@ -209,34 +245,56 @@ function Running({ S, run, close }) {
     <section className="cp-station" aria-current={!showRest && run.stations.length > 1 ? 'step' : undefined}
       aria-label={showRest ? t('Up next') : nameOf(focusSt?.id)}>
       {showRest && <span className="cp-kicker">{t('Up next')}</span>}
-      {ex && <div className="cp-media"><Media ex={ex} compact /></div>}
-      <h2 className="cp-name">{nameOf(focusSt?.id)}</h2>
-      {repsStation ? <div className="cp-reps">
-        <button type="button" className="cp-round-btn" aria-label={t('Fewer reps')} onClick={() => c.adjust(step.m, { reps: (st.reps || 0) - 1 })}><Icon name="minus" /></button>
-        <span className="cp-target">{targetLine(S, base, st)}</span>
-        <button type="button" className="cp-round-btn" aria-label={t('More reps')} onClick={() => c.adjust(step.m, { reps: (st.reps || 0) + 1 })}><Icon name="plus" /></button>
-      </div> : <span className="cp-target">{focus.k === 'work' && focus.sec != null && focusSt?.mode !== 'reps' && !focusSt?.doses ? fmtClock(focus.sec) : targetLine(S, run.stations[focus.m], focusSt)}</span>}
-      {step.k === 'work' && st?.trackRepTime && <RepTimeFields count={st.targetReps} metres={st.m}
-        checked kind={st.prescriptionKind} values={st.repTimes} onChange={repTimes => c.adjust(step.m, { repTimes })} />}
-      {step.k === 'work' && st?.prescriptionKind === 'strength' && <label className="rep-time-fields">{effortField.toUpperCase()}
-        <input type="number" inputMode="decimal" min={effortField === 'rpe' ? 1 : 0} max="10" step={effortField === 'rpe' ? 0.5 : 1}
-          aria-label={effortField.toUpperCase()} value={st[effortField] ?? ''}
-          onChange={event => {
-            const value = event.target.valueAsNumber
-            const rating = effortField === 'rpe' ? Math.max(1, Math.round(value * 2) / 2) : Math.max(0, Math.round(value))
-            c.adjust(step.m, { [effortField]: Number.isFinite(value) ? Math.min(10, rating) : null })
-          }} />
-      </label>}
+      {roundAction && !detailsOpen ? <ol className="cp-amrap-stations">
+        {run.stations.map((station, m) => <li key={m}>
+          <strong>{nameOf(station.id)}</strong>
+          <span>{targetLine(S, station, stationNow(run, m, step.r))}</span>
+        </li>)}
+      </ol> : <>
+        {ex && <div className="cp-media"><Media ex={ex} compact /></div>}
+        <h2 className="cp-name">{nameOf(focusSt?.id)}</h2>
+        <span className="cp-target">{focus.k === 'work' && focus.sec != null && focusSt?.mode !== 'reps' && !focusSt?.doses ? fmtClock(focus.sec) : targetLine(S, run.stations[focus.m], focusSt)}</span>
+      </>}
+      {canAdjust && <button type="button" className="cp-stop" aria-expanded={detailsOpen}
+        onClick={() => setDetailsStep(detailsOpen ? null : run.i)}>{t(detailsOpen ? 'Hide details' : 'Adjust or record')}</button>}
+      {detailsOpen && <div className="cp-adjust">
+        {repsStation && <div className="cp-reps">
+          <button type="button" className="cp-round-btn" aria-label={t('Fewer reps')} onClick={() => adjust({ reps: (st.reps || 0) - 1 })}><Icon name="minus" /></button>
+          <span>{tn('{0} rep', '{0} reps', st.reps || 0)}</span>
+          <button type="button" className="cp-round-btn" aria-label={t('More reps')} onClick={() => adjust({ reps: (st.reps || 0) + 1 })}><Icon name="plus" /></button>
+        </div>}
+        {canLoad && <label className="rep-time-fields">
+          <span>{t('Load for this station ({0})', exUnitOf(S, st.id, S.active))}</span>
+          <NumberField nullable decimal value={viewRow(S, st.id, { w: st.w }, S.active).w ?? ''}
+            onChange={value => c.setLoad(step.m, value == null ? null : storedRow(S, st.id, { w: value }, { w: st.w }, S.active).w, run.i)} />
+        </label>}
+        {st.trackRepTime && <RepTimeFields count={st.targetReps} metres={st.m}
+          checked kind={st.prescriptionKind} values={st.repTimes} onChange={repTimes => adjust({ repTimes })} />}
+        {canRateRpe && <>
+          <RpeSlider key={run.i} value={st.rpe ?? null} onChange={rpe => adjust({ rpe })} />
+          {st.rpe != null && <Button variant="ghost" onClick={() => adjust({ rpe: null })}>{t('Clear rating')}</Button>}
+        </>}
+        {canRateRir && <label className="rep-time-fields">{t('RIR')}
+          <input type="number" inputMode="decimal" min={0} max="10" step={1}
+            aria-label={t('RIR')} value={st.rir ?? ''}
+            onChange={event => {
+              const value = event.target.valueAsNumber
+              adjust({ rir: Number.isFinite(value) ? Math.max(0, Math.min(10, Math.round(value))) : null })
+            }} />
+        </label>}
+        {roundAction && <Button variant="ghost" disabled={run.paused != null} onClick={() => c.done()}>{t('Confirm this station')}</Button>}
+      </div>}
       {emomDone && <span className="cp-cap">{t('Nice. The rest of the minute is yours.')}</span>}
     </section>
-    {after && <div className="cp-after"><span className="cp-kicker">{t('Then')}</span><span>{nameOf(run.stations[after.m]?.id)}</span></div>}
+    {after && (!roundAction || detailsOpen) && <div className="cp-after"><span className="cp-kicker">{t('Then')}</span><span>{nameOf(run.stations[after.m]?.id)}</span></div>}
     <div className="cp-ctrl">
       {run.paused != null
         ? <button type="button" className="cp-side" onClick={() => c.resume()}><Icon name="play" /><span>{t('Resume')}</span></button>
         : <button type="button" className="cp-side" onClick={() => c.pause()}><Icon name="pause" /><span>{t('Pause')}</span></button>}
-      <button type="button" className="cp-main" disabled={run.paused != null} onClick={() => c.done()}>
+      <button type="button" className="cp-main" disabled={run.paused != null || !!emomDone} onClick={() => roundAction ? c.completeRound() : c.done()}>
         <Icon name={step.k === 'work' && !emomDone ? 'check' : 'skipForward'} /><span>{doneLabel}</span></button>
-      <button type="button" className="cp-side" disabled={run.paused != null} onClick={() => c.skip()}><Icon name="skipForward" /><span>{t('Skip')}</span></button>
+      {!ahead ? <button type="button" className="cp-side" disabled={run.paused != null} onClick={() => c.skip()}>
+        <Icon name="skipForward" /><span>{t('Skip')}</span></button> : <span />}
     </div>
     <button type="button" className="cp-stop" onClick={() => c.stop()}>{t('Stop the clock')}</button>
   </div>

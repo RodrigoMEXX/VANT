@@ -37,6 +37,7 @@ import { youtubeSearchUrl } from '../lib/youtube.js'
 import { openExternal } from '../components/CustomMedia.jsx'
 import { isOn } from '../lib/modules.js'
 import CardioEffortChip from '../components/CardioEffortChip.jsx'
+import { InlineRpeSlider } from '../components/RpeSlider.jsx'
 import Media from '../components/Media.jsx'
 
 const firstIncomplete = entry => {
@@ -147,6 +148,8 @@ export default function FocusView({
   const stored = pointers.get(entryIdx)
   const setIdx = clampSet(entry, Number.isInteger(stored) ? stored : firstIncomplete(entry))
   const set = entry.sets[setIdx]
+  const [rpeOpen, setRpeOpen] = useState(false)
+  useEffect(() => { setRpeOpen(false) }, [entryIdx, setIdx, pointerEpoch])
   const firstOpenSet = firstIncomplete(entry)
   const locked = !set.done && setIdx > firstOpenSet
   const readOnly = set.done || locked
@@ -255,7 +258,15 @@ export default function FocusView({
     sides.forEach((side, index) => onToggleSide(setIdx, side, index === sides.length - 1 ? onProgress : undefined))
   }
 
-  const openEffort = () => effortPickerSheet(effort, effortValue, value => onField(setIdx, effortField, value))
+  const openRpe = () => setRpeOpen(open => !open)
+  const openEffort = () => effort === 'rpe' ? openRpe() : effortPickerSheet(effort, effortValue, value => onField(setIdx, effortField, value))
+  const pickRpe = value => {
+    setRpeOpen(false)
+    const fresh = useStore.getState().S.active?.entries[entryIdx]?.sets[setIdx]
+    if (!fresh) return
+    onField(setIdx, 'rpe', value)
+    if (value != null && !fresh.done) complete()
+  }
 
   // One more set, or a warm-up in front, like the Cards layout's buttons (Discord: "how do I add an
   // extra set?"). The set on screen goes back to the next one to do, which is the new set once the
@@ -304,7 +315,7 @@ export default function FocusView({
       { items: [
         !isWarmupRow(set) && mode !== 'cardio' && { icon: 'gauge', label: t('Taken to failure'), sub: t('Nothing left in the tank'), on: isFailureSet(set), onClick: () => onMutateSet(setIdx, toggleFailure) },
         // Cardio rates in RPE from here, as in the list's set menu (Workout.jsx): no column to spare.
-        !isWarmupRow(set) && mode === 'cardio' && { icon: 'gauge', label: t('How hard it felt'), sub: set.rpe != null ? t(EFFORT.rpe.hd) + ' ' + fmtNum(set.rpe) : t('Not rated yet'), onClick: () => effortPickerSheet('rpe', set.rpe ?? null, value => onField(setIdx, 'rpe', value), { cardio: true }) },
+        !isWarmupRow(set) && mode === 'cardio' && { icon: 'gauge', label: t('How hard it felt'), sub: set.rpe != null ? t(EFFORT.rpe.hd) + ' ' + fmtNum(set.rpe) : t('Not rated yet'), disabled: locked, onClick: openRpe },
         !restricted && { icon: 'arrowDown', label: t('Add drop set'), onClick: () => onMutateSet(setIdx, row => addDropTo(row, entry.target)) },
         !restricted && { icon: 'bolt', label: t('Add burst'), onClick: () => onMutateSet(setIdx, row => addBurstTo(row, ['restpause', 'cluster'].includes(entry.target?.intensifier?.type) ? entry.target.intensifier.restSec : (S.restPauseSec || 15))) },
       ] },
@@ -429,11 +440,12 @@ export default function FocusView({
           aria-label={t(EFFORT[effort].hd)} disabled={readOnly} onClick={openEffort}>{effortValue == null ? t(EFFORT[effort].hd) : fmtNum(effortValue)}</button>}
         {/* Cardio: how hard it felt, on the card (Q5). Rated after the fact too, so a done set
             still takes it; only a set further down the list waits its turn. */}
-        {mode === 'cardio' && isOn(S, 'effort') && !isWarmupRow(set) && <div className="focus-cardio-eff">
+        {mode !== 'reps' && !isWarmupRow(set) && (set.targetRpe != null || (isOn(S, 'effort') && (mode === 'cardio' || set.rpe != null))) && <div className="focus-cardio-eff">
           <CardioEffortChip value={set.rpe ?? null} disabled={locked}
-            onOpen={() => effortPickerSheet('rpe', set.rpe ?? null, value => onField(setIdx, 'rpe', value), { cardio: true })} />
+            onOpen={openRpe} />
         </div>}
       </div>}
+      {rpeOpen && !locked && <InlineRpeSlider value={set.rpe ?? null} onCommit={pickRpe} onClose={() => setRpeOpen(false)} />}
       <Button variant="primary" icon="check" data-tour="tick" aria-label={t('Complete set')} onClick={complete}>{set.done ? t('Completed') : t('Complete')}</Button>
       <div className="focus-secondary">
         <button className="focus-skip" aria-label={t('Skip set')} disabled={setIdx >= entry.sets.length - 1} onClick={() => selectSet(setIdx + 1)}>

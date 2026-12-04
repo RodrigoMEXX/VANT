@@ -6,17 +6,22 @@ import { useUI } from '../store/useUI.js'
 import { startFlow, menuSheet, dayOverrideSheet } from '../sheets.jsx'
 import { t, tn, exerciseNameFor, exerciseNameClass } from '../lib/i18n.js'
 import { exCount, todayISO, DAYN, fmtDate, fmtDaysAgo } from '../lib/format.js'
-import { setLabel } from '../lib/history.js'
+import { modeOf, setLabel } from '../lib/history.js'
+import { durationText } from '../lib/duration.js'
 import { isCompletionOnly, isWarmupRow } from '../lib/workout-model.js'
 import { buildCombinedEntries, deriveSessionName } from '../lib/session-merge.js'
 import { daySessions, daySessionsStatus } from '../lib/day-sessions.js'
 import { exOr } from '../lib/exercises.js'
 import { speedUnitOf } from '../lib/speed.js'
 import { glyphOf } from '../lib/glyphs.js'
-import { completionSetDetails } from '../lib/prescribed-set.js'
+import { completionSetDetails, prescribedSetDetails } from '../lib/prescribed-set.js'
 import { leftoversBefore } from '../lib/leftovers.js'
 import { Button, Row } from './ui.jsx'
 import MiniBodyMap from './MiniBodyMap.jsx'
+import WorkoutEffortChart, { effortColors } from './WorkoutEffortChart.jsx'
+import { CIRCUIT_FORMATS } from '../../../api/trainers/circuit-formats.js'
+import { circuitFormatCopy } from '../lib/circuit-format-copy.js'
+import { workoutPreviewBlocks } from '../lib/workout-structure.js'
 import { assignedSessionsOn, canStartSupervisedWorkout, supervisedOf } from '../lib/supervised.js'
 import { AssignedRequestStatus, assignedScheduleRequestSheet, useAssignedScheduleRequests } from './AssignedScheduleRequest.jsx'
 
@@ -125,17 +130,38 @@ function setsLine(entry, speedUnit, weightUnit) {
   const work = sets.filter(s => !isWarmupRow(s))
   const warm = sets.length - work.length
   const completionOnly = isCompletionOnly(entry.target)
-  const labels = work.map((set, i) => completionOnly
-    ? completionSetDetails(entry.target, i, weightUnit)
-    : setLabel(entry.id, set, entry.target, speedUnit))
+  const labels = work.map((set, i) => {
+    const target = entry.target
+    if (completionOnly) return completionSetDetails(target, i, weightUnit)
+    const dose = !entry.sessionTarget && target.prescribedSets?.[i]
+    if (!dose) {
+      const label = setLabel(entry.id, set, target, speedUnit)
+      const details = target.prescriptionKind === 'strength' && !entry.sessionTarget
+        ? prescribedSetDetails({ targetRir: target.rir, restSec: target.restSec > 0 ? target.restSec : undefined })
+        : ''
+      return [label, details].filter(Boolean).join(' · ')
+    }
+    const mode = modeOf(target)
+    // The session's initial distance, duration and speed can be operational defaults.
+    const duration = dose.min ?? target.min
+    let label = setLabel(entry.id, set, target, speedUnit)
+    if (mode === 'cardio' && !(duration > 0)) label = t('Duration unknown')
+    else if (mode === 'cardio' && !(dose.speed > 0 || target.speed > 0)) label = durationText(duration * 60)
+    else if (mode === 'time' && !(dose.sec > 0)) label = t('Duration unknown')
+    else if (mode === 'distance' && !(dose.m > 0)) label = t('Distance unknown')
+    return [label, prescribedSetDetails({ ...set, restSec: undefined })].filter(Boolean).join(' · ')
+  })
   const same = labels.length > 0 && labels.every(l => l === labels[0])
   const count = tn('{0} set', '{0} sets', labels.length)
   const body = !labels.length ? '' : same ? [count, labels[0]].filter(Boolean).join(' · ') : labels.filter(Boolean).join(', ')
   return [body, warm ? t('warm-ups: {0}', String(warm)) : ''].filter(Boolean).join(' · ')
 }
 
-function PreviewSession({ ids, dated, canStart, close, st, request, requestChange, done }) {
-  const built = useMemo(() => buildCombinedEntries(st, ids), [st, ids])
+function PreviewSession({ ids, date, supervised, canStart, close, st, request, requestChange, done }) {
+  const { built, blocks } = useMemo(() => {
+    const built = buildCombinedEntries(st, ids, { date, supervised })
+    return { built, blocks: workoutPreviewBlocks(built, st) }
+  }, [st, ids, date, supervised])
   const name = built.routines.length ? deriveSessionName(built.routines.map(r => r.name)) : t('Freestyle')
   const speedUnit = speedUnitOf(st)
   const start = () => {
@@ -143,7 +169,7 @@ function PreviewSession({ ids, dated, canStart, close, st, request, requestChang
     close()
     startFlow(built.routineIds)
   }
-  const Heading = dated ? 'h4' : 'h3'
+  const Heading = date ? 'h4' : 'h3'
   return <section className="preview-session">
     <div className="row between" style={{ gap: 12, marginBottom: 4 }}>
       <div style={{ minWidth: 0 }}>
@@ -152,19 +178,37 @@ function PreviewSession({ ids, dated, canStart, close, st, request, requestChang
       </div>
       <MiniBodyMap routines={built.routines} body={st.body} />
     </div>
-    {built.entries.length
-      ? <ol className="list preview-list" style={{ margin: '12px 0 16px' }} aria-label={t('In this workout')}>
-        {built.entries.map((e, i) => {
-          const ex = exOr(e.id)
-          return <li key={e.id + ':' + i} className="lrow">
-            <span className="lrow-m">
-              <span className={'lrow-t ' + exerciseNameClass(ex)}>{exerciseNameFor(ex)}</span>
-              <span className="lrow-s">{setsLine(e, speedUnit, st.unit) || t('Pick sets as you go')}</span>
-            </span>
-          </li>
-        })}
-      </ol>
-      : <div className="muted small" style={{ margin: '12px 0 16px' }}>{t(dated ? 'No exercises yet.' : 'No exercises in it yet. You can add them once it runs.')}</div>}
+    {blocks.length ? blocks.map(block => {
+      const colors = effortColors(block.structure)
+      const heading = block.kind === 'circuit' ? block.name || t('Circuit')
+        : block.kind === 'strength' ? t(block.superset ? 'Strength block · superset' : 'Strength block')
+          : blocks.length > 1 ? t('Intervals') : null
+      const format = Object.hasOwn(CIRCUIT_FORMATS, block.format) ? block.format : null
+      return <section key={block.indices[0]} className="workout-preview-block">
+        {heading && <h5>{heading}</h5>}
+        {block.kind === 'circuit' && <p className="muted small workout-preview-format">
+          {format && <strong>{t(CIRCUIT_FORMATS[format])} · </strong>}
+          {tn('{0} round', '{0} rounds', block.rounds)}
+          {format && <span>{t(circuitFormatCopy[format])}</span>}
+        </p>}
+        {block.structure && <WorkoutEffortChart structure={block.structure} colors={colors} />}
+        <ol className="list preview-list" aria-label={heading || t('In this workout')}>
+          {block.indices.map(i => {
+            const e = built.entries[i]
+            const ex = exOr(e.id)
+            const color = colors.get(e.id)
+            return <li key={e.id + ':' + i} className="lrow">
+              {color && <span className="workout-preview-swatch" style={{ backgroundColor: color }} aria-hidden="true" />}
+              <span className="lrow-m">
+                <span className={'lrow-t ' + exerciseNameClass(ex)}>{exerciseNameFor(ex)}</span>
+                <span className="lrow-s">{setsLine(e, speedUnit, st.unit) || t('Pick sets as you go')}</span>
+                {e.target.note && <span className="lrow-s">{e.target.note}</span>}
+              </span>
+            </li>
+          })}
+        </ol>
+      </section>
+    }) : <div className="muted small" style={{ margin: '12px 0 16px' }}>{t(date ? 'No exercises yet.' : 'No exercises in it yet. You can add them once it runs.')}</div>}
     {(done || request) && <div className="row" style={{ gap: 8, marginBottom: 8 }}>
       {done && <span className="tag acc">{t('Completed')}</span>}
       <AssignedRequestStatus request={request} />
@@ -190,7 +234,7 @@ function Preview({ ids, iso, close }) {
       const request = routine && requests.find(item => item.routineId === routine.id && item.sourceDate === date)
       const requestChange = routine?.origin?.kind === 'trainer-program' && !done && st.active?.routineIds?.includes(routine.id) !== true
         ? () => { close(); assignedScheduleRequestSheet(date, routine) } : null
-      return <PreviewSession key={session.join('+')} ids={session} dated={!!date} st={st} close={close} done={done}
+      return <PreviewSession key={session.join('+')} ids={session} date={date} supervised={supervised} st={st} close={close} done={done}
         request={request} requestChange={requestChange}
         canStart={supervised ? date === today && canStartSupervisedWorkout(st, session, today) : !st.active && (!date || date === today)} />
     })}

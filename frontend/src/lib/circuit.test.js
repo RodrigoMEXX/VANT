@@ -311,3 +311,12 @@ it('keeps the prescribed dose and logs only a tick for a completion-only circuit
   logStation(entries, station, 0, { reps: 9, w: 22, sec: 12, at: 500 })
   expect(entries[0].sets[0]).toEqual({ done: true, at: 500, restSec: 30 })
 })
+
+it('records the perceived RPE of a distance station without replacing its target', () => {
+  const entries = [{ id: 'run', target: { mode: 'distance' }, sets: [{ m: 800, targetRpe: 8 }] }]
+  const station = { idx: 0, mode: 'distance', prescriptionKind: 'running', m: 800 }
+  logStation(entries, { ...station, rpe: 0 }, 0, { sec: 190, at: 5 })
+  expect(entries[0].sets[0]).toMatchObject({ targetRpe: 8, rpe: 0, done: true })
+  logStation(entries, { ...station, rpe: null }, 0, { sec: 190, at: 5 })
+  expect(entries[0].sets[0]).not.toHaveProperty('rpe')
+})

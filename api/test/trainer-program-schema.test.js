@@ -241,3 +241,15 @@ test('readiness adjustments are opt-in per prescribed session', () => {
   assert.equal(compiled.routines[0].origin.allowReadinessAdaptation, true);
   assert.equal(compiled.routines[1].origin.allowReadinessAdaptation, undefined);
 });
+
+test('validates the circuit format label without changing the native player mode', () => {
+  const raw = fixture();
+  const rows = raw.weeks[0].sessions[0].exercises;
+  Object.assign(rows[0], { groupKind: 'circuit', circuitFormat: 'emom' });
+  Object.assign(rows[1], { groupKind: 'circuit', circuitFormat: 'unexpected' });
+  const clean = cleanTrainerProgram(raw).weeks[0].sessions[0].exercises;
+  assert.equal(clean[0].circuitFormat, 'emom');
+  assert.equal(clean[1].circuitFormat, undefined);
+  const { routines } = compileTrainerProgram(raw, { startDate: '2026-12-03' });
+  assert.deepEqual(routines[0].ex.map(e => [e.circuitFormat, e.sgCircuit.mode]), [['emom', 'circuit'], ['emom', 'circuit']]);
+});

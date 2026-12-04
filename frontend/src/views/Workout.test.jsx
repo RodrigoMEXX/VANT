@@ -300,6 +300,21 @@ afterEach(async () => {
   await unmount()
 })
 
+const releaseRpe = async (rightSteps, terminalEvent = 'pointerup') => {
+  const slider = container.querySelector('[role="slider"][aria-label="RPE"]')
+  expect(slider).toBeTruthy()
+  const pointer = (target, type, clientX) => act(async () => {
+    const event = new dom.Event(type, { bubbles: true })
+    Object.assign(event, { pointerId: 1, pointerType: 'touch', clientX })
+    target.dispatchEvent(event)
+  })
+  slider.getBoundingClientRect = () => ({ left: 0, right: 200, width: 200 })
+  await pointer(slider, 'pointerdown', Number(slider.getAttribute('aria-valuenow')) * 20)
+  await pointer(window, 'pointermove', rightSteps * 10)
+  await pointer(window, terminalEvent, rightSteps * 10)
+}
+
+
 describe('Workout set completion flow', () => {
   it('rests the exercise\'s warm-up rest between ramp sets, and its working rest after the last ramp set', async () => {
     await mount([exercise('ramped-squat', [false, false, false, false], {
@@ -1745,20 +1760,18 @@ describe('workout focus view', () => {
     expect(container.querySelector('.focus-superset')).toBeNull()
   })
 
-  it('uses the shared effort picker for the selected RPE scale', async () => {
+  it('completes a Focus set when the inline RPE slider is released', async () => {
     await mount([exercise('plain-bench', [false])], 0, { active: { workoutView: 'focus' }, effort: 'rpe' })
 
     await click(buttonNamed('Increase load'))
     await click(buttonNamed('Increase reps'))
     await click(buttonNamed('RPE'))
-    const [, value, onPick] = mocks.effortPickerSheet.mock.calls.at(-1)
-    expect(mocks.effortPickerSheet.mock.calls.at(-1)[0]).toBe('rpe')
-    expect(value).toBeNull()
-    await act(async () => { onPick(6.5) })
+    await releaseRpe(13)
 
     expect(mocks.S.active.entries[0].sets[0].w).toBe(62.5)
     expect(mocks.S.active.entries[0].sets[0].r).toBe(6)
     expect(mocks.S.active.entries[0].sets[0].rpe).toBe(6.5)
+    expect(mocks.S.active.entries[0].sets[0].done).toBe(true)
   })
 
   it('hides effort in Focus when Settings selects none and stores the selected RIR scale', async () => {
@@ -1945,9 +1958,7 @@ describe('workout focus view', () => {
     const rate = menuItemsOf(mocks.menuSheet.mock.calls.at(-1)[0]).find(item => item.label === 'How hard it felt')
     expect(rate.sub).toBe('Not rated yet')
     await act(async () => { rate.onClick() })
-    const [scale, , onPick, opts] = mocks.effortPickerSheet.mock.calls.at(-1)
-    expect([scale, opts]).toEqual(['rpe', { cardio: true }])
-    await act(async () => { onPick(7.5) })
+    await releaseRpe(15)
     expect(mocks.S.active.entries[0].sets[0].rpe).toBe(7.5)
   })
 
@@ -3088,18 +3099,29 @@ describe('workout controls: the more menu and the set menu', () => {
     expect(item('How hard it felt').sub).toBe('Not rated yet')
     mocks.effortPickerSheet.mockClear()
     await act(async () => { item('How hard it felt').onClick() })
-    const [scale, value, onPick, opts] = mocks.effortPickerSheet.mock.calls.at(-1)
-    expect([scale, value, opts]).toEqual(['rpe', null, { cardio: true }])
-    await act(async () => { onPick(6) })
+    await releaseRpe(12)
     expect(mocks.S.active.entries[0].sets[0]).toMatchObject({ rpe: 6, done: true })
     expect('rir' in mocks.S.active.entries[0].sets[0]).toBe(false)
     await rerender()
     await openSet()
     expect(item('How hard it felt').sub).toBe('RPE 6')
-    // Cleared, the key goes again.
     await act(async () => { item('How hard it felt').onClick() })
-    await act(async () => { mocks.effortPickerSheet.mock.calls.at(-1)[2](null) })
+    await act(async () => container.querySelector('.inline-rpe button').click())
     expect('rpe' in mocks.S.active.entries[0].sets[0]).toBe(false)
+  })
+
+  it('logs perceived effort separately from the prescribed RPE for a running interval', async () => {
+    await mount([exercise('plain-treadmill', [false], {
+      target: { mode: 'distance', prescriptionKind: 'running', prescribedSets: [{ m: 800, targetRpe: 8 }] },
+      sets: [{ m: 800, targetRpe: 8, done: false }],
+    })], 0, { effort: 'rir' })
+    await act(async () => { container.querySelector('.cardio-eff').click() })
+    await releaseRpe(6, 'pointercancel')
+    expect(mocks.S.active.entries[0].sets[0].rpe).toBeUndefined()
+    expect(mocks.S.active.entries[0].sets[0].done).toBe(false)
+    await releaseRpe(6)
+    expect(mocks.S.active.entries[0].sets[0]).toMatchObject({ rpe: 3, targetRpe: 8, done: true })
+    expect(container.querySelector('[role="slider"]')).toBeNull()
   })
 
   // Q5: the same rating as a chip on the row, so nobody has to know about the set menu.
@@ -3111,9 +3133,7 @@ describe('workout controls: the more menu and the set menu', () => {
     expect(chip().getAttribute('aria-label')).toBe('Rate how hard it felt')
     mocks.effortPickerSheet.mockClear()
     await act(async () => { chip().dispatchEvent(new dom.Event('click', { bubbles: true })) })
-    const [scale, value, onPick, opts] = mocks.effortPickerSheet.mock.calls.at(-1)
-    expect([scale, value, opts]).toEqual(['rpe', null, { cardio: true }])
-    await act(async () => { onPick(6) })
+    await releaseRpe(12)
     await rerender()
     expect(mocks.S.active.entries[0].sets[0].rpe).toBe(6)
     expect(chip().textContent).toBe('RPE 6')
@@ -3134,8 +3154,8 @@ describe('workout controls: the more menu and the set menu', () => {
     const chip = container.querySelector('.focus-cardio-eff .cardio-eff')
     expect(chip.disabled).toBe(false)
     await act(async () => { chip.dispatchEvent(new dom.Event('click', { bubbles: true })) })
-    await act(async () => { mocks.effortPickerSheet.mock.calls.at(-1)[2](8) })
-    expect(mocks.S.active.entries[0].sets[0].rpe).toBe(8)
+    await releaseRpe(16)
+    expect(mocks.S.active.entries[0].sets[0]).toMatchObject({ rpe: 8, done: true })
   })
 
   it('offers no effort row on a lift, where the column already does it', async () => {
@@ -3344,24 +3364,34 @@ describe('per-side effort completion', () => {
     })], 0, { effort: scale })
     const cells = container.querySelectorAll('.side-rows .effcell.is-empty')
     await act(async () => { cells[0].dispatchEvent(new dom.Event('click', { bubbles: true })) })
-    const leftPick = mocks.effortPickerSheet.mock.calls.at(-1)[2]
-    await act(async () => { leftPick(scale === 'rir' ? 2 : 8) })
+    const leftPick = mocks.effortPickerSheet.mock.calls.at(-1)?.[2]
+    if (scale === 'rpe') await releaseRpe(16)
+    else await act(async () => { leftPick(2) })
     let set = mocks.S.active.entries[0].sets[0]
     expect(set.sides.L.done).toBe(true)
     expect(set.sides.R.done).toBe(false)
     expect(set.done).toBe(false)
     expect(mocks.startRest).not.toHaveBeenCalled()
-    await act(async () => { leftPick(3); leftPick(null) })
+    if (scale === 'rpe') {
+      await act(async () => cells[0].isConnected
+        ? cells[0].click()
+        : container.querySelector('.side-rows .effcell-stp .val').click())
+      await act(async () => container.querySelector('.inline-rpe button').click())
+    } else await act(async () => { leftPick(3); leftPick(null) })
     expect(mocks.S.active.entries[0].sets[0].sides.L.done).toBe(true)
     expect(mocks.S.active.entries[0].sets[0].sides.L[scale]).toBeUndefined()
     await act(async () => { cells[1].dispatchEvent(new dom.Event('click', { bubbles: true })) })
-    const rightPick = mocks.effortPickerSheet.mock.calls.at(-1)[2]
-    await act(async () => { rightPick(scale === 'rir' ? 0 : 10) })
+    const rightPick = mocks.effortPickerSheet.mock.calls.at(-1)?.[2]
+    if (scale === 'rpe') await releaseRpe(20)
+    else await act(async () => { rightPick(0) })
     set = mocks.S.active.entries[0].sets[0]
     expect(set.done).toBe(true)
     expect(mocks.startRest).toHaveBeenCalledWith(90, expect.any(Number), expect.objectContaining({ forSet: expect.any(Number) }))
     const calls = mocks.startRest.mock.calls.length
-    await act(async () => { rightPick(1) })
+    if (scale === 'rpe') {
+      await act(async () => container.querySelector('.side-rows .effcell-stp .val').click())
+      await releaseRpe(2)
+    } else await act(async () => { rightPick(1) })
     expect(set.sides.R.done).toBe(true)
     expect(mocks.startRest).toHaveBeenCalledTimes(calls)
   })

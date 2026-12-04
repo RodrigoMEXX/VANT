@@ -167,6 +167,7 @@ export function stationsOf(entries, unit, modeOf) {
         restSec: set.restSec ?? target.restSec ?? 0,
         targetReps: set.targetReps,
         targetRpe: set.targetRpe,
+        ...(set.rpe != null ? { rpe: set.rpe } : {}),
         targetRir: set.targetRir,
         intensityPct: set.intensityPct,
         velocityLossPct: set.velocityLossPct,
@@ -338,7 +339,7 @@ function begin(run, i, at, events) {
   events.push({ type: 'step', step, i, at })
 }
 
-function closeWork(run, at, events, { skipped = false } = {}) {
+function closeWork(run, at, events, { skipped = false, byClock = false } = {}) {
   const step = runStep(run)
   if (!step || step.k !== 'work') return
   // An EMOM interval is logged at Done (its split); its end only moves the clock on.
@@ -347,6 +348,11 @@ function closeWork(run, at, events, { skipped = false } = {}) {
   // EMOM: the work ended at Done (the split), the rest of the minute was rest.
   const to = step.emom && run.split ? run.split : at
   const now = stationNow(run, step.m) || {}
+  const unconfirmed = run.simple && byClock && !run.split && !['time', 'cardio'].includes(now.mode)
+  if (unconfirmed) {
+    run.log.push({ i: run.i, m: step.m, r: step.r, from, to, unconfirmed: true })
+    return
+  }
   const entry = { i: run.i, m: step.m, r: step.r, from, to, reps: now.reps || 0, ...(now.w ? { w: now.w } : {}), ...(skipped ? { skipped: true } : {}) }
   run.log.push(entry)
   events.push({ type: skipped ? 'skip' : 'work', ...entry, sec: Math.max(1, Math.round((to - from) / 1000)) })
@@ -372,7 +378,7 @@ export function tickRun(prev, now = Date.now()) {
       break
     }
     if (end == null || now < end) break
-    closeWork(run, end, events)
+    closeWork(run, end, events, { byClock: true })
     begin(run, run.i + 1, end, events)
   }
   return { run, events }
@@ -385,6 +391,7 @@ export function tickRun(prev, now = Date.now()) {
 export function doneStep(prev, now = Date.now()) {
   const ticked = tickRun(prev, now)
   if (!ticked.run || ticked.run.ended || ticked.run.paused != null) return ticked
+  if (prev?.simple && ticked.run.i !== prev.i) return ticked
   const run = { ...ticked.run, log: [...ticked.run.log] }
   const events = [...ticked.events]
   const step = runStep(run)
@@ -397,10 +404,27 @@ export function doneStep(prev, now = Date.now()) {
   return { run, events }
 }
 
+/** Confirm the rest of an untimed AMRAP round with one action. */
+export function doneRound(prev, now = Date.now()) {
+  const ticked = tickRun(prev, now)
+  let run = ticked.run
+  const events = [...ticked.events]
+  if (!run || run.ended || run.paused != null || (prev?.simple && run.i !== prev.i) || run.cfg.mode !== 'amrap' ||
+      run.stations.some(station => station.mode === 'time') || runStep(run)?.k !== 'work') return ticked
+  const round = runStep(run).r
+  while (!run.ended && runStep(run)?.r === round) {
+    const next = doneStep(run, now)
+    run = next.run
+    events.push(...next.events)
+  }
+  return { run, events }
+}
+
 /** Skip: a station is left out (nothing logged), a rest or get ready ends now. */
 export function skipStep(prev, now = Date.now()) {
   const ticked = tickRun(prev, now)
   if (!ticked.run || ticked.run.ended || ticked.run.paused != null) return ticked
+  if (prev?.simple && ticked.run.i !== prev.i) return ticked
   const run = { ...ticked.run, log: [...ticked.run.log] }
   const events = [...ticked.events]
   const step = runStep(run)
@@ -448,8 +472,8 @@ export function stopRun(prev, now = Date.now()) {
 export function stationNow(run, m, round = runStep(run)?.r ?? 0) {
   const s = run?.stations?.[m]
   if (!s) return null
-  const a = run.adj?.[run.cfg?.stationDoses ? `${m}:${round}` : m] || {}
-  return { ...s, ...s.doses?.[round], ...a }
+  const a = run.adj?.[(run.simple || run.cfg?.stationDoses) ? `${m}:${round}` : m] || {}
+  return { ...s, ...s.doses?.[round], ...(run.loads?.[m] != null ? { w: run.loads[m] } : {}), ...a }
 }
 
 /* ---------- writing it into the session ---------- */
@@ -483,9 +507,10 @@ export function logStation(entries, station, r, { reps, w, sec, at }) {
   else row.r = Math.max(0, Math.round(reps))
   if (station.mode !== 'cardio' && station.prescriptionKind !== 'running' && w != null) row.w = w
   if (station.trackRepTime && station.repTimes?.length) row.repTimes = [...station.repTimes]
-  if (station.prescriptionKind === 'strength') {
-    if (station.rir != null) row.rir = station.rir
-    if (station.rpe != null) row.rpe = station.rpe
+  if (station.prescriptionKind === 'strength' && station.rir != null) row.rir = station.rir
+  if (Object.hasOwn(station, 'rpe')) {
+    if (station.rpe == null) delete row.rpe
+    else row.rpe = station.rpe
   }
 }
 
@@ -513,7 +538,8 @@ export function trimUnlogged(entries, unit) {
  */
 export function runResult(run, { partialReps = 0, name = '' } = {}) {
   const n = run.stations.length
-  const work = run.log.filter(x => !x.skipped)
+  const work = run.log.filter(x => !x.skipped && !x.unconfirmed)
+  const unconfirmed = run.log.filter(x => x.unconfirmed).length
   const byRound = new Map()
   for (const x of work) { const g = byRound.get(x.r) || []; g.push(x); byRound.set(x.r, g) }
   let rounds = 0
@@ -532,6 +558,7 @@ export function runResult(run, { partialReps = 0, name = '' } = {}) {
   const clean = String(name || '').trim().slice(0, 40)
   return {
     sg: run.sg, mode: run.cfg.mode, ids: run.stations.map(s => s.id), rounds, extra, roundTimes, sec, cfg,
+    ...(unconfirmed ? { unconfirmed } : {}),
     ended: run.ended || 'stopped', ...(clean ? { name: clean } : {}),
     stations: run.stations.map((s, m) => ({ id: s.id, done: work.filter(x => x.m === m).length })),
   }

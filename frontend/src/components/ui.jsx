@@ -304,7 +304,7 @@ export function Slider({ value, min = 0, max = 100, step = 1, onChange, onEnd, c
       e.preventDefault()
       onChange(posToValue((e.touches ? e.touches[0].clientX : e.clientX) - offset.current))
     }
-    const up = () => { setDrag(false); onEnd?.() }
+    const up = e => { setDrag(false); onEnd?.(e) }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
@@ -325,7 +325,7 @@ export function Slider({ value, min = 0, max = 100, step = 1, onChange, onEnd, c
     if (!d) return
     e.preventDefault()
     onChange(Math.min(max, Math.max(min, Math.round((value + d) * 1000) / 1000)))
-    onEnd?.()
+    onEnd?.(e)
   }
 
   return (

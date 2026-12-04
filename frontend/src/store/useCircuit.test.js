@@ -6,7 +6,7 @@ import { useUI } from './useUI.js'
 import { buildCompletedWorkout } from '../lib/finish-workout.js'
 import { buildLiveActivity } from '../lib/live-activity.js'
 import { watchRestTimer } from '../lib/watch-sync.js'
-import { PREP_SEC } from '../lib/circuit.js'
+import { PREP_SEC, stationNow } from '../lib/circuit.js'
 
 const original = useStore.getState()
 const entry = (id, sg, cfg, sets, target = {}) => ({ id, sg, target: { mode: 'reps', reps: 10, sg, sgCircuit: cfg, ...target }, sets })
@@ -27,7 +27,7 @@ describe('the circuit player\'s clock', () => {
     expect(circuitUnitAt(useStore.getState().S.active, 2)).toBe(null)
   })
 
-  it('writes each station into the session as the clock runs, and the result at the end', () => {
+  it('saves confirmed EMOM doses and keeps unconfirmed intervals separate', () => {
     const cfg = { mode: 'emom', every: 60, count: 2 }
     seed(cfg, [entry('a', 'g', cfg, rows(1)), entry('b', 'g', cfg, rows(1))])
     useUI.getState().startRest(90)
@@ -38,6 +38,7 @@ describe('the circuit player\'s clock', () => {
     // one clock at a time
     expect(useUI.getState().timer).toBe(null)
     vi.setSystemTime(1_000_000 + PREP_SEC * 1000 + 20_000)
+    useCircuit.getState().tick()          // the player has already entered interval 1
     useCircuit.getState().done()          // the split of interval 1
     vi.setSystemTime(1_000_000 + PREP_SEC * 1000 + 61_000)
     useCircuit.getState().tick()
@@ -47,10 +48,10 @@ describe('the circuit player\'s clock', () => {
     vi.setSystemTime(1_000_000 + PREP_SEC * 1000 + 121_000)
     useCircuit.getState().tick()
     A = useStore.getState().S.active
-    expect(A.entries[1].sets[0].done).toBe(true)
+    expect(A.entries[1].sets).toHaveLength(0)
     expect(A.circuits).toHaveLength(1)
-    expect(A.circuits[0]).toMatchObject({ mode: 'emom', rounds: 1, ids: ['a', 'b'], ended: 'done' })
-    expect(useCircuit.getState().result.rounds).toBe(1)
+    expect(A.circuits[0]).toMatchObject({ mode: 'emom', unconfirmed: 1, rounds: 0, ids: ['a', 'b'], ended: 'done' })
+    expect(useCircuit.getState().result.unconfirmed).toBe(1)
     // and the saved workout keeps it
     const w = buildCompletedWorkout(A, { end: Date.now() })
     expect(w.circuits[0].mode).toBe('emom')
@@ -73,6 +74,23 @@ describe('the circuit player\'s clock', () => {
     expect(A.entries[1].sets.map(s => s.r)).toEqual([5, 3])
     // nothing owed: unticked rows are gone
     expect(A.entries.every(e => e.sets.every(s => s.done))).toBe(true)
+  })
+
+  it('confirms an AMRAP round in one tap and carries the edited load to the next round', () => {
+    const cfg = { mode: 'amrap', cap: 60 }
+    seed(cfg, [entry('a', 'g', cfg, rows(1)), entry('b', 'g', cfg, rows(1))])
+    useCircuit.getState().openAt(0)
+    useCircuit.getState().start()
+    vi.setSystemTime(1_000_000 + PREP_SEC * 1000 + 5000)
+    useCircuit.getState().tick()
+    useCircuit.getState().setLoad(0, 12)
+    useCircuit.getState().adjust(0, { reps: 6 })
+    useCircuit.getState().completeRound()
+    const active = useStore.getState().S.active
+    expect(active.entries[0].sets[0]).toMatchObject({ done: true, w: 12, r: 6 })
+    expect(active.entries[1].sets[0]).toMatchObject({ done: true, w: 0 })
+    expect(stationNow(useCircuit.getState().run, 0)).toMatchObject({ w: 12, reps: 10 })
+    expect(useCircuit.getState().run.i).toBe(3)
   })
 
   it('comes back after a reload where the clock is', () => {

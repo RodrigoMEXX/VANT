@@ -1,0 +1,300 @@
+{
+  "purpose": "Fixtures conceptuales, adaptar al schema real, IDs y catálogo sintético. No importar directamente en producción. Totales de casos aislados excluyen transiciones no prescritas y preparación salvo indicación.",
+  "cases": [
+    {
+      "id": "time_intervals",
+      "rows": [
+        {
+          "kind": "cardio",
+          "sets": 6,
+          "duration": 240,
+          "rpe": 8,
+          "restSec": 180
+        }
+      ],
+      "expected": {
+        "workSegments": 6,
+        "internalRests": 5,
+        "workSec": 1440,
+        "restSec": 900,
+        "totalSec": 2340,
+        "layout": "time"
+      }
+    },
+    {
+      "id": "distance_intervals",
+      "rows": [
+        {
+          "kind": "running",
+          "sets": 6,
+          "reps": 1,
+          "distance": 1000,
+          "distanceUnit": "m",
+          "rpe": 8,
+          "restSec": 120,
+          "trackRepTime": true
+        }
+      ],
+      "expected": {
+        "workSegments": 6,
+        "internalRests": 5,
+        "distanceM": 6000,
+        "restSec": 600,
+        "totalSec": null,
+        "layout": "schematic"
+      }
+    },
+    {
+      "id": "tempo",
+      "rows": [
+        {
+          "kind": "cardio",
+          "sets": 1,
+          "duration": 1800,
+          "rpe": 7,
+          "restSec": 0
+        }
+      ],
+      "expected": {
+        "workSegments": 1,
+        "internalRests": 0,
+        "totalSec": 1800,
+        "layout": "time"
+      }
+    },
+    {
+      "id": "pyramid",
+      "rows": [
+        {
+          "kind": "running",
+          "sets": 5,
+          "variableBlocks": [
+            {
+              "sets": 1,
+              "reps": 1,
+              "distance": 200,
+              "distanceUnit": "m",
+              "rpe": 9,
+              "restSec": 60
+            },
+            {
+              "sets": 1,
+              "reps": 1,
+              "distance": 400,
+              "distanceUnit": "m",
+              "rpe": 8,
+              "restSec": 90
+            },
+            {
+              "sets": 1,
+              "reps": 1,
+              "distance": 800,
+              "distanceUnit": "m",
+              "rpe": 7,
+              "restSec": 120
+            },
+            {
+              "sets": 1,
+              "reps": 1,
+              "distance": 400,
+              "distanceUnit": "m",
+              "rpe": 8,
+              "restSec": 90
+            },
+            {
+              "sets": 1,
+              "reps": 1,
+              "distance": 200,
+              "distanceUnit": "m",
+              "rpe": 9,
+              "restSec": 0
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "distanceM": 2000,
+        "workSegments": 5,
+        "internalRests": 4,
+        "layout": "schematic"
+      }
+    },
+    {
+      "id": "variable_block_rest",
+      "rows": [
+        {
+          "kind": "running",
+          "sets": 4,
+          "variableBlocks": [
+            {
+              "sets": 2,
+              "reps": 1,
+              "distance": 400,
+              "distanceUnit": "m",
+              "rpe": 8,
+              "restSec": 60,
+              "blockRestSec": 180
+            },
+            {
+              "sets": 2,
+              "reps": 1,
+              "distance": 600,
+              "distanceUnit": "m",
+              "rpe": 7,
+              "restSec": 90
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "distanceM": 2000,
+        "internalRestSequenceSec": [
+          60,
+          180,
+          90
+        ],
+        "layout": "schematic"
+      }
+    },
+    {
+      "id": "nested_sprint",
+      "rows": [
+        {
+          "kind": "sprint",
+          "sets": 3,
+          "reps": 4,
+          "distance": 60,
+          "distanceUnit": "m",
+          "intensityPct": 90,
+          "restSec": 300,
+          "trackRepTime": true
+        }
+      ],
+      "expected": {
+        "distanceM": 720,
+        "sets": 3,
+        "repsPerSet": 4,
+        "innerRestSec": null,
+        "layout": "schematic",
+        "note": "No inventar pausa intrasserie."
+      }
+    },
+    {
+      "id": "hybrid_circuit",
+      "rows": [
+        {
+          "kind": "running",
+          "sets": 3,
+          "reps": 1,
+          "distance": 800,
+          "distanceUnit": "m",
+          "group": "c1",
+          "groupKind": "circuit",
+          "circuitRounds": 3,
+          "circuitRestSec": 120
+        },
+        {
+          "kind": "distance",
+          "sets": 3,
+          "distance": 500,
+          "group": "c1",
+          "groupKind": "circuit",
+          "circuitRounds": 3,
+          "circuitRestSec": 120
+        },
+        {
+          "kind": "strength",
+          "sets": 3,
+          "reps": 20,
+          "group": "c1",
+          "groupKind": "circuit",
+          "circuitRounds": 3,
+          "circuitRestSec": 120
+        }
+      ],
+      "expected": {
+        "rounds": 3,
+        "stationOrder": [
+          0,
+          1,
+          2,
+          0,
+          1,
+          2,
+          0,
+          1,
+          2
+        ],
+        "internalRests": 2,
+        "layout": "schematic",
+        "note": "Usar catálogo local para Running, SkiErg, Wall balls; respetar secuencia efectiva y prep."
+      }
+    },
+    {
+      "id": "missing_duration",
+      "rows": [
+        {
+          "kind": "cardio",
+          "sets": 1,
+          "rpe": 5
+        }
+      ],
+      "expected": {
+        "totalSec": null,
+        "note": "No presentar 20 min ni speed 8 operativos como prescritos; esquema o lista."
+      }
+    },
+    {
+      "id": "zero_rest",
+      "rows": [
+        {
+          "kind": "cardio",
+          "sets": 3,
+          "duration": 60,
+          "restSec": 0
+        }
+      ],
+      "expected": {
+        "workSegments": 3,
+        "internalRests": 0,
+        "totalSec": 180
+      }
+    },
+    {
+      "id": "strength_fallback",
+      "rows": [
+        {
+          "kind": "strength",
+          "sets": 3,
+          "reps": 8,
+          "load": 60,
+          "rir": 2,
+          "restSec": 120
+        }
+      ],
+      "expected": {
+        "note": "Mantener lista nativa; no inventar duración ni RPE."
+      }
+    },
+    {
+      "id": "transition",
+      "rows": [
+        {
+          "kind": "cardio",
+          "sets": 2,
+          "duration": 240,
+          "restSec": 120
+        },
+        {
+          "kind": "cardio",
+          "sets": 1,
+          "duration": 300,
+          "restSec": 0
+        }
+      ],
+      "expected": {
+        "note": "Contrastar descanso tras última serie del primer ejercicio con flujo real; no asumir N−1 global."
+      }
+    }
+  ]
+}

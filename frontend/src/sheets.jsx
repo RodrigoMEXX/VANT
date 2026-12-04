@@ -52,6 +52,7 @@ import { SeasonDeco } from './components/Seasonal.jsx'
 import { useNfcSupported, nfcExerciseSheet } from './components/Nfc.jsx'
 import { usesBands, withBandEx, setBandsOf, toggleSetBand, bandText } from './lib/bands.js'
 import { BandChips } from './components/Bands.jsx'
+import RpeSlider from './components/RpeSlider.jsx'
 import { Button, Slider, Switch, Segmented, SelectRow, Row, TextField, NumberField, MultiSelectRow } from './components/ui.jsx'
 import { glyphOf, GLYPH_GROUPS, DEFAULT_GLYPH } from './lib/glyphs.js'
 import BodyMap from './components/BodyMap.jsx'
@@ -3269,11 +3270,8 @@ export const glyphPicker = (current, onPick) => {
 }
 
 /* ============================ effort quick picker (RIR / RPE) ============================ */
-// Rating a set used to mean walking a +/- stepper up the scale — eleven taps to log "5 reps
-// left". This is the one-tap replacement: a colour-coded button per preset, plus a free field
-// for the value between two presets. Presets are stored in RIR internally; a profile that logs
-// RPE sees the same buttons labelled on its own scale (toScale), coloured identically — the
-// colour is the effort, not the number, so 0 RIR and 10 RPE are both the "went to failure" end.
+// RIR uses one-tap presets. RPE uses the shared slider with exertion anchors.
+// Both scales retain the exact field and commit only when the picker closes.
 function EffortPicker({ kind, value, onPick, close, cardio = false }) {
   // Local mirror so the ticked preset and the exact field track typing live.
   const [v, setV] = useState(value ?? null)
@@ -3299,20 +3297,25 @@ function EffortPicker({ kind, value, onPick, close, cardio = false }) {
   const commit = nv => { done.current = true; close(); onPick(nv) }
   const pick = rir => commit(toScale(kind, rir))
   const hd = EFFORT[kind].hd
+  const isRpe = kind === 'rpe'
+  const stepRating = dir => set(isRpe
+    ? v == null ? (dir > 0 ? 0 : null) : v === 0 && dir < 0 ? null : Math.max(0, Math.min(10, v + dir * 0.5))
+    : stepEffort(kind, v, dir))
   // Same list the ⋯ menus use: a tinted square with the value where the icon goes, the sentence
   // as the row title, a tick on the current one. The exact field is the app's own stepper,
   // tinted like the logged cell in the set row, so the sheet and the row read as one thing.
   return <>
     <h3 style={{ marginBottom: 2 }}>{cardio ? t('How hard did that feel?') : t('How hard was that set?')}</h3>
-    <div className="muted small" style={{ marginBottom: 10 }}>{cardio ? t('Tap how it felt, or type an exact {0}.', hd) : t('Tap how many reps you had left, or type an exact {0}.', hd)}</div>
+    <div className="muted small" style={{ marginBottom: 10 }}>{isRpe ? t('Slide to rate your overall effort, or type an exact {0}.', hd) : t('Tap how many reps you had left, or type an exact {0}.', hd)}</div>
+    {isRpe && <RpeSlider value={v} onChange={set} />}
     <div className="list menu-list effpick">
-      {EFFORT_PRESETS.map(p => {
+      {!isRpe && EFFORT_PRESETS.map(p => {
         const label = fmtNum(toScale(kind, p.rir)) + (p.tail ? '+' : '')
         const on = curRir != null && curRir === p.rir
         return <div key={p.rir} className={'item menu-item' + (on ? ' on' : '')} style={{ '--bc': p.color }}
           {...tappable(() => pick(p.rir))}>
           <span className="lrow-i effpick-n">{label}</span>
-          <div className="grow"><div className="tt">{t(cardio ? p.cardioFeel : p.feel)}</div></div>
+          <div className="grow"><div className="tt">{t(p.feel)}</div></div>
           <span className={'menu-on' + (on ? ' is-on' : '')}><Icon name="check" /></span>
         </div>
       })}
@@ -3320,10 +3323,10 @@ function EffortPicker({ kind, value, onPick, close, cardio = false }) {
         <div className="grow"><div className="tt">{t('Exact {0}', hd)}</div></div>
         <div className="stp effcell-stp"
           style={curColor ? { color: curColor, background: `color-mix(in srgb, ${curColor} 20%, var(--surface-2))` } : undefined}>
-          <button aria-label={t('Decrease')} onClick={() => set(stepEffort(kind, v, -1))}><Icon name="minus" /></button>
+          <button aria-label={t('Decrease')} onClick={() => stepRating(-1)}><Icon name="minus" /></button>
           <span className="val"><NumberField decimal nullable value={v ?? ''} placeholder="–"
-            onChange={nv => set(capEffort(kind, nv))} /></span>
-          <button aria-label={t('Increase')} onClick={() => set(stepEffort(kind, v, 1))}><Icon name="plus" /></button>
+            onChange={nv => set(isRpe && nv != null ? Math.max(0, capEffort(kind, nv)) : capEffort(kind, nv))} /></span>
+          <button aria-label={t('Increase')} onClick={() => stepRating(1)}><Icon name="plus" /></button>
         </div>
       </div>
     </div>
@@ -3339,8 +3342,8 @@ function EffortPicker({ kind, value, onPick, close, cardio = false }) {
 }
 // kind is 'rir' | 'rpe'; value is the set's current rating on that scale (or null); onPick
 // receives the new value on that same scale (null to clear). The caller stores it exactly as
-// weight/reps are stored — a null drops the key rather than writing a zero. `cardio` words the
-// presets for a run or a ride (the caller passes 'rpe' then: reps in reserve mean nothing there).
+// weight/reps are stored — a null drops the key rather than writing a zero. `cardio` uses
+// the overall-effort wording for a run, ride or other prescribed RPE entry.
 export const effortPickerSheet = (kind, value, onPick, { cardio = false } = {}) =>
   ui().openSheet(close => <EffortPicker kind={kind} value={value} onPick={onPick} close={close} cardio={cardio} />)
 
@@ -4808,7 +4811,7 @@ export function finishWorkout() {
   if (!A) return
   const done = setsDoneActive(A)
   const total = setUnitsTotal(A.entries)
-  if (!done) { confirmSheet({ title: t('Nothing logged yet'), message: t('You haven’t checked off any sets. Finish the workout anyway?'), confirmText: t('Finish anyway'), onConfirm: doFinishWorkout }); return }
+  if (!done && !A.circuits?.some(circuit => circuit.sec > 0)) { confirmSheet({ title: t('Nothing logged yet'), message: t('You haven’t checked off any sets. Finish the workout anyway?'), confirmText: t('Finish anyway'), onConfirm: doFinishWorkout }); return }
   if (done < total) { confirmSheet({ title: t('Finish early?'), message: tn('{0} set still unchecked. Finish the workout now?', '{0} sets still unchecked. Finish the workout now?', total - done), confirmText: t('Finish workout'), onConfirm: doFinishWorkout }); return }
   doFinishWorkout()
 }
@@ -4822,9 +4825,10 @@ export function finishWorkoutSheet({ onDiscard } = {}) {
   if (!A) return
   const done = setsDoneActive(A)
   const total = setUnitsTotal(A.entries)
+  const hasRecord = done > 0 || A.circuits?.some(circuit => circuit.sec > 0)
   menuSheet({
-    title: !done ? t('Nothing logged yet') : done < total ? t('Finish early?') : t('Finish workout?'),
-    subtitle: !done ? t('You haven’t checked off any sets. Finish the workout anyway?')
+    title: !hasRecord ? t('Nothing logged yet') : done < total ? t('Finish early?') : t('Finish workout?'),
+    subtitle: !hasRecord ? t('You haven’t checked off any sets. Finish the workout anyway?')
       : done < total ? tn('{0} set still unchecked. Finish the workout now?', '{0} sets still unchecked. Finish the workout now?', total - done) : null,
     sections: [
       { items: [{ icon: 'flag', accent: true, label: t('Finish and save'), onClick: doFinishWorkout }] },

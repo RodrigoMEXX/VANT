@@ -6,7 +6,7 @@ import { useStore } from '../store/useStore.js'
 import { useCircuit } from '../store/useCircuit.js'
 import { t } from '../lib/i18n.js'
 import { circuitOf, previousResult, compareResult } from '../lib/circuit.js'
-import { circuitLine, resultLine, roundLabel, compareLine, modeName, fmtClock } from '../lib/circuit-copy.js'
+import { circuitLine, resultLine, roundLabel, compareLine, modeName, fmtClock, unconfirmedLine } from '../lib/circuit-copy.js'
 import { runStep } from '../lib/circuit.js'
 import Icon from './Icon.jsx'
 import { Button } from './ui.jsx'
@@ -52,6 +52,7 @@ export function CircuitResults({ w }) {
     return <div key={k} className="cr-i">
       <div className="cr-h"><Icon name="stopwatch" /><span>{c.name ? `${c.name} · ` : ''}{modeName(c.cfg || c)}</span></div>
       <div className="cr-v">{resultLine(c)}</div>
+      {c.unconfirmed > 0 && <div className="cr-s">{unconfirmedLine(c)}</div>}
       {c.roundTimes?.length > 1 && <div className="cr-s">{c.roundTimes.map((x, r) => `${t('Round {0}', r + 1)} ${fmtClock(x)}`).join('  ·  ')}</div>}
       {cmp && <div className="cr-s accent">{cmp}</div>}
     </div>

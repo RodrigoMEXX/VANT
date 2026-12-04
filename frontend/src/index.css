@@ -1996,6 +1996,9 @@ button.whdr-gym{color:var(--acc-ink);cursor:pointer}
    (issue: drop-sets & rest-pause) */
 /* Cardio's effort chip (Q5): a quiet pill under the row until rated, then the value in its effort
    colour. 28px tall to sit light under the row; the ::before lends it a 40px tap area. */
+.rpe-slider{width:100%;margin:8px 0 12px;text-align:start}
+.inline-rpe{padding:0 12px 8px}
+.rpe-slider > .row{flex-wrap:wrap;gap:3px 10px}
 .cardio-eff-line{display:flex;padding-inline:32px 0;margin:-3px 0 5px}
 .cardio-eff{position:relative;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px 0 9px;border-radius:99px;
   border:1px dashed var(--label-3);background:transparent;color:var(--label-2);font:inherit;font-size:var(--fs-caption);font-weight:500;
@@ -4354,6 +4357,12 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .cp-top{width:100%;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px;min-height:44px}
 .cp-top .iconbtn{width:40px;height:40px}
 .cp-top-t{text-align:center;font-size:var(--fs-subhead);font-weight:600;color:var(--label-2,var(--label-dim));font-variant-numeric:tabular-nums}
+.cp-round-summary{width:100%;text-align:center}
+.cp-round-summary ol{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 0;list-style:none;padding:0;margin:0}
+.cp-round-summary li{font-size:var(--fs-footnote);line-height:1.35;color:var(--label-dim)}
+.cp-round-summary li+li::before{content:' + ';white-space:pre;color:var(--label-dim)}
+.cp-round-summary li.is-current{color:var(--acc-ink);font-weight:700}
+.cp-expanded{align-self:flex-end;border:0;background:none;color:var(--acc-ink);font:inherit;font-size:var(--fs-footnote);font-weight:600;padding:5px;cursor:pointer}
 .cp-voice{position:relative;justify-self:end}
 .cp-voice[aria-pressed="true"]{background:var(--acc-soft);color:var(--acc-ink)}
 .cp-voice-off{position:absolute;width:22px;height:2px;background:currentColor;transform:rotate(-45deg);border-radius:1px}
@@ -4375,6 +4384,10 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
    your own "am Turm" into "Am Turm" and re-cased German names. */
 .cp-name{margin:0;font-size:var(--fs-title2,1.375rem);line-height:var(--lh-title);letter-spacing:var(--ls-title)}
 .cp-target{font-size:var(--fs-body);color:var(--label-2,var(--label-dim));font-variant-numeric:tabular-nums;min-width:7.5em}
+.cp-adjust{width:100%;display:grid;justify-items:center;gap:8px;background:var(--surface);border-radius:var(--r-card);padding:10px}
+.cp-amrap-stations{list-style:none;padding:0;margin:0;width:100%}
+.cp-amrap-stations li{display:flex;justify-content:space-between;gap:8px;padding:6px 2px;text-align:start}
+.cp-amrap-stations li span{color:var(--label-2);text-align:end}
 .cp-reps{display:flex;align-items:center;gap:12px}
 .cp-round-btn{width:48px;height:48px;border-radius:50%;background:var(--surface);color:var(--label);display:grid;place-items:center;font-size:var(--fs-title3);
   transition:transform var(--fast) var(--ease),background var(--fast)}
