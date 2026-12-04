@@ -7,6 +7,7 @@ import { useWorkoutWatch } from '../lib/use-healthsync-workouts.js'
 import { useSheetKeyboard } from '../lib/use-sheet-keyboard.js'
 import { activityShareData, buildShareModel, SHARE_FAMILIES, shareAvailability, stickerMetricIds } from '../lib/workout-sharing/model.js'
 import { copyWorkoutPng, canShareWorkoutPng, shareWorkoutPng, WORKOUT_PNG_NAME, workoutShareFile } from '../lib/workout-sharing/output.js'
+import { loadExamplePhoto } from '../lib/workout-sharing/example-photo.js'
 import { renderWorkoutPng } from '../lib/workout-sharing/render.js'
 import { sharingText as s } from '../lib/workout-sharing/strings.js'
 import { Button, Slider } from './ui.jsx'
@@ -192,6 +193,16 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
   }), [data, options, slots])
   const reason = shareAvailability(family.id, model, options)
   const [ref, entered] = useNearViewport()
+  const [examplePhoto, setExamplePhoto] = useState(null)
+  useEffect(() => {
+    if (family.photo !== 'required' || !entered || examplePhoto) return
+    let active = true
+    loadExamplePhoto().then(photo => { if (active) setExamplePhoto(photo) }).catch(() => {})
+    return () => { active = false }
+  }, [family.photo, entered, examplePhoto])
+  const exampleOptions = useMemo(() => ({ ...options, photo: examplePhoto }), [options, examplePhoto])
+  const showExample = reason === 'photo' && !!examplePhoto
+  const { result: example } = usePreparedImage(family.id, model, exampleOptions, showExample && entered)
   const { result, retry } = usePreparedImage(family.id, model, options, !reason && (entered || editor))
   const [feedback, setFeedback] = useState(null)
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -262,7 +273,12 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
       aria-describedby={image ? undefined : guidanceId} aria-description={image ? description : undefined} aria-disabled={busy || undefined}
       disabled={!image} onClick={() => perform('copy')}>
       {image ? <img src={image.url} alt="" width={image.width} height={image.height} draggable="false" decoding="async" />
-        : <span id={guidanceId}>{unavailable || s(result?.error ? 'renderError' : 'preparing')}</span>}
+        : example?.blob ? <img src={example.url} alt="" width={example.width} height={example.height} draggable="false" decoding="async" />
+          : <span>{unavailable || s(result?.error ? 'renderError' : 'preparing')}</span>}
+      {example?.blob && !image && <span className="vant-sticker-example-label" aria-hidden="true">{s('examplePhoto')}</span>}
+      {!image && <span id={guidanceId} className="vant-sticker-guidance">
+        {example?.blob ? s('examplePhoto') + ' · ' + s('needPhoto') : unavailable || s(result?.error ? 'renderError' : 'preparing')}
+      </span>}
     </button>
     {family.photo && <input type="file" accept="image/*" ref={fileRef} onChange={choosePhoto} hidden />}
     <div className="vant-sticker-actions">

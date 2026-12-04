@@ -55,6 +55,7 @@ const strings = {
   minHr: ['Min heart rate', 'Pulso mínimo'],
   set: ['Set', 'Serie'],
   noRecord: ['Requires a verified personal best.', 'Requiere un récord personal verificado.'],
+  examplePhoto: ['Example photo', 'Foto de ejemplo'],
   needPhoto: ['Choose a photo to copy this sticker.', 'Elige una foto para copiar este sticker.'],
   preparing: ['Preparing PNG…', 'Preparando PNG…'],
   copying: ['Copying PNG…', 'Copiando PNG…'],

@@ -7,6 +7,12 @@ import { renderWorkoutPng } from '../lib/workout-sharing/render.js'
 import WorkoutStickers from './WorkoutStickers.jsx'
 
 vi.mock('../lib/workout-sharing/render.js', () => ({ renderWorkoutPng: vi.fn() }))
+vi.mock('../lib/share-photo.js', () => ({
+  decodePhoto: () => Promise.resolve({ image: {}, width: 800, height: 600 }),
+}))
+vi.mock('../lib/workout-sharing/example-photo.js', () => ({
+  loadExamplePhoto: () => Promise.resolve({ image: {}, width: 600, height: 900 }),
+}))
 
 let host, root
 const session = { sport: 'run', min: 24, km: 5, kcal: 320, d: '2026-11-30' }
@@ -125,4 +131,38 @@ it('filters styles and keeps each sticker configuration when navigating categori
   act(() => byText(host, 'All').click())
   expect(card.closest('[hidden]')).toBeFalsy()
   expect(card.querySelector('select')).toBeTruthy()
+})
+
+it('shows an example Polaroid while requiring a personal photo for export', async () => {
+  const write = vi.fn()
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } })
+  act(() => root.render(<WorkoutStickers session={session} source="sport" />))
+  const card = host.querySelector('[data-sticker="10"]')
+  const preview = card.querySelector('.vant-sticker-preview')
+  await ready(() => preview.querySelector('img'))
+  expect(card.textContent).toContain('Example photo')
+  expect(preview.disabled).toBe(true)
+  expect(byText(card, 'Choose photo')).toBeTruthy()
+  expect(card.querySelector('a[download]')).toBeNull()
+  act(() => preview.click())
+  expect(write).not.toHaveBeenCalled()
+})
+
+it('replaces the example with the chosen photo before enabling copy', async () => {
+  const write = vi.fn().mockResolvedValue()
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } })
+  act(() => root.render(<WorkoutStickers session={session} source="sport" />))
+  const card = host.querySelector('[data-sticker="10"]')
+  const preview = card.querySelector('.vant-sticker-preview')
+  await ready(() => preview.querySelector('img'))
+  const input = card.querySelector('input[type="file"]')
+  Object.defineProperty(input, 'files', { configurable: true, value: [new File(['own'], 'own.jpg', { type: 'image/jpeg' })] })
+  await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })))
+  await ready(() => !preview.disabled)
+  expect(card.textContent).not.toContain('Example photo')
+  expect(renderWorkoutPng).toHaveBeenCalledWith('10', expect.anything(), expect.objectContaining({
+    photo: expect.objectContaining({ width: 800, height: 600 }),
+  }))
+  await act(async () => preview.click())
+  expect(write).toHaveBeenCalledTimes(1)
 })
