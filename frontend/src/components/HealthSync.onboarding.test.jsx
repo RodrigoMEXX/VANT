@@ -22,7 +22,7 @@ vi.mock('../store/useUI.js', () => {
 })
 vi.mock('../lib/api.js', () => ({ api: mocks.api }))
 vi.mock('../lib/mobile.js', () => ({ MOBILE: false }))
-vi.mock('../lib/i18n.js', () => ({ t: label => label }))
+vi.mock('../lib/i18n.js', () => ({ t: label => label, getLang: () => 'en' }))
 
 import * as HealthSync from './HealthSync.jsx'
 
@@ -91,4 +91,35 @@ it('refreshes the recovery history when the athlete returns from HealthySync', a
   expect(host.textContent).toBe('1')
   await act(async () => window.dispatchEvent(new Event('focus')))
   expect(host.textContent).toBe('2')
+})
+
+it('keeps the notice until a foreground recheck confirms a recent upload', async () => {
+  const lastSync = Date.now() - 24 * 3600_000
+  const stale = {
+    connected: true, verifiedAt: lastSync, lastSync, lastData: lastSync,
+    scopes: ['recovery'], daily: [{ d: '2026-12-04', hrv: 48 }],
+  }
+  const recent = { ...stale, lastSync: Date.now() - 60_000 }
+  mocks.api.mockResolvedValueOnce(stale).mockResolvedValueOnce(stale).mockResolvedValueOnce(recent)
+  const userAgent = Object.getOwnPropertyDescriptor(navigator, 'userAgent')
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'iPhone' })
+  try {
+    const notice = () => host.querySelector('.vant-healthsync-freshness')
+    await act(async () => root.render(<HealthSync.HealthSyncRecoveryLink />))
+    expect(notice()).not.toBeNull()
+    expect(mocks.api).toHaveBeenCalledTimes(1)
+    const metrics = host.querySelector('.kpis').textContent
+
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    expect(mocks.api).toHaveBeenCalledTimes(2)
+    expect(notice()).not.toBeNull()
+
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    expect(mocks.api).toHaveBeenCalledTimes(3)
+    expect(notice()).toBeNull()
+    expect(host.querySelector('.kpis').textContent).toBe(metrics)
+  } finally {
+    if (userAgent) Object.defineProperty(navigator, 'userAgent', userAgent)
+    else delete navigator.userAgent
+  }
 })

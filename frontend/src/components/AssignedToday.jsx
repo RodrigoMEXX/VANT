@@ -11,6 +11,7 @@ import { fmtDate, fmtDur, fmtNum, todayISO } from '../lib/format.js'
 import { t, tn } from '../lib/i18n.js'
 import { startFlow, workoutDetailSheet } from '../sheets.jsx'
 import { Button } from './ui.jsx'
+import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
 import './AssignedToday.css'
 
 const status = {
@@ -90,6 +91,7 @@ function Recovery({ state, today }) {
       <h3>{t('Daily assessment')}</h3>
       <p role="status">{readinessSummary(state, today, health, enabled)}</p>
     </div>
+    <HealthSyncFreshnessNotice health={health} />
     <SleepHistory daily={daily} today={today} canImport={health?.data?.connected && health.data.scopes?.includes('recovery')} />
     <dl>{values.map(([key, icon, label, value, note]) => <div key={key} className={'assigned-metric assigned-metric-' + key}>
       <dt><Icon name={icon} />{t(label)}</dt><dd>{value}<small>{note}</small></dd>

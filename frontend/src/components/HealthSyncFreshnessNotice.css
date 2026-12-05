@@ -1,0 +1,18 @@
+.vant-healthsync-freshness {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 12px;
+  border: 1px solid var(--sep-op);
+  border-radius: 12px;
+  background: var(--surface-2);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.vant-healthsync-freshness-copy { display: grid; gap: 4px; min-inline-size: 0; }
+.vant-healthsync-freshness-copy strong { font-size: .94rem; line-height: 1.35; }
+.vant-healthsync-freshness-copy p { margin: 0; font-size: .8125rem; line-height: 1.4; }
+.vant-healthsync-freshness-last, .vant-healthsync-freshness-instructions { color: var(--label-2); }
+.vant-healthsync-freshness .btn { min-height: 44px; inline-size: 100%; white-space: normal; text-align: center; justify-content: center; }
+.vant-healthsync-freshness-retry { font-size: .75rem; }
+.vant-healthsync-freshness :is(a, button):focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }

@@ -1,4 +1,5 @@
 import HealthSyncWizard from './HealthSyncWizard.jsx'
+import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -208,6 +209,7 @@ function HealthOverview() {
   return <div className="card">
     <h2>{t('Health and recovery')}</h2>
     <p role="status" className="small muted">{connectionState(state?.data, state?.error)}</p>
+    <HealthSyncFreshnessNotice health={state} />
     <div className="kpis">
       {values.map(([key, label, unit, divisor]) => {
         const latest = daily.findLast(row => row[key] != null)
