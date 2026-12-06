@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assignedSessionsOn, canStartSupervisedWorkout, isAssignedActive, isSupervised } from './supervised.js'
+import { assignedSessionsOn, canStartSupervisedWorkout, completedAssignedWorkout, isAssignedActive, isSupervised } from './supervised.js'
 
 const origin = { kind: 'trainer-program', programId: 'program', trainerId: 'coach' }
 const state = () => ({
@@ -40,14 +40,14 @@ describe('supervised athlete session access', () => {
   it('starts only one outstanding assigned session and can resume a valid active workout', () => {
     const S = state()
     S.workouts = [{ d: monday, routineIds: ['lift'] }]
-    expect(canStartSupervisedWorkout(S, ['lift'], monday)).toBe(false)
-    expect(canStartSupervisedWorkout(S, ['run'], monday)).toBe(true)
-    expect(canStartSupervisedWorkout(S, ['lift', 'run'], monday)).toBe(false)
-    expect(canStartSupervisedWorkout(S, ['mine'], monday)).toBe(false)
-    expect(canStartSupervisedWorkout(S, ['run'], '2026-11-24')).toBe(false)
+    expect(canStartSupervisedWorkout(S, ['lift'], monday, monday)).toBe(false)
+    expect(canStartSupervisedWorkout(S, ['run'], monday, monday)).toBe(true)
+    expect(canStartSupervisedWorkout(S, ['lift', 'run'], monday, monday)).toBe(false)
+    expect(canStartSupervisedWorkout(S, ['mine'], monday, monday)).toBe(false)
+    expect(canStartSupervisedWorkout(S, ['run'], '2026-11-24', monday)).toBe(false)
     S.active = { d: monday, routineIds: ['run'] }
     expect(isAssignedActive(S)).toBe(true)
-    expect(canStartSupervisedWorkout(S, ['run'], monday)).toBe(false)
+    expect(canStartSupervisedWorkout(S, ['run'], monday, monday)).toBe(false)
     S.active = { ...S.active, editingWorkoutId: 'previous' }
     expect(isAssignedActive(S)).toBe(false)
   })
@@ -59,6 +59,43 @@ describe('supervised athlete session access', () => {
     S.active = null
     S.workouts = [{ d: '2026-11-22', scheduledDate: monday, routineIds: ['run'] }]
     expect(assignedSessionsOn(S, monday).find(s => s.ids[0] === 'run').done).toBe(true)
-    expect(canStartSupervisedWorkout(S, ['run'], monday)).toBe(false)
+    expect(canStartSupervisedWorkout(S, ['run'], monday, monday)).toBe(false)
+  })
+
+  it('allows published unfinished assignments within seven days on either side only', () => {
+    const S = state()
+    for (const today of ['2026-11-16', '2026-11-23', '2026-11-30']) {
+      expect(canStartSupervisedWorkout(S, ['run'], monday, today)).toBe(true)
+    }
+    for (const today of ['2026-11-15', '2026-12-01']) {
+      expect(canStartSupervisedWorkout(S, ['run'], monday, today)).toBe(false)
+    }
+    expect(canStartSupervisedWorkout(S, ['mine'], monday, monday)).toBe(false)
+  })
+
+  it('does not mark another scheduled occurrence completed just because the routine was previously performed', () => {
+    const S = state()
+    S.workouts = [{ d: '2026-11-09', routineIds: ['run'] }]
+    expect(assignedSessionsOn(S, monday).find(s => s.ids[0] === 'run').done).toBe(false)
+    expect(canStartSupervisedWorkout(S, ['run'], monday, monday)).toBe(true)
+  })
+
+  it('shows the published days earlier in the calendar week when assigned midweek', () => {
+    const S = state()
+    S.programme.startsOn = '2026-11-25'
+    S.programme.startedOn = '2026-11-25'
+    expect(planned(S, monday)).toEqual([['lift'], ['run']])
+    expect(canStartSupervisedWorkout(S, ['run'], monday, '2026-11-25')).toBe(true)
+    expect(planned(S, '2026-11-16')).toEqual([])
+  })
+
+  it('finds the existing completed record only within the permitted window', () => {
+    const S = state()
+    const record = { id: 'saved', d: '2026-11-24', scheduledDate: monday, routineIds: ['run'], entries: [{ id: 'x' }] }
+    S.workouts = [record]
+    expect(completedAssignedWorkout(S, ['run'], monday, '2026-11-30')).toBe(record)
+    expect(completedAssignedWorkout(S, ['run'], monday, '2026-12-01')).toBeNull()
+    S.active = { id: 'other' }
+    expect(completedAssignedWorkout(S, ['run'], monday, monday)).toBeNull()
   })
 })

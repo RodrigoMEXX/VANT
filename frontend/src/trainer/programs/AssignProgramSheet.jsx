@@ -22,7 +22,7 @@ const resultText = result => ({
 
 export default function AssignProgramSheet({ program, members = [], close = () => {}, done }) {
   const eligible = members.filter(member => assignOutcome(member.levels) !== 'skipped').map(member => member.member.id)
-  const [selected, setSelected] = useState(() => new Set(eligible))
+  const [selected, setSelected] = useState(() => new Set(members.length === 1 ? eligible : []))
   const [startDate, setStartDate] = useState(todayISO())
   const [initialWeek, setInitialWeek] = useState(1)
   const [message, setMessage] = useState('')

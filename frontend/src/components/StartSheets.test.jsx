@@ -74,6 +74,22 @@ describe('the start picker (#930)', () => {
 })
 
 describe('the preview (#976)', () => {
+  it('opens a completed assigned workout for continued recording without removing the record', () => {
+    const date = todayISO()
+    const origin = { kind: 'trainer-program', trainerId: 'coach', programId: 'p', weekId: 'w' }
+    const saved = { id: 'finished', d: date, supervised: true, routineIds: ['push'], name: 'Push', entries: [{ id: '0025', sets: [{ done: true, w: 60, r: 8 }, { done: false, w: 60, r: 8 }] }] }
+    const S = structuredClone(DEF)
+    S.routines = [{ id: 'push', name: 'Push', origin, ex: [{ id: '0025', sets: 2, reps: 8 }] }]
+    S.programmes = { p: { id: 'p', src: origin, weeks: [{ id: 'w', days: { [wd]: ['push'] } }] } }
+    S.programme = { id: 'p', startedOn: date, startsOn: date }
+    S.workouts = [saved]
+    useStore.setState({ S, user: { id: 'athlete' }, supervisedLive: true })
+    plannedDayPreviewSheet(date); renderTop()
+    click('Continue workout')
+    expect(useStore.getState().S.active).toMatchObject({ editingWorkoutId: 'finished', entries: saved.entries })
+    expect(useStore.getState().S.workouts).toEqual([saved])
+    useStore.setState({ supervisedLive: false })
+  })
   it('starts at once with the setting off, and previews with it on', () => {
     startOrPreview(['push'])
     expect(started).toEqual([['push']])

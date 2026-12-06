@@ -31,6 +31,22 @@ beforeEach(() => {
 })
 
 describe('beginWorkout with a routine-id list', () => {
+  it.each([-7, 7])('starts the assigned session %i days from today and preserves its scheduled date', offset => {
+    const day = new Date(todayISO() + 'T12:00:00')
+    day.setDate(day.getDate() + offset)
+    const date = isoOf(day)
+    const S = clone(DEF)
+    const origin = { kind: 'trainer-program', trainerId: 'coach', programId: 'p', weekId: 'w' }
+    S.routines = [{ id: 'assigned', name: 'Assigned', origin, ex: [{ id: ids[0], sets: 3, reps: 5 }] }]
+    S.programmes = { p: { id: 'p', src: origin, weeks: [{ id: 'w', days: { [day.getDay()]: ['assigned'] } }] } }
+    S.programme = { id: 'p', startedOn: date, startsOn: date }
+    S.workouts = []
+    useStore.setState({ S, user: { id: 'athlete' }, supervisedLive: true })
+    act(() => beginWorkout(['assigned'], null, { scheduledDate: date }))
+    expect(useStore.getState().S.active).toMatchObject({ d: todayISO(), scheduledDate: date, routineIds: ['assigned'] })
+    expect(buildCompletedWorkout(useStore.getState().S.active).scheduledDate).toBe(date)
+    useStore.setState({ supervisedLive: false })
+  })
   it('starts a future assigned workout and retains both actual and scheduled dates', () => {
     const tomorrow = new Date(todayISO() + 'T12:00:00')
     tomorrow.setDate(tomorrow.getDate() + 1)

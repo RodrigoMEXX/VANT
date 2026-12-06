@@ -22,7 +22,9 @@ import WorkoutEffortChart, { effortColors } from './WorkoutEffortChart.jsx'
 import { CIRCUIT_FORMATS } from '../../../api/trainers/circuit-formats.js'
 import { circuitFormatCopy } from '../lib/circuit-format-copy.js'
 import { workoutPreviewBlocks } from '../lib/workout-structure.js'
-import { assignedSessionsOn, canStartSupervisedWorkout, supervisedOf } from '../lib/supervised.js'
+import { assignedSessionsOn, canStartSupervisedWorkout, completedAssignedWorkout, supervisedOf } from '../lib/supervised.js'
+import { editCompletedSession } from '../lib/session-edit.js'
+import { closeThenNav } from '../lib/nav.js'
 import { AssignedRequestStatus, assignedScheduleRequestSheet, useAssignedScheduleRequests } from './AssignedScheduleRequest.jsx'
 
 const ui = () => useUI.getState()
@@ -164,6 +166,13 @@ function PreviewSession({ ids, date, supervised, canStart, close, st, request, r
   }, [st, ids, date, supervised])
   const name = built.routines.length ? deriveSessionName(built.routines.map(r => r.name)) : t('Freestyle')
   const speedUnit = speedUnitOf(st)
+  const completed = supervised && done ? completedAssignedWorkout(st, ids, date) : null
+  const resume = () => {
+    const workout = completedAssignedWorkout(S(), ids, date)
+    if (!workout) return
+    try { useStore.getState().update(state => { editCompletedSession(state, workout) }); closeThenNav(close, '/workout') }
+    catch (error) { ui().toast(t(error.message)) }
+  }
   const start = () => {
     if (S().active || (supervisedOf(useStore.getState()) && !canStartSupervisedWorkout(S(), built.routineIds, date))) return
     close()
@@ -214,6 +223,7 @@ function PreviewSession({ ids, date, supervised, canStart, close, st, request, r
       <AssignedRequestStatus request={request} />
     </div>}
     {canStart && <Button variant="primary" icon="play" onClick={start}>{t('Start {0}', name)}</Button>}
+    {completed && <Button variant="primary" icon="play" onClick={resume}>{t('Continue workout')}</Button>}
     {requestChange && request?.status !== 'pending' && <Button variant="ghost" icon="calendar" onClick={requestChange}>{t('Request a change')}</Button>}
   </section>
 }

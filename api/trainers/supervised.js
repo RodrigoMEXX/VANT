@@ -45,8 +45,13 @@ export const validDate = iso => typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}$/
 export function assignedDay(S, iso) {
   const run = S?.programme;
   const program = S?.programmes?.[run?.id];
+  const start = run?.startsOn || run?.startedOn;
+  const weekStart = S?.weekStart === 0 ? 0 : 1;
+  const startDate = validDate(start) ? new Date(`${start}T12:00:00Z`) : null;
+  if (startDate) startDate.setUTCDate(startDate.getUTCDate() - ((startDate.getUTCDay() - weekStart + 7) % 7));
+  const firstDay = startDate?.toISOString().slice(0, 10);
   if (!validDate(iso) || !validDate(run?.startedOn) || program?.src?.kind !== 'trainer-program' ||
-    iso < (run.startsOn || run.startedOn) || (run.pausedOn && iso >= run.pausedOn)) return null;
+    !firstDay || iso < firstDay || (run.pausedOn && iso >= run.pausedOn)) return null;
   const number = weekNumber(S, iso), week = program.weeks?.[number - 1];
   if (!week) return null;
   const valid = new Set(list(S.routines).filter(r => r?.origin?.kind === 'trainer-program' &&

@@ -67,6 +67,7 @@ export default function PublishUpdateSheet({ program, members = [], assignments 
   return <section className="tr-publish-update">
     <h2>{published ? `Versión ${published.version} publicada` : 'Publicar cambios'}</h2>
     <p>{changedWeeks.length} semanas con cambios · {affected.length} clientes asignados</p>
+    {!published && !dirty && !deliverable.length && <p role="status">Esta versión ya está publicada. Para enviarla a un atleta, cierra esta ventana y usa Asignar.</p>}
     {!published && <>
       <label className="tr-effective-week">Aplicar actualización desde
         <select name="effectiveWeek" value={effectiveWeek} onChange={event => setEffectiveWeek(Number(event.currentTarget.value))}>

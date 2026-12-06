@@ -43,8 +43,8 @@ describe('AssignProgramSheet', () => {
       expect.stringContaining('Se enviará como sugerencia'),
       expect.stringContaining('Sin permiso para planes'),
     ]))
-    expect(rows.find(row => row.dataset.memberId === 'a').querySelector('input').checked).toBe(true)
-    expect(rows.find(row => row.dataset.memberId === 's').querySelector('input').checked).toBe(true)
+    expect(rows.find(row => row.dataset.memberId === 'a').querySelector('input').checked).toBe(false)
+    expect(rows.find(row => row.dataset.memberId === 's').querySelector('input').checked).toBe(false)
     expect(rows.find(row => row.dataset.memberId === 'o').querySelector('input').disabled).toBe(true)
   })
 
@@ -53,6 +53,8 @@ describe('AssignProgramSheet', () => {
     mocks.assignProgram.mockReturnValue(new Promise(done => { resolve = done }))
     const done = vi.fn()
     const host = mount({ done })
+    click(host.querySelector('[data-member-id="a"] input'))
+    click(host.querySelector('[data-member-id="s"] input'))
     input(host.querySelector('[name="startDate"]'), '2026-12-07')
     input(host.querySelector('[name="initialWeek"]'), '2')
     input(host.querySelector('[name="message"]'), 'Prioriza técnica')
@@ -85,6 +87,7 @@ describe('AssignProgramSheet', () => {
       results: [{ memberId: 'a', name: 'Ana', outcome: 'skipped', reason: 'not-synced' }],
     })
     const host = mount()
+    click(host.querySelector('[data-member-id="a"] input'))
 
     await act(async () => host.querySelector('[data-action="assign-program"]').click())
 

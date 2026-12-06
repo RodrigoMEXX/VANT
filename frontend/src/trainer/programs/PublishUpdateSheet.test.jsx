@@ -55,6 +55,14 @@ beforeEach(() => {
 afterEach(() => { for (const root of mounted.splice(0)) act(() => root.unmount()) })
 
 describe('PublishUpdateSheet', () => {
+  it('explains that an unchanged published programme must be assigned separately', () => {
+    const unchanged = program()
+    unchanged.weeks = clone(unchanged.published.weeks)
+    const host = mount({ program: unchanged, assignments: [] })
+    expect(host.textContent).toContain('Esta versión ya está publicada')
+    expect(host.textContent).toContain('usa Asignar')
+    expect(host.querySelector('[data-action="publish-version"]').disabled).toBe(true)
+  })
   it('summarises changes, affected athletes, permissions, and defaults to the next future week', () => {
     const host = mount()
     expect(host.textContent).toContain('2 semanas con cambios')

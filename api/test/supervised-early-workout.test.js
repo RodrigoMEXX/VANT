@@ -28,3 +28,22 @@ test('rejects an unassigned scheduled date', () => {
   protectSupervisedState(stored, incoming, true, Date.parse('2026-12-03T12:00:00Z'));
   assert.deepEqual(incoming.workouts, []);
 });
+
+test('retains a late completed session under its original scheduled date', () => {
+  const stored = state();
+  const incoming = structuredClone(stored);
+  incoming.workouts.push({ ...workout('2026-12-07'), d: '2026-12-14' });
+  protectSupervisedState(stored, incoming, true, Date.parse('2026-12-14T12:00:00Z'));
+  assert.equal(incoming.workouts.length, 1);
+  assert.equal(incoming.workouts[0].d, '2026-12-14');
+  assert.equal(incoming.workouts[0].scheduledDate, '2026-12-07');
+});
+
+test('accepts an earlier published day of the initial week after a midweek assignment', () => {
+  const stored = state();
+  stored.programme.startedOn = stored.programme.startsOn = '2026-12-09';
+  const incoming = structuredClone(stored);
+  incoming.workouts.push({ ...workout('2026-12-07'), d: '2026-12-09' });
+  protectSupervisedState(stored, incoming, true, Date.parse('2026-12-09T12:00:00Z'));
+  assert.equal(incoming.workouts.length, 1);
+});

@@ -1,4 +1,4 @@
-import { todayISO } from './format.js'
+import { todayISO, isoOf, weekStartOf, weekDayOffset } from './format.js'
 import { programmeStatus } from './programmes.js'
 
 export const isSupervised = config => config?.trainers?.roles?.supervised === true
@@ -6,7 +6,11 @@ const coachSource = origin => origin?.kind === 'trainer-program'
 const workoutIds = workout => Array.isArray(workout?.routineIds) ? workout.routineIds : [workout?.routineId]
 
 export function assignedProgramme(S, iso = todayISO()) {
-  const status = programmeStatus(S, iso)
+  const start = S?.programme?.startsOn || S?.programme?.startedOn
+  const startDate = new Date(start + 'T12:00:00')
+  if (Number.isFinite(+startDate)) startDate.setDate(startDate.getDate() - weekDayOffset(startDate.getDay(), weekStartOf(S)))
+  const firstDay = Number.isFinite(+startDate) ? isoOf(startDate) : start
+  const status = programmeStatus(S, iso < start && iso >= firstDay ? start : iso)
   return coachSource(status?.programme?.src) ? status : null
 }
 
@@ -22,7 +26,7 @@ export function assignedSessionsOn(S, iso = todayISO()) {
       return routine ? [{ ids: [id], routines: [routine], done }] : []
     })
   }
-  if (assigned.pending || assigned.done || assigned.paused || iso < (assigned.run.startsOn || assigned.run.startedOn)) return []
+  if (assigned.pending || assigned.done || assigned.paused) return []
   const rawWeek = S.programmes?.[assigned.run.id]?.weeks?.[assigned.week - 1]
   const scheduled = rawWeek?.days || assigned.current?.days || assigned.programme.days
   // Date-specific lists are written by the server after the coach approves a move.
@@ -35,16 +39,27 @@ export function assignedSessionsOn(S, iso = todayISO()) {
     return coachSource(origin) && origin.programId === source.programId && origin.trainerId === source.trainerId
       && (!rawWeek?.id || origin.weekId === rawWeek.id)
   }).map(routine => [routine.id, routine]))
-  const completed = new Set((S.workouts || []).flatMap(workoutIds))
+  const completed = new Set((S.workouts || []).filter(workout => (workout.scheduledDate || workout.d) === iso).flatMap(workoutIds))
   return [...new Set(ids)].flatMap(id => {
     const routine = routines.get(id)
     return routine ? [{ ids: [id], routines: [routine], done: completed.has(id) }] : []
   })
 }
 
-export function canStartSupervisedWorkout(S, ids, iso = todayISO()) {
+export function withinAssignedWindow(iso, today = todayISO()) {
+  const validDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date || '') && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date
+  return validDate(iso) && validDate(today) && Math.abs(Date.parse(iso) - Date.parse(today)) <= 7 * 86400000
+}
+
+export function canStartSupervisedWorkout(S, ids, iso = todayISO(), today = todayISO()) {
+  if (!withinAssignedWindow(iso, today)) return false
   return !S.active && Array.isArray(ids) && ids.length === 1 && assignedSessionsOn(S, iso).some(session =>
     session.ids[0] === ids[0] && !session.done && session.routines[0].ex?.length > 0)
+}
+
+export function completedAssignedWorkout(S, ids, iso, today = todayISO()) {
+  if (S.active || !withinAssignedWindow(iso, today) || !assignedSessionsOn(S, iso).some(session => session.done && session.ids[0] === ids?.[0])) return null
+  return (S.workouts || []).find(workout => (workout.scheduledDate || workout.d) === iso && workoutIds(workout).includes(ids[0])) || null
 }
 
 export function isAssignedActive(S) {
