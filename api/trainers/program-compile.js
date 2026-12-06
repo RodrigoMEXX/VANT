@@ -102,13 +102,19 @@ export function compileTrainerProgram(raw, { trainer, startDate, initialWeek = 1
         const rest = stations.find(({ row }) => row.circuitRestSec != null)?.row.circuitRestSec;
         const rounds = explicitRounds ?? Math.max(...stations.map(({ ex }) => ex.prescribedSets.length));
         const format = stations.find(({ row }) => row.circuitFormat)?.row.circuitFormat;
+        const emomRow = stations.find(({ row }) => row.circuitFormat === 'emom' && row.circuitEverySec != null && row.circuitIntervalCount != null)?.row;
         circuitNumber++;
         const name = stations.find(({ row }) => row.circuitName)?.row.circuitName || `Circuito ${circuitNumber}`;
         for (const [index, { ex }] of stations.entries()) {
           ex.sgName = name;
           if (format) ex.circuitFormat = format;
-          ex.sgCircuit = { mode: 'circuit', rounds, gap: 0, stationDoses: true };
-          if (explicitRounds != null || rest != null) {
+          ex.sgCircuit = emomRow ? { mode: 'emom', every: emomRow.circuitEverySec, count: emomRow.circuitIntervalCount } : { mode: 'circuit', rounds, gap: 0, stationDoses: true };
+          if (emomRow) {
+            const visits = Math.max(1, Math.ceil((emomRow.circuitIntervalCount - index) / stations.length));
+            ex.sets = visits;
+            ex.prescribedSets = Array.from({ length: visits }, (_, i) => ({ ...ex.prescribedSets[Math.min(i, ex.prescribedSets.length - 1)], restSec: 0 }));
+            ex.restSec = 0;
+          } else if (explicitRounds != null || rest != null) {
             ex.sets = rounds;
             ex.prescribedSets = Array.from({ length: rounds }, (_, round) => ({
               ...ex.prescribedSets[Math.min(round, ex.prescribedSets.length - 1)],

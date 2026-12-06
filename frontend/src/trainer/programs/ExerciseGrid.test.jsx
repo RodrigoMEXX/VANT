@@ -176,3 +176,21 @@ it('edits the format from the circuit badge and applies it only to that circuit'
   })
   expect(onChange.mock.calls.at(-1)[0].map(row => row.circuitFormat)).toEqual(['tabata', 'tabata', undefined])
 })
+
+it('configures a one-station EMOM with explicit interval and count', () => {
+  let rows = [{ id: 'a', exerciseId: 'a', name: 'A', sets: 3, reps: 8 }]
+  let host
+  const onChange = next => { rows = next; act(() => root.render(<ExerciseGrid exercises={rows} catalogue={[]} onChange={onChange} />)) }
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  mounted.push(root)
+  act(() => root.render(<ExerciseGrid exercises={rows} catalogue={[]} onChange={onChange} />))
+  act(() => host.querySelector('[data-exercise-row="a"] [data-action="select-exercise"]').click())
+  act(() => host.querySelector('[data-action="create-circuit"]').click())
+  act(() => host.querySelector('.tr-circuit-badge').click())
+  const select = host.querySelector('[aria-label="Formato del circuito"]')
+  act(() => { select.value = 'emom'; select.dispatchEvent(new Event('change', { bubbles: true })) })
+  expect(rows[0]).toMatchObject({ groupKind: 'circuit', circuitFormat: 'emom', circuitEverySec: 60, circuitIntervalCount: 10 })
+  expect(host.querySelector('[aria-label="Número de intervalos EMOM"]')).not.toBeNull()
+})

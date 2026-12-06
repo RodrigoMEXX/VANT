@@ -49,12 +49,12 @@ const withoutOrphanGroups = rows => {
   const counts = new Map()
   for (const row of rows) if (row.group) counts.set(row.group, (counts.get(row.group) || 0) + 1)
   return rows.map(row => {
-    if (!row.group || counts.get(row.group) > 1) return row
+    if (!row.group || counts.get(row.group) > 1 || row.groupKind === 'circuit') return row
     return ungroup(row)
   })
 }
 
-const ungroup = ({ group: _group, groupKind: _kind, circuitRounds, circuitRestSec, circuitRestUnit, circuitName, circuitFormat, ...row }) => row
+const ungroup = ({ group: _group, groupKind: _kind, circuitRounds, circuitRestSec, circuitRestUnit, circuitName, circuitFormat, circuitEverySec, circuitIntervalCount, ...row }) => row
 
 export function cloneExerciseSelection(rows, selectedIds, makeId = () => uid()) {
   const selected = selectedIds instanceof Set ? selectedIds : new Set(selectedIds || [])
@@ -114,7 +114,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     circuit.last = index
     circuit.count++
     circuit.rounds = Math.max(circuit.rounds, row.variableSets?.length || row.sets || 1)
-    for (const key of ['circuitRounds', 'circuitName', 'circuitRestSec', 'circuitRestUnit', 'circuitFormat']) {
+    for (const key of ['circuitRounds', 'circuitName', 'circuitRestSec', 'circuitRestUnit', 'circuitFormat', 'circuitEverySec', 'circuitIntervalCount']) {
       if (circuit[key] == null && row[key] != null) circuit[key] = row[key]
     }
     if (row.id === variableRowId) circuit.variableRow = row
@@ -267,7 +267,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
     clearSelection()
   }
   const groupSelected = (kind) => {
-    if (selected.size < 2) return
+    if (selected.size < (kind === 'circuit' ? 1 : 2)) return
     const group = `sg-${uid()}`
     const selectedRows = rows.filter(row => selected.has(row.id))
     const circuitRounds = Math.max(...selectedRows.map(row => row.variableSets?.length || row.sets || 1))
@@ -397,7 +397,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
         <button type="button" data-action="copy-exercises" onClick={copySelected}>Copiar</button>
         <button type="button" data-action="delete-exercises" className="danger" onClick={deleteSelected}>Eliminar</button>
         <button type="button" data-action="group-exercises" disabled={selected.size < 2} onClick={() => groupSelected('superset')}>Crear superserie</button>
-        <button type="button" data-action="create-circuit" disabled={selected.size < 2} onClick={() => groupSelected('circuit')}>Crear circuito</button>
+        <button type="button" data-action="create-circuit" disabled={selected.size < 1} onClick={() => groupSelected('circuit')}>Crear circuito</button>
         <button type="button" data-action="variable-sets" disabled={selected.size !== 1} onClick={() => { setOpenCircuit(null); setVariableRowId([...selected][0]) }}>Series variables</button>
         <button type="button" data-action="approved-alternatives" disabled={selected.size !== 1} onClick={editAlternatives}>Alternativas para atleta</button>
         <button type="button" data-action="ungroup-exercises" onClick={ungroupSelected}>{rows.some(row => selected.has(row.id) && row.groupKind === 'circuit') ? 'Quitar agrupación' : 'Quitar superserie'}</button>
@@ -512,15 +512,18 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
                 <label>Nombre del circuito <input value={circuit.circuitName || ''} placeholder={groupLabels.get(row.id)} maxLength={80}
                   onInput={event => updateCircuit(row.group, { circuitName: event.target.value })} /></label>
                 <label>Formato del circuito
-                  <select aria-label="Formato del circuito" value={circuit.circuitFormat || ''} onChange={event => updateCircuit(row.group, { circuitFormat: event.target.value || undefined })}>
+                  <select aria-label="Formato del circuito" value={circuit.circuitFormat || ''} onChange={event => updateCircuit(row.group, event.target.value === 'emom' ? { circuitFormat: 'emom', circuitEverySec: circuit.circuitEverySec ?? 60, circuitIntervalCount: circuit.circuitIntervalCount ?? 10 } : { circuitFormat: event.target.value || undefined, circuitEverySec: undefined, circuitIntervalCount: undefined })}>
                     <option value="">Sin formato</option>
                     {Object.entries(CIRCUIT_FORMATS).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
                   </select>
                 </label>
-                <div><span>Descanso entre vueltas</span><UnitValueInput mode="time" field="circuitRestSec" value={circuit.circuitRestSec}
+                {circuit.circuitFormat === 'emom' ? <>
+                  <label>Intervalo (segundos)<input type="number" min="10" max="600" aria-label="Intervalo EMOM en segundos" value={circuit.circuitEverySec ?? 60} onChange={event => updateCircuit(row.group, { circuitEverySec: Math.max(10, Math.min(600, Math.round(Number(event.target.value) || 10))), circuitIntervalCount: circuit.circuitIntervalCount ?? 10 })} /></label>
+                  <label>Número de intervalos<input type="number" min="1" max="20" aria-label="Número de intervalos EMOM" value={circuit.circuitIntervalCount ?? 10} onChange={event => updateCircuit(row.group, { circuitEverySec: circuit.circuitEverySec ?? 60, circuitIntervalCount: Math.max(1, Math.min(20, Math.round(Number(event.target.value) || 1))) })} /></label>
+                </> : <div><span>Descanso entre vueltas</span><UnitValueInput mode="time" field="circuitRestSec" value={circuit.circuitRestSec}
                   unit={circuit.circuitRestUnit || 's'} label="Descanso entre vueltas"
                   onCommit={(circuitRestSec, circuitRestUnit) => updateCircuit(row.group, { circuitRestSec: Math.min(3600, Math.round(circuitRestSec ?? 0)), circuitRestUnit })}
-                  onUnitChange={circuitRestUnit => updateCircuit(row.group, { circuitRestUnit })} /></div>
+                  onUnitChange={circuitRestUnit => updateCircuit(row.group, { circuitRestUnit })} /></div>}
               </td>
             </tr>}
             {variable && <tr data-variable-detail={variable.id} className="tr-variable-detail-row">

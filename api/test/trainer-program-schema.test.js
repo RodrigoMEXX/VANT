@@ -253,3 +253,19 @@ test('validates the circuit format label without changing the native player mode
   const { routines } = compileTrainerProgram(raw, { startDate: '2026-12-03' });
   assert.deepEqual(routines[0].ex.map(e => [e.circuitFormat, e.sgCircuit.mode]), [['emom', 'circuit'], ['emom', 'circuit']]);
 });
+
+test('explicit EMOM configuration survives compilation and legacy labels keep circuit behavior', () => {
+  const input = fixture();
+  const base = { group: 'emom-a', groupKind: 'circuit', circuitFormat: 'emom', circuitEverySec: 60, circuitIntervalCount: 6 };
+  input.weeks[0].sessions[0].exercises = [row('a', 'A', base), row('b', 'B', base)];
+  const options = { startDate: '2026-12-07' };
+  const ex = compileTrainerProgram(input, options).routines[0].ex;
+  assert.deepEqual(ex.map(x => x.id), ['a', 'b']);
+  assert.deepEqual(ex.map(x => x.sgCircuit), [0, 1].map(() => ({ mode: 'emom', every: 60, count: 6 })));
+  const single = fixture();
+  single.weeks[0].sessions[0].exercises = [row('a', 'A', base)];
+  assert.deepEqual(compileTrainerProgram(single, options).routines[0].ex[0].sgCircuit, { mode: 'emom', every: 60, count: 6 });
+  const legacy = fixture();
+  legacy.weeks[0].sessions[0].exercises = [row('a', 'A', { group: 'old', groupKind: 'circuit', circuitFormat: 'emom', circuitRounds: 2 })];
+  assert.equal(compileTrainerProgram(legacy, options).routines[0].ex[0].sgCircuit.mode, 'circuit');
+});

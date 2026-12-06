@@ -134,6 +134,11 @@ function cleanExercise(raw) {
     if (rounds != null) out.circuitRounds = rounds;
     if (rest != null) out.circuitRestSec = rest;
     if (name) out.circuitName = name;
+    if (raw.circuitFormat === 'emom') {
+      const every = integer(raw.circuitEverySec, 10, 600);
+      const count = integer(raw.circuitIntervalCount, 1, 20);
+      if (every != null && count != null) { out.circuitEverySec = every; out.circuitIntervalCount = count; }
+    }
     if (typeof raw.circuitFormat === 'string' && Object.hasOwn(CIRCUIT_FORMATS, raw.circuitFormat)) out.circuitFormat = raw.circuitFormat;
   }
   if (raw.variableBlocks != null) {
