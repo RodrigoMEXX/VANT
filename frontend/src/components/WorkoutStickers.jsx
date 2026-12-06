@@ -1,3 +1,5 @@
+import { mountReceiptCarousel } from '../lib/workout-sharing/receipt/carousel.mjs'
+import '../lib/workout-sharing/receipt/carousel.css'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { t, useLang } from '../lib/i18n.js'
@@ -299,6 +301,28 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
   </article>
 }
 
+function ReceiptTile({ model }) {
+  const ref = useRef(null)
+  const [status, setStatus] = useState('')
+  useEffect(() => {
+    const data = {
+      title: model.title,
+      date: [model.date, model.time].filter(Boolean).join(' · '),
+      metrics: model.metrics.map(({ label, value }) => ({ label, value })),
+      items: model.rows.filter(row => row.type !== 'lap').map(({ label, value }) => ({ name: label, value })),
+    }
+    const carousel = mountReceiptCarousel(ref.current, data, {
+      onExport: ({ blobPromise }) => {
+        if (!globalThis.isSecureContext || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw new Error('clipboard')
+        return navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]).then(() => setStatus(s('copied')))
+      },
+      onError: () => setStatus(s('copyError')),
+    })
+    return () => carousel.destroy()
+  }, [model])
+  return <article className="vant-sticker" data-sticker="07" aria-label={s('receipt')}><div ref={ref} /><div className="vant-sticker-status small" role="status">{status}</div></article>
+}
+
 export default function WorkoutStickers({ session, source = 'workout', importedModel, close }) {
   const state = useStore(store => store.S)
   const lang = useLang()
@@ -337,8 +361,8 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
         <p className="small muted vant-sticker-hint">{s('copyHint')}</p>
         <div className="vant-sticker-grid">
           {SHARE_FAMILIES.map(family => <div key={family.id} hidden={group !== 'all' && !groups[group].includes(family.id)}>
-            <StickerTile family={family} data={data} base={model} galleryInk={galleryInk}
-              editor={editor === family.id} onEdit={() => setEditor(editor === family.id ? null : family.id)} lock={lock} />
+            {family.id === '07' ? <ReceiptTile model={model} /> : <StickerTile family={family} data={data} base={model} galleryInk={galleryInk}
+              editor={editor === family.id} onEdit={() => setEditor(editor === family.id ? null : family.id)} lock={lock} />}
           </div>)}
         </div>
       </>}

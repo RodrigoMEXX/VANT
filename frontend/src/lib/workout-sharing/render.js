@@ -1,3 +1,4 @@
+import { renderReceipt } from './receipt/receipt.mjs'
 import { roundRect } from '../card-draw.js'
 import { photoRect } from '../share-card.js'
 import { makeCanvas, toPng } from '../share-image.js'
@@ -242,43 +243,6 @@ function detailTable(d, rows, y, { inset = 20, family = MONO, label = '', valueL
   return y
 }
 
-function receipt(d, m, o, info) {
-  const { w, h, ctx } = d
-  const tear = new Path2D()
-  tear.moveTo(0, 4)
-  for (let x = 0; x <= w; x += 8) tear.lineTo(x, 1 + (x * x % 29) / 7)
-  for (let x = w; x >= 0; x -= 8) tear.lineTo(x, h - 5 + (x * x % 29) / 7)
-  tear.closePath()
-  paper(d, tear)
-  d.brand(w / 2, 38, 'center')
-  d.label(s('receipt'), 23, 71, w * .51, { family: MONO })
-  d.text([m.date, m.time].filter(Boolean).join(' · '), w - 23, 71, w * .39, 13, { family: MONO, align: 'right' })
-  d.line(22, 84, w - 22, 84, true)
-  d.text(upper(heading(m), m.locale), 23, 117, w - 46, 33, { family: MONO, weight: 850 })
-  d.line(22, 130, w - 22, 130, true)
-  let y = 155
-  const stats = m.selected.slice(0, 6)
-  if (m.type === 'strength' && stats.length >= 2) {
-    statColumns(d, stats.slice(0, 3), 23, 152, w - 38, { family: MONO })
-    y = detailTable(d, stats.slice(3), 211, { inset: 23 })
-  } else {
-    y = detailTable(d, stats, y, { inset: 23 })
-  }
-  if (info.rows.length) {
-    d.line(22, y - 8, w - 22, y - 8, true)
-    y = detailTable(d, info.rows, y + 13, {
-      inset: 23,
-      label: m.type === 'running' || info.rows[0].type === 'lap' ? s('lap') : t('Exercise'),
-      valueLabel: info.rows[0].type === 'lap' ? t('Duration') : t('Sets'),
-    })
-    d.text(info.remaining ? '+ ' + m.number(info.remaining) : '', 23, y, w - 46, 15, { family: MONO })
-  }
-  d.line(22, h - 61, w - 22, h - 61, true)
-  // Decorative barcode without an encoded identifier.
-  ctx.fillStyle = d.ink
-  for (let x = 52; x < w - 52; x += 6 + (x % 5)) ctx.fillRect(x, h - 47, 1 + x % 4, 28)
-}
-
 function chart(d, series, x, y, w, h, model) {
   const { ctx } = d
   const values = series.values
@@ -493,7 +457,7 @@ function compactSport(d, m) {
 }
 
 const paint = { '01': message, '02': notification, '03': like, '04': live, '05': sport, '06': editorial,
-  '07': receipt, '08': performance, '09': personalBest, '10': polaroid, '11': highlight, '12': badge, '13': lapList, '14': distancePace, '15': compactSport }
+  '08': performance, '09': personalBest, '10': polaroid, '11': highlight, '12': badge, '13': lapList, '14': distancePace, '15': compactSport }
 
 function layout(id, model, options, measure) {
   const m = model
@@ -558,6 +522,7 @@ function layout(id, model, options, measure) {
 
 /** Paints a single composition. The returned canvas includes a clear border in sticker mode. */
 export async function renderWorkoutCanvas(id, model, options = {}) {
+  if (id === '07') return renderReceipt({ title: model.title, date: [model.date, model.time].filter(Boolean).join(' · '), metrics: model.selected, items: model.rows.filter(row => row.type !== 'lap').map(row => ({ name: row.label, value: row.value })) }, options.receiptVariant || 'classic')
   if (shareAvailability(id, model, options)) return null
   const artwork = await loadVantArtwork()
   // A small separate context keeps measurements independent of export scale and canvas resizing.
