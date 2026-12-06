@@ -79,3 +79,7 @@ test('the rest push names the next set when the app sent one, as one clean line'
   assert.equal(cleanNext('Plank,\n45 s\u202e'), 'Plank, 45 s');
   assert.equal(cleanNext('x'.repeat(300)).length, 120);
 });
+
+test('uses the preferred name in workout reminders', () => {
+  assert.match(dayReminderPush('en', null, 'Ari').body, /^Ari, /);
+});

@@ -660,7 +660,7 @@ function nudgeTick(user, S, now) {
   console.log('nudge firing', user.id, rid);
   user.lastNudge = now.date;
   saveDb();
-  sendPush(user.id, nudgePush(S.lang, toneOf(S.reminder), routine, now.date));
+  sendPush(user.id, nudgePush(S.lang, toneOf(S.reminder), routine, now.date, user.preferredName));
 }
 // What the tick needs to know before it reads a whole state: the reminder settings and whether
 // the Coach was agreed to, kept per user against the state file's mtime and size. The state cache
@@ -750,7 +750,7 @@ setInterval(() => {
       console.log('reminder firing', user.id, rid);
       user.lastReminder = now.date;
       saveDb();
-      sendPush(user.id, dayReminderPush(S.lang, routine));
+      sendPush(user.id, dayReminderPush(S.lang, routine, user.preferredName));
     } catch (e) {
       console.error('reminder tick', user.id, e);
     }
@@ -1497,7 +1497,7 @@ function loginTarget(body) {
 }
 const acctKey = u => 'acct:' + u.id;
 const passkeyCount = u => db.creds.filter(c => c.userId === u.id).length;
-const publicUser = u => ({ id: u.id, name: u.name, admin: isAdmin(u), ...(MANAGED_ACCESS ? { managedAccess: managedAccess(u) } : {}), ...(isOwner(u) ? { owner: true } : {}), ...(oidcWayIn(u) ? { oidc: true } : {}) });
+const publicUser = u => ({ id: u.id, name: u.name, ...(u.preferredName ? { preferredName: u.preferredName } : {}), admin: isAdmin(u), ...(MANAGED_ACCESS ? { managedAccess: managedAccess(u) } : {}), ...(isOwner(u) ? { owner: true } : {}), ...(oidcWayIn(u) ? { oidc: true } : {}) });
 // A linked provider identity is a way in while the provider is configured (and the same issuer).
 const oidcWayIn = u => !!(OIDC.enabled && u?.oidc && String(u.oidc.iss || '').replace(/\/+$/, '') === OIDC.issuer);
 // The ways in besides passkeys, for "never remove the last one".
@@ -2668,7 +2668,7 @@ const MANAGED_ENTRY = new Set([
   'GET /api/config', 'GET /api/health', 'GET /api/me', 'GET /api/managed/export',
   'POST /api/register/options', 'POST /api/register/verify', 'POST /api/register/password',
   'POST /api/login/options', 'POST /api/login/verify', 'POST /api/login/password', 'POST /api/login/password-reset',
-  'POST /api/logout', 'POST /api/logout/all', 'POST /api/account/delete', 'POST /api/account/email', 'GET /api/account/password',
+  'POST /api/logout', 'POST /api/logout/all', 'POST /api/account/preferred-name', 'POST /api/account/delete', 'POST /api/account/email', 'GET /api/account/password',
   'GET /api/account/passkeys',
   'POST /api/device-link/options', 'POST /api/device-link/verify', 'POST /api/pair/redeem',
   'GET /api/oidc/start', 'GET /api/oidc/callback', 'POST /api/oidc/app/redeem',
@@ -2677,6 +2677,16 @@ const MANAGED_ENTRY = new Set([
 ]);
 
 const routes = {
+  'POST /api/account/preferred-name': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    const name = typeof body.name === 'string' ? body.name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 40) : '';
+    if (!name) return json(res, 400, { error: 'name required' });
+    user.preferredName = name;
+    saveDb();
+    json(res, 200, { user: publicUser(user) });
+  },
   // 503 rather than a flag in a 200: the container healthcheck is `wget --spider`, which reads
   // the status and nothing else, and an instance that cannot write its data directory is exactly
   // what "unhealthy" is for. The 200 keeps the shape it had, plus the flag it is now asserting.

@@ -7,6 +7,8 @@ import BrandLogo from './BrandLogo.jsx'
 import { DeleteAccountSheet } from './DeleteAccount.jsx'
 import { looksLikeEmail, ProveOwner } from './PasswordAuth.jsx'
 import { Button } from './ui.jsx'
+import Modals from './Modals.jsx'
+import Toast from './Toast.jsx'
 
 const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body) })
 const messages = {
@@ -174,5 +176,5 @@ export function ManagedSession({ user, children }) {
     }
   }, [user.id])
   if (connection === 'verified' && user.managedAccess?.required === false) return children
-  return <AccessPage user={user} access={user.managedAccess} connection={connection} refresh={refresh} />
+  return <><AccessPage user={user} access={user.managedAccess} connection={connection} refresh={refresh} /><Modals /><Toast /></>
 }

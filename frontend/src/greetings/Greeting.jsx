@@ -21,7 +21,7 @@ export default function Greeting({ user, training = false }) {
   const [day, setDay] = useState(() => localDay())
   const [play, setPlay] = useState(false)
   const [replay, setReplay] = useState(0)
-  const userId = user?.id, name = user?.name
+  const userId = user?.id, name = user?.preferredName || user?.name
   useEffect(() => {
     const check = () => setDay(localDay())
     document.addEventListener('visibilitychange', check)

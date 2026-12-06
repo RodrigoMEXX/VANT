@@ -155,6 +155,32 @@ export function PasswordSignInSheet({ close, onPasskey }) {
 }
 export const openPasswordSignIn = onPasskey => ui().openSheet(close => <PasswordSignInSheet close={close} onPasskey={onPasskey} />)
 
+function PreferredNameSheet({ user, close }) {
+  const [name, setName] = useState(user.name || '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const save = async event => {
+    event.preventDefault()
+    if (!name.trim() || busy) return
+    setBusy(true); setError('')
+    try {
+      const result = await api('/api/account/preferred-name', { method: 'POST', body: JSON.stringify({ name: name.trim() }) })
+      if (useStore.getState().user?.id && useStore.getState().user.id !== user.id) return
+      useStore.getState().setUser(result.user)
+      close()
+    } catch { setError('No se pudo guardar. Inténtalo de nuevo.') }
+    finally { setBusy(false) }
+  }
+  return <form onSubmit={save}>
+    <h3>¿Cómo quieres que te llamemos?</h3>
+    <p className="muted small">Usaremos este nombre en tu saludo y avisos.</p>
+    <input className="input" value={name} maxLength={40} onChange={event => setName(event.target.value)} aria-label="Nombre preferido" />
+    {error && <p role="alert" className="small" style={errStyle}>{error}</p>}
+    <div style={{ height: 12 }} />
+    <Button type="submit" variant="primary" disabled={busy || !name.trim()}>Continuar</Button>
+  </form>
+}
+
 /* The password half of creating a profile. Name and invite code are the caller's state, so
    switching between passkey and password on the sign-up sheet keeps what was typed. */
 export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, setCode, managed = false, emailValue, onEmail }) {
@@ -182,9 +208,11 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
       const u = await passwordRegister(n, pw, code.trim(), mail)
       const st = useStore.getState()
       st.setUser(u); close()
-      if (u.managedAccess?.required) return
-      if (hasData(useStore.getState().S)) { await st.pushState(); toast(t('Profile created, and this device’s data moved into it')) }
-      else { await st.pullState(); toast(t('Welcome, {0}', u.name)) }
+      if (!u.managedAccess?.required) {
+        if (hasData(useStore.getState().S)) { await st.pushState(); toast(t('Profile created, and this device’s data moved into it')) }
+        else { await st.pullState(); toast(t('Welcome, {0}', u.name)) }
+      }
+      ui().openSheet(closeName => <PreferredNameSheet user={u} close={closeName} />)
     } catch (e) { setErr(passwordError(e)) }
     finally { setBusy(false) }
   }

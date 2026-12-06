@@ -27,3 +27,9 @@ it('replays the same greeting after reopening without replaying on a rerender', 
   expect(host.querySelector('.vant-greeting__part')).not.toBe(first)
   expect(host.querySelector('h1').getAttribute('aria-label')).toBe('Rodrigo, haz que suceda')
 })
+it('uses the preferred name in the greeting', async () => {
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  await act(async () => { root.render(<Greeting user={{ id: 'preferred-athlete', name: 'Ariadna Fernandez', preferredName: 'Ari' }} />); await new Promise(r => setTimeout(r, 10)) })
+  expect(host.querySelector('h1').getAttribute('aria-label')).toBe('Ari, haz que suceda')
+})

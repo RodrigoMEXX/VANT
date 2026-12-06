@@ -644,3 +644,14 @@ test('a disabled account is refused even with the right password', async t => {
   assert.equal(r.status, 403);
   assert.equal(r.cookie, null);
 });
+
+test('preferred name is saved for the signed-in profile without changing its sign-in name', async t => {
+  const h = await startServer(t, { users: [withPassword('u1', 'Ana')] });
+  const cookie = `gymsid=${mintSession('u1')}`;
+  const result = await h.req('POST', '/api/account/preferred-name', { cookie, body: { name: 'Anita' } });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.user.name, 'Ana');
+  assert.equal(result.body.user.preferredName, 'Anita');
+  assert.equal(h.db().users.find(u => u.id === 'u1').preferredName, 'Anita');
+  assert.equal((await h.req('POST', '/api/account/preferred-name', { body: { name: 'Other' } })).status, 401);
+});

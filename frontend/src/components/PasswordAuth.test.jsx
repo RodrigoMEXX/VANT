@@ -228,6 +228,13 @@ describe('PasswordRegisterForm', () => {
     expect(mocks.setUser).toHaveBeenCalledWith({ id: 'u9', name: 'Cleo' })
     expect(mocks.pullState).toHaveBeenCalled()
     expect(mocks.toast).toHaveBeenCalledWith('Welcome, Cleo')
+    const preference = mount(mocks.sheets.at(-1).render(() => {}))
+    expect(preference.textContent).toContain('¿Cómo quieres que te llamemos?')
+    type(preference.querySelector('input'), 'Clecita')
+    mocks.answers['POST /api/account/preferred-name'] = { user: { id: 'u9', name: 'Cleo', preferredName: 'Clecita' } }
+    await submit(preference)
+    expect(mocks.calls).toContainEqual({ path: '/api/account/preferred-name', method: 'POST', body: { name: 'Clecita' } })
+    expect(mocks.setUser).toHaveBeenCalledWith({ id: 'u9', name: 'Cleo', preferredName: 'Clecita' })
   })
 
   it('takes an optional e-mail, checks its shape here, and says when another profile has it', async () => {

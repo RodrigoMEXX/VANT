@@ -221,6 +221,23 @@ security:
   - bearerAuth: []
 
 paths:
+  /api/account/preferred-name:
+    post:
+      summary: Set the signed-in profile's preferred name
+      description: Saves the name used in greetings and workout reminders without changing the sign-in name.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 40 }
+      responses:
+        '200': { description: Updated session user. }
+        '400': { description: Name is required. }
+        '401': { description: Not signed in. }
   /api/health:
     get:
       tags: [meta]

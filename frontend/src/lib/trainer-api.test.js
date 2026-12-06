@@ -26,6 +26,9 @@ describe('sortMembers', () => {
     expect(sortMembers(list, 'streak').map(x => x.member.id)).toEqual(['c', 'a', 'b', 'd'])
     expect(sortMembers(list, 'name', 'le').map(x => x.member.id)).toEqual(['c'])
   })
+  it('sorts tied athletes by name without crashing', () => {
+    expect(sortMembers([m('z', 'Zoe'), m('a', 'Ariadna')]).map(x => x.member.name)).toEqual(['Ariadna', 'Zoe'])
+  })
   it('filters', () => {
     expect(sortMembers(list, 'name', '', 'pr').map(x => x.member.id)).toEqual(['c'])
     expect(sortMembers(list, 'name', '', 'attention').map(x => x.member.id)).toEqual(['b'])

@@ -72,13 +72,13 @@ export function testPush(lang) {
   return { title: 'openGym', body: copyFor(lang).testBody, tag: 'test' };
 }
 
-export function dayReminderPush(lang, routine) {
+export function dayReminderPush(lang, routine, preferredName) {
   const copy = copyFor(lang);
   return {
     title: routine
       ? `${routineEmoji(routine.emoji)} ${routine.name} ${copy.dayRoutineSuffix}`
       : copy.dayFallbackTitle,
-    body: copy.dayBody,
+    body: preferredName ? `${preferredName}, ${copy.dayBody}` : copy.dayBody,
     tag: 'day-reminder',
   };
 }
@@ -94,9 +94,9 @@ const nudgeCopyFor = lang => {
   }
   return NUDGE_COPY[lang] || NUDGE_COPY.en;
 };
-export function nudgePush(lang, tone, routine, iso) {
+export function nudgePush(lang, tone, routine, iso, preferredName) {
   const copy = nudgeCopyFor(lang)[NUDGE_COPY.en[tone] ? tone : 'friendly'];
   const line = copy.lines[lineIndex(iso, copy.lines.length)];
   const name = routine?.name || 'openGym';
-  return { title: copy.title, body: line.replace('{0}', () => name), tag: 'nudge' };
+  return { title: copy.title, body: (preferredName ? `${preferredName}, ` : '') + line.replace('{0}', () => name), tag: 'nudge' };
 }
