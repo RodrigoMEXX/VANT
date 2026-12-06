@@ -83,6 +83,24 @@ const swStamp = {
 // reads this tag in the synced copy after `cap sync` and fails the build without it.
 // The phone flavour also keeps zooming off (src/lib/viewport-zoom.js): the web build lets people
 // pinch, the Capacitor apps stay as they were.
+const staging = process.env.VITE_VANT_STAGING === '1'
+const stagingIdentity = {
+  name: 'vant-staging-identity',
+  transformIndexHtml(html) {
+    if (!staging) return
+    return html.replace('<title>VANT</title>', '<title>VANT Staging</title>')
+      .replace('name="apple-mobile-web-app-title" content="VANT"', 'name="apple-mobile-web-app-title" content="VANT Staging"')
+      .replace('</head>', '<meta name="robots" content="noindex, nofollow">\n</head>')
+  },
+  closeBundle() {
+    if (!staging) return
+    const manifest = join(outDir, 'manifest.json')
+    if (!existsSync(manifest)) return
+    const data = JSON.parse(readFileSync(manifest, 'utf8'))
+    writeFileSync(manifest, JSON.stringify({ ...data, name: 'VANT Staging', short_name: 'VANT Staging', description: 'Entorno de pruebas de VANT' }))
+  },
+}
+
 const flavor = {
   name: 'opengym-flavor',
   transformIndexHtml(html) {
@@ -107,7 +125,7 @@ export default defineConfig({
   // __SEASON_CLOCK__: the seasonal QA date hook (src/lib/season-clock.js), only in a build made
   // with VITE_SEASON_CLOCK=1 for screenshots. false everywhere else, so the hook is compiled out.
   define: { __APP_VERSION__: JSON.stringify(appVersion), __VANT_VERSION__: JSON.stringify(vantVersion), __SEASON_CLOCK__: JSON.stringify(process.env.VITE_SEASON_CLOCK === '1') },
-  plugins: [react(), umami, flavor, swStamp, catalogueMedia],
+  plugins: [react(), umami, flavor, swStamp, stagingIdentity, catalogueMedia],
   base: './',
   server: {
     // The Coach's core (payload, validator, prompts, HTTP adapters) lives in ../api/coach/core

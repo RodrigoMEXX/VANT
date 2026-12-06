@@ -643,7 +643,7 @@ export function createMediaStore({ dir, limits, now = Date.now, readState = () =
   }
   const existed = (hash, f) => ({ status: 200, body: { ok: true, hash, mime: EXT_MIME[f.ext], size: f.size, existed: true } });
 
-  async function receive(uid, hash, req) {
+  async function receive(uid, hash, req, { maxBytes = Infinity, validate = null } = {}) {
     if (!HASH_RE.test(String(hash))) { drain(req, maxCap); throw new MediaError(400, 'bad-request'); }
     const e = entry(uid);
     if (e.inflight >= MAX_INFLIGHT) {
@@ -655,7 +655,7 @@ export function createMediaStore({ dir, limits, now = Date.now, readState = () =
     try {
       const declared = MEDIA_TYPES[contentType(req)];
       if (!declared) throw new MediaError(415, 'media-type');
-      cap = capOf(declared.kind);
+      cap = Math.min(capOf(declared.kind), maxBytes);
       const len = contentLength(req);
       if (len != null && len > cap) {
         // Drained like a refusal before receive() (discard): up to twice the LARGEST cap. Twice
@@ -669,7 +669,7 @@ export function createMediaStore({ dir, limits, now = Date.now, readState = () =
       // after an upload, a damaged restore). Then these bytes, checked against the hash below,
       // replace it, instead of the damaged file being vouched for forever.
       const have = intact(e, hash, len);
-      if (have) { drain(req, 2 * cap); touch(e, hash); return existed(hash, have); }
+      if (have) { validate?.(path.join(e.dir, `${hash}.${have.ext}`)); drain(req, 2 * cap); touch(e, hash); return existed(hash, have); }
 
       // Reserved before a byte is read, so two uploads at once cannot both fit into the space
       // that is only left for one.
@@ -708,6 +708,8 @@ export function createMediaStore({ dir, limits, now = Date.now, readState = () =
         // One second of slack: the client measures with the platform's player, which rounds.
         if (info.durationSec != null && info.durationSec > L.videoSec + 1) throw new MediaError(413, 'media-too-long', { maxSec: L.videoSec });
       }
+
+      validate?.(tmp);
 
       // The same bytes from another device may have landed while these were streaming. The
       // rename and the cache update below are synchronous, so this check cannot be overtaken.

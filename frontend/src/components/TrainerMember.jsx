@@ -12,11 +12,19 @@ import { Segmented, Button } from './ui.jsx'
 import Icon from './Icon.jsx'
 import TrainerPhotos from './TrainerPhotos.jsx'
 import { isoRun } from '../lib/bidi.js'
+import { useStore } from '../store/useStore.js'
+import { appBase } from '../lib/api.js'
 
 const TAB_CATS = { overview: ['metrics', 'bodyweight'], workouts: ['workouts'], plan: ['plans'], body: ['bodyweight', 'measurements'], notes: ['notes'] }
 
 export function Avatar({ id, name, size = 40 }) {
-  return <span className="tr-av" style={{ '--tint': tintOf(id), width: size, height: size, fontSize: Math.round(size * 0.38) }} aria-hidden="true">{initials(name)}</span>
+  const owner = useStore(s => s.config?.vant_pilot && s.user?.id)
+  const key = owner && id ? owner + ':' + id : null
+  const [failed, setFailed] = useState(null)
+  const image = key && failed !== key && <img key={key} alt="" width={size} height={size}
+    style={{ objectFit: 'cover', borderRadius: '50%' }}
+    src={appBase() + 'api/pilot/coach-avatar?member=' + encodeURIComponent(id)} onError={() => setFailed(key)} />
+  return <span className="tr-av" style={{ '--tint': tintOf(id), width: size, height: size, fontSize: Math.round(size * 0.38) }} aria-hidden="true">{image || initials(name)}</span>
 }
 
 // Sessions per week as bars, the last one this week. Numbers on top, so it reads without a legend.

@@ -21,11 +21,13 @@
  * as WebP, or JPEG where the browser cannot write WebP. A canvas has no EXIF, GPS or camera details
  * to give back, and hasImageMetadata checks the bytes anyway before anything is stored.
  */
-import { sniffKind, imageDims } from './media-sniff.js'
+import { sniffKind, imageDims, hasImageMetadata } from './media-sniff.js'
 import { normalizeMediaRef } from './media-refs.js'
 import { sha256Hex } from './sha256.js'
 import { MB, MAX_PHOTO_MP, DEFAULT_LIMITS } from './media-limits.js'
 import { MediaError, decodeImage, encodeImage } from './media-ingest.js'
+
+export { hasImageMetadata } from './media-sniff.js'
 
 export const AVATAR_EDGE = 256              // px, the stored square
 export const AVATAR_MAX_BYTES = 32 * 1024   // the stored file; a 256 px face is 8 to 20 KB as WebP
@@ -117,7 +119,6 @@ export function zoomAround (pic, view, crop, factor, px = 0, py = 0) {
 
 /* ---------------------------------------------------------------- metadata */
 
-const ascii = (b, i, n) => String.fromCharCode(...b.subarray(i, i + n))
 
 /**
  * Whether encoded image bytes still carry metadata about the photo or the person: a JPEG's APP1
@@ -127,43 +128,6 @@ const ascii = (b, i, n) => String.fromCharCode(...b.subarray(i, i + n))
  * it says nothing about where or with what the photo was taken. What a canvas writes has none of
  * the rest; this is the check that it stays that way.
  */
-export function hasImageMetadata (bytes) {
-  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
-  if (b[0] === 0xff && b[1] === 0xd8) {
-    let i = 2
-    while (i + 4 <= b.length) {
-      if (b[i] !== 0xff) return false
-      const mk = b[i + 1]
-      if (mk === 0xda || mk === 0xd9) return false          // the image data starts: no more headers
-      if (mk === 0xe1 || mk === 0xed || mk === 0xfe) return true
-      if (mk === 0xe2 && ascii(b, i + 4, 11) !== 'ICC_PROFILE') return true
-      i += 2 + ((b[i + 2] << 8) | b[i + 3])
-    }
-    return false
-  }
-  if (ascii(b, 0, 4) === 'RIFF' && ascii(b, 8, 4) === 'WEBP') {
-    let i = 12
-    while (i + 8 <= b.length) {
-      const id = ascii(b, i, 4)
-      if (id === 'EXIF' || id === 'XMP ') return true
-      const len = b[i + 4] | (b[i + 5] << 8) | (b[i + 6] << 16) | (b[i + 7] << 24)
-      i += 8 + len + (len & 1)
-    }
-    return false
-  }
-  if (b[0] === 0x89 && ascii(b, 1, 3) === 'PNG') {
-    let i = 8
-    while (i + 8 <= b.length) {
-      const len = ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0
-      const id = ascii(b, i + 4, 4)
-      if (id === 'eXIf' || id === 'tEXt' || id === 'iTXt' || id === 'zTXt') return true
-      if (id === 'IEND') return false
-      i += 12 + len
-    }
-  }
-  return false
-}
-
 /* ---------------------------------------------------------------- picking and encoding */
 
 const defaultDeps = { decodeImage, encodeImage, doc: globalThis.document }

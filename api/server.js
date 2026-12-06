@@ -1,3 +1,5 @@
+import { imageDims, sniffKind, hasImageMetadata } from './media-sniff.js';
+import { PILOT_PENDING_ROUTES, PILOT_SCOPES } from './trainers/pilot.js';
 import { greetingHistory, assignGreeting, removeGreetings } from './greetings-store.js';
 /* opengym-api — passkey (WebAuthn) auth + per-user state storage for openGym
    No framework, JSON-file storage, signed session cookies.               */
@@ -70,6 +72,12 @@ import { oidcConfig } from './oidc/config.js';
 import { createProvider } from './oidc/provider.js';
 import { oidcRoutes } from './oidc/routes.js';
 
+const PILOT = process.env.VANT_PILOT_COACH_REQUIRED === '1';
+const PILOT_COACH = (process.env.VANT_PILOT_COACH_ID || '').trim();
+if (PILOT && !/^[A-Za-z0-9_-]{1,64}$/.test(PILOT_COACH)) {
+  console.warn('VANT pilot: no valid coach ID. Athlete access is closed.');
+}
+
 const PORT = +(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || '/data';
 const RP_ID = process.env.RP_ID || 'localhost';
@@ -91,7 +99,7 @@ const FIRST_USER_ADMIN = /^(1|true|yes|on)$/i.test(process.env.FIRST_USER_ADMIN 
 // Checked synchronously right before db.users.push, with no await in between, so two
 // registrations racing each other cannot both see an empty instance.
 function claimFirstAdmin(req, user) {
-  if (!FIRST_USER_ADMIN || db.users.length !== 0) return;
+  if (PILOT || !FIRST_USER_ADMIN || db.users.length !== 0) return;
   user.admin = true;
   user.owner = true;
   audit(req, 'admin.first-user', { user });
@@ -100,15 +108,15 @@ function claimFirstAdmin(req, user) {
 // server — but on an instance meant for a known set of people, an entrance nobody can walk back
 // out of is still the wrong front door (#42). Default ON, so existing instances are unchanged;
 // the polarity is inverted from INVITE_ONLY because the safe default here is the permissive one.
-const ALLOW_GUEST = !/^(0|false|no|off)$/i.test(process.env.ALLOW_GUEST || '');
+const ALLOW_GUEST = !PILOT && !/^(0|false|no|off)$/i.test(process.env.ALLOW_GUEST || '');
 // Name-and-password sign-in next to passkeys (#118). Off by default: it adds a second way into
 // every account that opts in, so an instance has to ask for it. While it is off every password
 // route answers 404 and the app shows none of it; hashes already stored stay where they are.
-const PASSWORD_LOGIN = /^(1|true|yes|on)$/i.test(process.env.PASSWORD_LOGIN || '');
+const PASSWORD_LOGIN = PILOT || /^(1|true|yes|on)$/i.test(process.env.PASSWORD_LOGIN || '');
 // Trainers, gym leads and studios (docs/TRAINERS.md). Off by default: with it off every
 // /api/sharing, /api/trainer and /api/admin/gyms route answers 404 and the app shows nothing.
 const TRAINER_SUPERVISION = !/^(0|false|no|off)$/i.test(process.env.TRAINER_SUPERVISION || '');
-const TRAINERS = /^(1|true|yes|on)$/i.test(process.env.TRAINERS || '');
+const TRAINERS = PILOT || /^(1|true|yes|on)$/i.test(process.env.TRAINERS || '');
 // How a gym lead gets to see a member: 'row' (own consent row, default), 'mirror' or 'none'
 // (api/trainers/scopes.js LEAD_MODES).
 const TRAINERS_LEAD_ACCESS = process.env.TRAINERS_LEAD_ACCESS || 'row';
@@ -120,7 +128,7 @@ const ADMIN_DATA_VIEW = /^(1|true|yes|on)$/i.test(process.env.ADMIN_DATA_VIEW ||
 const LIBRARY = libraryConfig(process.env);
 // Sign in with an identity provider (#130, docs/SELF_HOSTING.md): on once OIDC_ISSUER and
 // OIDC_CLIENT_ID are set. OIDC_ONLY makes the provider the one way in (admins keep their passkeys).
-const OIDC = oidcConfig(process.env, { origin: ORIGIN });
+const OIDC = oidcConfig(PILOT ? {} : process.env, { origin: ORIGIN });
 for (const p of OIDC.problems) console.warn('OIDC is off:', p);
 let oidcApi = null;   // the routes and helpers, made once everything they need exists (below)
 // The language the sign-in screen, and every profile that never picked one, starts in (#303) —
@@ -1311,8 +1319,8 @@ function auditFail(req, ev, f) {
 /* ---------- scoped tokens (tokens.js) ---------- */
 // API_TOKENS=off takes the routes away (404). MCP=on tells the app a /mcp endpoint is served next
 // to it (the mcp container, docs/MCP_REMOTE.md), so Settings can show its address.
-const API_TOKENS = !/^(0|false|no|off)$/i.test(process.env.API_TOKENS || '');
-const MCP_ON = /^(1|true|yes|on)$/i.test(process.env.MCP || '');
+const API_TOKENS = !PILOT && !/^(0|false|no|off)$/i.test(process.env.API_TOKENS || '');
+const MCP_ON = !PILOT && /^(1|true|yes|on)$/i.test(process.env.MCP || '');
 // Per token: reads a minute and writes an hour. A client looping on a tool meets these long
 // before the profile's devices notice it; a refused token is not counted against an address,
 // since 256 random bits are nothing to guess, and the MCP container sends every client's request
@@ -1592,6 +1600,7 @@ if (PASSWORD_LOGIN) warmUp();
 // Taking the address away: the profile then signs in by its name only. Asks the same proof as
 // setting one; a profile without an address gets 200 with none asked.
 async function removeEmail(req, res, user, body) {
+  if (PILOT && !pilotExempt(user)) return json(res, 403, { error: 'email required', code: 'email-required' });
   if (!user.email) return json(res, 200, { ok: true, email: null });
   const proof = await proveOwner(req, res, user, body, 'email-remove');
   if (!proof) return;
@@ -1689,8 +1698,8 @@ const passwordRoutes = {
     if (!name) return json(res, 400, { error: 'name required', code: 'missing' });
     const code = text(body.code).trim().toUpperCase();
     const invite = () => db.invites.find(i => i.code === code && !i.usedBy && !i.revoked);
-    if (INVITE_ONLY && addressPaused(req, res, 'signup')) return;
-    if (INVITE_ONLY && !invite()) {
+    if ((PILOT || INVITE_ONLY) && addressPaused(req, res, 'signup')) return;
+    if (!PILOT && INVITE_ONLY && !invite()) {
       audit(req, 'auth.register.denied', { ok: false, name, msg: 'invite-rejected' });
       strikeAddress(req, 'signup');
       return json(res, 403, { error: 'a valid invite code is required', code: 'invite' });
@@ -1711,7 +1720,7 @@ const passwordRoutes = {
     // an invite-only instance nobody without a valid code learns anything about addresses.
     const hasEmail = typeof body.email === 'string' && body.email.trim() !== '';
     const email = hasEmail ? normalizeEmail(body.email) : null;
-    if (hasEmail && !email) return json(res, 400, EMAIL_ERRORS.invalid);
+    if ((PILOT || hasEmail) && !email) return json(res, 400, EMAIL_ERRORS.invalid);
     const emailRefused = () => {
       strikeAddress(req, 'email');
       audit(req, 'auth.register.fail', { ok: false, name, msg: 'email-taken' });
@@ -1720,7 +1729,7 @@ const passwordRoutes = {
     if (email && addressPaused(req, res, 'email')) return;
     const h = await hashPassword(body.password);
     let inv = null;
-    if (INVITE_ONLY) {
+    if (!PILOT && INVITE_ONLY) {
       inv = invite();
       if (!inv) {
         audit(req, 'auth.register.fail', { ok: false, name, msg: 'invite-invalid' });
@@ -2402,11 +2411,22 @@ const trainerRolesOf = uid => {
     grants.some(g => liveDirectGrant(org, userById, g));
   return { trainer, lead, athlete, supervised };
 };
+const pilotExempt = user => isAdmin(user) || trainerRolesOf(user.id).trainer || trainerRolesOf(user.id).lead;
+const pilotGrant = user => org.memberRecord(user.id).grants.find(g =>
+  !g.gymId && g.granteeId === PILOT_COACH && liveDirectGrant(org, id => db.users.find(u => u.id === id), g));
+function pilotAccess(user) {
+  if (!user) return { step: 'signin' };
+  if (pilotExempt(user)) return { step: 'ready' };
+  const grant = pilotGrant(user);
+  const step = !user.email ? 'email' : !grant ? 'coach'
+    : grant.pilot && !user.pilotPhotoDone ? 'photo' : 'ready';
+  return { step, grantId: grant?.id };
+}
 const trainerApi = trainerRoutes({
   json, readBody, readSession, requireAdmin, isAdmin, audit, origin: ORIGIN,
   userById: id => db.users.find(u => u.id === id) || null,
   addressOf: req => limitAddress(req),
-  org, perms, log: shareLog, budgets, codeGuard, on: () => TRAINERS, notify: trainerNotify, nutrition: NUTRITION
+  org, perms, log: shareLog, budgets, codeGuard, pilot: PILOT ? { coachId: PILOT_COACH, scopes: PILOT_SCOPES, exempt: pilotExempt, grant: pilotGrant } : null, on: () => TRAINERS, notify: trainerNotify, nutrition: NUTRITION
 });
 // OIDC (#130): its own burst budget per address, and wrong states, tokens or codes count
 // toward the same address pause the other sign-in routes use.
@@ -2617,7 +2637,8 @@ const routes = {
     // were not signed in when you asked", and would re-ask on every sign-in on every instance
     // that has no Coach. The key's absence is that answer.
     json(res, 200, {
-      invite_only: INVITE_ONLY, allow_guest: ALLOW_GUEST,
+      invite_only: INVITE_ONLY && !PILOT, allow_guest: ALLOW_GUEST,
+      ...(PILOT ? { vant_pilot: true } : {}),
       // Whether this request came with a session GET /api/me would accept (the same check). The
       // cookie is HttpOnly, so the app cannot look for itself: a guest's every start asked
       // /api/me only to be told 401, which browsers print in the console as an error. With a
@@ -3195,6 +3216,72 @@ const routes = {
     catch { return json(res, 503, { error: 'greetings unavailable' }); }
   },
 
+  ...(PILOT ? {
+    'GET /api/pilot/access': (req, res) => json(res, 200, pilotAccess(readSession(req))),
+    'GET /api/pilot/export': (req, res) => {
+      const user = readSession(req);
+      if (!user) return json(res, 401, { error: 'not signed in' });
+      const state = readStateStrict(user.id);
+      if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
+      return json(res, 200, forClient(state) || {}, { 'Content-Disposition': 'attachment; filename="vant-backup.json"' });
+    },
+    'GET /api/pilot/coach-avatar': async (req, res) => {
+      const coach = readSession(req);
+      const memberId = new URL(req.url, 'http://local').searchParams.get('member');
+      const member = db.users.find(user => user.id === memberId && !user.disabled);
+      const consent = member?.pilotAvatarConsent;
+      const grant = member && pilotGrant(member);
+      const avatar = consent && readStateCached(member.id)?.avatar?.m;
+      const allowed = coach && grant && grant.granteeId === coach.id &&
+        consent?.grantId === grant.id && avatar?.hash === consent.hash;
+      const file = allowed && MEDIA.file(member.id, avatar.hash);
+      if (!file) return json(res, 404, { error: 'photo unavailable' });
+      await sendMediaFile(res, file, avatar.hash);
+    },
+    'PUT /api/pilot/photo': async (req, res) => {
+      const user = readSession(req);
+      if (!MEDIA_ON || !user || pilotAccess(user).step !== 'photo' || wrongAccount(req, user)) {
+        MEDIA.discard(req);
+        return json(res, 403, { error: 'profile picture unavailable' });
+      }
+      mediaThrottle(req, user, MEDIA_BURST);
+      const hash = new URL(req.url, 'http://local').searchParams.get('hash');
+      let dimensions;
+      const result = await MEDIA.receive(user.id, hash, req, { maxBytes: 32 * 1024, validate: file => {
+        const bytes = fs.readFileSync(file);
+        dimensions = imageDims(bytes);
+        const mime = sniffKind(bytes)?.mime;
+        const animated = mime === 'image/webp' && bytes.toString('ascii', 12, 16) === 'VP8X' && (bytes[20] & 2);
+        if (bytes.length > 32 * 1024 || !['image/webp', 'image/jpeg'].includes(mime) ||
+            dimensions?.width !== 256 || dimensions.height !== 256 || animated || hasImageMetadata(bytes)) {
+          throw new MediaError(415, 'media-invalid');
+        }
+      } });
+      if (readSession(req) !== user || pilotAccess(user).step !== 'photo') {
+        return json(res, 409, { error: 'onboarding changed; refresh' });
+      }
+      writeStateAs(user.id, (state, at) => {
+        state.avatar = { m: { kind: 'image', hash, mime: result.body.mime, size: result.body.size, ...dimensions, at } };
+        state.edited = { ...state.edited, avatar: at };
+      }, { create: true });
+      user.pilotPhotoDone = true;
+      if (new URL(req.url, 'http://local').searchParams.get('coach') === '1') {
+        user.pilotAvatarConsent = { grantId: pilotGrant(user).id, hash, at: Date.now() };
+        audit(req, 'pilot.avatar.consent', { user });
+      }
+      saveDb();
+      return json(res, 200, { ok: true });
+    },
+    'POST /api/pilot/photo': (req, res) => {
+      const user = readSession(req);
+      if (!user || !['photo', 'ready'].includes(pilotAccess(user).step)) {
+        return json(res, 403, { code: 'pilot-access', error: 'coach connection required' });
+      }
+      user.pilotPhotoDone = true;
+      saveDb();
+      return json(res, 200, { ok: true });
+    },
+  } : {}),
   'GET /api/data': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
@@ -3824,6 +3911,18 @@ const server = http.createServer(async (req, res) => {
   if (lc) { key = req.method + ' /api/calendar/{token}.ics'; req.calToken = lc[1]; }
   const lu = /^\/api\/admin\/users\/([A-Za-z0-9_-]{1,64})\/sharing$/.exec(url.pathname);
   if (lu) { key = req.method + ' /api/admin/users/{uid}/sharing'; req.targetUid = lu[1]; }
+  if (PILOT && (key === 'POST /api/register/options' || key === 'POST /api/register/verify')) {
+    return json(res, 403, { code: 'password-required', error: 'sign up with email and password' });
+  }
+  if (PILOT && /^\/(?:mcp|api\/(?:token|oauth|watch|apple-health|healthsync|calendar|integrations|push))(?:\/|$)/.test(url.pathname)) {
+    return json(res, 404, { error: 'not found' });
+  }
+  if (PILOT && !PILOT_PENDING_ROUTES.has(key)) {
+    const user = readSession(req);
+    if (user && pilotAccess(user).step !== 'ready') {
+      return json(res, 403, { code: 'pilot-access', error: 'complete VANT onboarding' });
+    }
+  }
   const handler = routes[key];
   if (!handler) return json(res, 404, { error: 'not found' });
   if (OIDC_ONLY_SIGNUPS.has(key) && oidcOnlyRefused(res, null)) return;
@@ -3882,7 +3981,7 @@ server.headersTimeout = 60000;
 // port that was actually bound: with PORT=0 the OS picks one, and a caller that did not choose it
 // (the tests spawn the server that way, and so does anyone running two instances on one box) has
 // no other way to learn it.
-server.listen(PORT, () => console.log(`gym-api on :${server.address().port} (rpID=${RP_ID}, origin=${ORIGIN})`));
+server.listen(PORT, process.env.VANT_STAGING_LOCAL === '1' ? '127.0.0.1' : undefined, () => console.log(`gym-api on :${server.address().port} (rpID=${RP_ID}, origin=${ORIGIN})`));
 
 // The server's own command for a locked-out owner or admin (#584, recover.js): asked over a local
 // socket only this process's user can open (admin-socket.js explains why not by editing db.json).

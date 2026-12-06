@@ -122,6 +122,9 @@ async function exchange(url, init) {
   try { data = await r.json() } catch { parsed = false }
   const body = parsed && data && typeof data === 'object' ? data : null
   // The body rides along on the error: a 409 from /api/data carries the server's document.
+  if (body?.code === 'pilot-access' || (r.ok && init.method === 'POST' && url.endsWith('/api/sharing/disconnect'))) {
+    globalThis.window?.dispatchEvent(new Event('pilot-access-changed'))
+  }
   if (!r.ok) { const e = new Error(refusal(r.status, body)); e.status = r.status; e.data = body || {}; throw e }
   if (!body) throw failure(t('The server answered with something other than openGym data.'), 'bad-response', r.status)
   return body

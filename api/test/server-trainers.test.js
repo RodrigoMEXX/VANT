@@ -22,7 +22,7 @@ const USERS = [
   { id: 'u_admin', name: 'Adam', admin: true, owner: true },
   { id: 'u_marco', name: 'Marco' },
   { id: 'u_lena', name: 'Lena' },
-  { id: 'u_lea', name: 'Lea' },
+  { id: 'u_lea', name: 'Lea', email: 'lea@example.test' },
   { id: 'u_tim', name: 'Tim' },
 ];
 
@@ -240,4 +240,56 @@ test('ADMIN_DATA_VIEW on: the old drill-down, and every look is logged for the a
   assert.equal(mine[0].ev, 'data.admin-view'); assert.equal(mine[0].actor.name, 'Adam');
   // Not an admin: still 403.
   assert.equal((await call('u_tim', 'GET', '/api/admin/user?id=u_lea')).status, 403);
+});
+
+test('VANT pilot requires signup email and a current coach grant, and supports skipping the photo', async t => {
+  const { call } = await start(t, {
+    VANT_PILOT_COACH_REQUIRED: '1', VANT_PILOT_COACH_ID: 'u_marco', INVITE_ONLY: '1',
+  });
+  const config = (await call(null, 'GET', '/api/config')).body;
+  assert.equal(config.vant_pilot, true);
+  assert.equal(config.invite_only, false);
+  assert.equal(config.allow_guest, false);
+  assert.equal((await call(null, 'POST', '/api/register/options', {})).status, 403);
+  const registration = { name: 'Atleta piloto', password: 'fuerte-prueba-2026' };
+  assert.equal((await call(null, 'POST', '/api/register/password', registration)).status, 400);
+  assert.equal((await call(null, 'POST', '/api/register/password', { ...registration, email: 'athlete@example.test' })).status, 200);
+  assert.equal((await call(null, 'POST', '/api/register/password', {
+    ...registration, name: 'Otra atleta', email: ' ATHLETE@example.test ',
+  })).status, 409);
+  assert.equal((await call('u_admin', 'GET', '/api/pilot/access')).body.step, 'ready');
+  assert.equal((await call('u_tim', 'GET', '/api/pilot/access')).body.step, 'email');
+  assert.equal((await call('u_lea', 'GET', '/api/pilot/access')).body.step, 'coach');
+  assert.equal((await call('u_lea', 'GET', '/api/data')).status, 403);
+  assert.equal((await call('u_lea', 'PUT', '/api/data', { workouts: [] })).status, 403);
+
+  for (const id of ['u_lena', 'u_marco']) {
+    assert.equal((await call('u_admin', 'POST', '/api/admin/user/trainer', { id, free: true })).status, 200);
+  }
+  const wrong = (await call('u_lena', 'POST', '/api/trainer/codes', {})).body.code;
+  assert.equal((await call('u_lea', 'POST', '/api/sharing/code', { code: wrong })).status, 404);
+  const { code } = (await call('u_marco', 'POST', '/api/trainer/codes', { maxUses: 1 })).body;
+  const preview = (await call('u_lea', 'POST', '/api/sharing/code', { code })).body;
+  assert.equal(preview.defaults.plans, 'apply');
+  assert.equal(preview.defaults.photos, 'view');
+  const payload = { code, consent: preview.consent, scopes: { ...preview.defaults, photos: 'off', workouts: 'apply' } };
+  const [first, retry] = await Promise.all([
+    call('u_lea', 'POST', '/api/sharing/connect', payload),
+    call('u_lea', 'POST', '/api/sharing/connect', payload),
+  ]);
+  assert.equal(first.body.status, 'active');
+  assert.equal(retry.body.id, first.body.id);
+  assert.equal((await call('u_lea', 'GET', '/api/pilot/access')).body.step, 'photo');
+  assert.equal((await call('u_lea', 'GET', '/api/data')).status, 403);
+  assert.equal((await call('u_lea', 'POST', '/api/pilot/photo', {})).status, 200);
+  const connections = (await call('u_lea', 'GET', '/api/sharing')).body.connections;
+  assert.equal(connections.length, 1);
+  assert.equal(connections[0].scopes.photos, 'off');
+  assert.equal(connections[0].scopes.workouts, 'off');
+  assert.equal((await call('u_lea', 'GET', '/api/data')).body.state.workouts.length, 1);
+  assert.equal((await call('u_marco', 'POST', '/api/trainer/disconnect', { id: first.body.id })).status, 200);
+  assert.equal((await call('u_lea', 'GET', '/api/data')).status, 403);
+  const fresh = (await call('u_marco', 'POST', '/api/trainer/codes', {})).body.code;
+  assert.equal((await call('u_lea', 'POST', '/api/sharing/connect', { ...payload, code: fresh })).body.code, 'coach-revoked');
+  assert.equal((await call('u_lea', 'GET', '/api/pilot/export')).body.workouts.length, 1);
 });

@@ -20,12 +20,14 @@ COPY frontend/package.json frontend/package-lock.json* ./
 RUN npm ci --ignore-scripts
 COPY api/coach/core/ /app/api/coach/core/
 COPY api/trainers/circuit-formats.js /app/api/trainers/circuit-formats.js
+COPY api/media-sniff.js /app/api/media-sniff.js
 COPY frontend/ ./
 # Which build this is, shown in the app as "1.3.8+<build>" next to the version. Without it every
 # image built between two releases calls itself the same thing, and "which build are you running?"
 # cannot be answered from the phone. Unset, the app reports package.json's version as before.
 ARG APP_BUILD=""
-RUN APP_BUILD="$APP_BUILD" npm run build
+ARG VITE_VANT_STAGING=""
+RUN APP_BUILD="$APP_BUILD" VITE_VANT_STAGING="$VITE_VANT_STAGING" npm run build
 
 FROM nginxinc/nginx-unprivileged:1-alpine
 # Same reason as in api/Dockerfile: alpine fixes land faster than the nginx image is rebuilt.

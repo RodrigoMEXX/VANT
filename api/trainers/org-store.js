@@ -259,17 +259,21 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row' } = {}) 
     /* ---------- member: connect, change, disconnect ---------- */
     /** The member said yes on the consent screen. A pending trainer grant (the trainer confirms
      *  it), and with a studio trainer the studio membership and the lead row. */
-    connect({ memberId, code, scopes, leadPicked, lang }) {
+    connect({ memberId, code, scopes, leadPicked, lang, pilot = false }) {
       return mutate(o => {
         if (code.ownerId === memberId) throw new OrgError(400, 'self', 'that is your own code');
         const already = o.grants.find(g => g.memberId === memberId && g.kind === 'trainer' && g.granteeId === code.ownerId
           && (g.gymId || null) === (code.gymId || null) && g.status !== 'ended');
-        if (already) throw new OrgError(409, 'already-connected', 'you are already connected to this trainer', { grantId: already.id });
+        if (pilot && o.grants.some(g => g.memberId === memberId && g.granteeId === code.ownerId && g.endedBy === 'trainer')) {
+          throw new OrgError(403, 'coach-revoked', 'this relationship was ended by the coach');
+        }
+        if (pilot && already?.status === 'pending') endGrant(o, already, 'replaced');
+        if (already && already.status !== 'ended') throw new OrgError(409, 'already-connected', 'you are already connected to this trainer', { grantId: already.id });
         const tScopes = cleanScopes(scopes);
         if (sharesNothing(tScopes)) throw new OrgError(400, 'nothing-shared', 'share at least one category');
         code.uses += 1;
         const t = { id: id('gr_'), memberId, kind: 'trainer', granteeId: code.ownerId, gymId: code.gymId || null,
-          scopes: tScopes, status: 'pending', created: now(), updated: now() };
+          scopes: tScopes, status: pilot ? 'active' : 'pending', ...(pilot ? { pilot: true } : {}), created: now(), updated: now() };
         t.consentId = addConsent(o, consentRecord({ kind: 'trainer', memberId, subjectId: t.id, scopes: tScopes, lang, now: now() })).id;
         o.grants.push(t);
         let lead = null;

@@ -116,11 +116,12 @@ function AvatarPresetSheet({ close }) {
   </>
 }
 
-function AvatarCropSheet({ file, close }) {
+export function AvatarCropSheet({ file, close, onSave }) {
   const update = useStore(s => s.update)
   const [pic, setPic] = useState(null)
   const [crop, setCrop] = useState({ x: 0, y: 0, zoom: 1 })
   const [busy, setBusy] = useState(false)
+  const [saveError, setSaveError] = useState(false)
   const canvas = useRef(null)
   const pointers = useRef(new Map())
   const pinch = useRef(null)
@@ -209,6 +210,7 @@ function AvatarCropSheet({ file, close }) {
     setBusy(true)
     try {
       const out = await renderAvatar(pic, VIEW, crop)
+      if (onSave) { await onSave(out); return }
       // Pending: the sync sends it to a server that keeps avatars (media.avatar); anywhere else it
       // stays here, which is all a phone without a server or a guest needs.
       await mediaStore.put(out.media.hash, out.blob, { mime: out.media.mime, pending: true })
@@ -216,7 +218,7 @@ function AvatarCropSheet({ file, close }) {
       close()
       toast(t('Picture set. Looking sharp.'))
     } catch (e) {
-      toast(avatarErrorText(e))
+      if (onSave) setSaveError(true); else toast(avatarErrorText(e))
       setBusy(false)
     }
   }
@@ -239,6 +241,7 @@ function AvatarCropSheet({ file, close }) {
         onChange={e => setCrop(c => (pic ? zoomAround(pic, VIEW, c, Number(e.target.value) / c.zoom) : c))} />
       <Icon name="plus" />
     </label>
+    {saveError && <p role="alert">No pudimos guardar la foto. Intenta de nuevo o vuelve para omitirla.</p>}
     <Button variant="primary" onClick={save} disabled={!pic || busy}>{busy ? t('Loading…') : t('Use this photo')}</Button>
     <div style={{ height: 6 }} />
     <Button variant="ghost" className="dim" onClick={close}>{t('Cancel')}</Button>

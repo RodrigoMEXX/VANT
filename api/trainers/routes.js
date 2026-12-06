@@ -10,7 +10,7 @@ import { currentConsent, consentCurrent } from '../consent.js';
 const text = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, '').trim().slice(0, n) : '');
 const idOf = v => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : null);
 
-export function trainerRoutes({ json, readBody, readSession, requireAdmin, userById, isAdmin, audit, addressOf, org, perms, log, budgets, codeGuard, on, origin, notify, nutrition }) {
+export function trainerRoutes({ json, readBody, readSession, requireAdmin, userById, isAdmin, audit, addressOf, org, perms, log, budgets, codeGuard, pilot, on, origin, notify, nutrition }) {
   // Everything below runs only with TRAINERS on and a session; refusals the store throws are the caller's to read.
   const guard = (budget, fn) => async (req, res) => {
     if (!on()) return json(res, 404, { error: 'trainers are off on this server', code: 'trainers-off' });
@@ -97,7 +97,7 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
     // An owner who is gone, disabled or no longer allowed to invite makes the code as dead as an expired one.
     const owner = c && userById(c.ownerId);
     const may = owner && (c.kind === 'gym' ? perms.can(owner, 'gym:invite', { gymId: c.gymId }) : perms.can(owner, 'trainer:invite', { gymId: c.gymId }));
-    if (!c || !owner || owner.disabled || !may?.ok) {
+    if (!c || !owner || owner.disabled || !may?.ok || (pilotFor(user) && !eligibleCode(c))) {
       codeFailed(req, user);
       json(res, 404, { error: 'that code is wrong, used up or expired', code: 'code-invalid' });
       return null;
@@ -105,6 +105,11 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
     codeGuard.acct.clear(user.id);
     return c;
   };
+
+  const pilotFor = user => pilot && !pilot.exempt(user);
+  const pilotScopes = picked => Object.fromEntries(Object.entries(pilot.scopes).map(([id, level]) =>
+    [id, picked?.[id] === level ? level : 'off']));
+  const eligibleCode = code => code.kind === 'trainer' && !code.gymId && code.ownerId === pilot.coachId;
 
   const routes = {
     /* ---------- the member ---------- */
@@ -140,13 +145,24 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
       if (c.ownerId === user.id) return json(res, 400, { error: 'that is your own code', code: 'self' });
       json(res, 200, { kind: 'trainer',
         trainer: person(c.ownerId), gym: c.gymId ? gymCard(c.gymId) : null, leadMode: org.leadMode,
-        defaults: TRAINER_DEFAULTS, leadDefaults: c.gymId && org.leadMode !== 'none' ? leadScopes(org.leadMode, TRAINER_DEFAULTS) : null,
+        defaults: pilotFor(user) ? pilot.scopes : TRAINER_DEFAULTS, leadDefaults: c.gymId && org.leadMode !== 'none' ? leadScopes(org.leadMode, TRAINER_DEFAULTS) : null,
         consent: currentConsent('trainer'), expires: c.expires
       });
     }),
 
     'POST /api/sharing/connect': guard('sharing.write', async (req, res, user) => {
       const body = await readBody(req);
+      if (pilotFor(user)) {
+        if (!user.email) return json(res, 403, { code: 'email-required', error: 'email required' });
+        const active = pilot.grant(user);
+        if (active) return json(res, 200, { ok: true, id: active.id, status: 'active' });
+        if (!consentBody(res, body.consent)) return;
+        const c = lookupCode(req, res, user, body.code); if (!c) return;
+        const scopes = pilotScopes(body.scopes);
+        const { grant } = org.connect({ memberId: user.id, code: c, scopes, lang: body.lang, pilot: true });
+        log.append(user.id, { ev: 'grant.create', actor: self(user), grantId: grant.id, peer: { kind: 'trainer', ...person(c.ownerId) } });
+        return json(res, 200, { ok: true, id: grant.id, status: grant.status });
+      }
       const pre = normalizeCode(body.code) ? org.findCode(body.code) : null;
       // A gym's join code: a membership and the lead row, agreed to under the lead text.
       if (pre?.kind === 'gym') {
@@ -178,7 +194,11 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
     'POST /api/sharing/update': guard('sharing.write', async (req, res, user) => {
       const body = await readBody(req);
       if (!consentBody(res, body.consent)) return;
-      const out = org.updateScopes(user.id, idOf(body.id), body.scopes, body.lang);
+      const id = idOf(body.id);
+      if (pilotFor(user) && pilot.grant(user)?.id !== id) {
+        return json(res, 404, { error: 'no such connection', code: 'no-grant' });
+      }
+      const out = org.updateScopes(user.id, id, pilotFor(user) ? pilotScopes(body.scopes) : body.scopes, body.lang);
       log.append(user.id, { ev: 'grant.update', actor: self(user), grantId: out.grant.id });
       const who = out.grant.kind === 'lead' ? org.gym(out.grant.granteeId)?.name : nameOf(out.grant.granteeId);
       notify.notice(user.id, 'scopes', { names: [who], grantId: out.grant.id });

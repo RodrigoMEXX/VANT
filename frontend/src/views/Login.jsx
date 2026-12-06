@@ -43,12 +43,12 @@ function RegisterSheet({ close }) {
       else { await pullState(); useUI.getState().toast(t('Welcome, {0}', u.name)) }
     } catch (e) { if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') useUI.getState().toast(passkeyError(e, t('Registration failed'))) }
   }
-  const choose = pwOn && webauthnOK() && <>
+  const choose = !config?.vant_pilot && pwOn && webauthnOK() && <>
     <Segmented options={[{ value: 'passkey', label: t('Passkey'), icon: 'fingerprint' }, { value: 'password', label: t('Password'), icon: 'key' }]}
       value={how} onChange={setHow} />
     <div style={{ height: 12 }} />
   </>
-  if (pwOn && how === 'password') return <section className="vant-auth-form">
+  if (pwOn && (config?.vant_pilot || how === 'password')) return <section className="vant-auth-form">
     <h3>{t('Create your profile')}</h3>
     {choose}
     <div className="muted small" style={{ marginBottom: 14 }}>{t('Pick a name and a password. You sign in with both.')}</div>
@@ -77,7 +77,7 @@ export default function Login() {
   }, [])
   const { setUser, adoptProfile, setGuest } = useStore()
   const config = useStore(s => s.config)
-  const canGuest = guestAllowed(config)
+  const canGuest = import.meta.env.VITE_VANT_STAGING !== '1' && guestAllowed(config)
   const pwOn = passwordOn(config)
   const register = () => useUI.getState().openSheet(close => <RegisterSheet close={close} />)
   // Sign in with the identity provider (OIDC): first where the server offers it, the only button
@@ -105,6 +105,7 @@ export default function Login() {
     catch (e) { if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') useUI.getState().toast(passkeyError(e, t('Sign-in failed'))) }
   }
   const head = <header className="vant-auth__brand">
+    {import.meta.env.VITE_VANT_STAGING === '1' && <p className="small muted">VANT Staging</p>}
     <img className="vant-auth__symbol" src={vantSymbol} alt="" aria-hidden="true" />
     <h1 className="vant-auth__wordmark"><img className="vant-auth__wordmark-dark" src={vantWordmark} alt="VANT" /><img className="vant-auth__wordmark-light" src={vantWordmarkLight} alt="VANT" /></h1>
   </header>

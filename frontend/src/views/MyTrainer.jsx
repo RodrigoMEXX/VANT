@@ -258,7 +258,7 @@ export default function MyTrainerPage() {
         </Section>}
         <Section>
           {c.status === 'active' && <Row icon="magnifier" iconTint="var(--blue)" title={t('See what {0} sees', name)} accessory="chevron" onClick={() => preview(c)} />}
-          <Row icon="signOut" iconTint="var(--red)" title={t('Disconnect')} danger onClick={() => disconnect(c, name)} />
+          <Row icon="signOut" iconTint="var(--red)" title={useStore.getState().config?.vant_pilot ? 'Retirar consentimiento' : t('Disconnect')} danger onClick={() => disconnect(c, name)} />
         </Section>
       </div>
     })}

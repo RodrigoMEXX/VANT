@@ -1,3 +1,4 @@
+import PilotOnboarding, { STAGING, usePilotAccess } from './components/PilotOnboarding.jsx'
 import { supervisedOf } from './lib/supervised.js'
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEMO } from './lib/demo.js'
@@ -157,6 +158,9 @@ function Shell() {
   const loc = useLocation()
   const navType = useNavigationType()
   const { S, user, ready } = useStore()
+  const pilot = useStore(s => !!s.config?.vant_pilot)
+  const [pilotAccess, refreshPilot] = usePilotAccess(pilot || STAGING, user?.id)
+  const pilotBlocked = (pilot || STAGING) && !!user && pilotAccess?.step !== 'ready'
   // iOS: whether timer sounds get past the ring/silent switch (Settings → Sounds). Page-level,
   // so it is applied here on load and on change rather than at each beep.
   useEffect(() => { setPlayOnSilent(!!S.soundOnSilent) }, [S.soundOnSilent])
@@ -173,7 +177,7 @@ function Shell() {
   // the figure shown (components/Animations.jsx). Nothing on the web.
   useAnimPacksBoot()
   // Backup to WebDAV (#582): this device's daily copy, when one is set up (lib/webdav-run.js).
-  useDailyWebdav(ready && !DEMO && !offlineBuild())
+  useDailyWebdav(ready && !pilotBlocked && !DEMO && !offlineBuild())
   // Flexible programmes may change their whole weekday layout at local midnight. Materialise the
   // new week for legacy consumers immediately on load and while this tab remains open.
   useEffect(() => {
@@ -238,7 +242,7 @@ function Shell() {
   // A preset key, or the user's own colour as '#rrggbb' (lib/accent.js), already checked. A
   // seasonal theme's colours stand in for it while that theme shows, and only when chosen
   // (Settings → Look & Home → Seasonal themes); the saved accent itself is never touched.
-  const accent = seasonAccent(S) || accentValue(S)
+  const accent = pilot || STAGING ? 'teal' : seasonAccent(S) || accentValue(S)
   useEffect(() => { applyPrefs(S.theme, accent) }, [S.theme, accent])
   // Settings → Icons: openGym's own or the emoji (components/Glyph.jsx, index.css .glyph).
   useEffect(() => { document.documentElement.dataset.icons = S.icons === 'emoji' ? 'emoji' : 'opengym' }, [S.icons])
@@ -307,10 +311,10 @@ function Shell() {
   const linkCode = useStore(s => s.linkCode)
   const linkOffered = useRef(false)
   useEffect(() => {
-    if (!ready || !linkCode || linkOffered.current) return
+    if (pilot || STAGING || !ready || !linkCode || linkOffered.current) return
     linkOffered.current = true
     openDeviceLinkRedeem()
-  }, [ready, linkCode])
+  }, [pilot, ready, linkCode])
   useEffect(() => {
     const onScroll = () => {
       // Modals pins the body while a sheet is open; scrollY is 0 then, not a position.
@@ -397,14 +401,14 @@ function Shell() {
   // The first-launch card has no tabs either: they changed the route behind it.
   const noTabs = inWorkout || loc.pathname === '/coach' || loc.pathname.startsWith('/trainer') || needsMobileOnboarding || permSteps
 
-  const authed = user || isGuest
+  const authed = user || (!(pilot || STAGING) && isGuest)
   // The first setup is through (sign-in or "Use on this device", and the phone's permission
   // steps): "Want a 1-minute tour?" once, on a profile with nothing logged yet, or "Finish the
   // tour?" once after one was closed halfway (lib/tour.js). In the first idle moment after the
   // screen settles (lib/tour-offer.js): never over a sheet, a dialog or a workout, never right
   // after a tap, and only once the copy is the account's own.
   const tour = useTour()
-  const setupDone = authed && ready && !needsMobileOnboarding && !permSteps
+  const setupDone = authed && !pilotBlocked && ready && !needsMobileOnboarding && !permSteps
   // Google Play: the one-time offer of sharper animations, once set up and not mid-workout.
   useAnimOffer(setupDone && !inWorkout)
   // A tapped NFC sticker (components/Nfc.jsx): one that opened the app waits for the setup.
@@ -421,6 +425,8 @@ function Shell() {
       </div>
     </div>
   )
+
+  if (pilotBlocked) return <PilotOnboarding key={user.id} access={pilotAccess} refresh={refreshPilot} user={user} />
 
   const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
     <Routes location={l}>
