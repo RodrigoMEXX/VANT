@@ -32,7 +32,7 @@ const backend = spawn(process.execPath, ['server.js'], {
   cwd: join(root, 'api'), stdio: 'inherit',
   env: {
     PORT: '4181', ORIGIN: web, RP_ID: '127.0.0.1', RP_NAME: 'VANT Staging', DATA_DIR: data,
-    VANT_STAGING_LOCAL: '1', VANT_PILOT_COACH_REQUIRED: '1', VANT_PILOT_COACH_ID: coachId,
+    VANT_STAGING_LOCAL: '1', VANT_PILOT_COACH_REQUIRED: '1',
     API_TOKENS: '0', TRAINERS_LEAD_ACCESS: 'none',
   },
 })

@@ -73,10 +73,6 @@ import { createProvider } from './oidc/provider.js';
 import { oidcRoutes } from './oidc/routes.js';
 
 const PILOT = process.env.VANT_PILOT_COACH_REQUIRED === '1';
-const PILOT_COACH = (process.env.VANT_PILOT_COACH_ID || '').trim();
-if (PILOT && !/^[A-Za-z0-9_-]{1,64}$/.test(PILOT_COACH)) {
-  console.warn('VANT pilot: no valid coach ID. Athlete access is closed.');
-}
 
 const PORT = +(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || '/data';
@@ -2413,7 +2409,7 @@ const trainerRolesOf = uid => {
 };
 const pilotExempt = user => isAdmin(user) || trainerRolesOf(user.id).trainer || trainerRolesOf(user.id).lead;
 const pilotGrant = user => org.memberRecord(user.id).grants.find(g =>
-  !g.gymId && g.granteeId === PILOT_COACH && liveDirectGrant(org, id => db.users.find(u => u.id === id), g));
+  !g.gymId && org.isFreeTrainer(g.granteeId) && liveDirectGrant(org, id => db.users.find(u => u.id === id), g));
 function pilotAccess(user) {
   if (!user) return { step: 'signin' };
   if (pilotExempt(user)) return { step: 'ready' };
@@ -2426,7 +2422,7 @@ const trainerApi = trainerRoutes({
   json, readBody, readSession, requireAdmin, isAdmin, audit, origin: ORIGIN,
   userById: id => db.users.find(u => u.id === id) || null,
   addressOf: req => limitAddress(req),
-  org, perms, log: shareLog, budgets, codeGuard, pilot: PILOT ? { coachId: PILOT_COACH, scopes: PILOT_SCOPES, exempt: pilotExempt, grant: pilotGrant } : null, on: () => TRAINERS, notify: trainerNotify, nutrition: NUTRITION
+  org, perms, log: shareLog, budgets, codeGuard, pilot: PILOT ? { scopes: PILOT_SCOPES, exempt: pilotExempt, grant: pilotGrant, owner: isOwner } : null, on: () => TRAINERS, notify: trainerNotify, nutrition: NUTRITION
 });
 // OIDC (#130): its own burst budget per address, and wrong states, tokens or codes count
 // toward the same address pause the other sign-in routes use.
@@ -3914,7 +3910,7 @@ const server = http.createServer(async (req, res) => {
   if (PILOT && (key === 'POST /api/register/options' || key === 'POST /api/register/verify')) {
     return json(res, 403, { code: 'password-required', error: 'sign up with email and password' });
   }
-  if (PILOT && /^\/(?:mcp|api\/(?:token|oauth|watch|apple-health|healthsync|calendar|integrations|push))(?:\/|$)/.test(url.pathname)) {
+  if (PILOT && process.env.VANT_STAGING_LOCAL === '1' && /^\/(?:mcp|api\/(?:token|oauth|watch|apple-health|healthsync|calendar|integrations|push))(?:\/|$)/.test(url.pathname)) {
     return json(res, 404, { error: 'not found' });
   }
   if (PILOT && !PILOT_PENDING_ROUTES.has(key)) {

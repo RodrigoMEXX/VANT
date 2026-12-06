@@ -231,8 +231,8 @@ function TrainerRoles({ id, name, roles, grants, onChanged, close }) {
     </div>
     <button className="btn" style={{ margin: '8px 0 4px' }} onClick={() => roles.freeTrainer
       ? confirmSheet({ title: 'Stop ' + name + ' training freely?', message: 'Their private members are paused at once. Gym trainer roles stay.', confirmText: 'Stop', danger: true, onConfirm: () => setFree(false) })
-      : setFree(true)}>{roles.freeTrainer ? 'Remove free trainer' : 'Allow as free trainer'}</button>
-    <div className="adm-hint">A free trainer works without a gym, like a personal trainer. People still decide what they share.</div>
+      : setFree(true)}>{roles.freeTrainer ? 'Retirar autorización de coach' : 'Aprobar como coach'}</button>
+    <div className="adm-hint">Cada coach aprobado puede generar códigos. Cada atleta decide qué datos compartir.</div>
   </>
 }
 

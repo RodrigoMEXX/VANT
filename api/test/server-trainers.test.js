@@ -244,7 +244,7 @@ test('ADMIN_DATA_VIEW on: the old drill-down, and every look is logged for the a
 
 test('VANT pilot requires signup email and a current coach grant, and supports skipping the photo', async t => {
   const { call } = await start(t, {
-    VANT_PILOT_COACH_REQUIRED: '1', VANT_PILOT_COACH_ID: 'u_marco', INVITE_ONLY: '1',
+    VANT_PILOT_COACH_REQUIRED: '1', INVITE_ONLY: '1',
   });
   const config = (await call(null, 'GET', '/api/config')).body;
   assert.equal(config.vant_pilot, true);
@@ -263,11 +263,25 @@ test('VANT pilot requires signup email and a current coach grant, and supports s
   assert.equal((await call('u_lea', 'GET', '/api/data')).status, 403);
   assert.equal((await call('u_lea', 'PUT', '/api/data', { workouts: [] })).status, 403);
 
+  const unapproved = (await call('u_admin', 'POST', '/api/admin/user/trainer', { id: 'u_lena', free: true })).status;
+  assert.equal(unapproved, 200);
+  const wrong = (await call('u_lena', 'POST', '/api/trainer/codes', {})).body.code;
+  await call('u_admin', 'POST', '/api/admin/user/trainer', { id: 'u_lena', free: false });
+  assert.equal((await call('u_lea', 'POST', '/api/sharing/code', { code: wrong })).status, 404);
   for (const id of ['u_lena', 'u_marco']) {
     assert.equal((await call('u_admin', 'POST', '/api/admin/user/trainer', { id, free: true })).status, 200);
   }
-  const wrong = (await call('u_lena', 'POST', '/api/trainer/codes', {})).body.code;
-  assert.equal((await call('u_lea', 'POST', '/api/sharing/code', { code: wrong })).status, 404);
+  const secondCode = (await call('u_lena', 'POST', '/api/trainer/codes', {})).body.code;
+  assert.equal((await call('u_lea', 'POST', '/api/sharing/code', { code: secondCode })).status, 200);
+  const secondPreview = (await call('u_lea', 'POST', '/api/sharing/code', { code: secondCode })).body;
+  const second = await call('u_lea', 'POST', '/api/sharing/connect', {
+    code: secondCode, consent: secondPreview.consent, scopes: secondPreview.defaults,
+  });
+  assert.equal(second.body.status, 'active');
+  await call('u_admin', 'POST', '/api/admin/user/trainer', { id: 'u_lena', free: false });
+  assert.equal((await call('u_lea', 'GET', '/api/pilot/access')).body.step, 'coach');
+  await call('u_admin', 'POST', '/api/admin/user/trainer', { id: 'u_lena', free: true });
+  assert.equal((await call('u_lea', 'GET', '/api/pilot/access')).body.step, 'coach');
   const { code } = (await call('u_marco', 'POST', '/api/trainer/codes', { maxUses: 1 })).body;
   const preview = (await call('u_lea', 'POST', '/api/sharing/code', { code })).body;
   assert.equal(preview.defaults.plans, 'apply');

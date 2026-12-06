@@ -109,7 +109,7 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
   const pilotFor = user => pilot && !pilot.exempt(user);
   const pilotScopes = picked => Object.fromEntries(Object.entries(pilot.scopes).map(([id, level]) =>
     [id, picked?.[id] === level ? level : 'off']));
-  const eligibleCode = code => code.kind === 'trainer' && !code.gymId && code.ownerId === pilot.coachId;
+  const eligibleCode = code => code.kind === 'trainer' && !code.gymId && org.isFreeTrainer(code.ownerId);
 
   const routes = {
     /* ---------- the member ---------- */
@@ -350,9 +350,15 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
 
     // A trainer without a gym (a personal trainer). Taking it away pauses their private members at once.
     'POST /api/admin/user/trainer': adminGuard('admin.gyms', async (req, res, admin) => {
+      if (pilot && !pilot.owner(admin)) return json(res, 403, { error: 'only the owner can approve coaches' });
       const body = await readBody(req);
       const target = userById(idOf(body.id));
       if (!target) return json(res, 404, { error: 'no such user' });
+      if (pilot && body.free !== true) {
+        for (const grant of org.get().grants.filter(g => g.kind === 'trainer' && !g.gymId && g.granteeId === target.id && g.status !== 'ended')) {
+          org.endGrant(grant.id, 'trainer');
+        }
+      }
       org.setFreeTrainer(target.id, body.free === true);
       audit(req, body.free === true ? 'admin.trainer.add' : 'admin.trainer.remove', { user: admin, target });
       json(res, 200, { ok: true, free: body.free === true });
