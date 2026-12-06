@@ -104,6 +104,14 @@ describe('inline YouTube', () => {
 })
 
 describe('Media gifSize', () => {
+  it('shows the still if autoplay is rejected', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(new Error('autoplay blocked'))
+    try {
+      await act(async () => { root.render(<Media ex={{ id: '0001', n: 'Exercise', gif: '0001.mp4', img: '0001.webp' }} minimizable />) })
+      expect(host.querySelector('video')).toBeNull()
+      expect(host.querySelector('img')?.getAttribute('src')).toContain('0001.webp')
+    } finally { play.mockRestore() }
+  })
   it('plays a catalogue demo carried in an already assigned trainer exercise and supplies its thumbnail', () => {
     const assigned = { id: 'tc_' + 'a'.repeat(18), n: 'Sentadilla del programa', custom: true, gif: '0043.mp4' }
     mount({ ex: assigned, minimizable: true })

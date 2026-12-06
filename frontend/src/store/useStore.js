@@ -352,9 +352,8 @@ export function freshState() {
   s.lang = detectedLang()
   s.langAuto = true
   s.weighIn = false
-  // Exercise animations: Small (v1.3.11), a thumbnail beside the exercise name that a tap opens,
-  // so the first set is on screen without scrolling. DEF stays 'full' for a profile saved before.
-  s.gifSize = 'mini'
+  // New accounts show the exercise demonstration without requiring a thumbnail tap.
+  s.gifSize = 'full'
   // The streak's freeze rule is asked once on Home (components/StreakRule.jsx). Only the ask is
   // set here, not a rule: a profile without S.streakRule counts as it always did (lib/streak-rule.js).
   s.streakRuleAsk = true
@@ -364,7 +363,7 @@ export function freshState() {
 }
 
 // A copy that starts over on this device: Reset everything, or another account signing in here.
-// It is a new profile like freshState's (weigh-in off, small animations), but in the language
+// It is a new profile like freshState's (weigh-in off, full animations), but in the language
 // already on screen, and still marked as never picked when it never was.
 export function restartedState(cur) {
   const s = freshState()

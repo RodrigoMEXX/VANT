@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { imgSrc, gifSrc, isVideoSrc, isCustomEx, figureOf } from '../lib/exercises.js'
 import { MOBILE } from '../lib/mobile.js'
 import { useStore } from '../store/useStore.js'
@@ -72,6 +72,7 @@ function BuiltinMedia({ ex, id, compact, minimizable, sayAs }) {
   const gif = anim.sources[Math.min(at, Math.max(0, anim.sources.length - 1))] || gifSrc(ex, body)
   const clip = ex.gif && isVideoSrc(gif) ? gif : null
   const clipSrc = useClipInMemory(clip)
+  const clipRef = useCallback(el => autoplayClip(el, () => setFailed('gif')), [])
   if (!ex.gif) return null
   if (minimizable && gifSize === 'off') return null
   const mini = minimizable && gifSize === 'mini'
@@ -93,7 +94,7 @@ function BuiltinMedia({ ex, id, compact, minimizable, sayAs }) {
         : showGif && clip && clipSrc
           // No poster: Android's WebView went back to it at every loop and stalled there (the
           // still above stands in while the clip loads, so nothing is lost without it).
-          ? <video ref={autoplayClip} className="catvid" src={clipSrc} autoPlay muted loop playsInline disablePictureInPicture
+          ? <video ref={clipRef} className="catvid" src={clipSrc} autoPlay muted loop playsInline disablePictureInPicture
               aria-label={exerciseNameFor(ex)} onError={onError} />
           : showGif && clip
             // the phone app is still reading the clip into memory: the still holds its place
@@ -163,13 +164,16 @@ export function useClipInMemory(src, inApp = MOBILE) {
 // app) allows autoplay only for a video that carries the attribute: the loop sat on its first frame
 // there while every desktop browser played it. Set it before the first frame and start playback
 // ourselves; a refusal leaves the still showing, which a tap can still start.
-export function autoplayMuted(el) {
+export function autoplayMuted(el, onFailure) {
   if (!el) return
   el.muted = true
   el.defaultMuted = true
   el.setAttribute('muted', '')
   const p = el.play?.()
-  if (p && typeof p.catch === 'function') p.catch(() => {})
+  if (p && typeof p.catch === 'function') p.catch(err => {
+    // Scrolling can interrupt playback without indicating a broken clip.
+    if (err?.name !== 'AbortError' && el.isConnected) onFailure?.()
+  })
 }
 
 // An exercise's clip plays while it is on screen. Each one used to loop for as long as it was
@@ -185,8 +189,8 @@ const clipsInView = () => clipObserver || (clipObserver = new IntersectionObserv
     else v.pause?.()
   }
 }, { rootMargin: '100px 0px' }))
-export function autoplayClip(el) {
-  autoplayMuted(el)
+export function autoplayClip(el, onFailure) {
+  autoplayMuted(el, onFailure)
   if (!el || typeof IntersectionObserver === 'undefined') return
   const io = clipsInView()
   io.observe(el)

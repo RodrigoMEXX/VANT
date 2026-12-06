@@ -25,8 +25,8 @@ describe('weigh-in default', () => {
 })
 
 describe('exercise animations default', () => {
-  it('a fresh profile starts with Small animations, the thumbnail on the workout screen', () => {
-    expect(freshState().gifSize).toBe('mini')
+  it('a fresh profile starts with visible full animations', () => {
+    expect(freshState().gifSize).toBe('full')
   })
 
   it('DEF keeps Full, so an existing profile without the key is not changed under it', () => {
@@ -42,12 +42,12 @@ describe('starting over', () => {
   const old = () => ({ ...JSON.parse(JSON.stringify(DEF)), lang: 'de', weighIn: true, gifSize: 'full', resetAt: 5, resetIds: { workouts: ['w-old'] }, workouts: [{ id: 'w1', d: '2026-09-01', entries: [] }] })
   afterEach(() => { localStorage.clear(); useStore.setState({ S: JSON.parse(JSON.stringify(DEF)), user: null, ready: false }) })
 
-  it('Reset everything gives weigh-in off and small animations, in the same language', async () => {
+  it('Reset everything gives weigh-in off and full animations, in the same language', async () => {
     useStore.setState({ S: old(), user: null })
     await useStore.getState().resetEverything()
     const S = useStore.getState().S
     expect(S.weighIn).toBe(false)
-    expect(S.gifSize).toBe('mini')
+    expect(S.gifSize).toBe('full')
     expect(S.lang).toBe('de')
     expect(S.langAuto).toBe(false)
     expect(S.workouts).toEqual([])
@@ -56,7 +56,7 @@ describe('starting over', () => {
   })
 
   it('restartedState keeps a language nobody picked yet marked as such', () => {
-    expect(restartedState({ lang: 'ar', langAuto: true })).toMatchObject({ lang: 'ar', langAuto: true, weighIn: false, gifSize: 'mini' })
+    expect(restartedState({ lang: 'ar', langAuto: true })).toMatchObject({ lang: 'ar', langAuto: true, weighIn: false, gifSize: 'full' })
   })
 
   it('another account signing in on this device starts from the same new profile', () => {
@@ -66,7 +66,7 @@ describe('starting over', () => {
     const S = useStore.getState().S
     expect(S.workouts).toEqual([])
     expect(S.weighIn).toBe(false)
-    expect(S.gifSize).toBe('mini')
+    expect(S.gifSize).toBe('full')
     expect(S.lang).toBe('de')
   })
 })
