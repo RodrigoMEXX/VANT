@@ -440,11 +440,11 @@ function Shell() {
       {!supervised && <Route path="/library" element={<Library />} />}
       {!supervised && <Route path="/muscles" element={<Muscles />} />}
       {!supervised && isOn(S, 'community') && <Route path="/community" element={<Community />} />}
-      {!supervised && <Route path="/structural-balance" element={<StructuralBalance />} />}
-      {!supervised && <Route path="/tools" element={<Tools />} />}
-      {!supervised && <Route path="/journal" element={<Journal />} />}
-      {!supervised && isOn(S, 'body') && <Route path="/progress-photos" element={<ProgressPhotos />} />}
-      {!supervised && isOn(S, 'body') && <Route path="/measurements" element={<Measurements />} />}
+      <Route path="/structural-balance" element={<StructuralBalance />} />
+      <Route path="/tools" element={<Tools />} />
+      <Route path="/journal" element={<Journal />} />
+      {isOn(S, 'body') && <Route path="/progress-photos" element={<ProgressPhotos />} />}
+      {isOn(S, 'body') && <Route path="/measurements" element={<Measurements />} />}
       {/* The MCP connector's consent screen (api/oauth.js): an assistant sent the browser here. */}
       {!supervised && <Route path="/connect/:id" element={<Connect />} />}
       {/* Use your subscription: openGym as a connector in Claude, ChatGPT or Gemini (sub-connect-146). */}

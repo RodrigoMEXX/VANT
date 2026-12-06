@@ -20,7 +20,7 @@ import { oidcOn, oidcLabel, startWebSignIn } from '../lib/oidc.js'
 
 // The server's floor (api/password.js MIN_LENGTH), checked here first so the common mistake is
 // answered without a round trip. The server still decides.
-export const MIN_PASSWORD = 10
+export const MIN_PASSWORD = 8
 export const passwordOn = config => !!config?.password_login
 // An address the way the server stores and compares it (nameKey in api/password.js): NFKC,
 // trimmed, lower-cased.
@@ -162,6 +162,7 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
   const email = emailValue ?? localEmail
   const [pw, setPw] = useState('')
   const [again, setAgain] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
   const submit = async ev => {
@@ -201,11 +202,12 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
       <div className="dim small" style={{ marginTop: 6 }}>{t('This app is invite-only. Enter the code you were given.')}</div>
     </>}
     <div style={{ height: 10 }} />
-    <input className="input" type="password" name="new-password" autoComplete="new-password" placeholder={t('Password')}
+    <input className="input" type={showPassword ? "text" : "password"} name="new-password" autoComplete="new-password" placeholder={t('Password')}
       value={pw} onChange={e => setPw(e.target.value)} />
     <div style={{ height: 10 }} />
-    <input className="input" type="password" name="new-password-again" autoComplete="new-password" placeholder={t('Repeat the password')}
+    <input className="input" type={showPassword ? "text" : "password"} name="new-password-again" autoComplete="new-password" placeholder={t('Repeat the password')}
       value={again} onChange={e => setAgain(e.target.value)} />
+    <label className="small" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}><input type="checkbox" checked={showPassword} onChange={e => setShowPassword(e.target.checked)} /> Mostrar contraseña</label>
     <div className="dim small" style={{ marginTop: 6 }}>{t('At least {0} characters. A few unrelated words make a good one.', MIN_PASSWORD)}</div>
     {err && <div className="small" role="alert" style={errStyle}>{err}</div>}
     <div style={{ height: 12 }} />

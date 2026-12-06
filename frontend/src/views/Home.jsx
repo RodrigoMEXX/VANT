@@ -162,6 +162,7 @@ function PersonalHome() {
   return <div className="narrow">
     <div className="hdr">
       <SeasonDeco spot="header-bats" />
+      <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
       <div className="home-greeting-container">{user ? <Greeting user={user} training={todayRoutines.length > 0} /> : <h1>openGym</h1>}<div className="sub">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
       <div className="home-header-actions">
         {on('motivation') && <button type="button" className="home-streak" aria-label={t('{0} week streak', streak.current)}
@@ -169,7 +170,6 @@ function PersonalHome() {
           <span className="streak-flame-wrap" aria-hidden="true"><StreakFlame lit={streak.current > 0} /><SeasonDeco spot="streak-flame" /></span>
           <span>{streak.current}</span>
         </button>}
-        <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
       </div>
     </div>
     <TrainerNotice />

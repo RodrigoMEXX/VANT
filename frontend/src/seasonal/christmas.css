@@ -54,6 +54,7 @@
 .xm-flake{
   position:absolute;top:-16px;width:var(--s);height:var(--s);margin-left:calc(var(--s) / -2);
   border-radius:50%;background:var(--xm-flake);opacity:0;
+  will-change:transform,opacity;
   animation:xm-fall var(--d) linear var(--delay) 3 both;
 }
 .xm-flake.xm-star{background:none;width:calc(var(--s) * 1.8);height:calc(var(--s) * 1.8)}
@@ -61,7 +62,7 @@
 @keyframes xm-fall{
   0%{transform:translate3d(0,0,0) rotate(0);opacity:0}
   6%{opacity:.95}
-  50%{transform:translate3d(var(--drift),52vh,0) rotate(90deg)}
+  50%{transform:translate3d(var(--drift),calc(50vh + 12px),0) rotate(90deg)}
   90%{opacity:.85}
   100%{transform:translate3d(0,calc(100vh + 24px),0) rotate(180deg);opacity:0}
 }

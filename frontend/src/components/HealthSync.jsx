@@ -93,7 +93,7 @@ function Connection({ close, onConnect, showHistory }) {
 }
 
 export const openHealthHistory = () => launch(close => <Connection close={close} showHistory />)
-const openConnection = onConnect => launch(close => <Connection close={close} onConnect={onConnect} />)
+export const openConnection = onConnect => launch(close => <Connection close={close} onConnect={onConnect} />)
 
 export function HealthSyncWelcome() {
   const enabled = useHealthSyncEnabled()

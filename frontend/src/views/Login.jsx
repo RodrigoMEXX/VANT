@@ -28,7 +28,7 @@ function RegisterSheet({ close }) {
   // A password is offered only where the instance allows it (#118), and is the only choice in a
   // browser that cannot make a passkey. Where both work, the passkey stays the first one.
   const pwOn = passwordOn(config)
-  const [how, setHow] = useState(webauthnOK() ? 'passkey' : 'password')
+  const [how, setHow] = useState('password')
   const ref = useRef(null)
   useEffect(() => { setTimeout(() => ref.current?.focus(), 250) }, [])
   // Boot already fetched this; retry here only if that attempt failed, so the invite field still
@@ -54,7 +54,6 @@ function RegisterSheet({ close }) {
   </>
   if (pwOn && how === 'password') return <section className="vant-auth-form">
     <h3>{t('Create your profile')}</h3>
-    {choose}
     <div className="muted small" style={{ marginBottom: 14 }}>{t('Pick a name and a password. You sign in with both.')}</div>
     {managed && !inviteOnly && <p className="dim small">Introduce el código de tu coach después de crear tu cuenta.</p>}
     <PasswordRegisterForm close={close} inviteOnly={inviteOnly} name={name} setName={setName} code={code} setCode={setCode}
