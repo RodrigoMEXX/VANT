@@ -1,4 +1,5 @@
 import HealthSyncWizard from './HealthSyncWizard.jsx'
+import { readGuide } from '../lib/healthsync-guide-state.js'
 import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store/useStore.js'
@@ -90,6 +91,20 @@ function connectionState(data, error) {
 
 function Connection({ close, onConnect, showHistory }) {
   return <HealthSyncWizard close={close} onConnect={onConnect} showHistory={showHistory} useHealthSync={useHealthSync} request={request} />
+}
+
+export function usePendingHealthGuide() {
+  const owner = useStore(s => s.user?.id)
+  const [pending, setPending] = useState(false)
+  useEffect(() => {
+    const check = () => { try { setPending(!!readGuide(localStorage, owner)) } catch { setPending(false) } }
+    check()
+    window.addEventListener('focus', check)
+    window.addEventListener('vant-health-guide-change', check)
+    document.addEventListener('visibilitychange', check)
+    return () => { window.removeEventListener('focus', check); window.removeEventListener('vant-health-guide-change', check); document.removeEventListener('visibilitychange', check) }
+  }, [owner])
+  return pending
 }
 
 export const openHealthHistory = () => launch(close => <Connection close={close} showHistory />)
@@ -199,6 +214,7 @@ export function HealthSyncRecoveryLink() {
 }
 
 function HealthOverview() {
+  const pending = usePendingHealthGuide()
   const state = useHealthSync(true, 30)
   const daily = state?.data?.daily || []
   const values = [
@@ -210,6 +226,7 @@ function HealthOverview() {
     <h2>{t('Health and recovery')}</h2>
     <p role="status" className="small muted">{connectionState(state?.data, state?.error)}</p>
     <HealthSyncFreshnessNotice health={state} />
+    {pending && <Button variant="tinted" onClick={() => openConnection()}>Continuar con la conexión</Button>}
     <div className="kpis">
       {values.map(([key, label, unit, divisor]) => {
         const latest = daily.findLast(row => row[key] != null)

@@ -17,6 +17,7 @@ export function saveGuide(storage, owner, draft) {
   try {
     if (!draft || draft.step === 'success') storage.removeItem(key(owner))
     else storage.setItem(key(owner), JSON.stringify({ step: draft.step, baseline: draft.baseline ?? null, pasted: draft.pasted === true }))
+    globalThis.window?.dispatchEvent(new Event('vant-health-guide-change'))
   } catch { /* private browsing/storage restrictions */ }
 }
 export function firstGuide(data, saved) {

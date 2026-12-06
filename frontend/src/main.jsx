@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
 import { MOBILE } from './lib/mobile.js'
 import { useStore } from './store/useStore.js'
+import { useUI } from './store/useUI.js'
 import { startMediaSync } from './lib/media-sync.js'
 import { startNativeKeyboard } from './lib/native-keyboard.js'
 import { registerDailyFormSource } from './lib/daily-form.js'
@@ -53,7 +54,24 @@ registerDailyFormSource()
 
 // Not in the mobile build: the native shell already serves everything from disk.
 if (!MOBILE && 'serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {})
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    const standalone = () => !!navigator.standalone || matchMedia('(display-mode: standalone)').matches
+    const safe = () => !useStore.getState().S?.active && !(useUI.getState().sheets || []).length && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')
+    let changed = false
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!standalone()) return
+      changed = true
+      if (!document.hidden && safe()) location.reload()
+    })
+    const check = () => {
+      if (document.hidden || !standalone()) return
+      if (changed && safe()) { location.reload(); return }
+      reg.update().catch(() => {})
+    }
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('pageshow', check)
+    check()
+  }).catch(() => {})
   // The plan's exercise media, kept by the worker for a workout opened without a network (#281).
   // It only fetches ahead while the page runs as the installed app; a tab keeps what it has shown.
   import('./lib/media-prefetch.js').then(m => m.startMediaPrefetch(useStore)).catch(() => {})

@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
-import { openConnection, openHealthHistory, useHealthSync, useHealthSyncEnabled } from './HealthSync.jsx'
+import { openConnection, openHealthHistory, usePendingHealthGuide, useHealthSync, useHealthSyncEnabled } from './HealthSync.jsx'
 import { canStartSupervisedWorkout } from '../lib/supervised.js'
 import Icon from './Icon.jsx'
 import { formOf, isRough } from '../lib/daily-form.js'
@@ -71,6 +71,7 @@ function SleepHistory({ daily, today, canImport }) {
 
 function Recovery({ state, today }) {
   const enabled = useHealthSyncEnabled()
+  const pending = usePendingHealthGuide()
   const health = useHealthSync(enabled, 7)
   const daily = health?.data?.daily || []
   const sleep = daily.findLast(row => Number.isFinite(row.sleep))
@@ -91,7 +92,7 @@ function Recovery({ state, today }) {
       <h3>{t('Daily assessment')}</h3>
       <p role="status">{readinessSummary(state, today, health, enabled)}</p>
     </div>
-    {enabled && !health?.data?.connected && <Button variant="tinted" onClick={() => openConnection()}>Conecta tu reloj o dispositivo</Button>}
+    {enabled && (pending || !health?.data?.connected) && <Button variant="tinted" onClick={() => openConnection()}>{pending ? "Continuar con la conexión" : "Conecta tu reloj o dispositivo"}</Button>}
     <HealthSyncFreshnessNotice health={health} />
     <SleepHistory daily={daily} today={today} canImport={health?.data?.connected && health.data.scopes?.includes('recovery')} />
     <dl>{values.map(([key, icon, label, value, note]) => <div key={key} className={'assigned-metric assigned-metric-' + key}>
