@@ -307,6 +307,13 @@ paths:
                     description: >-
                       When false, the client hides "continue without account".
                       Guest mode is purely client-side and never calls this API.
+                  managed_access:
+                    type: boolean
+                    description: Present (true) when the server enforces private managed onboarding.
+                  managed_support:
+                    type: string
+                    format: email
+                    description: Optional public support address for users in onboarding.
                   signed_in:
                     type: boolean
                     description: >-
@@ -431,6 +438,10 @@ paths:
                   type: string
                   maxLength: 40
                   description: Display name for the new profile (trimmed, max 40 chars).
+                email:
+                  type: string
+                  maxLength: 254
+                  description: Required in managed mode. Bound to the server challenge and checked for uniqueness at verification.
                 code:
                   type: string
                   description: >-
@@ -763,7 +774,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  url: { type: string, example: /api/oidc/start?mode=link&ticket=… }
+                  url: { type: string, example: '/api/oidc/start?mode=link&ticket=…' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: The proof was missing or wrong. }
         '409': { description: The profile is linked already (`already-linked`). }
@@ -1512,7 +1523,7 @@ paths:
                 name: { type: string, maxLength: 40 }
                 password: { type: string, minLength: 10, maxLength: 256 }
                 code: { type: string, description: Invite code (INVITE_ONLY only). }
-                email: { type: string, maxLength: 254, description: Optional sign-in e-mail. }
+                email: { type: string, maxLength: 254, description: Sign-in email. Required and unique in managed mode. }
             example: { name: "Ada", password: "correct horse battery staple", code: "3F9C21A07B54D688" }
       responses:
         '200':
@@ -2400,6 +2411,63 @@ paths:
                 missing: { value: { error: "state required" } }
                 invalid: { value: { error: "invalid state" } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+
+
+  /api/greetings:
+    get:
+      tags: [data]
+      summary: Get the signed-in user's greeting history
+      responses:
+        '200':
+          description: Greeting history.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  history:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        day: { type: string, format: date }
+                        id: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503':
+          description: Greetings unavailable.
+    post:
+      tags: [data]
+      summary: Assign a daily greeting to the signed-in user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [day, id]
+              properties:
+                day: { type: string, format: date }
+                id:
+                  type: string
+                  pattern: '^[A-Z]{3}-[0-9]{3}$'
+      responses:
+        '200':
+          description: The stored greeting for the requested day.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  entry:
+                    type: object
+                    properties:
+                      day: { type: string, format: date }
+                      id: { type: string }
+        '400':
+          description: Invalid greeting.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503':
+          description: Greetings unavailable.
 
   /api/data/rev:
     get:
@@ -4876,6 +4944,9 @@ paths:
         Creates a pending grant (the trainer confirms it), a consent record per row, and with a
         studio trainer the studio membership and the gym lead row (never more than view). Levels
         per category are off, view, suggest, apply; each category has its own ceiling.
+        In managed mode a valid managed code creates one active grant atomically, with server-selected
+        scopes and the consent version, hash and coachId from POST /api/sharing/code. A targeted code
+        from the Owner is required to replace an existing assignment.
       requestBody:
         required: true
         content:
@@ -5457,6 +5528,46 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+
+  /api/trainer/programs/recovery:
+    get:
+      tags: [trainers]
+      operationId: exportTrainerProgramRecovery
+      summary: Download the signed-in trainer's archived programme records
+      responses:
+        '200':
+          description: JSON attachment for the signed-in trainer with caching disabled.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  trainerPrograms: { type: object, additionalProperties: true }
+        '401': { description: Sign-in required. }
+        '403': { description: Coach access required in managed mode. }
+        '503': { description: Programme storage is unreadable. }
+
+  /api/trainer/programs/cleanup:
+    post:
+      tags: [trainers]
+      operationId: cleanupTrainerPrograms
+      summary: Clean conflicted or empty programme drafts for the signed-in trainer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keepId]
+              properties:
+                keepId: { type: string, description: Published programme to preserve. }
+                emptyIds: { type: array, maxItems: 100, items: { type: string } }
+      responses:
+        '200': { description: Cleanup committed. }
+        '400': { description: The programme to preserve is not valid. }
+        '401': { description: Sign-in required. }
+        '403': { description: Coach access required. }
+        '503': { description: Programme storage is unavailable. }
 
   /api/trainer/program/assign:
     post:
@@ -6052,6 +6163,85 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /api/managed/export:
+    get:
+      tags: [auth]
+      operationId: managedExport
+      summary: Export the signed-in profile from managed onboarding
+      description: Downloads a JSON snapshot of the user's own state and sharing records. Available to restricted sessions.
+      responses:
+        '200': { description: JSON attachment }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Managed mode is disabled }
+  /api/managed/withdraw:
+    post:
+      tags: [trainers]
+      operationId: managedWithdraw
+      summary: Withdraw the signed-in athlete's consent
+      description: Idempotently ends the grant without unlocking the assignment. Subsequent coach access is refused.
+      responses:
+        '200': { description: Consent withdrawn or no active grant }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/admin/managed/coaches:
+    get:
+      tags: [admin]
+      operationId: managedCoaches
+      summary: List managed coaches
+      description: Owner only. Returns coach IDs, names, active status, athlete counts and live code metadata.
+      responses:
+        '200': { description: Coach metadata, without code secrets or training data }
+        '403': { description: Owner required }
+  /api/admin/managed/codes:
+    post:
+      tags: [admin]
+      operationId: managedIssueCode
+      summary: Issue a managed coach code
+      description: Owner and fresh proof required. A code with memberId is single-use and valid only for that account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [coachId]
+              properties:
+                coachId: { type: string }
+                memberId: { type: string }
+                days: { type: integer, default: 7, maximum: 30 }
+                maxUses: { type: integer, default: 1, maximum: 200 }
+                current: { type: string }
+                cid: { type: string }
+                credential: { type: object }
+                provider: { type: boolean }
+      responses:
+        '200': { description: The clear code is returned once }
+        '403': { description: Owner and fresh proof required }
+        '409': { description: Coach or athlete unavailable }
+  /api/admin/managed/codes/revoke:
+    post:
+      tags: [admin]
+      operationId: managedRevokeCode
+      summary: Revoke a managed coach code
+      description: Owner and fresh proof required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [coachId, id]
+              properties:
+                coachId: { type: string }
+                id: { type: string }
+                current: { type: string }
+                cid: { type: string }
+                credential: { type: object }
+                provider: { type: boolean }
+      responses:
+        '200': { description: Code revoked }
+        '403': { description: Owner and fresh proof required }
+        '404': { description: No live code with those IDs }
+
   /api/admin/user/trainer:
     post:
       tags: [admin]
@@ -6059,7 +6249,8 @@ paths:
       summary: 'Admin: allow a free trainer'
       description: >-
         A trainer without a gym (a personal trainer). Taking it away pauses their private
-        members at once.
+        members at once. Managed mode requires the Owner and fresh proof (current password,
+        passkey assertion with cid, or recent OIDC proof). Revocation ends managed grants and codes.
       requestBody:
         required: true
         content:
@@ -6087,8 +6278,145 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /api/healthsync:
+    get:
+      tags: [integrations]
+      operationId: getHealthSyncStatus
+      summary: Read connection status and the latest received date.
+      responses:
+        '200': { description: Request completed for the signed-in profile. }
+        '401': { description: Sign-in required. }
+        '403': { description: Managed access policy requires activation. }
+        '404': { description: Apple Health integration or requested record is unavailable. }
+    delete:
+      tags: [integrations]
+      operationId: deleteHealthSyncData
+      summary: Revoke the connection and delete previously imported Apple Health data.
+      responses:
+        '200': { description: Request completed for the signed-in profile. }
+        '401': { description: Sign-in required. }
+        '403': { description: Managed access policy requires activation. }
+        '404': { description: Apple Health integration or requested record is unavailable. }
+
+  /api/healthsync/recovery:
+    get:
+      tags: [integrations]
+      operationId: getAppleHealthRecovery
+      summary: Read the signed-in profile’s recovery measurements.
+      responses:
+        '200': { description: Request completed for the signed-in profile. }
+        '401': { description: Sign-in required. }
+        '403': { description: Managed access policy requires activation. }
+        '404': { description: Apple Health integration or requested record is unavailable. }
+
+  /api/healthsync/batches:
+    get:
+      tags: [integrations]
+      operationId: getAppleHealthBatches
+      summary: Read the signed-in profile’s incoming batch history.
+      responses:
+        '200': { description: Request completed for the signed-in profile. }
+        '401': { description: Sign-in required. }
+        '403': { description: Managed access policy requires activation. }
+        '404': { description: Apple Health integration or requested record is unavailable. }
+
+  /api/healthsync/workouts:
+    get:
+      tags: [integrations]
+      operationId: getAppleHealthWorkouts
+      summary: Read the signed-in profile’s imported workouts.
+      responses:
+        '200': { description: Request completed for the signed-in profile. }
+        '401': { description: Sign-in required. }
+        '403': { description: Managed access policy requires activation. }
+        '404': { description: Apple Health integration or requested record is unavailable. }
+
+  /api/healthsync/samples:
+    get:
+      tags: [integrations]
+      operationId: getAppleHealthSamples
+      summary: Read the signed-in profile’s imported samples.
+      responses:
+        '200': { description: Request completed for the signed-in profile. }
+        '401': { description: Sign-in required. }
+        '403': { description: Managed access policy requires activation. }
+        '404': { description: Apple Health integration or requested record is unavailable. }
+
+  /api/healthsync/completed-workout-link:
+    post:
+      tags: [integrations]
+      operationId: linkCompletedAppleHealthWorkout
+      summary: Link an imported workout to a completed VANT workout.
+      responses:
+        '200': { description: Request completed for the signed-in profile. }
+        '401': { description: Sign-in required. }
+        '403': { description: Managed access policy requires activation. }
+        '404': { description: Apple Health integration or requested record is unavailable. }
+
+  /api/healthsync/workout-link:
+    post:
+      tags: [integrations]
+      operationId: linkPlannedAppleHealthWorkout
+      summary: Link an imported workout to a planned workout.
+      responses:
+        '200': { description: Request completed for the signed-in profile. }
+        '401': { description: Sign-in required. }
+        '403': { description: Managed access policy requires activation. }
+        '404': { description: Apple Health integration or requested record is unavailable. }
+
+  /api/healthsync/connect:
+    post:
+      tags: [integrations]
+      operationId: connectAppleHealth
+      summary: Authorize the selected data scopes and issue an upload token.
+      responses:
+        '200': { description: Request completed for the signed-in profile. }
+        '401': { description: Sign-in required. }
+        '403': { description: Managed access policy requires activation. }
+        '404': { description: Apple Health integration or requested record is unavailable. }
+
+  /api/healthsync/disconnect:
+    post:
+      tags: [integrations]
+      operationId: disconnectAppleHealth
+      summary: Revoke the upload token without deleting previous data.
+      responses:
+        '200': { description: Request completed for the signed-in profile. }
+        '401': { description: Sign-in required. }
+        '403': { description: Managed access policy requires activation. }
+        '404': { description: Apple Health integration or requested record is unavailable. }
+
+  /api/apple-health/sync:
+    post:
+      tags: [integrations]
+      operationId: uploadAppleHealthBatch
+      summary: Ingest the selected Apple Health sample types for a linked profile
+      security:
+        - healthSyncBearer: []
+      parameters:
+        - in: header
+          name: X-Device-Id
+          required: true
+          schema: { type: string }
+          description: Must match the device identifier in the request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: Batch accepted. }
+        '401': { description: The connection or associated profile is not eligible. }
+        '404': { description: Apple Health integration is not enabled. }
+        '422': { description: Invalid batch or mismatched device identifier. }
+        '429': { description: Upload rate limit reached. }
+
 components:
   securitySchemes:
+    healthSyncBearer:
+      type: http
+      scheme: bearer
+      description: Apple Health upload token scoped to this connection.
     cookieAuth:
       type: apiKey
       in: cookie
@@ -6472,6 +6800,22 @@ components:
         owner: { type: boolean, description: Present (true) only for the instance owner. }
         admin: { type: boolean }
         oidc: { type: boolean, description: Present (true) when the profile is linked to the configured identity provider. }
+        managedAccess:
+          type: object
+          required: [required, state, role]
+          description: Present in managed mode. Functional endpoints refuse restricted sessions with 403 onboarding-required.
+          properties:
+            required: { type: boolean }
+            state:
+              type: string
+              enum: [needs_email, needs_coach, owner, authorized_coach, active_athlete, awaiting_reassignment, consent_withdrawn]
+            role: { type: string, enum: [owner, coach, athlete] }
+            coach:
+              type: object
+              description: Assigned coach for an active athlete.
+              properties:
+                id: { type: string }
+                name: { type: string }
       example: { id: "Zk3q9XyPbA2LmN0v", name: "Ada", admin: false }
 
     # ------------------------------------------------------------------ WebAuthn

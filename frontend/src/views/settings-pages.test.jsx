@@ -274,7 +274,7 @@ describe('the search lands on a row', () => {
   const ctxNow = () => ({
     ...guestWeb, user: mocks.user, mobile: mocks.MOBILE, pushOK: !mocks.MOBILE && mocks.push,
     reminderOn: !!mocks.S.reminder?.on, nudge: !!mocks.S.reminder?.nudge, autoBackup: !!mocks.S.autoBackup,
-    synced: !!mocks.sync, installTip: !mocks.MOBILE, hasMedia: false, wakeOK: true,
+    seasonalState: mocks.S, synced: !!mocks.sync, installTip: !mocks.MOBILE, hasMedia: false, wakeOK: true,
   })
   for (const [name, setUp] of Object.entries(scenarios)) it(name, async () => {
     setUp()

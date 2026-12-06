@@ -1060,6 +1060,12 @@ body.chips-dragging *{cursor:inherit}
   display:block;appearance:none;width:100%;height:44px;margin:0;padding:0;border:0;border-radius:8px;
   background:none;cursor:pointer;touch-action:pan-y;
 }
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .dfc-scale{
+    --dfc-rail:linear-gradient(var(--dfc-direction),transparent var(--dfc-progress),var(--surface-2) 0),
+      linear-gradient(var(--dfc-direction),var(--dfc-low),var(--yellow),var(--dfc-high));
+  }
+}
 .dfc-scale:dir(rtl){--dfc-direction:to left}
 .dfc-scale:focus-visible,.dfc-clear:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .dfc-scale::-webkit-slider-runnable-track{height:10px;border-radius:6px;background:var(--dfc-rail)}

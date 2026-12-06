@@ -126,7 +126,9 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
     'GET /api/trainer/members': guard('trainer.list', async (req, res, user) => {
       const today = todayOf(req);
       const inactiveDays = Math.max(2, Math.min(60, Number(query(req).get('inactive')) || 7));
-      const mine = org.get().grants.filter(g => g.kind === 'trainer' && g.granteeId === user.id && g.status === 'active');
+      const managed = helpers.managed;
+      const mine = org.get().grants.filter(g => g.kind === 'trainer' && g.granteeId === user.id && g.status === 'active'
+        && (!managed || managed.visibleGrant(g)));
       const members = [];
       for (const g of mine) {
         const m = userById(g.memberId);
@@ -134,16 +136,16 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
         const paused = pausedWhy(g);
         const levels = {};
         for (const c of CATEGORY_IDS) { const r = perms.can(user, 'view', { memberId: m.id }, c); levels[c] = r.ok && r.via === g.id ? r.level : 'off'; }
-        const S = paused ? null : state.read(m.id);
+        const S = paused || (managed && Object.values(levels).every(l => l === 'off')) ? null : state.read(m.id);
         const sum = summarize(S, levels, { today, inactiveDays, pending: pendingFrom(m.id, user.id) });
         if (!paused && levels.metrics !== 'off') lookedAt(m.id, { kind: 'trainer', id: user.id, name: user.name }, ['metrics']);
         members.push({ grantId: g.id, member: person(m.id), gym: g.gymId ? { id: g.gymId, name: org.gym(g.gymId)?.name || '' } : null,
           levels, paused, since: g.created, summary: sum, exNames: S ? prNames(S, sum) : [] });
       }
-      const requests = org.get().grants.filter(g => g.kind === 'trainer' && g.granteeId === user.id && g.status === 'pending' && userById(g.memberId) && !userById(g.memberId).disabled).length;
+      const requests = managed ? 0 : org.get().grants.filter(g => g.kind === 'trainer' && g.granteeId === user.id && g.status === 'pending' && userById(g.memberId) && !userById(g.memberId).disabled).length;
       const roles = org.rolesOf(user.id);
       json(res, 200, { today, members, requests,
-        leads: roles.staff.filter(s => s.role === 'lead').map(s => ({ id: s.gymId, name: org.gym(s.gymId)?.name || '' })) });
+        leads: managed ? [] : roles.staff.filter(s => s.role === 'lead').map(s => ({ id: s.gymId, name: org.gym(s.gymId)?.name || '' })) });
     }),
 
     'GET /api/trainer/member': guard('trainer.detail', async (req, res, user) => {
@@ -170,6 +172,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       const changes = log.undos(member.id).filter(u => u.by?.id === user.id && !u.accepted).slice(-20)
         .map(u => ({ id: u.id, at: u.at, summary: u.summary, undoneAt: u.undoneAt || null }));
       const grants = org.get().grants.filter(g => g.memberId === member.id && g.status === 'active'
+        && (!helpers.managed || helpers.managed.visibleGrant(g))
         && ((g.kind === 'trainer' && g.granteeId === user.id) || (g.kind === 'lead' && org.staffOf(g.granteeId, user.id, 'lead'))))
         .map(g => ({ id: g.id, kind: g.kind, gym: g.gymId ? { id: g.gymId, name: org.gym(g.gymId)?.name || '' } : null, since: g.created, paused: pausedWhy(g) }));
       // Each category shown once in the member's log for today, by whoever's grant let it through.
@@ -524,7 +527,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       if (item.status !== 'open') return json(res, 410, { error: 'that one is not open any more', code: 'not-open', status: item.status });
       if (item.kind === 'suggest') {
         const g = org.grant(item.grantId);
-        if (!g || g.status !== 'active' || pausedWhy(g)) { done('expired'); return json(res, 410, { error: 'that connection ended, so the suggestion did too', code: 'expired' }); }
+        if (!g || g.status !== 'active' || pausedWhy(g) || (helpers.managed && !helpers.managed.visibleGrant(g))) { done('expired'); return json(res, 410, { error: 'that connection ended, so the suggestion did too', code: 'expired' }); }
         if (!yes) {
           done('declined');
           log.append(user.id, { ev: 'suggest.decline', actor: { kind: 'self', id: user.id, name: user.name }, peer: item.from });
@@ -537,6 +540,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
         } catch (e) { if (opFail(res, e)) return; throw e; }
       }
       if (item.kind === 'offer') {
+        if (helpers.managed) return json(res, 403, { error: 'ask the owner to change your coach', code: 'assignment-locked' });
         const g = org.grant(item.grantId);
         if (!yes) {
           if (g && g.status !== 'ended') { org.endGrant(g.id, 'member'); helpers.lapseSuggestions(user.id, [g.id]); }

@@ -71,7 +71,7 @@ function stateQueue(S) {
   const known = new Set((routines || []).map(r => r?.id));
   const startsOn = typeof q.startsOn === 'string' ? q.startsOn : (q.since > 0 ? dayIn(q.since, tz) : null);
   // First valid occurrence of each id — the same normalization as the frontend's queueOf.
-  const ids = [...new Set(q.ids)].filter(id => known.has(id));
+  const ids = [...new Set(q.ids.filter(id => known.has(id)))];
   const want = new Set(ids), names = new Map();
   for (const r of routines || []) if (want.has(r?.id) && !names.has(r.id)) names.set(r.id, r.name);
   const entry = {

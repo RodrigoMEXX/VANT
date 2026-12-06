@@ -10,7 +10,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { boundPort } from './helpers.mjs';
+import { boundPort, softPasskey } from './helpers.mjs';
+import { askAdminSocket } from '../admin-socket.js';
+import { hashPassword } from '../password.js';
 
 const API = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SECRET = crypto.randomBytes(32).toString('hex');
@@ -26,10 +28,10 @@ const USERS = [
   { id: 'u_tim', name: 'Tim' },
 ];
 
-async function start(t, env = {}) {
+async function start(t, env = {}, users = USERS) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-trainers-'));
   fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 });
-  fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: USERS.map(u => ({ ...u, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }));
+  fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: users.map(u => ({ ...u, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }));
   fs.writeFileSync(path.join(dataDir, 'state-u_lea.json'), JSON.stringify({
     unit: 'kg', _rev: 3, workouts: [{ id: 'w1', name: 'Push A', d: '2026-11-01', start: 1, end: 2, entries: [] }],
     bodyweight: [{ d: '2026-11-01', w: 68.4 }], routines: [{ id: 'r1', name: 'Push A', ex: [] }]
@@ -240,4 +242,141 @@ test('ADMIN_DATA_VIEW on: the old drill-down, and every look is logged for the a
   assert.equal(mine[0].ev, 'data.admin-view'); assert.equal(mine[0].actor.name, 'Adam');
   // Not an admin: still 403.
   assert.equal((await call('u_tim', 'GET', '/api/admin/user?id=u_lea')).status, 403);
+});
+
+test('managed access gates real routes and consumes a coach code once with consent', async t => {
+  const { call, dataDir } = await start(t, { VANT_MANAGED_ACCESS: '1', PASSWORD_LOGIN: '1' });
+  const bootstrap = id => askAdminSocket({ cmd: 'bootstrap-owner', id }, { env: { DATA_DIR: dataDir } });
+  assert.match((await bootstrap('u_tim')).error, /already marked/);
+  assert.deepEqual(await bootstrap('u_admin'), { id: 'u_admin', owner: true, coach: true });
+  assert.deepEqual(await bootstrap('u_admin'), { id: 'u_admin', owner: true, coach: true });
+  const get = (who, path) => call(who, 'GET', path);
+  const post = (who, path, body) => call(who, 'POST', path, body);
+  assert.equal((await get(null, '/api/config')).body.allow_guest, false);
+  assert.equal((await get('u_lea', '/api/me')).body.user.managedAccess.state, 'needs_email');
+  assert.equal((await get('u_lea', '/api/data')).body.code, 'onboarding-required');
+  assert.equal((await call('u_lea', 'PUT', '/api/data', { baseRev: 3 })).status, 403);
+  assert.equal((await get('u_lea', '/api/managed/export')).body.state.workouts.length, 1);
+  assert.equal((await post(null, '/api/register/options', { name: 'Sin correo' })).status, 400);
+  assert.equal((await post('u_admin', '/api/admin/gyms/new', { name: 'Alternate roles' })).status, 403);
+
+  const register = async (name, email) => {
+    const result = await post(null, '/api/register/password', { name, email, password: 'Test-Passphrase-2972' });
+    assert.equal(result.status, 200);
+    return result.body.user.id;
+  };
+  const member = await register('New member', 'athlete@example.test');
+  const other = await register('Other member', 'other@example.test');
+  assert.equal((await get(member, '/api/me')).body.user.managedAccess.state, 'needs_coach');
+  assert.equal((await post('u_admin', '/api/admin/user/trainer', { id: other, free: true })).status, 403);
+  assert.equal((await post(other, '/api/trainer/codes', {})).status, 403);
+  const made = await post('u_admin', '/api/trainer/codes', {});
+  assert.equal(made.status, 200);
+  const { code } = made.body;
+  const preview = await post(member, '/api/sharing/code', { code });
+  assert.equal(preview.body.trainer.id, 'u_admin');
+  assert.equal((await post(member, '/api/sharing/connect', { code })).status, 409);
+  const body = { code, consent: preview.body.consent, scopes: { photos: 'view' } };
+  const results = await Promise.all([post(member, '/api/sharing/connect', body), post(other, '/api/sharing/connect', body)]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 404]);
+  const winner = results[0].status === 200 ? member : other;
+  const joined = results.find(r => r.status === 200).body;
+  assert.equal(joined.status, 'active');
+  assert.equal((await post(winner, '/api/sharing/connect', body)).body.id, joined.id);
+  assert.equal((await get(winner, '/api/data')).status, 200);
+  const roster = (await get('u_admin', '/api/trainer')).body;
+  assert.equal(roster.requests.length, 0);
+  assert.equal(roster.members[0].scopes.photos, 'off');
+  assert.equal((await post(winner, '/api/sharing/disconnect', { id: joined.id })).status, 403);
+  assert.equal((await post(winner, '/api/managed/withdraw', {})).status, 200);
+  assert.equal((await get(winner, '/api/me')).body.user.managedAccess.state, 'consent_withdrawn');
+  assert.equal((await get('u_admin', '/api/trainer')).body.members.length, 0);
+  assert.equal((await get(winner, '/api/data')).status, 403);
+});
+
+test('only the reauthenticated owner can authorize coaches or move an athlete with their consent', async t => {
+  const current = 'Synthetic-owner-passphrase-205';
+  const h = await hashPassword(current);
+  const users = USERS.map(u => ({ ...u, email: u.id + '@example.test', ...(u.owner ? { pw: { h } } : {}) }));
+  users.push({ id: 'delegate', name: 'Delegated', email: 'delegate@example.test', admin: true });
+  const { call, dataDir } = await start(t, {
+    VANT_MANAGED_ACCESS: '1', PASSWORD_LOGIN: '1', ADMIN_UIDS: 'delegate', ADMIN_DATA_VIEW: '1'
+  }, users);
+  await askAdminSocket({ cmd: 'bootstrap-owner', id: 'u_admin' }, { env: { DATA_DIR: dataDir } });
+  const get = (who, path) => call(who, 'GET', path);
+  const post = (who, path, body) => call(who, 'POST', path, body);
+  const grantRole = (actor, id, free, password = current) => post(actor, '/api/admin/user/trainer', { id, free, current: password });
+  assert.equal((await grantRole('delegate', 'u_marco', true)).status, 403);
+  assert.equal((await grantRole('u_admin', 'u_marco', true, 'wrong')).status, 403);
+  assert.equal((await grantRole('u_admin', 'u_marco', true)).status, 200);
+  assert.equal((await grantRole('u_admin', 'u_lena', true)).status, 200);
+  const coach = (await get('u_marco', '/api/me')).body.user;
+  assert.equal(coach.admin, false);
+  assert.equal(coach.managedAccess.state, 'authorized_coach');
+  assert.equal((await grantRole('u_marco', 'delegate', true)).status, 403);
+  assert.equal((await grantRole('u_admin', 'u_admin', false)).status, 409);
+  assert.equal((await post('u_admin', '/api/account/delete', { name: 'Adam', current })).status, 409);
+  assert.equal((await get('u_admin', '/api/admin/user?id=u_lea')).body.data_view, false);
+
+  const make = async who => (await post(who, '/api/trainer/codes', {})).body.code;
+  const code = await make('u_marco');
+  const unspent = await make('u_marco');
+  const check = (who, code) => post(who, '/api/sharing/code', { code });
+  const connect = (who, code, consent) => post(who, '/api/sharing/connect', { code, consent });
+  const show = await check('u_lea', code);
+  assert.equal((await connect('u_lea', code, { ...show.body.consent, coachId: 'u_lena' })).body.code, 'consent-coach');
+  assert.equal((await connect('u_lea', code, show.body.consent)).status, 200);
+  assert.equal((await get('u_marco', '/api/trainer/member?id=u_lea')).status, 200);
+  assert.equal((await get('u_lena', '/api/trainer/member?id=u_lea')).status, 404);
+  assert.equal((await get('u_admin', '/api/trainer/member?id=u_lea')).status, 404);
+  assert.equal((await check('u_lea', await make('u_lena'))).body.code, 'assignment-locked');
+
+  assert.equal((await grantRole('u_admin', 'u_marco', false)).status, 200);
+  assert.equal((await get('u_marco', '/api/trainer/member?id=u_lea')).status, 403);
+  assert.equal((await get('u_lea', '/api/me')).body.user.managedAccess.state, 'awaiting_reassignment');
+  assert.equal((await check('u_tim', unspent)).status, 404);
+  assert.equal((await grantRole('u_admin', 'u_marco', true)).status, 200);
+  assert.equal((await get('u_lea', '/api/data')).status, 403);
+  assert.equal((await get('u_marco', '/api/trainer')).body.members.length, 0);
+
+  const issued = await post('u_admin', '/api/admin/managed/codes', { coachId: 'u_lena', memberId: 'u_lea', current });
+  assert.equal(issued.status, 200);
+  assert.equal((await check('u_tim', issued.body.code)).status, 404);
+  assert.equal((await get('u_lena', '/api/trainer/member?id=u_lea')).status, 404);
+  const second = await check('u_lea', issued.body.code);
+  assert.equal((await connect('u_lea', issued.body.code, second.body.consent)).status, 200);
+  assert.equal((await get('u_lea', '/api/data')).body.state.workouts.length, 1);
+  assert.equal((await get('u_lena', '/api/trainer/member?id=u_lea')).status, 200);
+  assert.equal((await get('u_marco', '/api/trainer')).body.members.length, 0);
+  const persisted = JSON.parse(fs.readFileSync(path.join(dataDir, 'org.json'), 'utf8'));
+  assert.equal(persisted.grants.filter(g => g.memberId === 'u_lea' && g.status === 'active').length, 1);
+  assert.equal(JSON.stringify(persisted).includes(issued.body.code), false);
+});
+
+test('private signups require unique email and never promote the first account', async t => {
+  const { call } = await start(t, { VANT_MANAGED_ACCESS: '1', PASSWORD_LOGIN: '1', FIRST_USER_ADMIN: '1' }, []);
+  const register = (name, email) => call(null, 'POST', '/api/register/password', { name, email, password: 'Test-Passphrase-2972' });
+  assert.equal((await register('Missing', '')).body.code, 'email-invalid');
+  const results = await Promise.all([register('One', ' UNIQUE@example.test '), register('Two', 'unique@example.test')]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+  assert.equal(results.find(r => r.status === 200).body.user.admin, false);
+});
+
+test('private passkey signup binds email to its one-use challenge and rechecks uniqueness', async t => {
+  const { call, dataDir } = await start(t, { VANT_MANAGED_ACCESS: '1', PASSWORD_LOGIN: '0' }, []);
+  const options = (name, email) => call(null, 'POST', '/api/register/options', { name, email });
+  const verify = (o, email) => call(null, 'POST', '/api/register/verify', {
+    cid: o.cid, credential: softPasskey().attestation(o.options.challenge), email
+  });
+  assert.equal((await options('No address')).status, 400);
+  assert.equal((await options('Bad address', 'wrong-address')).status, 400);
+  const a = (await options('Passkey One', ' First@example.test ')).body;
+  const b = (await options('Passkey Two', 'first@example.test')).body;
+  const result = await verify(a, 'changed@example.test');
+  assert.equal(result.status, 200);
+  assert.equal(result.body.user.managedAccess.state, 'needs_coach');
+  assert.equal((await verify(b, 'unused@example.test')).body.code, 'email-taken');
+  const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
+  assert.deepEqual(db.users.map(u => u.email), ['first@example.test']);
+  assert.equal(db.creds.length, 1);
 });

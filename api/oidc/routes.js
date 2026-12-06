@@ -83,7 +83,7 @@ export function oidcRoutes(d) {
   /** Roles the provider's groups give: admin onto the profile, studio roles onto org.json. A role
    *  given by hand is never taken away here, and the owner always stays admin. */
   function applyRoles(user, roles) {
-    if (!cfg.roleRules.length) return;
+    if (d.managed || !cfg.roleRules.length) return;
     if (roles.admin && !d.isAdmin(user)) { user.admin = true; user.adminFrom = 'oidc'; }
     else if (!roles.admin && user.adminFrom === 'oidc' && !user.owner) { delete user.admin; delete user.adminFrom; }
     if (d.syncRoles) {
@@ -242,11 +242,18 @@ export function oidcRoutes(d) {
         return finishError(res, flow, verdict.code);
       }
       let user = verdict.user;
+      if (d.managed && verdict.kind === 'link') return finishError(res, flow, 'link-needed');
       if (verdict.kind === 'link') {
         user.oidc = identity(claims);
         audit(req, 'auth.oidc.link', { user, msg: 'email' });
       } else if (verdict.kind === 'create') {
-        user = { id: rand(12), name: nameFor(claims, n => d.nameTaken(n)), created: new Date(at).toISOString(), oidc: identity(claims) };
+        const profile = identity(claims);
+        if (d.managed && (!profile.email || d.emailTaken(profile.email))) {
+          audit(req, 'auth.oidc.denied', { ok: false, msg: 'email-required-or-conflict' });
+          return finishError(res, flow, 'email-required');
+        }
+        user = { id: rand(12), name: nameFor(claims, n => d.nameTaken(n)), created: new Date(at).toISOString(), oidc: profile,
+          ...(d.managed ? { email: profile.email } : {}) };
         // Synchronous from here to the push, like a passkey sign-up: two first sign-ins racing on
         // an empty instance cannot both become its admin.
         d.claimFirstAdmin(req, user);

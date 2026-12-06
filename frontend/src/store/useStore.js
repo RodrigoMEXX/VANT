@@ -1786,6 +1786,10 @@ export const useStore = create((set, get) => {
         try {
           const c = await api('/api/config')
           if (!isCurrent(tok)) return null
+          if (!MOBILE) {
+            if (c.managed_access) localStorage.setItem('vant_managed_access', '1')
+            else localStorage.removeItem('vant_managed_access')
+          }
           rememberDefaultLang(c)
           const signedIn = !!tok.uid && c.signed_in === true
           if (signedIn) rememberSupervised(tok.server, tok.uid, isSupervised(c))
@@ -1796,6 +1800,13 @@ export const useStore = create((set, get) => {
         finally { configFetch = null }
       })()
       return configFetch
+    },
+
+    updateManagedUser(user) {
+      if (get().user?.id !== user.id || !user.managedAccess) return
+      if (JSON.stringify(get().user) === JSON.stringify(user)) return
+      localStorage.setItem('gym_user', JSON.stringify(user))
+      set({ user })
     },
 
     // `adopt` (a sign-in, a pairing — { alwaysAsk } for a device link): adoptProfile follows and
@@ -1882,7 +1893,7 @@ export const useStore = create((set, get) => {
     // many asked), and the promise returned covers that follow-up too, so a caller that awaits
     // before signing out knows the last change is on the server.
     async pushState() {
-      if (!get().user) return
+      if (!get().user || get().user.managedAccess?.required) return
       if (sandbox) { sandbox.owesPush = true; return }
       clearTimeout(pushTm)
       pushTm = null
@@ -1902,6 +1913,7 @@ export const useStore = create((set, get) => {
     // in the debounce goes first — the server's answer is then the one that already includes it,
     // and the push itself is what catches a conflict.
     async pullState() {
+      if (get().user?.managedAccess?.required) return
       if (adoptHold) return   // as pushState: adoptProfile reads the server itself
       if (sandbox) return
       const tok = currentSession()
@@ -2040,6 +2052,7 @@ export const useStore = create((set, get) => {
     // question closes, not as it was when it opened — another device may have written meanwhile.
     // Calls made while one is running get that one.
     adoptProfile(ask, opts = {}) {
+      if (get().user?.managedAccess?.required) return Promise.resolve({ stale: true })
       const tok = currentSession()   // first: a session another account left drops its adoption
       if (adopting) return adopting
       setHold(true)

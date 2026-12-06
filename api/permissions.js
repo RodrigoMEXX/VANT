@@ -31,7 +31,7 @@ const YES = (level = 'apply', via = null) => ({ ok: true, level, reason: null, s
 const LEVEL_NAMES = ['off', 'view', 'suggest', 'apply'];
 const DATA_ACTIONS = { view: 1, suggest: 2, apply: 3, comment: 1 };
 
-export function createPermissions({ org, userById, isAdmin, isOwner = () => false, flags = () => ({}) }) {
+export function createPermissions({ org, userById, isAdmin, isOwner = () => false, flags = () => ({}), managed = null }) {
   const o = () => org.get();
   const usable = u => !!u && !u.disabled;
   const live = r => !r.until;
@@ -46,6 +46,7 @@ export function createPermissions({ org, userById, isAdmin, isOwner = () => fals
     let best = 0, via = null;
     for (const g of o().grants) {
       if (g.memberId !== memberId || g.status !== 'active') continue;
+      if (managed && (g.granteeId !== actor.id || !managed.grant(g))) continue;
       let holds = false;
       if (g.kind === 'trainer' && g.granteeId === actor.id) {
         // A studio grant lives as long as the trainer works there and the gym is on; a private one
@@ -138,10 +139,12 @@ export function createPermissions({ org, userById, isAdmin, isOwner = () => fals
         return NO('forbidden');
       case 'gym:view':
         if (!f.trainers) return NO('off', 404);
+        if (managed) return NO('managed-policy');
         if (isAdmin(actor)) return YES('view', 'admin');
         return inGym(subject?.gymId, actor.id) ? YES('view') : NO('not-found', 404);
       case 'gym:members':
         if (!f.trainers) return NO('off', 404);
+        if (managed) return NO('managed-policy');
         return hasStaff(subject?.gymId, actor.id, 'lead') ? YES('view', 'lead') : NO('not-found', 404);
       case 'gym:invite':
         // A gym's join code (GY-…) comes from its leads: joining is between the member and the gym.
@@ -150,6 +153,7 @@ export function createPermissions({ org, userById, isAdmin, isOwner = () => fals
       case 'trainer:invite': {
         if (!f.trainers) return NO('off', 404);
         const gid = subject?.gymId || null;
+        if (managed) return !gid && managed.coach(actor.id) ? YES('apply', 'free') : NO('not-trainer');
         if (gid) return hasStaff(gid, actor.id, 'trainer') ? YES('apply', 'staff') : NO('not-trainer');
         return freeTrainer(actor.id) ? YES('apply', 'free') : NO('not-trainer');
       }

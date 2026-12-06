@@ -41,6 +41,7 @@ export function oidcErrorText(code, label = 'SSO') {
     case 'link-needed': return t('A profile here already uses that e-mail. Sign in to it another way, then link {0} in Settings.', label)
     case 'invite': return t('This server is invite-only and {0} alone does not get you in. Ask whoever runs it.', label)
     case 'disabled': return t('This account has been disabled.')
+    case 'email-required': return 'El proveedor debe entregar un correo verificado y disponible para crear la cuenta.'
     case 'cancelled': return t('Sign-in cancelled. No harm done.')
     case 'taken': return t('That {0} account is already linked to another profile here.', label)
     case 'already-linked': return t('This profile is already linked to a {0} account.', label)

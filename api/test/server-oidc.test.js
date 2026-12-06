@@ -162,6 +162,24 @@ test('the role map: admin and access from groups, a hand-made admin is never tak
   assert.equal(landed(await roundTrip(h)).get('oidc-error'), 'group', 'an access rule gates sign-up');
 });
 
+test('managed OIDC requires verified email and provider groups never activate coach or admin roles', async t => {
+  const h = await setup(t, { env: { VANT_MANAGED_ACCESS: '1', TRAINERS: 'on', FIRST_USER_ADMIN: '1',
+    OIDC_ROLE_MAP: 'access=opengym, admin=ops, trainer=ops' } });
+  h.mock.next = { sub: 'pilot', name: 'Pilot', email: 'Pilot@example.com', email_verified: false, groups: ['opengym', 'ops'] };
+  assert.equal(landed(await roundTrip(h)).get('oidc-error'), 'email-required');
+  assert.equal(h.db().users.length, 0);
+  h.mock.next.email_verified = true;
+  const linked = await roundTrip(h);
+  assert.ok(linked.session);
+  const { user } = await (await h.get('/api/me', { cookie: linked.session })).json();
+  assert.equal(user.admin, false);
+  assert.equal(user.managedAccess.state, 'needs_coach');
+  assert.equal(h.db().users[0].email, 'pilot@example.com');
+  assert.equal(h.db().users[0].admin, undefined);
+  assert.equal(fs.existsSync(path.join(h.dataDir, 'org.json')), false);
+  assert.equal((await h.get('/api/trainer', { cookie: linked.session })).status, 403);
+});
+
 test('state: unknown, replayed, or from another browser is refused', async t => {
   const h = await setup(t);
   const wrong = await roundTrip(h, { edit: q => q.set('state', 'not-the-state') });

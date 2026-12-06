@@ -24,7 +24,10 @@ async function startServer(t) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-rev-'));
   fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 });
   fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({
-    users: [{ id: 'u_rev_1', name: 'One', created: new Date().toISOString() }], creds: [], subs: [], invites: []
+    users: [
+      { id: 'u_rev_1', name: 'One', created: new Date().toISOString() },
+      { id: 'u_rev_2', name: 'Two', created: new Date().toISOString() },
+    ], creds: [], subs: [], invites: []
   }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
@@ -135,3 +138,41 @@ test('PUT /api/data refuses an empty object, which would wipe the profile and ke
   assert.equal((await put({ state: { _rev: 99, _ts: 1, routines: [] }, baseRev: 1, stamped: true })).status, 200);
   assert.equal(await rev(), 2);
 });
+
+test('a synthetic Apple Health activity syncs once and belongs to the signed-in profile', async t => {
+  const { api } = await startServer(t);
+  const url = `${api}/api/data`;
+  const id = 'i-synthetic-apple-health-run';
+  const summary = {
+    d: '2026-11-20', at: Date.parse('2026-11-20T13:00:00Z'),
+    sport: 'run', min: 30, km: 5, src: 'import', _ts: Date.now(),
+  };
+  const put = (baseRev, auth = {}) => fetch(url, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', ...auth },
+    body: JSON.stringify({ baseRev, stamped: true, state: { activities: { [id]: summary } } }),
+  });
+  const get = uid => fetch(url, { headers: headers(uid) }).then(r => r.json());
+  const owner = headers('u_rev_1');
+
+  assert.equal((await put(0)).status, 401);
+  const first = await put(0, owner);
+  assert.equal(first.status, 200);
+  const { rev } = await first.json();
+  assert.equal((await put(0, owner)).status, 409);
+  assert.equal((await put(rev, owner)).status, 200);
+  const { state } = await get('u_rev_1');
+  assert.deepEqual(Object.keys(state.activities), [id]);
+  assert.deepEqual(state.activities[id], summary);
+  assert.deepEqual(await get('u_rev_2'), { state: null, rev: 0 });
+});
+
+test('greetings require a session, isolate users and preserve the first assignment', async t => {
+  const h = await startServer(t)
+  const get = async uid => { const r = await fetch(`${h.api}/api/greetings`, { headers: uid ? headers(uid) : {} }); return { status: r.status, body: await r.json() } }
+  const post = async (uid, id) => { const r = await fetch(`${h.api}/api/greetings`, { method: 'POST', headers: headers(uid), body: JSON.stringify({ day: '2026-12-03', id }) }); return { status: r.status, body: await r.json() } }
+  assert.equal((await get()).status, 401)
+  const [a, b] = await Promise.all([post('u_rev_1', 'GEN-001'), post('u_rev_1', 'GEN-004')])
+  assert.equal(a.body.entry.id, b.body.entry.id)
+  assert.equal((await get('u_rev_2')).body.history.length, 0)
+  assert.deepEqual((await get('u_rev_1')).body.history, [a.body.entry])
+})

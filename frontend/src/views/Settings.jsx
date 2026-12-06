@@ -486,7 +486,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     recordHints: recordHintsOn(S),
     profiles: (S.equipProfiles || []).length > 0, nameLang: EXERCISE_NAME_LANGS.includes(baseLang(lang)),
     pushOK: !MOBILE && pushSupported(), reminderOn: !!S.reminder?.on, nudge: !!S.reminder?.nudge,
-    nfc: nfcOK, gymReminder,
+    nfc: nfcOK, gymReminder, seasonalState: S,
     autoBackup: !!S.autoBackup, synced: !!sync, installTip: !MOBILE && !standalone(), androidWeb: IS_ANDROID, desktopWeb: !IS_ANDROID && !APPLE_UA,
     integrations: config?.integrations?.providers || [],
     trainers: !!config?.trainers?.on,
@@ -1459,7 +1459,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
   if (supervised) return <div className="narrow">
     <div className="sp-nav">
-      <button className="sp-back" onClick={() => nav('/home')} aria-label={t('Home')}><Icon name="chevronLeft" />{t('Home')}</button>
+      <button className="sp-back" data-back="/home" onClick={() => nav('/home')} aria-label={t('Home')}><Icon name="chevronLeft" />{t('Home')}</button>
     </div>
     <h1 className="sp-root-title">{t('Settings')}</h1>
     <Section footer={`VANT ${__VANT_VERSION__}`}>

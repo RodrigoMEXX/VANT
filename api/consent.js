@@ -13,6 +13,12 @@ export const CONSENT_TEXTS = {
       + 'You can change this or disconnect any time, and it stops working the moment you do. '
       + 'Every look and every change is written to your sharing log, which only you can read.'
   },
+  managedTrainer: {
+    v: 1,
+    text: 'Autorizas al coach indicado a consultar las categorías seleccionadas y a sugerirte planes cuando ese permiso esté activo. '
+      + 'Puedes reducir los permisos o retirar el consentimiento en cualquier momento. Al retirarlo, el acceso del coach cesa de inmediato. '
+      + 'El Owner gestiona las reasignaciones. Un coach nuevo solo recibe acceso cuando tú confirmas el consentimiento para esa persona.'
+  },
   lead: {
     v: 1,
     text: 'You are joining this gym. Its gym lead sees your name and the categories you mark here, never more than view. '

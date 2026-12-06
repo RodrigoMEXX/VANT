@@ -13,6 +13,7 @@ import { Button } from '../components/ui.jsx'
 import AdminCoach from './AdminCoach.jsx'
 import AdminCommunity from './AdminCommunity.jsx'
 import AdminOidc from '../components/AdminOidc.jsx'
+import ManagedCoaches, { ManagedOwnerAction } from '../components/ManagedCoaches.jsx'
 import '../admin.css'
 
 // Admin-only operator dashboard (owner passkey + admin flag; guarded again server-side).
@@ -61,7 +62,7 @@ function RecoveryCodeSheet({ name, code, expires, close }) {
   </>
 }
 
-function UserDetail({ id, viewerOwner, onChanged, close }) {
+function UserDetail({ id, viewerOwner, onChanged, close, managed }) {
   const me = useStore(s => s.user)
   const [d, setD] = useState(null)
   const toast = useUI(s => s.toast)
@@ -87,12 +88,19 @@ function UserDetail({ id, viewerOwner, onChanged, close }) {
     document.body.appendChild(a); a.click(); a.remove()
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
+  const confirmManaged = (title, endpoint, body, danger) => {
+    close()
+    openSheet(done => <ManagedOwnerAction title={title} endpoint={endpoint} body={{ id: u.id, ...body }}
+      close={done} reload={onChanged} danger={danger} />)
+  }
   const doDelete = () => {
+    if (managed) return confirmManaged('Eliminar la cuenta de ' + u.name, '/api/admin/user/delete', {}, true)
     api('/api/admin/user/delete', { method: 'POST', body: JSON.stringify({ id: u.id }) })
       .then(() => { toast('Account deleted'); onChanged(); close() })
       .catch(e => toast(e.message))
   }
   const setDisabled = disabled => {
+    if (managed) return confirmManaged((disabled ? 'Desactivar a ' : 'Reactivar a ') + u.name, '/api/admin/user/disable', { disabled }, disabled)
     api('/api/admin/user/disable', { method: 'POST', body: JSON.stringify({ id: u.id, disabled }) })
       .then(() => { toast(disabled ? 'User disabled' : 'User enabled'); onChanged(); close() })
       .catch(e => toast(e.message))
@@ -154,8 +162,8 @@ function UserDetail({ id, viewerOwner, onChanged, close }) {
       <div className="tile"><div className="l">Last sync</div><div className="v" style={{ fontSize: 'var(--fs-subhead)' }}>{rel(d.lastSync)}</div></div>
       {typeof d.bytes === 'number' && <div className="tile"><div className="l">On disk</div><div className="v" style={{ fontSize: 'var(--fs-subhead)' }}>{fmtBytes(d.bytes)}</div></div>}
     </div>
-    {d.roles && <TrainerRoles id={u.id} name={u.name} roles={d.roles} grants={d.grants} onChanged={onChanged} close={close} />}
-    {viewerOwner && !u.owner && !u.disabled && <>
+    {d.roles && !managed && <TrainerRoles id={u.id} name={u.name} roles={d.roles} grants={d.grants} onChanged={onChanged} close={close} />}
+    {viewerOwner && !managed && !u.owner && !u.disabled && <>
       <button className="btn" style={{ margin: '12px 0 4px' }}
         onClick={() => u.admin
           ? confirmSheet({ title: 'Remove ' + u.name + ' as admin?', message: 'They keep their account and data, but lose this page.', confirmText: 'Remove admin', danger: true, onConfirm: () => setRole(false) })
@@ -422,6 +430,7 @@ export default function Admin() {
     return () => clearTimeout(tm)
   }, [toCoach])
   const user = useStore(s => s.user)
+  const managed = useStore(s => !!s.config?.managed_access || !!s.user?.managedAccess)
   const openSheet = useUI(s => s.openSheet)
   const [users, setUsers] = useState(null)
   const [usersErr, setUsersErr] = useState(null)   // why the last load failed, until one succeeds
@@ -448,7 +457,7 @@ export default function Admin() {
 
   // From the list rather than the stored session, which may predate a handover.
   const viewerOwner = !!(users || []).find(u => u.id === user.id)?.owner
-  const openUser = id => openSheet(close => <UserDetail id={id} viewerOwner={viewerOwner} onChanged={loadUsers} close={close} />)
+  const openUser = id => openSheet(close => <UserDetail id={id} viewerOwner={viewerOwner} onChanged={loadUsers} close={close} managed={managed} />)
   const liveUsers = (users || []).filter(u => u.live)
   const activeCount = (users || []).filter(u => u.lastSync && Date.now() - u.lastSync < 7 * 86400000).length
   const disabledCount = (users || []).filter(u => u.disabled).length
@@ -506,7 +515,9 @@ export default function Admin() {
     {/* The community library's moderation (AdminCommunity.jsx); nothing without LIBRARY=on. */}
     <AdminCommunity tick={tick} />
 
-    {trainersOn && <GymsCard users={users || []} tick={tick} />}
+    {trainersOn && (managed
+      ? viewerOwner && <ManagedCoaches users={users || []} tick={tick} />
+      : <GymsCard users={users || []} tick={tick} />)}
 
     <div className="card">
       <h2 style={{ margin: 0 }}>Users</h2>
@@ -515,6 +526,7 @@ export default function Admin() {
         {(users || []).map(u => <div key={u.id} className="item" onClick={() => openUser(u.id)} style={u.disabled ? { opacity: .55 } : null}>
           <div className="grow"><div className="tt">{u.live && <Icon name="dot" style={{ fontSize: 9, color: 'var(--green)', display: 'inline-block', marginInlineEnd: 5 }} />}{u.name} {u.admin && <span className="adm-pill acc" style={{ marginInlineStart: 4 }}>{u.owner ? 'owner' : 'admin'}</span>}{u.disabled && <span className="adm-pill bad" style={{ marginInlineStart: 4 }}>disabled</span>}</div>
             <div className="ss">{u.live ? 'training now' + (u.live.name ? ' · ' + u.live.name : '') : u.workouts + ' workouts' + (u.lastWorkout ? ' · last ' + fmtDate(u.lastWorkout) : '') + ' · last sync ' + rel(u.lastSync)}</div>
+            {managed && <div className="ss"><code>{u.id}</code></div>}
             {u.email && <div className="ss" title="sign-in e-mail">{u.email}</div>}</div>
           {u.hasPush && <Icon name="bell" title="push notifications on" style={{ fontSize: 'var(--fs-subhead)', color: 'var(--label-3)' }} />}<Icon name="chevronRight" className="chev" />
         </div>)}
@@ -522,6 +534,6 @@ export default function Admin() {
       </div>
     </div>
 
-    <div style={{ marginTop: 14 }}><AuditCard tick={tick} owner={viewerOwner} /></div>
+    <div style={{ marginTop: 14 }}><AuditCard tick={tick} owner={viewerOwner && !managed} /></div>
   </div>
 }

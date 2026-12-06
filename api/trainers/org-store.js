@@ -23,7 +23,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { atomicWrite } from '../durable.js';
-import { cleanScopes, leadScopes, leadModeOf, sharesNothing } from './scopes.js';
+import { cleanScopes, leadScopes, leadModeOf, sharesNothing, TRAINER_DEFAULTS } from './scopes.js';
 import { consentRecord } from '../consent.js';
 
 const DAY = 86400000;
@@ -52,13 +52,18 @@ export const normalizeCode = v => {
 export const OFFER_DAYS = 30;
 const hashCode = norm => crypto.createHash('sha256').update('trainer-code:' + norm).digest('hex');
 
-export function createOrgStore({ file, now = Date.now, leadMode = 'row' } = {}) {
+export function createOrgStore({ file, now = Date.now, leadMode = 'row', failClosed = false } = {}) {
   let org = load();
   const LEAD = leadModeOf(leadMode);
 
   function load() {
     if (!file) return empty();
-    const parse = t => { const v = JSON.parse(t); if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object'); return v; };
+    const parse = t => {
+      const v = JSON.parse(t);
+      if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object');
+      if (failClosed && LISTS.some(k => !Array.isArray(v[k]))) throw new Error('invalid organization records');
+      return v;
+    };
     const fill = v => { for (const k of LISTS) if (!Array.isArray(v[k])) v[k] = []; v.v = 1; return v; };
     let raw;
     try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return empty(); throw e; }
@@ -66,7 +71,11 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row' } = {}) 
       try { fs.copyFileSync(file, `${file}.unreadable-${now()}`); } catch { /* stays where it is */ }
       console.error(`org.json cannot be read (${err.message}); trying org.json.bak`);
       // Without either file nobody shares anything until it is restored, which is the safe way to fail.
-      try { return fill(parse(fs.readFileSync(file + '.bak', 'utf8'))); } catch { return empty(); }
+      try { return fill(parse(fs.readFileSync(file + '.bak', 'utf8'))); }
+      catch {
+        if (failClosed) throw new Error('managed access requires a readable org.json or backup');
+        return empty();
+      }
     }
   }
   function save() {
@@ -89,6 +98,20 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row' } = {}) 
   const isFreeTrainer = uid => org.trainers.some(t => t.userId === uid && live(t));
   const membership = (gid, uid) => org.memberships.find(m => m.gymId === gid && m.userId === uid && live(m)) || null;
   const grant = gid => org.grants.find(g => g.id === gid) || null;
+  const managedGrant = uid => org.grants.findLast(g => g.memberId === uid && g.managed) || null;
+  const needsTargetedCode = uid => !!managedGrant(uid) || org.grants.some(g => g.memberId === uid && g.status === 'active');
+  const isManagedTrainer = uid => org.trainers.some(t => t.userId === uid && t.managed && live(t));
+  function findCode(typed) {
+    const norm = normalizeCode(typed);
+    if (!norm) return null;
+    const c = org.codes.find(x => x.hash === hashCode(norm));
+    return c && !c.revokedAt && c.expires > now() && c.uses < c.maxUses ? c : null;
+  }
+  function managedCode(typed, memberId, coachAllowed) {
+    const c = findCode(typed);
+    if (!c?.managed || c.ownerId === memberId || (c.memberId && c.memberId !== memberId) || !coachAllowed(c.ownerId)) return null;
+    return c;
+  }
 
   function endGrant(o, g, by) {
     if (g.status === 'ended') return;
@@ -113,7 +136,7 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row' } = {}) 
 
   return {
     get: () => org,
-    gym, activeGym, staffOf, isFreeTrainer, membership, grant,
+    gym, activeGym, staffOf, isFreeTrainer, membership, grant, managedGrant, needsTargetedCode, isManagedTrainer,
     leadMode: LEAD,
 
     /* ---------- admin: gyms and roles ---------- */
@@ -152,6 +175,19 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row' } = {}) 
         return on;
       });
     },
+    setManagedTrainer(uid, on) {
+      return mutate(o => {
+        const rows = o.trainers.filter(t => t.userId === uid && live(t));
+        if (on) {
+          if (rows.length) rows[0].managed = true;
+          else o.trainers.push({ userId: uid, since: now(), until: null, managed: true });
+        } else {
+          for (const row of rows) row.until = now();
+          for (const code of o.codes) if (code.ownerId === uid && !code.revokedAt) code.revokedAt = now();
+          for (const g of o.grants) if (g.managed && g.granteeId === uid) endGrant(o, g, 'managed-revoked');
+        }
+      });
+    },
     rolesOf,
     gymCounts(gid) {
       return {
@@ -163,12 +199,12 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row' } = {}) 
 
     /* ---------- trainer codes ---------- */
     /** A new invite code. A studio code needs a trainer role in that gym, a free one free-trainer status. */
-    createCode({ ownerId, gymId = null, maxUses = 1, days = 7, kind = 'trainer' }) {
+    createCode({ ownerId, gymId = null, maxUses = 1, days = 7, kind = 'trainer', managed = false, memberId = null }) {
       return mutate(o => {
         const code = makeCode(crypto.randomBytes, kind === 'gym' ? 'GY' : 'TR');
         const row = { id: id('k_'), hash: hashCode(normalizeCode(code)), kind: kind === 'gym' ? 'gym' : 'trainer', ownerId, gymId, uses: 0,
           maxUses: Math.max(1, Math.min(200, Math.floor(maxUses) || 1)), expires: now() + Math.max(1, Math.min(30, days || 7)) * DAY,
-          created: now(), revokedAt: null };
+          created: now(), revokedAt: null, ...(managed ? { managed: true, memberId } : {}) };
         o.codes.push(row);
         // Spent, expired and revoked codes go after a month: nothing about them is worth keeping.
         o.codes = o.codes.filter(c => c === row || Math.max(c.expires, c.revokedAt || 0) > now() - 30 * DAY);
@@ -176,13 +212,28 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row' } = {}) 
       });
     },
     /** The live code a typed one stands for, or null. Never says why it is not good. */
-    findCode(typed) {
-      const norm = normalizeCode(typed);
-      if (!norm) return null;
-      const h = hashCode(norm);
-      const c = org.codes.find(x => x.hash === h);
-      if (!c || c.revokedAt || c.expires <= now() || c.uses >= c.maxUses) return null;
-      return c;
+    findCode,
+    managedCode,
+    connectManaged({ memberId, typed, coachAllowed, coachId, lang }) {
+      return mutate(o => {
+        const current = managedGrant(memberId);
+        const norm = normalizeCode(typed);
+        const used = norm && o.codes.find(c => c.id === current?.codeId && c.hash === hashCode(norm));
+        if (current?.status === 'active' && used && coachAllowed(current.granteeId)) return { grant: current, repeated: true };
+        const c = managedCode(typed, memberId, coachAllowed);
+        if (!c) throw new OrgError(404, 'code-invalid', 'that code is wrong, used up or expired');
+        if (coachId !== c.ownerId) throw new OrgError(409, 'consent-coach', 'confirm consent for this coach');
+        if (needsTargetedCode(memberId) && c.memberId !== memberId) throw new OrgError(409, 'assignment-locked', 'ask the owner to change your coach');
+        // Old targeted codes must never restore an older assignment after a newer confirmation.
+        for (const row of o.codes) if (row.managed && row.memberId === memberId && row !== c && !row.revokedAt) row.revokedAt = now();
+        for (const g of o.grants) if (g.memberId === memberId) endGrant(o, g, 'managed-reassigned');
+        const g = { id: id('gr_'), memberId, kind: 'trainer', granteeId: c.ownerId, gymId: null,
+          scopes: cleanScopes(TRAINER_DEFAULTS), status: 'active', created: now(), updated: now(), managed: true, codeId: c.id };
+        g.consentId = addConsent(o, consentRecord({ kind: 'managedTrainer', memberId, subjectId: g.id, scopes: g.scopes, lang, now: now() })).id;
+        o.grants.push(g);
+        c.uses++;
+        return { grant: g, repeated: false };
+      });
     },
     revokeCode(ownerId, codeId) {
       return mutate(() => {
@@ -320,7 +371,7 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row' } = {}) 
           if (!x || x.status === 'ended') continue;
           x.updated = now();
           for (const c of o.consents) if (c.subjectId === x.id && !c.revokedAt) c.revokedAt = now();
-          x.consentId = addConsent(o, consentRecord({ kind: 'trainer', memberId, subjectId: x.id, scopes: x.scopes, lang, now: now() })).id;
+          x.consentId = addConsent(o, consentRecord({ kind: x.managed ? 'managedTrainer' : 'trainer', memberId, subjectId: x.id, scopes: x.scopes, lang, now: now() })).id;
         }
         return { grant: g, pair };
       });

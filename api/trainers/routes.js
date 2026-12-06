@@ -10,7 +10,7 @@ import { currentConsent, consentCurrent } from '../consent.js';
 const text = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, '').trim().slice(0, n) : '');
 const idOf = v => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : null);
 
-export function trainerRoutes({ json, readBody, readSession, requireAdmin, userById, isAdmin, audit, addressOf, org, perms, log, budgets, codeGuard, on, origin, notify, nutrition }) {
+export function trainerRoutes({ json, readBody, readSession, requireAdmin, userById, isAdmin, audit, addressOf, org, perms, log, budgets, codeGuard, on, origin, notify, nutrition, managed }) {
   // Everything below runs only with TRAINERS on and a session; refusals the store throws are the caller's to read.
   const guard = (budget, fn) => async (req, res) => {
     if (!on()) return json(res, 404, { error: 'trainers are off on this server', code: 'trainers-off' });
@@ -97,7 +97,7 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
     // An owner who is gone, disabled or no longer allowed to invite makes the code as dead as an expired one.
     const owner = c && userById(c.ownerId);
     const may = owner && (c.kind === 'gym' ? perms.can(owner, 'gym:invite', { gymId: c.gymId }) : perms.can(owner, 'trainer:invite', { gymId: c.gymId }));
-    if (!c || !owner || owner.disabled || !may?.ok) {
+    if (!c || c.managed || !owner || owner.disabled || !may?.ok) {
       codeFailed(req, user);
       json(res, 404, { error: 'that code is wrong, used up or expired', code: 'code-invalid' });
       return null;
@@ -105,12 +105,29 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
     codeGuard.acct.clear(user.id);
     return c;
   };
+  const canEnroll = (res, user) => {
+    const state = managed.access(user).state;
+    if (['needs_coach', 'active_athlete', 'awaiting_reassignment', 'consent_withdrawn'].includes(state)) return true;
+    json(res, 403, { error: 'this account cannot redeem a coach code', code: 'enrollment-unavailable' });
+    return false;
+  };
+  const allowCodeAttempt = (req, res, user) => {
+    const wait = codePaused(req, user);
+    if (wait) json(res, 429, { error: 'too many wrong codes, try again later', code: 'code-paused' }, { 'Retry-After': String(wait) });
+    return !wait;
+  };
+  const issueManagedCode = (req, res, actor, coach, { maxUses, days, memberId }) => {
+    const { code, row } = org.createCode({ ownerId: coach.id, managed: true, memberId, maxUses: memberId ? 1 : +maxUses || 1, days: +days || 7 });
+    audit(req, memberId ? 'managed.reassign.offer' : 'managed.code.issue', { uid: actor.id, target: { id: memberId || coach.id } });
+    json(res, 200, { id: row.id, code, expires: row.expires, maxUses: row.maxUses, gymId: null });
+  };
+  const managedCodes = uid => org.codesOf(uid).filter(c => c.managed).map(({ id, uses, maxUses, expires, memberId }) => ({ id, uses, maxUses, expires, memberId }));
 
   const routes = {
     /* ---------- the member ---------- */
     'GET /api/sharing': guard('sharing.read', async (req, res, user) => {
       const rec = org.memberRecord(user.id);
-      const grants = rec.grants.filter(g => g.status !== 'ended');
+      const grants = rec.grants.filter(g => g.status !== 'ended' && (!managed || g.managed));
       const connections = grants.filter(g => g.kind === 'trainer').map(g => {
         const lead = g.pairId ? grants.find(x => x.id === g.pairId) || null : null;
         return {
@@ -122,13 +139,25 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
       // A gym lead row without a trainer (joined a gym directly, later).
       const leadOnly = grants.filter(g => g.kind === 'lead' && !grants.some(t => t.pairId === g.id))
         .map(g => ({ id: g.id, status: g.status, scopes: g.scopes, gym: gymCard(g.gymId), paused: pausedWhy(g) }));
-      const gyms = rec.memberships.filter(m => !m.until).map(m => ({ ...gymCard(m.gymId), since: m.since }));
-      json(res, 200, { leadMode: org.leadMode, consent: currentConsent('trainer'), leadConsent: currentConsent('lead'), defaults: TRAINER_DEFAULTS, connections, leadOnly, gyms,
+      const gyms = managed ? [] : rec.memberships.filter(m => !m.until).map(m => ({ ...gymCard(m.gymId), since: m.since }));
+      json(res, 200, { leadMode: org.leadMode, consent: currentConsent(managed ? 'managedTrainer' : 'trainer'), leadConsent: currentConsent('lead'), defaults: TRAINER_DEFAULTS, connections, leadOnly, gyms,
         nutrition: nutrition ? nutrition.status(user.id) : 'not-linked' });
     }),
 
     'POST /api/sharing/code': guard('sharing.write', async (req, res, user) => {
       const body = await readBody(req);
+      if (managed) {
+        if (!canEnroll(res, user) || !allowCodeAttempt(req, res, user)) return;
+        const c = org.managedCode(body.code, user.id, managed.coach);
+        if (!c) {
+          codeFailed(req, user);
+          return json(res, 404, { error: 'that code is wrong, used up or expired', code: 'code-invalid' });
+        }
+        if (org.needsTargetedCode(user.id) && c.memberId !== user.id) {
+          return json(res, 409, { error: 'ask the owner to change your coach', code: 'assignment-locked' });
+        }
+        return json(res, 200, { kind: 'trainer', trainer: person(c.ownerId), defaults: TRAINER_DEFAULTS, consent: { ...currentConsent('managedTrainer'), coachId: c.ownerId } });
+      }
       const c = lookupCode(req, res, user, body.code); if (!c) return;
       if (c.kind === 'gym') {
         return json(res, 200, {
@@ -147,6 +176,22 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
 
     'POST /api/sharing/connect': guard('sharing.write', async (req, res, user) => {
       const body = await readBody(req);
+      if (managed) {
+        if (!canEnroll(res, user) || !allowCodeAttempt(req, res, user) || !consentBody(res, body.consent, 'managedTrainer')) return;
+        let result;
+        try {
+          result = org.connectManaged({ memberId: user.id, typed: body.code, coachAllowed: managed.coach, coachId: body.consent?.coachId, lang: body.lang });
+        }
+        catch (e) { if (e.code === 'code-invalid') codeFailed(req, user); throw e; }
+        const { grant, repeated } = result;
+        codeGuard.acct.clear(user.id);
+        if (!repeated) {
+          audit(req, 'managed.connect', { uid: user.id, target: { id: grant.granteeId } });
+          try { log.append(user.id, { ev: 'grant.create', actor: self(user), grantId: grant.id, peer: { kind: 'trainer', ...person(grant.granteeId) } }); }
+          catch (e) { console.error('managed sharing log:', e.message); }
+        }
+        return json(res, 200, { ok: true, id: grant.id, status: grant.status });
+      }
       const pre = normalizeCode(body.code) ? org.findCode(body.code) : null;
       // A gym's join code: a membership and the lead row, agreed to under the lead text.
       if (pre?.kind === 'gym') {
@@ -171,13 +216,24 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
     'POST /api/sharing/decline': guard('sharing.write', async (req, res, user) => {
       const body = await readBody(req);
       const c = normalizeCode(body.code) ? org.findCode(body.code) : null;
-      if (c) log.append(user.id, { ev: 'invite.decline', actor: self(user), peer: { kind: 'trainer', ...person(c.ownerId) } });
+      if (c && !c.managed) log.append(user.id, { ev: 'invite.decline', actor: self(user), peer: { kind: 'trainer', ...person(c.ownerId) } });
       json(res, 200, { ok: true });
     }),
 
     'POST /api/sharing/update': guard('sharing.write', async (req, res, user) => {
       const body = await readBody(req);
-      if (!consentBody(res, body.consent)) return;
+      if (!consentBody(res, body.consent, managed ? 'managedTrainer' : 'trainer')) return;
+      if (managed) {
+        const g = org.managedGrant(user.id);
+        if (g?.id !== body.id) return json(res, 404, { error: 'no such connection' });
+        const scopes = cleanScopes(body.scopes);
+        const levels = ['off', 'view', 'suggest', 'apply'];
+        for (const key of CATEGORY_IDS) {
+          if (levels.indexOf(scopes[key]) > levels.indexOf(TRAINER_DEFAULTS[key])) scopes[key] = TRAINER_DEFAULTS[key];
+        }
+        if (Object.values(scopes).every(level => level === 'off')) return json(res, 400, { error: 'use the consent withdrawal action', code: 'use-withdraw' });
+        body.scopes = scopes;
+      }
       const out = org.updateScopes(user.id, idOf(body.id), body.scopes, body.lang);
       log.append(user.id, { ev: 'grant.update', actor: self(user), grantId: out.grant.id });
       const who = out.grant.kind === 'lead' ? org.gym(out.grant.granteeId)?.name : nameOf(out.grant.granteeId);
@@ -225,7 +281,8 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
     // each one shares. Never any member data: that is the dashboard's projection (later).
     'GET /api/trainer': guard('trainer.list', async (req, res, user) => {
       const roles = org.rolesOf(user.id);
-      const mine = org.get().grants.filter(g => g.kind === 'trainer' && g.granteeId === user.id && g.status !== 'ended');
+      const mine = org.get().grants.filter(g => g.kind === 'trainer' && g.granteeId === user.id && g.status !== 'ended'
+        && (!managed || (g.managed && managed.visibleGrant(g))));
       const requests = mine.filter(g => g.status === 'pending' && userById(g.memberId) && !userById(g.memberId).disabled)
         .map(g => ({ id: g.id, member: person(g.memberId), gym: g.gymId ? { id: g.gymId, name: org.gym(g.gymId)?.name || '' } : null, scopes: g.scopes, created: g.created }));
       const members = mine.filter(g => g.status === 'active').map(g => {
@@ -234,9 +291,10 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
         return { grantId: g.id, member: person(g.memberId), gym: g.gymId ? { id: g.gymId, name: org.gym(g.gymId)?.name || '' } : null, scopes: g.scopes, levels, paused: pausedWhy(g), since: g.created };
       });
       json(res, 200, {
-        canInviteFree: roles.freeTrainer,
-        gyms: roles.staff.filter(s => s.role === 'trainer').map(s => ({ id: s.gymId, name: org.gym(s.gymId)?.name || '', disabled: !!org.gym(s.gymId)?.disabled })),
-        codes: org.codesOf(user.id).map(c => ({ id: c.id, gymId: c.gymId, uses: c.uses, maxUses: c.maxUses, expires: c.expires })),
+        ...(managed ? { managed: true } : {}),
+        canInviteFree: managed ? managed.coach(user.id) : roles.freeTrainer,
+        gyms: managed ? [] : roles.staff.filter(s => s.role === 'trainer').map(s => ({ id: s.gymId, name: org.gym(s.gymId)?.name || '', disabled: !!org.gym(s.gymId)?.disabled })),
+        codes: managed ? managedCodes(user.id).filter(c => !c.memberId) : org.codesOf(user.id).filter(c => !c.managed).map(c => ({ id: c.id, gymId: c.gymId, uses: c.uses, maxUses: c.maxUses, expires: c.expires })),
         requests, members
       });
     }),
@@ -244,6 +302,10 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
     // The code is shown once, here. `link` opens the member's sharing page with it filled in (the QR).
     'POST /api/trainer/codes': guard('trainer.code', async (req, res, user) => {
       const body = await readBody(req);
+      if (managed) {
+        if (body.gymId || !managed.coach(user.id)) return json(res, 403, { error: 'coach access required' });
+        return issueManagedCode(req, res, user, user, { maxUses: body.maxUses, days: body.days });
+      }
       const gymId = body.gymId ? idOf(body.gymId) : null;
       const may = perms.can(user, 'trainer:invite', { gymId });
       if (!may.ok) return json(res, 403, { error: 'you cannot invite members here', code: may.reason });
@@ -254,7 +316,9 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
 
     'POST /api/trainer/codes/revoke': guard('trainer.answer', async (req, res, user) => {
       const body = await readBody(req);
+      if (managed && !managed.coach(user.id)) return json(res, 403, { error: 'coach access required' });
       org.revokeCode(user.id, idOf(body.id));
+      if (managed) audit(req, 'managed.code.revoke', { uid: user.id });
       json(res, 200, { ok: true });
     }),
 
@@ -270,6 +334,7 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
     'POST /api/trainer/disconnect': guard('trainer.answer', async (req, res, user) => {
       const body = await readBody(req);
       const g = org.grant(idOf(body.id));
+      if (managed && (!g?.managed || !managed.coach(user.id))) return json(res, 404, { error: 'no such member' });
       if (!g || g.kind !== 'trainer' || g.granteeId !== user.id || g.status === 'ended') return json(res, 404, { error: 'no such member', code: 'no-grant' });
       org.endGrant(g.id, 'trainer');
       lapseSuggestions(g.memberId, [g.id]);
@@ -333,11 +398,62 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
       const body = await readBody(req);
       const target = userById(idOf(body.id));
       if (!target) return json(res, 404, { error: 'no such user' });
+      if (managed) {
+        if (!await managed.prove(req, res, admin, body)) return;
+        if (userById(target.id) !== target || target.id === admin.id || typeof body.free !== 'boolean'
+          || (body.free && (target.disabled || isAdmin(target) || !managed.email(target) || org.managedGrant(target.id)
+            || org.memberRecord(target.id).grants.some(g => g.status !== 'ended')))) {
+          return json(res, 409, { error: 'this account cannot change coach role', code: 'role-conflict' });
+        }
+        org.setManagedTrainer(target.id, body.free);
+        audit(req, body.free ? 'managed.coach.approve' : 'managed.coach.revoke', { uid: admin.id, target: { id: target.id } });
+        return json(res, 200, { ok: true, free: body.free });
+      }
       org.setFreeTrainer(target.id, body.free === true);
       audit(req, body.free === true ? 'admin.trainer.add' : 'admin.trainer.remove', { user: admin, target });
       json(res, 200, { ok: true, free: body.free === true });
-    })
+    }),
+    ...(managed ? {
+      'GET /api/admin/managed/coaches': adminGuard('admin.gyms', async (req, res) => {
+        const ids = new Set(org.get().trainers.filter(t => t.managed).map(t => t.userId));
+        const coaches = [...ids].filter(uid => userById(uid)).map(uid => ({
+          ...person(uid), active: managed.coach(uid),
+          athletes: org.get().grants.filter(g => g.granteeId === uid && managed.visibleGrant(g)).length,
+          codes: managedCodes(uid)
+        }));
+        json(res, 200, { coaches });
+      }),
+      'POST /api/admin/managed/codes': adminGuard('admin.gyms', async (req, res, admin) => {
+        const body = await readBody(req);
+        if (!await managed.prove(req, res, admin, body)) return;
+        const coach = userById(idOf(body.coachId));
+        const member = body.memberId ? userById(idOf(body.memberId)) : null;
+        if (!coach || !managed.coach(coach.id) || (body.memberId && (!member || !canEnroll(res, member)))) {
+          if (!res.headersSent) json(res, 409, { error: 'coach or athlete unavailable' });
+          return;
+        }
+        issueManagedCode(req, res, admin, coach, { ...body, memberId: member?.id });
+      }),
+      'POST /api/admin/managed/codes/revoke': adminGuard('admin.gyms', async (req, res, admin) => {
+        const body = await readBody(req);
+        if (!await managed.prove(req, res, admin, body)) return;
+        const coachId = idOf(body.coachId);
+        const codeId = idOf(body.id);
+        if (!managedCodes(coachId).some(c => c.id === codeId)) return json(res, 404, { error: 'no such code' });
+        org.revokeCode(coachId, codeId);
+        audit(req, 'managed.code.revoke', { uid: admin.id, target: { id: coachId } });
+        json(res, 200, { ok: true });
+      }),
+      'POST /api/managed/withdraw': guard('sharing.write', async (req, res, user) => {
+        const g = org.managedGrant(user.id);
+        if (g?.status === 'active') {
+          org.endGrant(g.id, 'consent-withdrawn');
+          audit(req, 'managed.consent.withdraw', { uid: user.id, target: { id: g.granteeId } });
+        }
+        json(res, 200, { ok: true });
+      })
+    } : {})
   };
   // The dashboard's routes (dashboard-routes.js) share the helpers above.
-  return { routes, helpers: { guard, nameOf, person, self, gymCard, pausedWhy, consentBody, lookupCode, lapseSuggestions, offerPrivate, trainerLeaves, trainerReturns, text, idOf } };
+  return { routes, helpers: { guard, nameOf, person, self, gymCard, pausedWhy, consentBody, lookupCode, lapseSuggestions, offerPrivate, trainerLeaves, trainerReturns, text, idOf, managed } };
 }

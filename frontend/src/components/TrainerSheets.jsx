@@ -22,15 +22,15 @@ async function copyText(s, toast) {
 export function CodeCard({ code, link, expires, uses }) {
   const toast = useUI(s => s.toast)
   const ref = useRef(null)
-  useEffect(() => { renderQrToCanvas(ref.current, link).catch(() => {}) }, [link])
+  useEffect(() => { if (link) renderQrToCanvas(ref.current, link).catch(() => {}) }, [link])
   const share = () => (navigator.share ? navigator.share({ text: link }).catch(() => {}) : copyText(link, toast))
   return <div className="tr-code">
-    <canvas ref={ref} className="qr-canvas tr-qr" aria-label={t('QR code for {0}', code)} role="img" />
+    {link && <canvas ref={ref} className="qr-canvas tr-qr" aria-label={t('QR code for {0}', code)} role="img" />}
     <div className="tr-code-v" aria-live="polite">{code}</div>
     <div className="tr-tile-s">{t('Valid until {0}', fmtDate(new Date(expires).toISOString().slice(0, 10)))}{uses ? ' · ' + t('{0} uses', uses) : ''}</div>
     <div className="tr-code-a">
       <Button size="sm" variant="tinted" icon="copy" onClick={() => copyText(code, toast)}>{t('Copy code')}</Button>
-      <Button size="sm" variant="tinted" icon="share" onClick={share}>{t('Share link')}</Button>
+      {link && <Button size="sm" variant="tinted" icon="share" onClick={share}>{t('Share link')}</Button>}
     </div>
   </div>
 }
@@ -38,6 +38,7 @@ export function CodeCard({ code, link, expires, uses }) {
 /** "Connect a member": private or for one of the trainer's gyms, one person or a whole class. */
 export function InviteSheet({ overview, close }) {
   const toast = useUI(s => s.toast)
+  const managed = !!overview?.managed
   const gyms = overview?.gyms || []
   const where = [...gyms.filter(g => !g.disabled).map(g => ({ value: g.id, label: g.name })), ...(overview?.canInviteFree ? [{ value: '', label: t('Private client') }] : [])]
   const [gym, setGym] = useState(where[0]?.value ?? '')
@@ -52,7 +53,7 @@ export function InviteSheet({ overview, close }) {
   return <>
     <h3>{t('Connect a member')}</h3>
     {!made ? <>
-      <p className="intg-lead">{t('They scan it or type it in Trainer & gym, pick what to share, and you confirm. Nothing moves before that.')}</p>
+      <p className="intg-lead">{managed ? 'Comparte el código con el atleta. El vínculo se activa cuando confirme el consentimiento.' : t('They scan it or type it in Trainer & gym, pick what to share, and you confirm. Nothing moves before that.')}</p>
       <Section>
         {where.length > 1 && <SelectRow icon="mapPin" iconTint="var(--green)" title={t('For')} value={gym} options={where} onChange={setGym} />}
         <Row icon="person" iconTint="var(--blue)" title={t('How many people')}>

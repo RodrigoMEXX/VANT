@@ -64,13 +64,22 @@ describe('cardio by distance (#887)', () => {
 it('logs each prescribed running repetition in seconds and hides the load input', () => {
   mount({}, { id: BIKE, target: { mode: 'distance', prescriptionKind: 'running', trackRepTime: true },
     sets: [{ m: 100, targetReps: 2, done: false }] })
-  expect(container.querySelectorAll('.setrow .stp')).toHaveLength(1)
-  const inputs = container.querySelectorAll('.rep-time-fields input')
-  expect(inputs).toHaveLength(2)
-  for (const [index, value] of ['11.20', '11.09'].entries()) act(() => {
-    Object.getOwnPropertyDescriptor(inputs[index].constructor.prototype, 'value').set.call(inputs[index], value)
-    inputs[index].dispatchEvent(new Event('input', { bubbles: true }))
-  })
+  const interval = container.querySelector('.interval-setrow')
+  expect(interval.textContent).toContain('100 m')
+  expect(interval.querySelectorAll('input:not([type="checkbox"])')).toHaveLength(0)
+  act(() => interval.querySelector('[data-tour="tick"]').click())
+  const reps = [...interval.querySelectorAll('.rep-time-entry')]
+  expect(reps).toHaveLength(2)
+  for (const [index, cents] of ['20', '09'].entries()) {
+    expect(reps[index].querySelectorAll('input')).toHaveLength(3)
+    for (const [label, value] of [['Seconds', '11'], ['Hundredths', cents]]) {
+      const input = reps[index].querySelector(`input[aria-label="${label}"]`)
+      act(() => {
+        Object.getOwnPropertyDescriptor(input.constructor.prototype, 'value').set.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+  }
   expect(row().repTimes).toEqual([11.2, 11.09])
   expect(row()).not.toHaveProperty('w')
 })

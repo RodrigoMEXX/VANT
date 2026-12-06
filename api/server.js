@@ -79,6 +79,7 @@ const RP_NAME = process.env.RP_NAME || 'openGym';
 // INVITE_ONLY gates new signups behind a code the admin generates. Off by default, so a fresh
 // self-hosted instance stays open.
 const ADMIN_UIDS = (process.env.ADMIN_UIDS || '').split(',').map(s => s.trim()).filter(Boolean);
+const MANAGED_ACCESS = /^(1|true|yes|on)$/i.test(process.env.VANT_MANAGED_ACCESS || '');
 const INVITE_ONLY = /^(1|true|yes|on)$/i.test(process.env.INVITE_ONLY || '');
 // The first profile made on an instance with no profiles at all becomes its admin (#328), so a
 // fresh install has someone who can open the admin dashboard without editing ADMIN_UIDS and
@@ -91,7 +92,7 @@ const FIRST_USER_ADMIN = /^(1|true|yes|on)$/i.test(process.env.FIRST_USER_ADMIN 
 // Checked synchronously right before db.users.push, with no await in between, so two
 // registrations racing each other cannot both see an empty instance.
 function claimFirstAdmin(req, user) {
-  if (!FIRST_USER_ADMIN || db.users.length !== 0) return;
+  if (MANAGED_ACCESS || !FIRST_USER_ADMIN || db.users.length !== 0) return;
   user.admin = true;
   user.owner = true;
   audit(req, 'admin.first-user', { user });
@@ -100,7 +101,7 @@ function claimFirstAdmin(req, user) {
 // server — but on an instance meant for a known set of people, an entrance nobody can walk back
 // out of is still the wrong front door (#42). Default ON, so existing instances are unchanged;
 // the polarity is inverted from INVITE_ONLY because the safe default here is the permissive one.
-const ALLOW_GUEST = !/^(0|false|no|off)$/i.test(process.env.ALLOW_GUEST || '');
+const ALLOW_GUEST = !MANAGED_ACCESS && !/^(0|false|no|off)$/i.test(process.env.ALLOW_GUEST || '');
 // Name-and-password sign-in next to passkeys (#118). Off by default: it adds a second way into
 // every account that opts in, so an instance has to ask for it. While it is off every password
 // route answers 404 and the app shows none of it; hashes already stored stay where they are.
@@ -114,7 +115,7 @@ const TRAINERS = /^(1|true|yes|on)$/i.test(process.env.TRAINERS || '');
 const TRAINERS_LEAD_ACCESS = process.env.TRAINERS_LEAD_ACCESS || 'row';
 // Whether the admin dashboard shows a member's workouts and weigh-ins (1.4.5: off by default).
 // Off, admins see counts only; on, every look is in the activity log and the member's sharing log.
-const ADMIN_DATA_VIEW = /^(1|true|yes|on)$/i.test(process.env.ADMIN_DATA_VIEW || '');
+const ADMIN_DATA_VIEW = !MANAGED_ACCESS && /^(1|true|yes|on)$/i.test(process.env.ADMIN_DATA_VIEW || '');
 // The community library (docs/dev/SHARED-LIBRARY-API.md): LIBRARY=on, off by default. SHARING=off
 // still closes it. Read once; library/config.js has every SHARE_* switch.
 const LIBRARY = libraryConfig(process.env);
@@ -168,7 +169,8 @@ if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(
 const SECRET = fs.readFileSync(secretFile, 'utf8').trim();
 // Integrations (integrations/, docs/INTEGRATIONS.md): off unless INTEGRATIONS names some. Their
 // connections live in DATA_DIR/integrations/, sealed with a key derived from SECRET.
-const integrations = createIntegrations({ dataDir: DATA, secret: SECRET, version: '1' });
+const integrations = createIntegrations({ dataDir: DATA, secret: SECRET, version: '1',
+  accountAllowed: uid => canUseManagedAccount(db.users.find(u => u.id === uid)) });
 
 const dbFile = path.join(DATA, 'db.json');
 // Every account, passkey and invite. Only a missing file starts empty: an unreadable one (a write
@@ -181,7 +183,11 @@ function loadDb() {
   let raw;
   try { raw = fs.readFileSync(dbFile, 'utf8'); }
   catch (e) { if (e.code === 'ENOENT') return { users: [], creds: [], subs: [], invites: [] }; throw e; }
-  const parse = text => { const v = JSON.parse(text); if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object'); return v; };
+  const parse = text => {
+    const v = JSON.parse(text);
+    if (!v || typeof v !== 'object' || Array.isArray(v) || (MANAGED_ACCESS && !Array.isArray(v.users))) throw new Error('invalid profile database');
+    return v;
+  };
   try { return parse(raw); } catch (err) {
     const aside = `${dbFile}.unreadable-${Date.now()}`;
     try { fs.copyFileSync(dbFile, aside); } catch { /* the original stays where it is anyway */ }
@@ -202,7 +208,7 @@ db.creds = db.creds || [];
 db.subs = db.subs || [];
 db.invites = db.invites || [];
 db.deviceLinks = db.deviceLinks || [];   // unused one-time device links, hashed (device-link.js)
-const isAdmin = user => !!user && (user.admin === true || ADMIN_UIDS.includes(user.id));
+const isAdmin = user => !!user && (MANAGED_ACCESS ? user.id === ownerId() : user.admin === true || ADMIN_UIDS.includes(user.id));
 // One owner per instance, any number of admins. Admins run the place day to day (users, invites,
 // the Coach); the owner is the one admin the others cannot act on: only the owner appoints or
 // removes admins, deletes an admin's account, hands the role on, or clears the activity log.
@@ -212,6 +218,10 @@ const isAdmin = user => !!user && (user.admin === true || ADMIN_UIDS.includes(us
 // that has a profile, then to the oldest admin record. Decided on every call, never cached, so a
 // deleted or demoted owner cannot leave the instance without one.
 function ownerId() {
+  if (MANAGED_ACCESS) {
+    const flagged = db.users.filter(u => u.owner === true);
+    return flagged.length === 1 && flagged[0].admin === true && !flagged[0].disabled ? flagged[0].id : null;
+  }
   const flagged = db.users.find(u => u.owner === true && isAdmin(u));
   if (flagged) return flagged.id;
   const fromEnv = ADMIN_UIDS.find(id => db.users.some(u => u.id === id));
@@ -221,11 +231,36 @@ function ownerId() {
 const isOwner = user => !!user && isAdmin(user) && user.id === ownerId();
 // Studios, roles and grants (org.json), each member's sharing log (share/<uid>.json), and the one
 // check every trainer, gym and library route asks (permissions.js).
-const org = createOrgStore({ file: path.join(DATA, 'org.json'), leadMode: TRAINERS_LEAD_ACCESS });
+const org = createOrgStore({ file: path.join(DATA, 'org.json'), leadMode: TRAINERS_LEAD_ACCESS, failClosed: MANAGED_ACCESS });
+const hasManagedEmail = user => !!normalizeEmail(user?.email) && !emailTaken(user.email, user.id);
+const managedCoach = uid => {
+  const coach = db.users.find(u => u.id === uid);
+  return !!(TRAINERS && ownerId() && coach && !coach.disabled && org.isManagedTrainer(uid) && (isOwner(coach) || hasManagedEmail(coach)));
+};
+const managedGrantVisible = grant => {
+  const member = db.users.find(u => u.id === grant.memberId);
+  return grant.managed && grant.status === 'active' && member && !member.disabled && hasManagedEmail(member)
+    && org.managedGrant(member.id)?.id === grant.id && managedCoach(grant.granteeId);
+};
+function managedAccess(user) {
+  if (isOwner(user)) return { required: false, state: 'owner', role: 'owner' };
+  if (managedCoach(user.id)) return { required: false, state: 'authorized_coach', role: 'coach' };
+  const grant = org.managedGrant(user.id);
+  if (!hasManagedEmail(user)) return { required: true, state: 'needs_email', role: 'athlete' };
+  if (!grant) return { required: true, state: org.needsTargetedCode(user.id) ? 'awaiting_reassignment' : 'needs_coach', role: 'athlete' };
+  if (!managedGrantVisible(grant)) return {
+    required: true, state: grant.endedBy === 'consent-withdrawn' ? 'consent_withdrawn' : 'awaiting_reassignment', role: 'athlete'
+  };
+  const coach = db.users.find(u => u.id === grant.granteeId);
+  return { required: false, state: 'active_athlete', role: 'athlete', coach: { id: coach.id, name: coach.name } };
+}
+const canUseManagedAccount = user => !MANAGED_ACCESS || (!!user && !user.disabled && !managedAccess(user).required);
+const onboardingRequired = res => json(res, 403, { error: 'account onboarding required', code: 'onboarding-required' });
 const shareLog = createShareLog({ dir: path.join(DATA, 'share'), keepDays: Math.max(0, +(process.env.SHARE_LOG_DAYS || 365) || 0) });
 const perms = createPermissions({
   org, userById: id => db.users.find(u => u.id === id) || null, isAdmin, isOwner,
-  flags: () => ({ trainers: TRAINERS, adminDataView: ADMIN_DATA_VIEW, sharing: LIBRARY.on })
+  flags: () => ({ trainers: TRAINERS, adminDataView: ADMIN_DATA_VIEW, sharing: LIBRARY.on }),
+  managed: MANAGED_ACCESS ? { coach: managedCoach, grant: managedGrantVisible } : null
 });
 const budgets = createBudgets();
 const codeGuard = createCodeGuard();
@@ -352,6 +387,7 @@ if (Array.isArray(db.subs)) {
 // own gets nothing: the phone in the bag must not ring for a rest timed on the desktop. The
 // client re-sends its subscription with its id on every boot, so an id that changed heals there.
 async function sendPush(userId, payload, deviceId) {
+  if (MANAGED_ACCESS && !canUseManagedAccount(db.users.find(u => u.id === userId))) return;
   let subs = db.subs.filter(s => s.userId === userId);
   if (deviceId) subs = subs.filter(s => !s.deviceId || s.deviceId === deviceId);
   if (!subs.length) return;
@@ -684,7 +720,7 @@ setInterval(() => {
   // Server time, read through Date.now() so the tests' clock moves it too.
   const wrappedYear = wrappedPushYear(new Date(Date.now()));
   for (const user of db.users) {
-    if (user.disabled) continue;            // locked out everywhere, reminders included
+    if (user.disabled || !canUseManagedAccount(user)) continue;
     if (!db.subs.some(s => s.userId === user.id)) continue;
     // One user's state file is one user's problem: a shape this tick cannot read is logged and
     // skipped, not allowed to take the process — and everyone else's reminders — down with it.
@@ -991,7 +1027,7 @@ function watchLinkFor(req) {
   if (!auth.startsWith('Bearer ')) return null;
   const link = findWatchLink(db, auth.slice(7).trim(), uid => {
     const u = db.users.find(x => x.id === uid);
-    return u && !u.disabled ? sessionVersion(u) : null;
+    return u && !u.disabled && canUseManagedAccount(u) ? sessionVersion(u) : null;
   });
   if (link && touchWatchLink(link)) saveDb();
   return link;
@@ -1008,7 +1044,7 @@ function json(res, code, obj, extraHeaders) {
 // stack trace per malformed body would let anyone fill the container log with noise that looks
 // like a crash. Anything else that escapes a handler is still a real 500 and still logged.
 class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, code) { super(message); this.status = status; this.code = code; }
 }
 function readBody(req, maxBody = MAX_BODY) {
   return new Promise((resolve, reject) => {
@@ -1034,6 +1070,13 @@ function readBody(req, maxBody = MAX_BODY) {
     });
     req.on('end', () => {
       if (over) return;
+      if (req.managedSession) {
+        const user = readSession(req);
+        if (user !== req.managedSession) return reject(new HttpError(401, 'not signed in'));
+        if (!req.managedEntry && !canUseManagedAccount(user)) {
+          return reject(new HttpError(403, 'account onboarding required', 'onboarding-required'));
+        }
+      }
       if (!chunks.length) return resolve({});
       // A body has to say it is JSON. The three types a form can send, and the ones a no-cors
       // fetch can send, are exactly the ones that need no CORS preflight; parsing them anyway
@@ -1237,6 +1280,7 @@ setInterval(() => { AUTH_BURST.sweep(); ADDR_FAILS.sweep(); ACCOUNT_FAILS.sweep(
 const THROTTLED = {
   'POST /api/login/password': 'password', 'POST /api/login/password-reset': 'password',
   'POST /api/register/password': 'signup',
+  ...(MANAGED_ACCESS ? { 'POST /api/register/options': 'signup', 'POST /api/register/verify': 'signup' } : {}),
   'POST /api/account/password': 'password', 'DELETE /api/account/password': null,
   // Setting an e-mail only spends the budget and asks the address's e-mail pause; an address
   // already in use counts against it (see POST /api/account/email).
@@ -1352,6 +1396,7 @@ function tokenAuth(req, res) {
     return null;
   }
   const user = db.users.find(u => u.id === row.userId);
+  if (!canUseManagedAccount(user)) { onboardingRequired(res); return null; }
   // Every request spends the per-minute budget, a write too (its own hourly one comes on top,
   // once it would change something).
   const wait = TOKEN_READS.take(row.id);
@@ -1452,7 +1497,7 @@ function loginTarget(body) {
 }
 const acctKey = u => 'acct:' + u.id;
 const passkeyCount = u => db.creds.filter(c => c.userId === u.id).length;
-const publicUser = u => ({ id: u.id, name: u.name, admin: isAdmin(u), ...(isOwner(u) ? { owner: true } : {}), ...(oidcWayIn(u) ? { oidc: true } : {}) });
+const publicUser = u => ({ id: u.id, name: u.name, admin: isAdmin(u), ...(MANAGED_ACCESS ? { managedAccess: managedAccess(u) } : {}), ...(isOwner(u) ? { owner: true } : {}), ...(oidcWayIn(u) ? { oidc: true } : {}) });
 // A linked provider identity is a way in while the provider is configured (and the same issuer).
 const oidcWayIn = u => !!(OIDC.enabled && u?.oidc && String(u.oidc.iss || '').replace(/\/+$/, '') === OIDC.issuer);
 // The ways in besides passkeys, for "never remove the last one".
@@ -1587,11 +1632,20 @@ async function proveOwner(req, res, user, body, act) {
   return 'password';
 }
 
+async function proveManagedOwner(req, res, owner, body, action) {
+  if (!isOwner(owner)) { json(res, 403, { error: 'only the owner can do this' }); return false; }
+  if (!await proveOwner(req, res, owner, body, action)) return false;
+  if (readSession(req) !== owner || !isOwner(owner)) { json(res, 403, { error: 'owner session ended' }); return false; }
+  saveDb(); // Persist the passkey counter before any privilege mutation.
+  return true;
+}
+
 if (PASSWORD_LOGIN) warmUp();
 
 // Taking the address away: the profile then signs in by its name only. Asks the same proof as
 // setting one; a profile without an address gets 200 with none asked.
 async function removeEmail(req, res, user, body) {
+  if (MANAGED_ACCESS) return json(res, 403, { error: 'an e-mail address is required', code: 'email-required' });
   if (!user.email) return json(res, 200, { ok: true, email: null });
   const proof = await proveOwner(req, res, user, body, 'email-remove');
   if (!proof) return;
@@ -1711,7 +1765,7 @@ const passwordRoutes = {
     // an invite-only instance nobody without a valid code learns anything about addresses.
     const hasEmail = typeof body.email === 'string' && body.email.trim() !== '';
     const email = hasEmail ? normalizeEmail(body.email) : null;
-    if (hasEmail && !email) return json(res, 400, EMAIL_ERRORS.invalid);
+    if ((hasEmail || MANAGED_ACCESS) && !email) return json(res, 400, EMAIL_ERRORS.invalid);
     const emailRefused = () => {
       strikeAddress(req, 'email');
       audit(req, 'auth.register.fail', { ok: false, name, msg: 'email-taken' });
@@ -1749,7 +1803,7 @@ const passwordRoutes = {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
     json(res, 200, {
-      set: hasPassword(user), setAt: user.pw?.set || null, passkeys: passkeyCount(user),
+      set: MANAGED_ACCESS ? passwordWayIn(user) : hasPassword(user), setAt: user.pw?.set || null, passkeys: passkeyCount(user),
       name: user.name, nameTaken: nameTaken(user.name, user.id),
       // Only the owner's own session is ever handed their address.
       email: user.email || null
@@ -1847,7 +1901,8 @@ const passwordRoutes = {
     const first = !user.email;
     user.email = email;
     saveDb();
-    audit(req, first ? 'auth.email.set' : 'auth.email.change', { user, msg: proof + ' · ' + maskEmail(email) });
+    audit(req, first ? 'auth.email.set' : 'auth.email.change', MANAGED_ACCESS
+      ? { uid: user.id, msg: proof } : { user, msg: proof + ' · ' + maskEmail(email) });
     json(res, 200, { ok: true, email });
   },
   'DELETE /api/account/email': async (req, res) => {
@@ -2021,7 +2076,7 @@ const passkeyRoutes = {
     if (!user) return notSignedIn(res);
     // `deleteBlocked`: the profile's own delete would be refused before any proof is looked at,
     // so the delete sheet says so up front instead of after a passkey or password prompt.
-    json(res, 200, { ...passkeyState(user), ...(lastAdminLeaving(user) ? { deleteBlocked: 'last-admin' } : {}) });
+    json(res, 200, { ...passkeyState(user), ...(lastAdminLeaving(user) || (MANAGED_ACCESS && isOwner(user)) ? { deleteBlocked: 'last-admin' } : {}) });
   },
 
   // Adding one from Settings, step one: the proof, then the options. The proof is spent here; the
@@ -2302,6 +2357,7 @@ const mediaRoutes = {
     if (!user) { MEDIA.discard(req); return json(res, 401, { error: 'not signed in' }); }
     if (wrongAccount(req, user)) { MEDIA.discard(req); return json(res, 409, ACCOUNT_MISMATCH); }
     try { mediaThrottle(req, user, MEDIA_BURST); } catch (e) { MEDIA.discard(req); throw e; }
+    if (MANAGED_ACCESS) req.mayCommitUpload = () => readSession(req) === user && canUseManagedAccount(user);
     req.allowSlowBody?.();   // a signed-in upload within its budget may take the half hour
     const r = await MEDIA.receive(user.id, req.mediaHash, req);
     json(res, r.status, r.body);
@@ -2392,6 +2448,7 @@ function dataWritable() {
 const NUTRITION = nutritionSourceFrom(process.env);
 const trainerNotify = createNotify({ log: shareLog, sendPush: (uid, p) => sendPush(uid, p), langOf: uid => readStateCached(uid)?.lang || 'en' });
 const trainerRolesOf = uid => {
+  if (MANAGED_ACCESS) return { trainer: managedCoach(uid), lead: false };
   const r = org.rolesOf(uid);
   const trainer = r.freeTrainer || r.staff.some(x => x.role === 'trainer' && org.activeGym(x.gymId));
   const lead = r.staff.some(x => x.role === 'lead' && org.activeGym(x.gymId));
@@ -2406,7 +2463,11 @@ const trainerApi = trainerRoutes({
   json, readBody, readSession, requireAdmin, isAdmin, audit, origin: ORIGIN,
   userById: id => db.users.find(u => u.id === id) || null,
   addressOf: req => limitAddress(req),
-  org, perms, log: shareLog, budgets, codeGuard, on: () => TRAINERS, notify: trainerNotify, nutrition: NUTRITION
+  org, perms, log: shareLog, budgets, codeGuard, on: () => TRAINERS, notify: trainerNotify, nutrition: NUTRITION,
+  managed: MANAGED_ACCESS ? {
+    access: managedAccess, coach: managedCoach, visibleGrant: managedGrantVisible, email: hasManagedEmail,
+    prove: (req, res, owner, body) => proveManagedOwner(req, res, owner, body, 'managed-coaches')
+  } : null
 });
 // OIDC (#130): its own burst budget per address, and wrong states, tokens or codes count
 // toward the same address pause the other sign-in routes use.
@@ -2419,7 +2480,8 @@ if (OIDC.enabled) {
     db: () => db, sessionCookie, makeSession, claimFirstAdmin, isAdmin, nameTaken, normalizeEmail,
     inviteOnly: INVITE_ONLY, proveOwner, otherWaysIn: u => passkeyCount(u) + (passwordWayIn(u) ? 1 : 0),
     cookieValues,
-    syncRoles: TRAINERS ? (uid, roles) => org.syncClaimRoles(uid, roles) : null,
+    managed: MANAGED_ACCESS, emailTaken,
+    syncRoles: TRAINERS && !MANAGED_ACCESS ? (uid, roles) => org.syncClaimRoles(uid, roles) : null,
     throttle: req => { const a = limitAddress(req); return OIDC_BURST.take(a) || ADDR_FAILS.retryAfter('oidc|' + a); },
     strike: req => strikeAddress(req, 'oidc')
   });
@@ -2441,7 +2503,7 @@ const OAUTH_ORIGIN = ORIGIN.replace(/\/+$/, '') + APP_BASE;
 const healthsync = createHealthSync({
   dataDir: DATA, key: process.env.VANT_HEALTHSYNC_KEY, origin: OAUTH_ORIGIN,
   requested: process.env.VANT_HEALTHSYNC === '1', json, readBody, readSession, sessionVersion,
-  findUser: id => db.users.find(user => user.id === id), limitAddress, readState,
+  findUser: id => db.users.find(user => user.id === id && !user.disabled && canUseManagedAccount(user)), limitAddress, readState,
 });
 if (healthsync.enabled) {
   const sweep = () => {
@@ -2567,7 +2629,10 @@ function oauthRoutes() {
       const form = await readForm(req);
       if (!form.get('client_id')) { const id = oauth.basicClientId(req.headers.authorization); if (id) form.set('client_id', id); }
       if (form.get('grant_type') === 'refresh_token') {
-        const r = oauth.refresh(db, form, userById);
+        const r = oauth.refresh(db, form, uid => {
+          const user = userById(uid);
+          return canUseManagedAccount(user) ? user : null;
+        });
         if (r.changed) saveDb();
         return oauthJson(res, r.status, r.body);
       }
@@ -2587,6 +2652,23 @@ function oauthRoutes() {
     }
   };
 }
+
+const MANAGED_DISABLED = new Set([
+  'POST /api/sharing/disconnect', 'POST /api/sharing/decline', 'POST /api/sharing/leave',
+  'POST /api/trainer/requests/answer', 'POST /api/admin/owner', 'POST /api/admin/user/role',
+  'POST /api/admin/audit/clear'
+]);
+const MANAGED_ENTRY = new Set([
+  'GET /api/config', 'GET /api/health', 'GET /api/me', 'GET /api/managed/export',
+  'POST /api/register/options', 'POST /api/register/verify', 'POST /api/register/password',
+  'POST /api/login/options', 'POST /api/login/verify', 'POST /api/login/password', 'POST /api/login/password-reset',
+  'POST /api/logout', 'POST /api/logout/all', 'POST /api/account/delete', 'POST /api/account/email', 'GET /api/account/password',
+  'GET /api/account/passkeys',
+  'POST /api/device-link/options', 'POST /api/device-link/verify', 'POST /api/pair/redeem',
+  'GET /api/oidc/start', 'GET /api/oidc/callback', 'POST /api/oidc/app/redeem',
+  'POST /api/sharing/code', 'POST /api/sharing/connect', 'POST /api/managed/withdraw',
+  'GET /api/sharing/export', 'GET /api/sharing/log'
+]);
 
 const routes = {
   // 503 rather than a flag in a 200: the container healthcheck is `wget --spider`, which reads
@@ -2617,7 +2699,9 @@ const routes = {
     // were not signed in when you asked", and would re-ask on every sign-in on every instance
     // that has no Coach. The key's absence is that answer.
     json(res, 200, {
-      invite_only: INVITE_ONLY, allow_guest: ALLOW_GUEST,
+    invite_only: INVITE_ONLY, allow_guest: ALLOW_GUEST, ...(MANAGED_ACCESS ? {
+        managed_access: true, ...(normalizeEmail(process.env.VANT_SUPPORT_EMAIL) ? { managed_support: normalizeEmail(process.env.VANT_SUPPORT_EMAIL) } : {})
+      } : {}),
       // Whether this request came with a session GET /api/me would accept (the same check). The
       // cookie is HttpOnly, so the app cannot look for itself: a guest's every start asked
       // /api/me only to be told 401, which browsers print in the console as an error. With a
@@ -2675,6 +2759,12 @@ const routes = {
       audit(req, 'auth.register.denied', { ok: false, name, msg: 'invite-rejected' });
       return json(res, 403, { error: 'a valid invite code is required', code: 'invite' });
     }
+    let email;
+    if (MANAGED_ACCESS) {
+      email = normalizeEmail(body.email);
+      if (!email) return json(res, 400, EMAIL_ERRORS.invalid);
+      if (addressPaused(req, res, 'email')) return;
+    }
     const uid = crypto.randomBytes(12).toString('base64url');
     const options = await generateRegistrationOptions({
       rpName: RP_NAME, rpID: RP_ID,
@@ -2683,7 +2773,7 @@ const routes = {
       authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
       excludeCredentials: []
     });
-    const cid = putChallenge({ kind: 'register', challenge: options.challenge, name, uid, code });
+    const cid = putChallenge({ kind: 'register', challenge: options.challenge, name, uid, code, email });
     json(res, 200, { cid, options });
   },
 
@@ -2726,7 +2816,15 @@ const routes = {
         return json(res, 403, { error: 'invite code is no longer valid, ask for a new one', code: 'invite' });
       }
     }
-    const user = { id: c.uid, name: c.name, created: new Date().toISOString() };
+    if (MANAGED_ACCESS) {
+      if (addressPaused(req, res, 'email')) return;
+      if (!c.email) return json(res, 400, EMAIL_ERRORS.invalid);
+      if (emailTaken(c.email) || nameTaken(c.name) || emailTaken(nameKey(c.name))) {
+        strikeAddress(req, 'email');
+        return json(res, 409, EMAIL_ERRORS.taken);
+      }
+    }
+    const user = { id: c.uid, name: c.name, created: new Date().toISOString(), ...(c.email ? { email: c.email } : {}) };
     if (invite) { user.invitedBy = invite.code; invite.usedBy = user.id; invite.usedAt = user.created; }
     claimFirstAdmin(req, user);
     db.users.push(user);
@@ -2855,6 +2953,7 @@ const routes = {
     const s = sessionOf(req);
     if (!s) return json(res, 401, { error: 'not signed in' });
     const { user } = s;
+    if (MANAGED_ACCESS && isOwner(user)) return json(res, 409, { error: 'the owner cannot delete this account', code: 'last-admin' });
     const body = await readBody(req);
     if (sessionOf(req)?.user !== user) return json(res, 401, { error: 'not signed in' });
     if (typeof body.name !== 'string' || body.name.trim() !== user.name) {
@@ -3098,6 +3197,7 @@ const routes = {
         auditFail(req, 'auth.token.fail', { ok: false, msg: 'token-invalid' });
         return json(res, 404, { error: 'not found' });
       }
+      if (!canUseManagedAccount(db.users.find(u => u.id === row.userId))) return onboardingRequired(res);
       const wait = TOKEN_READS.take(row.id);
       if (wait) return tooMany(res, wait);
       if (touchToken(row)) saveDb();
@@ -3168,7 +3268,11 @@ const routes = {
   } : {}),
 
   // Absent entirely while PASSWORD_LOGIN is off, so each of them is a plain 404.
-  ...(PASSWORD_LOGIN ? passwordRoutes : {}),
+  ...(PASSWORD_LOGIN ? passwordRoutes : MANAGED_ACCESS ? {
+    'GET /api/account/password': passwordRoutes['GET /api/account/password'],
+    'POST /api/account/email': passwordRoutes['POST /api/account/email'],
+    'DELETE /api/account/email': passwordRoutes['DELETE /api/account/email']
+  } : {}),
 
   // Always there: more passkeys and device links need nothing an instance has to switch on.
   ...passkeyRoutes,
@@ -3195,6 +3299,16 @@ const routes = {
     catch { return json(res, 503, { error: 'greetings unavailable' }); }
   },
 
+  ...(MANAGED_ACCESS ? {
+    'GET /api/managed/export': async (req, res) => {
+      const user = readSession(req);
+      if (!user) return notSignedIn(res);
+      const state = readStateStrict(user.id);
+      if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
+      json(res, 200, { user: publicUser(user), email: user.email || null, state: forClient(state), sharing: org.memberRecord(user.id) },
+        { 'Content-Disposition': 'attachment; filename="vant-account.json"', 'Cache-Control': 'no-store' });
+    }
+  } : {}),
   'GET /api/data': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
@@ -3553,6 +3667,11 @@ const routes = {
     const u = db.users.find(x => x.id === body.id);
     if (!u) return json(res, 404, { error: 'no such user' });
     if (isAdmin(u)) return json(res, 400, { error: 'cannot disable an admin' });
+    if (MANAGED_ACCESS) {
+      if (!await proveManagedOwner(req, res, admin, body, 'managed-disable')) return;
+      if (!db.users.includes(u)) return json(res, 404, { error: 'no such user' });
+    }
+    if (MANAGED_ACCESS && org.isManagedTrainer(u.id) && body.disabled) org.setManagedTrainer(u.id, false);
     u.disabled = !!body.disabled;
     if (u.disabled) presence.delete(u.id);   // drop them off "training now" at once
     // A device link made before the lock would otherwise still be waiting when it is lifted.
@@ -3577,6 +3696,10 @@ const routes = {
     if (isAdmin(u) && db.users.filter(isAdmin).length <= 1) return json(res, 400, { error: 'cannot delete the last admin' });
     if (isOwner(u)) return json(res, 400, { error: 'the owner cannot be deleted; hand the role to another admin first' });
     if (isAdmin(u) && !isOwner(admin)) { audit(req, 'admin.denied', { ok: false, user: admin, target: u }); return json(res, 403, { error: 'only the owner can delete an admin' }); }
+    if (MANAGED_ACCESS) {
+      if (!await proveManagedOwner(req, res, admin, body, 'managed-delete')) return;
+      if (!db.users.includes(u)) return json(res, 404, { error: 'no such user' });
+    }
     const name = u.name;
     removeAccount(u);
     // Logged with the name, because the id is about to mean nothing to anyone reading this back.
@@ -3745,7 +3868,7 @@ coachJobs.setProposalHook((uid, pending) => {
   });
 });
 integrations.start();
-startCadence({ users: () => db.users.filter(u => !u.disabled), userNow, skip: uid => !stateSummary(uid)?.consent });
+startCadence({ users: () => db.users.filter(u => !u.disabled && canUseManagedAccount(u)), userNow, skip: uid => !stateSummary(uid)?.consent });
 startWarmup();
 
 // node's requestTimeout is one number for every route, and it is half an hour (below) for the
@@ -3843,6 +3966,18 @@ const server = http.createServer(async (req, res) => {
     console.warn(originHint(key, req.headers.origin, ORIGIN, req.headers['sec-fetch-site']));
     return json(res, 403, { error: 'cross-origin request refused', code: 'origin-mismatch', expected: ORIGIN });
   }
+  if (MANAGED_ACCESS) {
+    const user = readSession(req);
+    if (key.startsWith('POST /api/admin/gyms/') || key.startsWith('POST /api/gym/') || MANAGED_DISABLED.has(key)) {
+      return json(res, 403, { error: 'disabled under managed access', code: 'managed-policy' });
+    }
+    req.managedEntry = MANAGED_ENTRY.has(key);
+    req.managedSession = user;
+    if (user && !canUseManagedAccount(user) && !req.managedEntry) return onboardingRequired(res);
+    if (user && key.split(' ')[1].startsWith('/api/trainer') && !managedCoach(user.id)) {
+      return json(res, 403, { error: 'coach access required', code: 'not-trainer' });
+    }
+  }
   // After the origin check, so a forged request spends nobody's budget. The password routes only
   // (see the sign-in throttle above).
   if (key in THROTTLED) {
@@ -3855,7 +3990,7 @@ const server = http.createServer(async (req, res) => {
   catch (e) {
     if (e?.clientGone) { console.warn(key, 'client went away mid-body:', e.message); return; }
     if (e instanceof HttpError) {
-      if (!res.headersSent) json(res, e.status, { error: e.message });
+      if (!res.headersSent) json(res, e.status, { error: e.message, ...(e.code ? { code: e.code } : {}) });
       return;
     }
     // A refused upload or a missing file: the caller's to act on, never a logged 500.
@@ -3882,7 +4017,7 @@ server.headersTimeout = 60000;
 // port that was actually bound: with PORT=0 the OS picks one, and a caller that did not choose it
 // (the tests spawn the server that way, and so does anyone running two instances on one box) has
 // no other way to learn it.
-server.listen(PORT, () => console.log(`gym-api on :${server.address().port} (rpID=${RP_ID}, origin=${ORIGIN})`));
+server.listen({ port: PORT, host: process.env.BIND_HOST || undefined }, () => console.log(`gym-api on :${server.address().port} (rpID=${RP_ID}, origin=${ORIGIN})`));
 
 // The server's own command for a locked-out owner or admin (#584, recover.js): asked over a local
 // socket only this process's user can open (admin-socket.js explains why not by editing db.json).
@@ -3890,6 +4025,22 @@ server.listen(PORT, () => console.log(`gym-api on :${server.address().port} (rpI
 const CLI_REQ = { headers: {}, socket: {} };
 startAdminSocket({
   handle: async msg => {
+    if (msg?.cmd === 'bootstrap-owner') {
+      if (!MANAGED_ACCESS || !TRAINERS) return { error: 'enable VANT_MANAGED_ACCESS and TRAINERS first' };
+      const user = db.users.find(u => u.id === msg.id);
+      if (!user || user.disabled) return { error: 'account absent or disabled' };
+      if (db.users.some(u => u.owner === true && u !== user)) return { error: 'another account is already marked as owner' };
+      if (user.owner && user.admin && org.isManagedTrainer(user.id)) return { id: user.id, owner: true, coach: true };
+      // A partial write cannot grant privileges without the persisted owner; retry with the same UID.
+      const prior = { owner: user.owner, admin: user.admin };
+      user.owner = true;
+      user.admin = true;
+      try { saveDb(); }
+      catch (e) { Object.assign(user, prior); throw e; }
+      org.setManagedTrainer(user.id, true);
+      audit(CLI_REQ, 'managed.owner.bootstrap', { uid: user.id });
+      return { id: user.id, owner: true, coach: true };
+    }
     if (!msg || msg.cmd !== 'recover') return { error: 'unknown command' };
     const id = typeof msg.id === 'string' ? msg.id : null;
     const k = nameKey(typeof msg.name === 'string' ? msg.name : '');

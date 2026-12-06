@@ -50,6 +50,7 @@ import { installViewportGuard } from './lib/viewport-guard.js'
 import { installChipDrag } from './lib/hchips.js'
 import { syncPushSubscription } from './lib/push.js'
 import { MOBILE, nativePlatform } from './lib/mobile.js'
+import { ManagedSession } from './components/ManagedAccess.jsx'
 import { isOn } from './lib/modules.js'
 import { useTour } from './lib/tour.js'
 import { useTourOffer } from './lib/tour-offer.js'
@@ -395,9 +396,10 @@ function Shell() {
   }, [inWorkout])
   // The chat owns the bottom of the screen as well: its composer sits where the tabs would be.
   // The first-launch card has no tabs either: they changed the route behind it.
-  const noTabs = inWorkout || loc.pathname === '/coach' || loc.pathname.startsWith('/trainer') || needsMobileOnboarding || permSteps
+  const managed = useStore(s => !!s.config?.managed_access) || (!MOBILE && localStorage.getItem('vant_managed_access') === '1')
+  const noTabs = inWorkout || loc.pathname === '/coach' || loc.pathname.startsWith('/trainer') || needsMobileOnboarding || permSteps || (managed && !user)
 
-  const authed = user || isGuest
+  const authed = user || (!managed && isGuest)
   // The first setup is through (sign-in or "Use on this device", and the phone's permission
   // steps): "Want a 1-minute tour?" once, on a profile with nothing logged yet, or "Finish the
   // tour?" once after one was closed halfway (lib/tour.js). In the first idle moment after the
@@ -525,6 +527,17 @@ function Page({ loc, render, under = false, scrollY = 0, motion = 'fade' }) {
       <ErrorBoundary>{render(loc)}</ErrorBoundary>
     </div>
   </div>
+}
+
+function AccessBoundary() {
+  const user = useStore(s => s.user)
+  const ready = useStore(s => s.ready)
+  const managed = useStore(s => !!s.config?.managed_access) || (!MOBILE && localStorage.getItem('vant_managed_access') === '1')
+  if (!ready && (user || managed || useStore.getState().isGuest())) return null
+  if (user && (managed || user.managedAccess)) {
+    return <ManagedSession key={user.id} user={user}><Shell /></ManagedSession>
+  }
+  return <Shell />
 }
 
 export default function App() {
@@ -656,5 +669,5 @@ export default function App() {
       autoGymHere()
     })
   }, [])
-  return <HashRouter><Shell /></HashRouter>
+  return <HashRouter><AccessBoundary /></HashRouter>
 }

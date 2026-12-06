@@ -695,6 +695,7 @@ export function createMediaStore({ dir, limits, now = Date.now, readState = () =
 
       tmp = path.join(e.dir, '.tmp', crypto.randomBytes(12).toString('hex'));
       const got = await streamToFile(req, tmp, { max: cap, maxMB: capMB(declared.kind), idleMs });
+      if (req.mayCommitUpload && !req.mayCommitUpload()) throw new MediaError(403, 'onboarding-required');
 
       if (got.sha !== hash) throw new MediaError(400, 'hash-mismatch');
       const sn = sniffMedia(got.head);

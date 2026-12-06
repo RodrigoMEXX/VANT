@@ -157,8 +157,9 @@ export const openPasswordSignIn = onPasskey => ui().openSheet(close => <Password
 
 /* The password half of creating a profile. Name and invite code are the caller's state, so
    switching between passkey and password on the sign-up sheet keeps what was typed. */
-export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, setCode }) {
-  const [email, setEmail] = useState('')
+export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, setCode, managed = false, emailValue, onEmail }) {
+  const [localEmail, setLocalEmail] = useState('')
+  const email = emailValue ?? localEmail
   const [pw, setPw] = useState('')
   const [again, setAgain] = useState('')
   const [busy, setBusy] = useState(false)
@@ -169,7 +170,7 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
     const n = name.trim()
     const mail = email.trim()
     const bad = !n ? t('Enter a name')
-      : mail && !looksLikeEmail(mail) ? t('That is not an e-mail address.')
+      : (managed || mail) && !looksLikeEmail(mail) ? t('That is not an e-mail address.')
       : inviteOnly && !code.trim() ? t('An invite code is required')
       : length(pw) < MIN_PASSWORD ? t('Use at least {0} characters.', MIN_PASSWORD)
       : pw !== again ? t('The two passwords are not the same.')
@@ -180,6 +181,7 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
       const u = await passwordRegister(n, pw, code.trim(), mail)
       const st = useStore.getState()
       st.setUser(u); close()
+      if (u.managedAccess?.required) return
       if (hasData(useStore.getState().S)) { await st.pushState(); toast(t('Profile created, and this device’s data moved into it')) }
       else { await st.pullState(); toast(t('Welcome, {0}', u.name)) }
     } catch (e) { setErr(passwordError(e)) }
@@ -189,8 +191,8 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
     <input className="input" name="username" autoComplete="username" placeholder={t('Your name')} maxLength={40}
       value={name} onChange={e => setName(e.target.value)} {...field} />
     <div style={{ height: 10 }} />
-    <input className="input" type="email" name="email" autoComplete="email" inputMode="email" placeholder={t('E-mail (optional)')} maxLength={254}
-      value={email} onChange={e => setEmail(e.target.value)} {...field} />
+    <input className="input" type="email" name="email" autoComplete="email" inputMode="email" placeholder={managed ? 'Correo electrónico' : t('E-mail (optional)')} maxLength={254}
+      required={managed} value={email} onChange={e => (onEmail || setLocalEmail)(e.target.value)} {...field} />
     <div className="dim small" style={{ marginTop: 6 }}>{t('Lets you sign in with it instead of your name. Nothing is ever sent to it.')}</div>
     {inviteOnly && <>
       <div style={{ height: 10 }} />
@@ -219,7 +221,7 @@ function PasswordRegisterSheet({ close }) {
   return <>
     <h3>{t('Create your profile')}</h3>
     <div className="muted small" style={{ marginBottom: 14 }}>{t('Pick a name and a password. You sign in with both.')}</div>
-    <PasswordRegisterForm close={close} inviteOnly={!!config?.invite_only} name={name} setName={setName} code={code} setCode={setCode} />
+    <PasswordRegisterForm close={close} inviteOnly={!!config?.invite_only} managed={!!config?.managed_access} name={name} setName={setName} code={code} setCode={setCode} />
   </>
 }
 export const openPasswordRegister = () => ui().openSheet(close => <PasswordRegisterSheet close={close} />)

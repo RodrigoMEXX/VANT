@@ -17,6 +17,8 @@ import {
 import { confirmSheet } from '../sheets.jsx'
 import { Section, Row, SelectRow, Button, TextField } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
+import { api } from '../lib/api.js'
+import { CoachCodeForm } from '../components/ManagedAccess.jsx'
 import { getInbox, answerItem, markSeen, undoChange, previewGrant, changeLines, trainerError } from '../lib/trainer-api.js'
 import { noticeText } from '../lib/trainer-notice-text.js'
 import TrainerMember from '../components/TrainerMember.jsx'
@@ -25,9 +27,9 @@ const ICON = { metrics: 'gauge', workouts: 'dumbbell', plans: 'calendar', bodywe
 const TINT = { metrics: 'var(--blue)', workouts: 'var(--green)', plans: 'var(--orange)', bodyweight: 'var(--teal)', measurements: 'var(--indigo)', photos: 'var(--pink)', notes: 'var(--yellow)', nutrition: 'var(--red)' }
 
 // One row per category. `cap` keeps the gym lead row at See; `ceiling` keeps it under the trainer's.
-function ScopeRows({ scopes, onChange, cap = 'apply', ceiling }) {
+function ScopeRows({ scopes, onChange, cap = 'apply', ceiling, managed = false }) {
   return CATEGORY_IDS.map(cat => {
-    let opts = levelsFor(cat, cap)
+    let opts = managed && ceiling?.[cat] === 'suggest' ? ['off', 'view', 'suggest'] : levelsFor(cat, managed ? 'view' : cap)
     if (ceiling) opts = opts.filter(lv => lv === 'off' || ceiling[cat] !== 'off')
     if (opts.length < 2) return <Row key={cat} icon={ICON[cat]} iconTint={TINT[cat]} title={categoryLabel(cat)} value={levelLabel('off')} />
     return <SelectRow key={cat} icon={ICON[cat]} iconTint={TINT[cat]} title={categoryLabel(cat)} value={scopes[cat] || 'off'}
@@ -144,6 +146,11 @@ function InboxCard({ item, unit, onAnswer }) {
 
 export default function MyTrainerPage() {
   const S = useStore(s => s.S)
+  const managed = useStore(s => s.user?.managedAccess?.state === 'active_athlete')
+  const refreshAccess = async () => {
+    const { user } = await api('/api/me', { cache: 'no-store' })
+    useStore.getState().updateManagedUser(user)
+  }
   const lang = S.lang || baseLang(navigator.language || 'en')
   const toast = useUI(s => s.toast)
   const openSheet = useUI(s => s.openSheet)
@@ -193,7 +200,7 @@ export default function MyTrainerPage() {
   }
   // Opened from a trainer's QR (#/settings/trainer?code=…): straight to the consent screen.
   useEffect(() => {
-    if (autoChecked.current || !code || !d) return
+    if (managed || autoChecked.current || !code || !d) return
     autoChecked.current = true
     check(code)
   }, [d])
@@ -232,14 +239,18 @@ export default function MyTrainerPage() {
     {open.length > 0 && <Section title={t('For you')}>
       <div className="tr-inbox-list">{open.map(i => <InboxCard key={i.id} item={i} unit={S.unit === 'lb' ? 'lb' : 'kg'} onAnswer={answer} />)}</div>
     </Section>}
-    <Section title={t('Add a trainer')} footer={t('Your trainer gives you a code or a QR. Nothing is shared until you say yes.')}>
+    {managed ? <details className="card">
+      <summary>Usar un código de reasignación</summary>
+      <p className="small muted">Pide al Owner un código para tu cuenta.</p>
+      <CoachCodeForm onLinked={async () => { await refreshAccess(); load() }} />
+    </details> : <Section title={t('Add a trainer')} footer={t('Your trainer gives you a code or a QR. Nothing is shared until you say yes.')}>
       <div className="intg-field" style={{ margin: '10px 12px' }}>
         <label className="intg-label" htmlFor="trainer-code">{t('Trainer or gym code')}</label>
         <TextField id="trainer-code" name="trainer-code" placeholder="TR-XXXXX-XXXXX" value={code} autoComplete="off" autoCapitalize="characters" spellCheck={false}
           maxLength={20} onChange={e => setCode(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') check() }} />
       </div>
       <div style={{ margin: '0 12px 12px' }}><Button variant="primary" size="sm" disabled={busy || !code.trim()} onClick={() => check()}>{t('Check code')}</Button></div>
-    </Section>
+    </Section>}
 
     {d.connections.map(c => {
       const name = c.trainer.name || t('A former trainer')
@@ -248,7 +259,7 @@ export default function MyTrainerPage() {
       return <div key={c.id}>
         <Section title={c.gym ? t('{0} at {1}', name, c.gym.name) : name} footer={t('Changes count right away.')}>
           <Row icon="personCircle" iconTint="var(--acc)" title={status} subtitle={shareLine(c.scopes)} />
-          <ScopeRows scopes={c.scopes} onChange={s => change(c, s)} />
+          <ScopeRows scopes={c.scopes} onChange={s => change(c, s)} ceiling={managed ? TRAINER_DEFAULTS : undefined} managed={managed} />
         </Section>
         {c.lead && <Section title={c.gym?.leads?.length ? t('Gym lead ({0})', c.gym.leads.join(', ')) : t('Gym lead')}
           footer={t('The gym lead only ever sees, never changes. Switch off what they should not see.')}>
@@ -258,7 +269,15 @@ export default function MyTrainerPage() {
         </Section>}
         <Section>
           {c.status === 'active' && <Row icon="magnifier" iconTint="var(--blue)" title={t('See what {0} sees', name)} accessory="chevron" onClick={() => preview(c)} />}
-          <Row icon="signOut" iconTint="var(--red)" title={t('Disconnect')} danger onClick={() => disconnect(c, name)} />
+          {managed ? <Row icon="signOut" iconTint="var(--red)" title="Retirar consentimiento" danger onClick={() => confirmSheet({
+            title: '¿Retirar el acceso del coach?',
+            message: 'El coach perderá acceso a tus datos de inmediato. Tu cuenta quedará en espera hasta que confirmes una reasignación con el Owner.',
+            confirmText: 'Retirar acceso', danger: true,
+            onConfirm: async () => {
+              await api('/api/managed/withdraw', { method: 'POST', body: '{}' })
+              await refreshAccess()
+            },
+          })} /> : <Row icon="signOut" iconTint="var(--red)" title={t('Disconnect')} danger onClick={() => disconnect(c, name)} />}
         </Section>
       </div>
     })}

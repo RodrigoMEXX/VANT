@@ -42,8 +42,8 @@ body.vant-auth-active .center {
   --acc-ink: #1fd1c2;
   --acc-2: #18b3a8;
   --on-acc: #0e0f12;
-  --acc-soft: color-mix(in srgb, #1fd1c2 16%, transparent);
-  --acc-line: color-mix(in srgb, #1fd1c2 38%, transparent);
+  --acc-soft: rgba(31, 209, 194, .16);
+  --acc-line: rgba(31, 209, 194, .38);
 }
 :root[data-theme="light"] body.vant-auth-active .sheet,
 :root[data-theme="light"] body.vant-auth-active .center { --acc-ink: #087d74; }

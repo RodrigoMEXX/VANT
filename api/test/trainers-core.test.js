@@ -16,6 +16,26 @@ import { createBudgets, BUDGETS } from '../budgets.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gym-org-'));
 
+test('a managed redemption with a failed write leaves both the code and assignment intact', t => {
+  const dir = tmp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const live = path.join(dir, 'live');
+  const aside = path.join(dir, 'aside');
+  fs.mkdirSync(live);
+  const file = path.join(live, 'org.json');
+  const org = createOrgStore({ file, failClosed: true });
+  org.setManagedTrainer('coach', true);
+  const { code } = org.createCode({ ownerId: 'coach', managed: true });
+  const connect = () => org.connectManaged({ memberId: 'athlete', typed: code, coachAllowed: org.isManagedTrainer, coachId: 'coach' });
+  fs.renameSync(live, aside);
+  assert.throws(connect, { code: 'ENOENT' });
+  assert.equal(org.managedGrant('athlete'), null);
+  assert.equal(org.findCode(code).uses, 0);
+  fs.renameSync(aside, live);
+  assert.equal(connect().grant.status, 'active');
+  assert.equal(createOrgStore({ file, failClosed: true }).managedGrant('athlete').granteeId, 'coach');
+});
+
 test('scopes: unknown keys dropped, levels capped per category and per cap', () => {
   const s = cleanScopes({ workouts: 'apply', photos: 'apply', notes: 'suggest', evil: 'apply', plans: 'nonsense' });
   assert.deepEqual(Object.keys(s), CATEGORY_IDS);

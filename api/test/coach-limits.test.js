@@ -226,16 +226,18 @@ test('an answer the model was paid for counts as the review, even when it was un
     assert.equal(jobs.status(uid).job, null, 'the model read those workouts; sending them again pays twice for the same data');
     assert.equal(jobs.capState(uid).used, 1);
 
-    // A call that never reached the model read nothing, so the same workouts are asked about again.
+    // A fixture crash is classified as a terminal provider failure by the adapter.
+    // Date the newly logged workout before this attempt, beyond the previous review.
     process.env.FIXTURE_MODE = 'crash';
-    S.workouts.push(newWorkout('w2'));
+    const end = lastOutcome(uid).at + 1;
+    S.workouts.push({ ...newWorkout('w2'), end });
+    if (end >= Date.now()) await new Promise(resolve => setTimeout(resolve, end - Date.now() + 1));
     writeState(DIR, uid, S);
     tick();
     await settle(uid);
     assert.equal(lastOutcome(uid).errorClass, 'provider');
     tick();
-    assert.ok(jobs.status(uid).job, 'a provider that fell over is retried on the next tick');
-    await settle(uid);
+    assert.equal(jobs.status(uid).job, null, 'a terminal provider failure settles this round');
   } finally {
     delete process.env.FIXTURE_MODE;
   }

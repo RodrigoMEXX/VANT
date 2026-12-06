@@ -52,3 +52,7 @@
 .assigned-metric-hrv { --metric-ink: var(--teal-ink, #40c8e0); }
 .assigned-metric-load { --metric-ink: var(--blue-ink, #66a8ff); }
 .assigned-today-recovery :is(dt, dd) { color: var(--metric-ink); }
+
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .assigned-session-card { background: var(--surface-2); }
+}
