@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 1.4.5: the app takes on the logo's green (#a3e635). A profile started from nothing wears it; a
+// 1.4.5: the app takes on the VANT accent (#1fd1c2). A profile started from nothing wears it; a
 // profile that already exists keeps exactly the accent it had, whichever way its copy reaches the
 // app: the browser's saved copy, the phone's file mirror, a server pull, a sign-in, a backup, a
 // merge with another device, an older app on the other end. The rule is the one weighIn and
@@ -22,17 +22,17 @@ const blank = () => ({ workouts: [], routines: [], bodyweight: [], customEx: [] 
 const KEY = 'gym_state_v1'
 
 describe('the two defaults', () => {
-  it('a new profile gets the brand green, everything that never picked keeps the old one', () => {
+  it('a new profile gets the VANT teal, everything that never picked keeps the old one', () => {
     expect(NEW_ACCENT).toBe('brand')
     expect(DEFAULT_ACCENT).toBe('lime')
-    expect(ACCENTS.brand).toBe('#a3e635')
+    expect(ACCENTS.brand).toBe('#1fd1c2')
     expect(ACCENTS.lime).toBe('#30d158')
     expect(DEF.accent).toBe('lime')
   })
-  it('the brand green comes first in the picker, the old one stays as Classic green', () => {
+  it('the VANT teal comes first in the picker, the old one stays as Classic green', () => {
     expect(Object.keys(ACCENTS)[0]).toBe('brand')
     expect(Object.keys(ACCENTS)[1]).toBe('lime')
-    expect(ACCENT_NAMES.brand).toBe('openGym green')
+    expect(ACCENT_NAMES.brand).toBe('VANT teal')
     expect(ACCENT_NAMES.lime).toBe('Classic green')
     expect(Object.keys(ACCENT_NAMES)).toEqual(Object.keys(ACCENTS))
     expect(Object.keys(ACCENT_INK)).toEqual(Object.keys(ACCENTS))
@@ -40,7 +40,7 @@ describe('the two defaults', () => {
 })
 
 describe('a fresh install (no data at all)', () => {
-  it('freshState and a start over wear the brand green', () => {
+  it('freshState and a start over wear the VANT teal', () => {
     expect(freshState().accent).toBe('brand')
     expect(accentValue(freshState())).toBe('brand')
     expect(restartedState({ lang: 'de', accent: 'sky' }).accent).toBe('brand')
@@ -52,7 +52,7 @@ describe('a copy saved on this device before 1.4.5', () => {
   afterEach(() => localStorage.clear())
   const boot = async () => (await import('../store/useStore.js')).useStore.getState().S
 
-  it('nothing saved: the brand green', async () => {
+  it('nothing saved: the VANT teal', async () => {
     expect((await boot()).accent).toBe('brand')
   })
   it('saved without an accent (from before accents existed): the old green', async () => {
@@ -88,7 +88,7 @@ describe('a copy that arrives from elsewhere', () => {
     const S = restoredStateFor(freshState(), { workouts: [{ id: 'w1' }], routines: [] })
     expect(S.accent).toBe('lime')
   })
-  it('a server pull of a profile on the old default, a picked one, or the brand green: as it is', () => {
+  it('a server pull of a profile on the old default, a picked one, or the VANT teal: as it is', () => {
     expect(restoredStateFor(freshState(), { accent: 'lime' }).accent).toBe('lime')
     expect(restoredStateFor(freshState(), { accent: 'violet' }).accent).toBe('violet')
     expect(restoredStateFor(freshState(), { accent: 'brand' }).accent).toBe('brand')
@@ -117,14 +117,14 @@ describe('a copy that arrives from elsewhere', () => {
     const OLD = { lime: '#30d158', sky: '#0a84ff' }
     const S = { accent: 'brand' }
     expect(OLD[S.accent] ? S.accent : 'lime').toBe('lime')
-    // and its next save carries the key on untouched, so this app still shows the brand green
+    // and its next save carries the key on untouched, so this app still shows the VANT teal
     expect(accentKey({ ...S, _ts: 2 })).toBe('brand')
   })
 })
 
 describe('a backup imported on this device', () => {
   afterEach(() => { localStorage.clear(); useStore.setState({ S: clone(DEF), user: null, ready: false }) })
-  it('a backup from before 1.4.5 keeps its old green, a fresh one its brand green', () => {
+  it('a backup from before 1.4.5 keeps its old green, a fresh one its VANT teal', () => {
     useStore.setState({ S: freshState(), user: null, ready: true })
     useStore.getState().importBackup({ unit: 'kg', workouts: [{ id: 'w1', d: '2026-09-01', entries: [] }], routines: [] })
     expect(useStore.getState().S.accent).toBe('lime')
@@ -135,7 +135,7 @@ describe('a backup imported on this device', () => {
 
 describe('another account on this device', () => {
   afterEach(() => { localStorage.clear(); useStore.setState({ S: clone(DEF), user: null, ready: false }) })
-  it('starts its new profile on the brand green, and the account’s own copy brings its accent', () => {
+  it('starts its new profile on the VANT teal, and the account’s own copy brings its accent', () => {
     localStorage.setItem('gym_owner', 'user-1')
     useStore.setState({ S: { ...clone(DEF), accent: 'pink', workouts: [{ id: 'w1', d: '2026-09-01', entries: [] }] }, user: { id: 'user-1' } })
     useStore.getState().setUser({ id: 'user-2', name: 'Two' })
@@ -144,15 +144,15 @@ describe('another account on this device', () => {
   })
 })
 
-describe('the brand green everywhere it is drawn', () => {
+describe('the VANT teal everywhere it is drawn', () => {
   it('carries the brand’s near-black, readable well past the 4.5:1 text bar', () => {
-    expect(accentPair('brand')).toEqual({ accent: '#a3e635', ink: '#0c0e12' })
-    expect(contrast('#a3e635', '#0c0e12')).toBeGreaterThan(12)
+    expect(accentPair('brand')).toEqual({ accent: '#1fd1c2', ink: '#0c0e12' })
+    expect(contrast('#1fd1c2', '#0c0e12')).toBeGreaterThan(9)
   })
   it('goes to the watches as it is, with its ink', () => {
-    expect(watchAccent({ accent: 'brand' })).toEqual({ accent: '#a3e635', onAccent: '#0c0e12' })
+    expect(watchAccent({ accent: 'brand' })).toEqual({ accent: '#1fd1c2', onAccent: '#0c0e12' })
     expect(watchAccent({ accent: 'lime' })).toEqual({ accent: '#30d158', onAccent: '#000000' })
-    expect(garminLook(watchAccent({ accent: 'brand' }))).toMatchObject({ accent: '#a3e635', onAccent: '#0c0e12' })
+    expect(garminLook(watchAccent({ accent: 'brand' }))).toMatchObject({ accent: '#1fd1c2', onAccent: '#0c0e12' })
   })
   it('the ink of every preset reads at 3:1 (button text, large) or better on its swatch', () => {
     for (const [k, c] of Object.entries(ACCENTS)) expect(contrast(c, ACCENT_INK[k]), k).toBeGreaterThanOrEqual(3)

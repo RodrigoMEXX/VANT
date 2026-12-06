@@ -56,6 +56,7 @@ function RegisterSheet({ close }) {
     <h3>{t('Create your profile')}</h3>
     {choose}
     <div className="muted small" style={{ marginBottom: 14 }}>{t('Pick a name and a password. You sign in with both.')}</div>
+    {managed && !inviteOnly && <p className="dim small">Introduce el código de tu coach después de crear tu cuenta.</p>}
     <PasswordRegisterForm close={close} inviteOnly={inviteOnly} name={name} setName={setName} code={code} setCode={setCode}
       managed={managed} {...(managed ? { emailValue: email, onEmail: setEmail } : {})} />
   </section>
@@ -73,6 +74,7 @@ function RegisterSheet({ close }) {
         onChange={e => setCode(e.target.value.toUpperCase())} style={{ letterSpacing: '.14em', fontWeight: 600, textAlign: 'center' }} />
       <div className="dim small" style={{ marginTop: 6 }}>{t('This app is invite-only. Enter the code you were given.')}</div>
     </>}
+    {managed && !inviteOnly && <p className="dim small">Introduce el código de tu coach después de crear tu cuenta.</p>}
     <div style={{ height: 12 }} />
     <Button variant="primary" onClick={go}>{t('Create passkey')}</Button>
   </section>

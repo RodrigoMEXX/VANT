@@ -64,8 +64,9 @@ export function accentKey(S) {
  * The value the rest of the app passes around (the rest alert, the native countdown): a preset
  * key, or the user's colour itself as '#rrggbb'.
  */
-export function accentValue(S) {
+export function accentValue(S, managed = false) {
   const k = accentKey(S)
+  if (managed && k === DEFAULT_ACCENT && !S?.edited?.accent) return NEW_ACCENT
   return k === CUSTOM ? cleanHex(S.accentCustom) : k
 }
 

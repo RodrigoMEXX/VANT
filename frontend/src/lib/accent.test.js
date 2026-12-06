@@ -31,6 +31,14 @@ describe('sanitizeAccent', () => {
 })
 
 describe('accentKey / accentValue', () => {
+  it('gives managed accounts the VANT accent while preserving a selected colour', () => {
+    expect(ACCENTS.brand).toBe('#1fd1c2')
+    expect(accentValue({ accent: 'lime' }, true)).toBe('brand')
+    expect(accentValue({ accent: 'lime', edited: { accent: 1 } }, true)).toBe('lime')
+    expect(accentValue({ accent: 'sky' }, true)).toBe('sky')
+    expect(accentValue({ accent: 'lime' })).toBe('lime')
+  })
+
   it('draws a preset, the own colour, or the default', () => {
     expect(accentKey({ accent: 'sky' })).toBe('sky')
     expect(accentKey({})).toBe('lime')

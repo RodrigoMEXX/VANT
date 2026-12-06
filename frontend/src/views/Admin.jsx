@@ -507,7 +507,7 @@ export default function Admin() {
         page on a box that never enabled it is byte-for-byte the page it was before. */}
     <div ref={coachRef} className="adm-coach-anchor"><AdminCoach /></div>
 
-    <InvitesCard invites={invites} reload={loadInvites} inviteOnly={inviteOnly} />
+    {(!managed || inviteOnly) && <InvitesCard invites={invites} reload={loadInvites} inviteOnly={inviteOnly} />}
 
     {/* Sign-in with an identity provider; nothing without OIDC_ISSUER. */}
     <AdminOidc />
