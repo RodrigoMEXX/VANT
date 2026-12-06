@@ -11,6 +11,13 @@ import { applyOps, cleanOps } from '../../../api/trainers/ops.js'
 const m = (id, name, summary = {}, extra = {}) => ({ grantId: 'g' + id, member: { id, name }, summary: { flags: [], ...summary }, ...extra })
 
 describe('sortMembers', () => {
+  it('breaks ties alphabetically for each ordering', () => {
+    const tied = ['Zoe', 'Ana'].map(name => ({ member: { name }, summary: { flags: [], streak: 0, lastWorkout: null } }))
+    for (const order of ['attention', 'last', 'streak', 'name']) {
+      expect(sortMembers(tied, order).map(row => row.member.name)).toEqual(['Ana', 'Zoe'])
+    }
+  })
+
   const list = [
     m('a', 'Anna', { lastWorkout: '2026-11-04', streak: 3 }),
     m('b', 'Ben', { lastWorkout: '2026-10-20', streak: 0, flags: [{ kind: 'inactive', days: 16 }, { kind: 'missed', n: 2 }] }),
