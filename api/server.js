@@ -2448,7 +2448,13 @@ function dataWritable() {
 const NUTRITION = nutritionSourceFrom(process.env);
 const trainerNotify = createNotify({ log: shareLog, sendPush: (uid, p) => sendPush(uid, p), langOf: uid => readStateCached(uid)?.lang || 'en' });
 const trainerRolesOf = uid => {
-  if (MANAGED_ACCESS) return { trainer: managedCoach(uid), lead: false };
+  if (MANAGED_ACCESS) {
+    const trainer = managedCoach(uid);
+    const user = db.users.find(u => u.id === uid);
+    const grant = org.managedGrant(uid);
+    const athlete = !!grant && managedGrantVisible(grant);
+    return { trainer, lead: false, athlete, supervised: !!(TRAINER_SUPERVISION && athlete && !trainer && !isOwner(user)) };
+  }
   const r = org.rolesOf(uid);
   const trainer = r.freeTrainer || r.staff.some(x => x.role === 'trainer' && org.activeGym(x.gymId));
   const lead = r.staff.some(x => x.role === 'lead' && org.activeGym(x.gymId));

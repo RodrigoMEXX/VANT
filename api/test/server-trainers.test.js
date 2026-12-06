@@ -284,6 +284,9 @@ test('managed access gates real routes and consumes a coach code once with conse
   assert.equal(joined.status, 'active');
   assert.equal((await post(winner, '/api/sharing/connect', body)).body.id, joined.id);
   assert.equal((await get(winner, '/api/data')).status, 200);
+  assert.equal((await get(winner, '/api/config')).body.trainers.roles.supervised, true);
+  assert.equal((await get(winner, '/api/data/rev')).body.supervised, true);
+  assert.equal((await get('u_admin', '/api/config')).body.trainers.roles.supervised, false);
   const roster = (await get('u_admin', '/api/trainer')).body;
   assert.equal(roster.requests.length, 0);
   assert.equal(roster.members[0].scopes.photos, 'off');
