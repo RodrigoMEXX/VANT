@@ -147,6 +147,20 @@ describe('no metadata leaves the device', () => {
     await expect(renderAvatar(await openAvatarImage(new Blob([jpeg()]), never), 264, { zoom: 1 }, never)).rejects.toMatchObject({ code: 'too-large' })
   })
 
+  it('accepts Safari canvas JPEG output after removing EXIF without retaining GPS', async () => {
+    const d = fakeDeps()
+    const source = jpegWithGps()
+    d.encodeImage = async (_pic, edge) => ({ blob: new Blob([source], { type: 'image/jpeg' }), mime: 'image/jpeg', width: edge, height: edge })
+    const pic = await openAvatarImage(new Blob([jpeg()]), d)
+    const out = await renderAvatar(pic, 264, { zoom: 1 }, d)
+    const data = new Uint8Array(await out.blob.arrayBuffer())
+    expect(out.media.mime).toBe('image/jpeg')
+    expect(hasImageMetadata(data)).toBe(false)
+    expect(String.fromCharCode(...data)).not.toMatch(/GPS|Exif/)
+    expect(data[0]).toBe(255)
+    expect(data[1]).toBe(216)
+  })
+
   it('refuses what is not a still image before decoding anything', async () => {
     const d = fakeDeps()
     const wav = bytes('RIFF', [0, 0, 0, 0], 'WAVE', 'fmt ', [16, 0, 0, 0], [1, 0], new Uint8Array(40))

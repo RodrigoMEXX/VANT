@@ -164,6 +164,32 @@ export function hasImageMetadata (bytes) {
   return false
 }
 
+// Safari writes an EXIF block even when the image came from a canvas. Keep the
+// JPEG image segments and colour profile while dropping metadata before storage.
+function cleanCanvasJpeg(bytes) {
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new MediaError('unreadable')
+  const parts = [bytes.subarray(0, 2)]
+  let i = 2
+  while (i + 4 <= bytes.length && bytes[i] === 0xff) {
+    const marker = bytes[i + 1]
+    if (marker === 0xda || marker === 0xd9) {
+      parts.push(bytes.subarray(i))
+      const size = parts.reduce((sum, part) => sum + part.length, 0)
+      const clean = new Uint8Array(size)
+      let offset = 0
+      for (const part of parts) { clean.set(part, offset); offset += part.length }
+      return clean
+    }
+    const length = (bytes[i + 2] << 8) | bytes[i + 3]
+    if (length < 2 || i + 2 + length > bytes.length) throw new MediaError('unreadable')
+    const privateSegment = marker === 0xe1 || marker === 0xed || marker === 0xfe
+      || (marker === 0xe2 && ascii(bytes, i + 4, 11) !== 'ICC_PROFILE')
+    if (!privateSegment) parts.push(bytes.subarray(i, i + 2 + length))
+    i += 2 + length
+  }
+  throw new MediaError('unreadable')
+}
+
 /* ---------------------------------------------------------------- picking and encoding */
 
 const defaultDeps = { decodeImage, encodeImage, doc: globalThis.document }
@@ -218,7 +244,8 @@ export async function renderAvatar (pic, view, crop, deps = {}) {
     for (const [edge, q] of [[256, 0.82], [256, 0.7], [256, 0.55], [192, 0.6], [192, 0.45]]) {
       const out = await d.encodeImage(square, edge, q, d)
       if (out.blob.size > AVATAR_MAX_BYTES) continue
-      const bytes = new Uint8Array(await out.blob.arrayBuffer())
+      let bytes = new Uint8Array(await out.blob.arrayBuffer())
+      if (out.mime === 'image/jpeg' && hasImageMetadata(bytes)) bytes = cleanCanvasJpeg(bytes)
       if (hasImageMetadata(bytes)) throw new MediaError('unreadable')
       const hash = await sha256Hex(bytes)
       const media = normalizeMediaRef({ kind: 'image', hash, mime: out.mime, size: bytes.length, width: out.width, height: out.height, at: Date.now() })
