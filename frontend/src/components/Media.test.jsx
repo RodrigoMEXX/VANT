@@ -94,7 +94,7 @@ describe('inline YouTube', () => {
   it('unmounts players when media is switched off and resets when the video changes', () => {
     mount({ notes: url, minimizable: true })
     act(() => host.querySelector('.youtube-video button').click())
-    mocks.S.gifSize = 'off'
+    mocks.S.gifSize = 'off'; mocks.S.gifSizeChosen = true
     mount({ notes: url, minimizable: true })
     expect(host.querySelector('iframe')).toBeNull()
     mocks.S.gifSize = 'full'
@@ -136,7 +136,7 @@ describe('Media gifSize', () => {
   })
 
   it("renders nothing at all in the workout when gifSize is 'off'", () => {
-    mocks.S = { gifSize: 'off' }
+    mocks.S = { gifSize: 'off', gifSizeChosen: true }
     mount({ minimizable: true })
     expect(host.querySelector('.exmedia')).toBeFalsy()
     expect(host.querySelector('img')).toBeFalsy()
@@ -144,7 +144,7 @@ describe('Media gifSize', () => {
   })
 
   it("'off' only applies to the workout — the detail sheet (not minimizable) still shows media", () => {
-    mocks.S = { gifSize: 'off' }
+    mocks.S = { gifSize: 'off', gifSizeChosen: true }
     mount({})
     expect(host.querySelector('.exmedia img')).toBeTruthy()
   })
@@ -322,10 +322,10 @@ describe('Media — a custom exercise', () => {
 
   it("follows gifSize in the workout: nothing when 'off', the mini box when 'mini'", async () => {
     await holding(MAIN, POSTER)
-    mocks.S = { gifSize: 'off' }
+    mocks.S = { gifSize: 'off', gifSizeChosen: true }
     await mountCustom(custom({ media: image, url: 'https://youtu.be/x' }), { minimizable: true })
     expect(host.innerHTML).toBe('')
-    mocks.S = { gifSize: 'mini' }
+    mocks.S = { gifSize: 'mini', gifSizeChosen: true }
     await mountCustom(custom({ media: image, url: 'https://youtu.be/x' }), { minimizable: true })
     expect(host.querySelector('.exmedia.mini')).toBeTruthy()
     expect(host.querySelector('.exlink-card')).toBeNull()   // the card waits for the full size

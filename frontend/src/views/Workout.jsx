@@ -1,4 +1,5 @@
 import { isAssignedActive, supervisedOf } from '../lib/supervised.js'
+import { workoutMediaSize } from '../lib/workout-media-size.js'
 import { approvedAlternatives, exerciseResolved, isSupervisedWorkout, updateSkipNote } from '../lib/supervised-workout.js'
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import SwipeCards from '../components/SwipeCards.jsx'
@@ -330,7 +331,8 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   const ex = exOr(entry.id)
   // The compact layout gets the small still too (Discord 11-02), unless animations are off: a
   // glance at which machine it is, with How to do it a tap away.
-  const thumb = (dense ? S.gifSize !== 'off' : S.gifSize === 'mini') && hasWorkoutMedia(ex)
+  const gifSize = workoutMediaSize(S)
+  const thumb = (dense ? gifSize !== 'off' : gifSize === 'mini') && hasWorkoutMedia(ex)
   const completionOnly = isCompletionOnly(entry.target)
   const mode = modeOf({ ...(entry.target || {}), id: entry.id })
   const cardio = mode === 'cardio'
@@ -1024,7 +1026,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
         first set is on screen without scrolling; a tap brings the full animation back. */}
     {!dense && !thumb && <Media ex={ex} notes={entry.target?.notes} key={entry.id} compact={compact} minimizable sayAs={exSay} />}
     <div className="row between exhd" style={{ marginBottom: 8 }}>
-      {thumb && <WorkoutThumb ex={ex} dense={dense} sayAs={exSay} onExpand={dense ? () => exerciseDetailSheet(ex) : () => update(s => { s.gifSize = 'full' })} />}
+      {thumb && <WorkoutThumb ex={ex} dense={dense} sayAs={exSay} onExpand={dense ? () => exerciseDetailSheet(ex) : () => update(s => { s.gifSize = 'full'; s.gifSizeChosen = true })} />}
       <div style={{ flex: 1, minWidth: 0, fontSize: (compact || dense) ? 'var(--fs-body)' : 'var(--fs-title3)', fontWeight: 600, letterSpacing: '-.02em', lineHeight: 1.2 }} className={exerciseNameClass(ex)}>{exerciseNameFor(ex)}</div>
       <div className="row" style={{ gap: 2, flex: 'none' }}>
         {!completionOnly && entry.note && <button className="iconbtn" aria-label={inEx(t('Note'))} title={t('Note')} style={{ color: 'var(--acc-ink)' }}

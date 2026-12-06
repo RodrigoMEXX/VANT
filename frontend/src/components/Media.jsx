@@ -12,6 +12,7 @@ import { useAnimSources } from './Animations.jsx'
 import { OwnMediaFlip } from './OwnExerciseMedia.jsx'
 import { exMediaOf } from '../lib/ex-media.js'
 import { trainerExerciseDemo } from '../lib/trainer-exercise-demo.js'
+import { workoutMediaSize } from '../lib/workout-media-size.js'
 
 // Your own photo or video on this built-in exercise (lib/ex-media.js), or null. The raw entry is
 // selected, then read, so the store hands back the same value until it changes.
@@ -26,7 +27,7 @@ function useOwnMedia(ex) {
 // name files of the shipped dataset (a stray img/gif on a custom exercise, written by a fork, is
 // ignored). The split is by component, not by branch, so each side keeps its own hooks in order.
 export default function Media(p) {
-  const size = useStore(s => s.S.gifSize)
+  const size = useStore(s => workoutMediaSize(s.S))
   const custom = isCustomEx(p.ex)
   const demo = custom ? trainerExerciseDemo(p.ex) : null
   const own = useOwnMedia(p.ex)
@@ -58,7 +59,7 @@ function BuiltinMedia({ ex, id, compact, minimizable, sayAs }) {
   // on a white block. Now the still stands in for the animation, a neutral tile stands in for
   // both, and a tap tries again — no text, so nothing new to translate.
   const [failed, setFailed] = useState(null)
-  const gifSize = useStore(s => s.S.gifSize)
+  const gifSize = useStore(s => workoutMediaSize(s.S))
   const body = useStore(s => figureOf(s.S))
   const update = useStore(s => s.update)
   // In the store apps the animation may come from a downloaded pack at the chosen quality
@@ -76,7 +77,7 @@ function BuiltinMedia({ ex, id, compact, minimizable, sayAs }) {
   if (!ex.gif) return null
   if (minimizable && gifSize === 'off') return null
   const mini = minimizable && gifSize === 'mini'
-  const toggleSize = e => { e.stopPropagation(); update(s => { s.gifSize = mini ? 'full' : 'mini' }) }
+  const toggleSize = e => { e.stopPropagation(); update(s => { s.gifSize = mini ? 'full' : 'mini'; s.gifSizeChosen = true }) }
   const showGif = playing && failed == null && !anim.still
   const onError = () => {
     if (showGif && at < anim.sources.length - 1) { setTried({ key: sourcesKey, i: at + 1 }); return }

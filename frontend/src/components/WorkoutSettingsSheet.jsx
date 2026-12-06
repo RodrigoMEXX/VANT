@@ -1,4 +1,5 @@
 import { useStore } from '../store/useStore.js'
+import { workoutMediaSize } from '../lib/workout-media-size.js'
 import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { effortOf } from '../lib/history.js'
@@ -24,7 +25,7 @@ export function WorkoutSettings({ close }) {
   const iPhone = appleTouchDevice()
   const wakeOK = wakeLockSupported()
   const layout = ['list', 'compact'].includes(S.active?.workoutView || S.workoutView) ? (S.active?.workoutView || S.workoutView) : 'cards'
-  const gif = S.gifSize === 'mini' || S.gifSize === 'off' ? S.gifSize : 'full'
+  const gif = workoutMediaSize(S)
   const allSettings = () => closeThenNav(close, '/settings/workout')
   return <div className="ws-sheet">
     <div className="row between" style={{ marginBottom: 2 }}>
@@ -73,7 +74,7 @@ export function WorkoutSettings({ close }) {
       <Row icon="image" iconTint="var(--teal)" title={t('Exercise animations')}>
         <Segmented className="seg-inline"
           options={[{ value: 'full', label: t('Full') }, { value: 'mini', label: t('Small') }, { value: 'off', label: t('Hidden') }]}
-          value={gif} onChange={v => update(s => { s.gifSize = v })} />
+          value={gif} onChange={v => update(s => { s.gifSize = v; s.gifSizeChosen = true })} />
       </Row>
     </Section>
     <Section>

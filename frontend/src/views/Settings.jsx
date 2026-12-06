@@ -1,4 +1,5 @@
 import { supervisedOf } from '../lib/supervised.js'
+import { workoutMediaSize } from '../lib/workout-media-size.js'
 import { showsDashboard } from '../lib/trainer-api.js'
 import { recordHintsOn } from '../lib/set-records.js'
 import { setRecoveryHint } from '../lib/recovery-hint.js'
@@ -751,8 +752,8 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         <Row icon="image" iconTint="var(--teal)" title={t('Exercise animations')}>
           <Segmented className="seg-inline"
             options={[{ value: 'full', label: t('Full') }, { value: 'mini', label: t('Small') }, { value: 'off', label: t('Hidden') }]}
-            value={S.gifSize === 'mini' || S.gifSize === 'off' ? S.gifSize : 'full'}
-            onChange={v => update(s => { s.gifSize = v })} />
+            value={workoutMediaSize(S)}
+            onChange={v => update(s => { s.gifSize = v; s.gifSizeChosen = true })} />
         </Row>
         {/* Store apps: how sharp the animations are, from packs this device downloads. Per device,
             never synced: the profile is not touched (components/Animations.jsx). */}

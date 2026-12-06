@@ -18,6 +18,7 @@
 // YouTube links mount a player only after a tap. Other links open without an opener or referrer.
 // No link fetches a thumbnail or favicon in advance.
 import { useEffect, useRef, useState } from 'react'
+import { workoutMediaSize } from '../lib/workout-media-size.js'
 import { useStore } from '../store/useStore.js'
 import { t, exerciseNameFor } from '../lib/i18n.js'
 import { nameIn } from '../lib/a11y-name.js'
@@ -138,7 +139,7 @@ export function LinkCard({ url, compact, mini }) {
 /* ------------------------------------------------------------------ the big picture ------- */
 
 export default function CustomMedia({ ex, id, compact, minimizable, sayAs }) {
-  const gifSize = useStore(s => s.S.gifSize)
+  const gifSize = useStore(s => workoutMediaSize(s.S))
   const update = useStore(s => s.update)
   // The workout's list layout, from the store: only the workout card is minimizable.
   const listLayout = useStore(s => !!minimizable && ((s.S.active?.workoutView || s.S.workoutView) === 'list'))
@@ -147,7 +148,7 @@ export default function CustomMedia({ ex, id, compact, minimizable, sayAs }) {
   if (!m && !link) return null
   if (minimizable && gifSize === 'off') return null
   const mini = !!minimizable && gifSize === 'mini'
-  const toggleSize = e => { e.stopPropagation(); update(s => { s.gifSize = mini ? 'full' : 'mini' }) }
+  const toggleSize = e => { e.stopPropagation(); update(s => { s.gifSize = mini ? 'full' : 'mini'; s.gifSizeChosen = true }) }
   const toggle = minimizable
     // named like the catalogue's (Media.jsx): "My Curl: Minimize", one per exercise in a list (P4)
     ? <button className="giftoggle" aria-label={nameIn(sayAs || exerciseNameText(ex), mini ? t('Expand') : t('Minimize'))} onClick={toggleSize}><Icon name={mini ? 'expand' : 'minimize'} />{mini ? t('Expand') : t('Minimize')}</button>

@@ -3950,7 +3950,7 @@ describe('the workout screen chrome (v1.3.11)', () => {
   })
 
   it('shows a thumbnail instead of the animation when animations are Small, and a tap brings it back', async () => {
-    await mount([exercise('plain-bench', [false])], 0, { gifSize: 'mini' })
+    await mount([exercise('plain-bench', [false])], 0, { gifSize: 'mini', gifSizeChosen: true })
     const thumb = container.querySelector('.wthumb')
     expect(thumb).toBeTruthy()
     await click(thumb)
@@ -3962,6 +3962,12 @@ describe('the workout screen chrome (v1.3.11)', () => {
     expect(container.querySelector('.wthumb')).toBeNull()
   })
 
+  it('shows full media for an older account that inherited the small default', async () => {
+    await mount([exercise('plain-bench', [false])], 0, { gifSize: 'mini' })
+    expect(container.querySelector('.wthumb')).toBeNull()
+    expect(mocks.S.gifSize).toBe('mini')
+  })
+
   // Discord 11-02: the compact layout showed no picture at all. Now a small still, unless off.
   it('keeps a small still in the compact layout, and none with animations off', async () => {
     await mount([exercise('plain-bench', [false])], 0, { gifSize: 'full', active: { workoutView: 'compact' } })
@@ -3969,7 +3975,7 @@ describe('the workout screen chrome (v1.3.11)', () => {
     await click(container.querySelector('.wthumb'))
     expect(mocks.S.gifSize).toBe('full')
     await unmount()
-    await mount([exercise('plain-bench', [false])], 0, { gifSize: 'off', active: { workoutView: 'compact' } })
+    await mount([exercise('plain-bench', [false])], 0, { gifSize: 'off', gifSizeChosen: true, active: { workoutView: 'compact' } })
     expect(container.querySelector('.wthumb')).toBeNull()
   })
 })
