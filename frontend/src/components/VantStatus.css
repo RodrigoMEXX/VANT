@@ -1,0 +1,25 @@
+/* All styles are scoped to the VANT STATUS component. */
+.vs-card,.vs-card * { box-sizing:border-box; }
+.vs-card { --vs-bg:#101214; --vs-track:#292e33; --vs-fg:#FFFFFF; --vs-muted:#b7bdc3; background:var(--vs-bg); color:var(--vs-fg); border-radius:20px; padding:16px 16px 18px; width:100%; font-family:inherit; -webkit-font-smoothing:antialiased; }
+.vs-card .vs-header { display:flex; justify-content:space-between; align-items:center; width:100%; text-align:left; min-height:24px; margin:0 0 14px; padding:0; color:#c5c9ce; }
+.vs-card button { appearance:none; -webkit-appearance:none; background:none; border:0; margin:0; color:inherit; font:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.vs-card button:focus-visible { outline:2px solid #4DA3FF; outline-offset:3px; border-radius:8px; }
+.vs-card .vs-title { font-size:12px; font-weight:600; letter-spacing:.075em; }
+.vs-card .vs-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; align-items:start; }
+.vs-card .vs-metric { min-width:0; width:100%; padding:0; display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; }
+.vs-card .vs-ring { display:grid; place-items:center; position:relative; width:100%; max-width:116px; aspect-ratio:1; container-type:inline-size; }
+.vs-card .vs-ring svg { width:100%; height:100%; display:block; grid-area:1/1; }
+.vs-card .vs-track { stroke:var(--vs-track); }
+.vs-card .vs-value { grid-area:1/1; color:var(--vs-fg); font-size:clamp(17px,27cqi,31px); letter-spacing:-.045em; font-weight:650; line-height:1; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.vs-card .vs-value--compact { font-size:clamp(12px,19cqi,22px); }
+.vs-card .vs-label { color:var(--vs-muted); font-size:clamp(9px,2.65vw,11px); font-weight:650; letter-spacing:.055em; line-height:1.25; text-transform:uppercase; overflow-wrap:anywhere; }
+.vs-card .vs-note { color:#a4abb3; font-size:10px; line-height:1.2; }
+@media(prefers-reduced-motion:no-preference){ .vs-card .vs-arc { animation:vs-ring-in .65s cubic-bezier(.2,.75,.3,1) both; } @keyframes vs-ring-in { from { stroke-dasharray:0 100; } } }
+@media(max-width:340px){ .vs-card { padding:13px 10px 15px; } .vs-card .vs-grid { gap:4px; } .vs-card .vs-label { letter-spacing:.015em; } }
+
+.vs-card .vs-note[hidden] { display:none; }
+@media(prefers-reduced-motion:no-preference){ .vs-card .vs-arc--updated { animation:none; transition:stroke .35s ease, stroke-dasharray .45s ease, opacity .2s ease; } }
+
+:root[data-theme="light"] .vs-card { --vs-bg:var(--surface); --vs-track:var(--surface-2); --vs-fg:var(--label); --vs-muted:var(--label-2); }
+:root[data-theme="light"] .vs-card :is(.vs-header,.vs-note) { color:var(--vs-muted); }
+.vs-demand-context { margin:0; text-align:center; }

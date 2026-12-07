@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { openConnection, openHealthHistory, usePendingHealthGuide, useHealthSync, useHealthSyncEnabled } from './HealthSync.jsx'
@@ -5,13 +6,14 @@ import { canStartSupervisedWorkout } from '../lib/supervised.js'
 import Icon from './Icon.jsx'
 import { formOf, isRough } from '../lib/daily-form.js'
 import { assignedToday } from '../lib/assigned-today.js'
-import { fmtSec, modeOf, workoutDuration } from '../lib/history.js'
+import { modeOf, workoutDuration } from '../lib/history.js'
 import { dayOffset } from '../lib/use-healthsync-workouts.js'
 import { fmtDate, fmtDur, fmtNum, todayISO } from '../lib/format.js'
 import { t, tn } from '../lib/i18n.js'
 import { startFlow, workoutDetailSheet } from '../sheets.jsx'
 import { Button } from './ui.jsx'
 import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
+import VantStatus from './VantStatus.jsx'
 import './AssignedToday.css'
 
 const status = {
@@ -72,7 +74,7 @@ function SleepHistory({ daily, today, canImport }) {
 function Recovery({ state, today }) {
   const enabled = useHealthSyncEnabled()
   const pending = usePendingHealthGuide()
-  const health = useHealthSync(enabled, 7)
+  const health = useHealthSync(enabled, 7, 1, today)
   const daily = health?.data?.daily || []
   const sleep = daily.findLast(row => Number.isFinite(row.sleep))
   const hrv = daily.findLast(row => Number.isFinite(row.hrv))
@@ -81,13 +83,23 @@ function Recovery({ state, today }) {
     .map(workoutDuration).filter(ms => ms > 0)
   const trainingMs = logged.reduce((sum, ms) => sum + ms, 0)
   const missing = enabled && !health ? t('Loading…') : t('No data available')
+  const sleepStatus = enabled && !health ? 'loading' : health?.error ? 'error' : 'missing'
+  // HealthSync supplies sleep duration, and the check-in supplies a qualitative
+  // assessment. Neither supplies a percentage score. Keep their readings below.
+  const metrics = {
+    sleep: { status: sleepStatus },
+    readiness: { status: 'missing' },
+    // Preserve the existing seven-day duration calculation. It has no defined maximum.
+    demand: logged.length ? { value: trainingMs / 60000, unit: 'min' } : { status: 'missing' },
+  }
   const values = [
     ['sleep', 'moon', 'Sleep', sleep ? fmtDur(sleep.sleep * 1000) : '—', sleep ? fmtDate(sleep.d) : missing],
     ['hrv', 'heart', 'HRV (SDNN)', hrv ? fmtNum(hrv.hrv) + ' ms' : '—', hrv ? fmtDate(hrv.d) : missing],
-    ['load', 'bolt', 'Load', trainingMs >= 60000 ? fmtDur(trainingMs) : trainingMs > 0 ? fmtSec(Math.ceil(trainingMs / 1000)) : '—', t('Time logged in VANT · 7 days')],
   ]
-  return <section className="card assigned-today-recovery">
-    <h2>{t('Readiness')}</h2>
+  return <>
+    <VantStatus metrics={metrics} />
+    {logged.length > 0 && <p className="vs-demand-context small muted">{t('Time logged in VANT · 7 days')}</p>}
+    <section className="card assigned-today-recovery">
     <div className="assigned-readiness-summary">
       <h3>{t('Daily assessment')}</h3>
       <p role="status">{readinessSummary(state, today, health, enabled)}</p>
@@ -98,7 +110,8 @@ function Recovery({ state, today }) {
     <dl>{values.map(([key, icon, label, value, note]) => <div key={key} className={'assigned-metric assigned-metric-' + key}>
       <dt><Icon name={icon} />{t(label)}</dt><dd>{value}<small>{note}</small></dd>
     </div>)}</dl>
-  </section>
+    </section>
+  </>
 }
 
 export default function AssignedToday() {
@@ -106,7 +119,18 @@ export default function AssignedToday() {
   const S = useStore(s => s.S)
   const ready = useStore(s => s.ready)
   const sync = useStore(s => s.sync)
-  const today = todayISO()
+  const [today, setToday] = useState(todayISO)
+  useEffect(() => {
+    const refresh = () => setToday(todayISO())
+    const midnight = new Date()
+    midnight.setHours(24, 0, 0, 0)
+    const timer = window.setTimeout(refresh, midnight.getTime() - Date.now())
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [today])
   const view = assignedToday(S, today, { ready, sync })
   const routine = view.next?.routines[0]
   const record = view.active || view.result
