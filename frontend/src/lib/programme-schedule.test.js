@@ -59,3 +59,9 @@ describe('flexible programme week schedules', () => {
     expect(s).toEqual(after)
   })
 })
+
+it('shows shifted sessions on the correct calendar days across programme weeks', () => {
+  const S = { weekStart: 1, week: {}, programme: { id: 'p', startMode: 'exact', startDayOffset: 0, startsOn: '2026-11-26', startedOn: '2026-11-26' }, programmes: { p: { id: 'p', weeks: [{ days: { 1: ['am', 'pm'], 0: ['sun'] } }, { days: { 1: ['next'] } }] } } }
+  expect(programmeScheduleFor(S, '2026-11-26')).toEqual({ 4: ['am', 'pm'] })
+  expect(programmeScheduleFor(S, '2026-11-30')).toEqual({ 3: ['sun'], 4: ['next'] })
+})

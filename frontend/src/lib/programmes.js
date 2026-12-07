@@ -205,9 +205,9 @@ export function programmeStatus(S, today = todayISO()) {
   if (isISO(run.startsOn) && today < run.startsOn) {
     return { programme: p, run, week: run.initialWeek || 1, weeks: p.weeks.length, pending: true, done: false, current: null }
   }
-  const ws = wsOf(S)
+  const ws = run.startMode === 'calendar' ? MONDAY : wsOf(S)
   const at = isISO(run.pausedOn) && run.pausedOn < today ? run.pausedOn : today
-  const week = Math.max(1, weeksBetween(run.startedOn, at, ws) + 1)
+  const week = Math.max(1, run.startMode === 'exact' ? Math.floor((daysBetween(run.startedOn, at) + (run.startDayOffset || 0)) / 7) + 1 : weeksBetween(run.startedOn, at, ws) + 1)
   const weeks = p.weeks.length
   const done = week > weeks
   return {
@@ -269,6 +269,22 @@ export function startProgramme(s, id, today = todayISO(), now = Date.now(), { cy
 export function programmeScheduleFor(S, iso = todayISO()) {
   const status = programmeStatus(S, iso)
   if (!status || status.pending) return cleanDays(S?.week)
+  if (status.run.startMode === 'exact' || status.run.startMode === 'calendar') {
+    const date = new Date(iso + 'T12:00:00')
+    const first = addDays(iso, -((date.getDay() - wsOf(S) + 7) % 7))
+    const schedule = {}
+    for (let day = 0; day < 7; day++) {
+      const current = addDays(first, day)
+      const elapsed = daysBetween(status.run.startedOn, current) + (status.run.startDayOffset || 0)
+      if (current < status.run.startsOn || elapsed < 0) continue
+      const weekIndex = status.run.startMode === 'exact' ? Math.floor(elapsed / 7) : weeksBetween(status.run.startedOn, current, MONDAY)
+      const week = status.programme.weeks[weekIndex]
+      const plannedDay = status.run.startMode === 'exact' ? (1 + elapsed % 7) % 7 : new Date(current + 'T12:00:00').getDay()
+      const ids = week?.days?.[plannedDay]
+      if (ids?.length) schedule[new Date(current + 'T12:00:00').getDay()] = [...ids]
+    }
+    return schedule
+  }
   const week = status.programme.weeks[Math.max(0, status.week - 1)]
   return clone(isMap(week?.days) ? week.days : status.programme.days || {})
 }

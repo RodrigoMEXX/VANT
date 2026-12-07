@@ -21,8 +21,9 @@ const resultText = result => ({
 }[result.outcome])
 
 export default function AssignProgramSheet({ program, members = [], close = () => {}, done }) {
-  const eligible = members.filter(member => assignOutcome(member.levels) !== 'skipped').map(member => member.member.id)
-  const [selected, setSelected] = useState(() => new Set(members.length === 1 ? eligible : []))
+  const [selected, setSelected] = useState(() => new Set())
+  const [memberSearch, setMemberSearch] = useState('')
+  const [chooseStart, setChooseStart] = useState(false)
   const [startDate, setStartDate] = useState(todayISO())
   const [initialWeek, setInitialWeek] = useState(1)
   const [message, setMessage] = useState('')
@@ -35,7 +36,7 @@ export default function AssignProgramSheet({ program, members = [], close = () =
     if (next.has(id)) next.delete(id); else next.add(id)
     return next
   })
-  const submit = async () => {
+  const submit = async (chosenDate = startDate, startMode) => {
     setBusy(true); setError('')
     try {
       await syncPublishedProgram()
@@ -43,8 +44,9 @@ export default function AssignProgramSheet({ program, members = [], close = () =
         memberIds: members.map(member => member.member.id).filter(id => selected.has(id)),
         programId: program.id,
         version: program.version,
-        startDate,
+        startDate: chosenDate,
         initialWeek,
+        ...(startMode ? { startMode } : {}),
         ...(message.trim() ? { message: message.trim() } : {}),
       })
       setResult(response)
@@ -53,6 +55,15 @@ export default function AssignProgramSheet({ program, members = [], close = () =
       setError(trainerError(cause))
     } finally { setBusy(false) }
   }
+
+  const startDay = new Date(`${startDate}T12:00:00Z`)
+  const offset = (startDay.getUTCDay() + 6) % 7
+  const monday = new Date(startDay)
+  monday.setUTCDate(monday.getUTCDate() - offset)
+  const alignedDate = Number.isFinite(+monday) ? monday.toISOString().slice(0, 10) : ''
+  const beginAssignment = () => offset ? setChooseStart(true) : submit(startDate, 'calendar')
+  const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const visibleMembers = members.filter(item => normalize(item.member.name || '').includes(normalize(memberSearch.trim())))
 
   if (result) return (
     <section className="tr-assign-program" aria-live="polite">
@@ -76,8 +87,9 @@ export default function AssignProgramSheet({ program, members = [], close = () =
         </select></label>
         <label className="wide">Mensaje opcional<textarea name="message" rows="2" maxLength="300" value={message} onInput={event => setMessage(event.currentTarget.value)} /></label>
       </div>
+      <label>Buscar atleta por nombre<input name="memberSearch" type="search" value={memberSearch} onInput={event => setMemberSearch(event.currentTarget.value)} /></label>
       <div className="tr-assignment-members">
-        {members.map(item => {
+        {visibleMembers.map(item => {
           const outcome = assignOutcome(item.levels)
           const disabled = outcome === 'skipped'
           return <label key={item.member.id} data-member-id={item.member.id} className={disabled ? 'disabled' : ''}>
@@ -86,10 +98,16 @@ export default function AssignProgramSheet({ program, members = [], close = () =
           </label>
         })}
       </div>
+      {chooseStart && <div role="dialog" aria-label="Elegir inicio del programa" className="tr-circuit-detail">
+        <p>¿Deseas cuadrar el lunes del plan con el lunes de esta semana ({alignedDate})?</p>
+        <button type="button" data-start-choice="align" disabled={busy} onClick={() => { setChooseStart(false); void submit(alignedDate, 'calendar') }}>Sí, empezar el lunes {alignedDate}</button>
+        <button type="button" data-start-choice="exact" disabled={busy} onClick={() => { setChooseStart(false); void submit(startDate, 'exact') }}>No, iniciar la primera sesión el {startDate}</button>
+        <button type="button" disabled={busy} onClick={() => setChooseStart(false)}>Volver</button>
+      </div>}
       {error && <p className="tr-assignment-error" role="alert">{error}</p>}
       <div className="tr-dialog-actions">
         <button type="button" onClick={close} disabled={busy}>Cancelar</button>
-        <button type="button" className="primary" data-action="assign-program" disabled={busy || !selected.size || !startDate} onClick={submit}>
+        <button type="button" className="primary" data-action="assign-program" disabled={busy || chooseStart || !selected.size || !startDate} onClick={beginAssignment}>
           {busy ? 'Asignando…' : `Asignar a ${selected.size}`}
         </button>
       </div>

@@ -31,7 +31,8 @@ function asUnit(routines, from, to) {
 }
 
 function weekNumber(S, date) {
-  const start = S.weekStart === 0 ? 0 : 1;
+  if (S.programme.startMode === 'exact') return 1 + Math.floor(((Date.parse(date) - Date.parse(S.programme.startedOn)) / 86400000 + (S.programme.startDayOffset || 0)) / 7);
+  const start = S.programme.startMode === 'calendar' ? 1 : S.weekStart === 0 ? 0 : 1;
   const monday = iso => {
     const day = new Date(iso + 'T12:00:00Z');
     return +day - ((day.getUTCDay() - start + 7) % 7) * 86400000;
@@ -46,17 +47,19 @@ export function assignedDay(S, iso) {
   const run = S?.programme;
   const program = S?.programmes?.[run?.id];
   const start = run?.startsOn || run?.startedOn;
-  const weekStart = S?.weekStart === 0 ? 0 : 1;
+  const weekStart = run?.startMode === 'calendar' ? 1 : S?.weekStart === 0 ? 0 : 1;
   const startDate = validDate(start) ? new Date(`${start}T12:00:00Z`) : null;
   if (startDate) startDate.setUTCDate(startDate.getUTCDate() - ((startDate.getUTCDay() - weekStart + 7) % 7));
-  const firstDay = startDate?.toISOString().slice(0, 10);
+  const firstDay = run?.startMode === 'exact' ? start : startDate?.toISOString().slice(0, 10);
   if (!validDate(iso) || !validDate(run?.startedOn) || program?.src?.kind !== 'trainer-program' ||
     !firstDay || iso < firstDay || (run.pausedOn && iso >= run.pausedOn)) return null;
   const number = weekNumber(S, iso), week = program.weeks?.[number - 1];
   if (!week) return null;
   const valid = new Set(list(S.routines).filter(r => r?.origin?.kind === 'trainer-program' &&
     r.origin.trainerId === program.src.trainerId && r.origin.programId === program.src.programId && r.origin.weekId === week.id).map(r => r.id));
-  const base = week.days?.[new Date(iso).getUTCDay()];
+  const elapsed = Math.round((Date.parse(iso) - Date.parse(run.startedOn)) / 86400000) + (run.startMode === 'exact' ? (run.startDayOffset || 0) : 0);
+  const weekday = run.startMode === 'exact' ? (1 + ((elapsed % 7) + 7) % 7) % 7 : new Date(iso).getUTCDay();
+  const base = week.days?.[weekday];
   const ids = S.supervisedSchedule?.[iso] ?? base ?? [];
   return { ids: [].concat(ids).filter(id => valid.has(id)), number, program };
 }
@@ -64,8 +67,20 @@ export function assignedDay(S, iso) {
 // Reconcile old clients' native week server-side. A client cannot select the applied week.
 function currentPlan(S, now) {
   const iso = memberISODate(S, now), day = assignedDay(S, iso);
-  if (!day || S.programme.appliedWeek === day.number) return S;
-  const days = day.program.weeks[day.number - 1].days || {};
+  if (!day) return S;
+  if (!S.programme.startMode && S.programme.appliedWeek === day.number) return S;
+  let days = day.program.weeks[day.number - 1].days || {};
+  if (['exact', 'calendar'].includes(S.programme.startMode)) {
+    const date = new Date(`${iso}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() - (S.weekStart === 0 ? 0 : 1) + 7) % 7));
+    days = {};
+    for (let i = 0; i < 7; i++) {
+      const when = new Date(+date + i * 86400000);
+      const ids = assignedDay(S, when.toISOString().slice(0, 10))?.ids;
+      if (ids?.length) days[when.getUTCDay()] = ids;
+    }
+  }
+  if (S.programme.appliedWeek === day.number && isDeepStrictEqual(S.week || {}, days)) return S;
   return { ...S, programme: { ...S.programme, appliedWeek: day.number }, week: days, scheduleMode: 'week', rotation: null, queue: null };
 }
 

@@ -45,7 +45,7 @@ export async function syncPublishedProgram() {
 
 const assignmentRef = raw => {
   if (!isObject(raw) || !String(raw.id || '').trim() || !String(raw.programId || '').trim()) return null
-  const fields = ['id', 'programId', 'version', 'memberId', 'assignedAt', 'status', 'startDate', 'initialWeek', 'outcome']
+  const fields = ['id', 'programId', 'version', 'memberId', 'assignedAt', 'status', 'startDate', 'initialWeek', 'startMode', 'startDayOffset', 'outcome']
   return Object.fromEntries(fields.filter(key => raw[key] != null).map(key => [key, raw[key]]))
 }
 

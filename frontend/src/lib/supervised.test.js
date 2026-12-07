@@ -99,3 +99,35 @@ describe('supervised athlete session access', () => {
     expect(completedAssignedWorkout(S, ['run'], monday, monday)).toBeNull()
   })
 })
+
+it('shifts the whole coach week when the athlete starts on Thursday', () => {
+  const S = state()
+  S.programme = { ...S.programme, startsOn: '2026-11-26', startedOn: '2026-11-26', startMode: 'exact' }
+  S.programmes['native-program'].weeks = [
+    { days: { 1: ['lift', 'run'], 2: ['run'], 0: ['lift'] } },
+    { days: { 1: ['run'] } },
+  ]
+  expect(planned(S, '2026-11-25')).toEqual([])
+  expect(planned(S, '2026-11-26')).toEqual([['lift'], ['run']])
+  expect(planned(S, '2026-11-27')).toEqual([['run']])
+  expect(planned(S, '2026-12-02')).toEqual([['lift']])
+  expect(planned(S, '2026-12-03')).toEqual([['run']])
+})
+
+it('starts with the first session when the plan has a rest day on Monday', () => {
+  const S = state()
+  S.programme = { ...S.programme, startsOn: '2026-11-26', startedOn: '2026-11-26', startMode: 'exact', startDayOffset: 1 }
+  S.programmes['native-program'].weeks = [{ days: { 2: ['lift'], 3: ['run'] } }, { days: { 1: ['run'] } }]
+  expect(planned(S, '2026-11-26')).toEqual([['lift']])
+  expect(planned(S, '2026-11-27')).toEqual([['run']])
+  expect(planned(S, '2026-12-02')).toEqual([['run']])
+})
+
+it('aligns coach weeks to Monday even if the athlete starts their calendar on Sunday', () => {
+  const S = state()
+  S.weekStart = 0
+  S.programme = { ...S.programme, startMode: 'calendar' }
+  S.programmes['native-program'].weeks = [{ days: { 0: ['lift'] } }, { days: { 1: ['run'] } }]
+  expect(planned(S, '2026-11-29')).toEqual([['lift']])
+  expect(planned(S, '2026-11-30')).toEqual([['run']])
+})

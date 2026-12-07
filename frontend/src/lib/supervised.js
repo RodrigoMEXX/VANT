@@ -8,15 +8,15 @@ const workoutIds = workout => Array.isArray(workout?.routineIds) ? workout.routi
 export function assignedProgramme(S, iso = todayISO()) {
   const start = S?.programme?.startsOn || S?.programme?.startedOn
   const startDate = new Date(start + 'T12:00:00')
-  if (Number.isFinite(+startDate)) startDate.setDate(startDate.getDate() - weekDayOffset(startDate.getDay(), weekStartOf(S)))
-  const firstDay = Number.isFinite(+startDate) ? isoOf(startDate) : start
+  if (Number.isFinite(+startDate)) startDate.setDate(startDate.getDate() - weekDayOffset(startDate.getDay(), S?.programme?.startMode === 'calendar' ? 1 : weekStartOf(S)))
+  const firstDay = S?.programme?.startMode === 'exact' ? start : Number.isFinite(+startDate) ? isoOf(startDate) : start
   const status = programmeStatus(S, iso < start && iso >= firstDay ? start : iso)
   return coachSource(status?.programme?.src) ? status : null
 }
 
 export function assignedSessionsOn(S, iso = todayISO()) {
   const assigned = assignedProgramme(S, iso)
-  const weekday = new Date(iso + 'T12:00:00').getDay()
+  const weekday = S?.programme?.startMode === 'exact' ? (1 + (Math.round((Date.parse(iso) - Date.parse(S.programme.startedOn)) / 86400000) + (S.programme.startDayOffset || 0)) % 7 + 7) % 7 : new Date(iso + 'T12:00:00').getDay()
   if (!assigned) {
     const override = S.dayPlan?.[iso]
     const legacyIds = [].concat(override ?? S.week?.[weekday] ?? []).filter(id => id !== 'rest')

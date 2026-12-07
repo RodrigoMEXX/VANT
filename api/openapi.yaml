@@ -5609,6 +5609,7 @@ paths:
                 version: { type: integer, minimum: 1 }
                 startDate: { type: string, format: date }
                 initialWeek: { type: integer, minimum: 1, maximum: 16, default: 1 }
+                startMode: { type: string, enum: [calendar, exact], description: 'Align to Monday or begin with the first planned session on the chosen date.' }
                 message: { type: string, maxLength: 300 }
       responses:
         '200':

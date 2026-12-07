@@ -124,3 +124,16 @@ test('programme assignment validates 1–50 unique members, published version, a
   assert.deepEqual(limited.body.results, [{ memberId: 'apply', name: 'Ana', outcome: 'skipped', reason: 'rate-limited' }]);
   assert.equal(h.states.get('apply').routines.length, 0);
 });
+
+test('exact start persists the choice and puts the selected week’s first session on the selected date', async () => {
+  const h = harness();
+  const response = await h.call({ memberIds: ['apply'], programId: 'p1', version: 2, startDate: '2026-11-12', initialWeek: 2, startMode: 'exact' });
+  assert.equal(response.body.applied, 1);
+  const athlete = h.states.get('apply');
+  assert.equal(athlete.programme.startMode, 'exact');
+  assert.equal(athlete.programme.startDayOffset, 2);
+  assert.equal(Object.values(h.states.get('trainer').trainerProgramAssignments)[0].startMode, 'exact');
+  const { assignedDay } = await import('../trainers/supervised.js');
+  assert.deepEqual(assignedDay(athlete, '2026-11-12').ids, [athlete.routines[1].id]);
+  assert.equal(assignedDay(athlete, '2026-11-11'), null);
+});

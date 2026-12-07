@@ -46,7 +46,8 @@ function activeTrainerWeek(state, stamp) {
   const today = memberISODate(state, stamp);
   if (today < run.startsOn) return 0;
   const at = run.pausedOn && run.pausedOn < today ? run.pausedOn : today;
-  const weekStart = state.weekStart === 0 ? 0 : 1;
+  if (run.startMode === 'exact') return Math.max(Number(run.appliedWeek) || 0, 1 + Math.floor(((Date.parse(at) - Date.parse(run.startedOn)) / 86400000 + (run.startDayOffset || 0)) / 7));
+  const weekStart = run.startMode === 'calendar' ? 1 : state.weekStart === 0 ? 0 : 1;
   const weekOf = iso => {
     const date = new Date(`${iso}T12:00:00Z`);
     return +date - ((date.getUTCDay() - weekStart + 7) % 7) * 86400000;

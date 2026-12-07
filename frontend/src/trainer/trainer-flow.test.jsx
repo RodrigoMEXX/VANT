@@ -94,6 +94,8 @@ describe('complete trainer programme flow', () => {
       { member: { id: 'sol', name: 'Sol' }, levels: { plans: 'suggest' } },
       { member: { id: 'olga', name: 'Olga' }, levels: { plans: 'off' } },
     ]} />)
+    click(assignment.querySelector('[data-member-id="ana"] input'))
+    click(assignment.querySelector('[data-member-id="sol"] input'))
     await act(async () => assignment.querySelector('[data-action="assign-program"]').click())
     expect(mocks.putData.mock.calls[0][0].state.trainerPrograms.flow.published.version).toBe(1)
     expect(mocks.putData.mock.invocationCallOrder[0]).toBeLessThan(mocks.assignProgram.mock.invocationCallOrder[0])

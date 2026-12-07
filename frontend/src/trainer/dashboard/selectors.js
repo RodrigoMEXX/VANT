@@ -11,7 +11,7 @@ export function assignmentWeek(assignment, date) {
   const start = assignment?.startDate
   if (!isISO(start) || !isISO(date) || date < start) return 0
   const initial = Math.max(1, Math.round(Number(assignment.initialWeek) || 1))
-  return initial + Math.floor(daysBetween(mondayOf(start), date) / 7)
+  return initial + Math.floor((assignment.startMode === 'exact' ? daysBetween(start, date) + (Number(assignment.startDayOffset) || 0) : daysBetween(mondayOf(start), date)) / 7)
 }
 
 const asMap = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {}
@@ -57,12 +57,13 @@ export function trainerAgenda(assignments, programmes, today, range = 1) {
     const initialWeek = Math.max(1, Math.round(Number(assignment.initialWeek) || 1))
     for (const date of dates) {
       if (date < assignment.startDate) continue
-      const elapsedWeeks = Math.floor(daysBetween(startWeek, date) / 7)
-      const weekIndex = initialWeek - 1 + elapsedWeeks
+      const elapsed = assignment.startMode === 'exact' ? daysBetween(assignment.startDate, date) + (Number(assignment.startDayOffset) || 0) : daysBetween(startWeek, date)
+      const weekIndex = initialWeek - 1 + Math.floor(elapsed / 7)
+      const plannedDay = assignment.startMode === 'exact' ? (1 + elapsed % 7) % 7 : weekday(date)
       const week = asList(snapshot.weeks)[weekIndex]
       if (!week) continue
       for (const session of asList(week.sessions)) {
-        if (Number(session.weekday) !== weekday(date)) continue
+        if (Number(session.weekday) !== plannedDay) continue
         items.push({
           id: `${assignment.id}:${date}:${session.id}`,
           assignmentId: assignment.id,

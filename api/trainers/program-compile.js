@@ -77,7 +77,7 @@ function nativeExercise(program, week, session, row) {
 }
 
 /** Compile the trainer hierarchy into ordinary openGym routines plus a flexible native programme. */
-export function compileTrainerProgram(raw, { trainer, startDate, initialWeek = 1, origin = '' } = {}) {
+export function compileTrainerProgram(raw, { trainer, startDate, initialWeek = 1, startMode, origin = '' } = {}) {
   const program = cleanTrainerProgram(raw);
   const trainerId = String(trainer?.id || '');
   const trainerName = String(trainer?.name || '').slice(0, 60);
@@ -151,6 +151,7 @@ export function compileTrainerProgram(raw, { trainer, startDate, initialWeek = 1
     src: { kind: 'trainer-program', trainerId, programId: program.id, version: program.version, origin: String(origin || '') },
   };
   const startedOn = addDays(startDate, -(atWeek - 1) * 7);
-  const run = { id: programmeId, startsOn: startDate, startedOn, initialWeek: atWeek, cycle: 1, bump: 0, appliedWeek: atWeek };
+  const firstDayOffset = Math.min(7, ...program.weeks[atWeek - 1].sessions.map(session => (session.weekday + 6) % 7));
+  const run = { id: programmeId, startsOn: startDate, startedOn, initialWeek: atWeek, cycle: 1, bump: 0, appliedWeek: atWeek, ...(startMode === 'exact' ? { startMode: 'exact', startDayOffset: firstDayOffset % 7 } : startMode === 'calendar' ? { startMode: 'calendar' } : {}) };
   return { customExercises, routines, programme, run };
 }

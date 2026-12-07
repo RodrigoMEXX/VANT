@@ -72,3 +72,10 @@ describe('trainerAgenda', () => {
     expect(trainerAgenda(assignments, versioned, '2026-11-23', 1).map(item => item.name)).toEqual(['Versión anterior'])
   })
 })
+
+it('shows shifted assignments in the coach agenda with AM and PM on Thursday', () => {
+  const assignment = { id: 'a1', programId: 'strength', version: 1, memberId: 'ana', startDate: '2026-11-26', initialWeek: 1, startMode: 'exact', startDayOffset: 0, status: 'active' }
+  expect(trainerAgenda([assignment], programmes, '2026-11-26', 3).map(item => [item.date, item.name])).toEqual([
+    ['2026-11-26', 'Fuerza AM'], ['2026-11-26', 'Fuerza PM'], ['2026-11-28', 'Miércoles'],
+  ])
+})

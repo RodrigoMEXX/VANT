@@ -47,3 +47,36 @@ test('accepts an earlier published day of the initial week after a midweek assig
   protectSupervisedState(stored, incoming, true, Date.parse('2026-12-09T12:00:00Z'));
   assert.equal(incoming.workouts.length, 1);
 });
+
+test('validates shifted Thursday start and sessions across calendar weeks', async () => {
+  const { assignedDay } = await import('../trainers/supervised.js');
+  const S = state();
+  S.programme = { ...S.programme, startsOn: '2026-12-10', startedOn: '2026-12-10', startMode: 'exact' };
+  S.programmes.p.weeks = [{ id: 'w', days: { 1: ['r'], 0: ['r'] } }, { id: 'w2', days: { 1: ['r2'] } }];
+  S.routines.push({ id: 'r2', origin: { kind: 'trainer-program', trainerId: 'c', programId: 'p', weekId: 'w2' }, ex: [] });
+  assert.equal(assignedDay(S, '2026-12-09'), null);
+  assert.deepEqual(assignedDay(S, '2026-12-10').ids, ['r']);
+  assert.deepEqual(assignedDay(S, '2026-12-16').ids, ['r']);
+  assert.deepEqual(assignedDay(S, '2026-12-17').ids, ['r2']);
+});
+
+test('starts with the first planned session after an initial rest day', async () => {
+  const { assignedDay } = await import('../trainers/supervised.js');
+  const S = state();
+  Object.assign(S.programme, { startsOn: '2026-12-10', startedOn: '2026-12-10', startMode: 'exact', startDayOffset: 1 });
+  S.programmes.p.weeks = [{ id: 'w', days: { 2: ['r'] } }, { id: 'w2', days: { 1: ['r2'] } }];
+  S.routines.push({ id: 'r2', origin: { kind: 'trainer-program', trainerId: 'c', programId: 'p', weekId: 'w2' }, ex: [] });
+  assert.deepEqual(assignedDay(S, '2026-12-10').ids, ['r']);
+  assert.deepEqual(assignedDay(S, '2026-12-16').ids, ['r2']);
+});
+
+test('calendar alignment keeps Monday weeks for an athlete using Sunday week start', async () => {
+  const { assignedDay } = await import('../trainers/supervised.js');
+  const S = state();
+  S.weekStart = 0;
+  S.programme.startMode = 'calendar';
+  S.programmes.p.weeks = [{ id: 'w', days: { 0: ['r'] } }, { id: 'w2', days: { 1: ['r2'] } }];
+  S.routines.push({ id: 'r2', origin: { kind: 'trainer-program', trainerId: 'c', programId: 'p', weekId: 'w2' }, ex: [] });
+  assert.deepEqual(assignedDay(S, '2026-12-13').ids, ['r']);
+  assert.deepEqual(assignedDay(S, '2026-12-14').ids, ['r2']);
+});

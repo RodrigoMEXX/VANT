@@ -62,7 +62,7 @@ describe('AssignProgramSheet', () => {
     const submit = host.querySelector('[data-action="assign-program"]')
     await act(async () => submit.click())
     expect(mocks.assignProgram).toHaveBeenCalledWith({
-      memberIds: ['a', 's'], programId: 'p1', version: 2, startDate: '2026-12-07', initialWeek: 2, message: 'Prioriza técnica',
+      memberIds: ['a', 's'], programId: 'p1', version: 2, startDate: '2026-12-07', initialWeek: 2, startMode: 'calendar', message: 'Prioriza técnica',
     })
     expect(submit.disabled).toBe(true)
     expect(submit.textContent).toContain('Asignando')
@@ -88,6 +88,7 @@ describe('AssignProgramSheet', () => {
     })
     const host = mount()
     click(host.querySelector('[data-member-id="a"] input'))
+    input(host.querySelector('[name="startDate"]'), '2026-12-07')
 
     await act(async () => host.querySelector('[data-action="assign-program"]').click())
 
@@ -95,4 +96,26 @@ describe('AssignProgramSheet', () => {
     expect(host.textContent).toContain('El perfil del cliente todavía no terminó de sincronizarse')
     expect(host.textContent).not.toContain('not-synced')
   })
+})
+
+it('starts with no selected athlete and filters by name without losing selection', () => {
+  const host = mount({ members: [members[0]] })
+  expect(host.querySelector('[data-member-id="a"] input').checked).toBe(false)
+  expect(host.querySelector('[data-action="assign-program"]').disabled).toBe(true)
+  input(host.querySelector('[name="memberSearch"]'), 'ana')
+  expect(host.querySelector('[data-member-id="a"]')).not.toBeNull()
+  input(host.querySelector('[name="memberSearch"]'), 'nadie')
+  expect(host.querySelector('[data-member-id="a"]')).toBeNull()
+})
+
+it.each([['align', '2026-12-07', 'calendar'], ['exact', '2026-12-10', 'exact']])('asks how to start on Thursday: %s', async (choice, startDate, startMode) => {
+  mocks.assignProgram.mockResolvedValue({ applied: 1, suggested: 0, skipped: 0 })
+  const host = mount()
+  click(host.querySelector('[data-member-id="a"] input'))
+  input(host.querySelector('[name="startDate"]'), '2026-12-10')
+  click(host.querySelector('[data-action="assign-program"]'))
+  expect(mocks.assignProgram).not.toHaveBeenCalled()
+  expect(host.textContent).toContain('lunes')
+  await act(async () => host.querySelector(`[data-start-choice="${choice}"]`).click())
+  expect(mocks.assignProgram).toHaveBeenCalledWith(expect.objectContaining({ startDate, ...(startMode ? { startMode } : {}) }))
 })

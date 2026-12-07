@@ -286,6 +286,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       const ids = [...new Set((Array.isArray(body.memberIds) ? body.memberIds : []).map(idOf).filter(Boolean))];
       if (!ids.length || ids.length > 50) return json(res, 400, { error: 'one to 50 unique members', code: 'members' });
       if (!isISO(body.startDate)) return json(res, 400, { error: 'startDate must be YYYY-MM-DD', code: 'start-date' });
+      if (body.startMode != null && !['calendar', 'exact'].includes(body.startMode)) return json(res, 400, { error: 'invalid start mode', code: 'start-mode' });
       const own = state.read(user.id) || {};
       const source = own.trainerPrograms && own.trainerPrograms[String(body.programId || '')];
       if (!source?.published) return json(res, 404, { error: 'no published program of yours', code: 'no-program' });
@@ -295,7 +296,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
         program = cleanTrainerProgram({ id: source.id, name: source.published.name, version: source.published.version, weeks: source.published.weeks });
         const initialWeek = Math.round(Number(body.initialWeek) || 1);
         if (initialWeek < 1 || initialWeek > program.weeks.length) throw new OpError(400, 'bad-program', 'initialWeek is outside the program');
-        bundle = compileTrainerProgram(program, { trainer: user, startDate: body.startDate, initialWeek, origin });
+        bundle = compileTrainerProgram(program, { trainer: user, startDate: body.startDate, initialWeek, startMode: body.startMode, origin });
       } catch (e) { if (opFail(res, e)) return; throw e; }
       const ops = [{ op: 'program.install', bundle }];
       const message = text(body.message, 300);
@@ -323,7 +324,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
             outcome = 'suggested';
           }
           results.push({ memberId: mid, name, outcome, assignmentId });
-          manifests.push({ id: assignmentId, programId: program.id, version: program.version, memberId: mid, assignedAt: nowMs(), status: 'active', startDate: body.startDate, initialWeek: bundle.run.initialWeek, outcome });
+          manifests.push({ id: assignmentId, programId: program.id, version: program.version, memberId: mid, assignedAt: nowMs(), status: 'active', startDate: body.startDate, initialWeek: bundle.run.initialWeek, ...(bundle.run.startMode ? { startMode: bundle.run.startMode, startDayOffset: bundle.run.startDayOffset } : {}), outcome });
         } catch (e) {
           if (!(e instanceof OpError || e instanceof OrgError)) throw e;
           results.push({ memberId: mid, name, outcome: 'skipped', reason: e.code });
@@ -373,7 +374,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
         try {
           const op = compileProgramUpdate(previous, next, {
             trainer: user, effectiveWeek, startDate: assignment.startDate || new Date().toISOString().slice(0, 10),
-            initialWeek: assignment.initialWeek || 1, origin,
+            initialWeek: assignment.initialWeek || 1, startMode: assignment.startMode, origin,
           });
           let outcome, actionId;
           if (direct.ok) {
