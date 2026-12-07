@@ -267,6 +267,7 @@ const cacheFirst = e => caches.match(e.request, { ignoreSearch: true }).then(hit
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url)
   if (e.request.method !== 'GET' || url.origin !== location.origin) return
+  if (url.pathname.endsWith('/guides/healthsync-guide.mp4')) return // Let the browser stream byte ranges on demand.
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith(API)) return    // never cache auth/data
 
   if (isMediaPath(url.pathname)) {

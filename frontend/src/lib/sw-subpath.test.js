@@ -67,3 +67,11 @@ describe('the service worker and the API', () => {
     expect(offline.res.status).toBe(200)
   })
 })
+
+it('lets the browser stream the setup video at root and under a subpath', async () => {
+  for (const base of ['https://example.com/', 'https://example.com/myGym/']) {
+    const env = worker(base + 'sw.js')
+    expect((await env.get(base + 'guides/healthsync-guide.mp4')).intercepted).toBe(false)
+    expect(env.store.size).toBe(0)
+  }
+})

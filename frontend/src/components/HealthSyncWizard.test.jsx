@@ -36,3 +36,16 @@ it('identifies the source of the workout count and offers to import sleep histor
   expect(host.textContent).toContain('sueño y los entrenamientos')
   expect(request).not.toHaveBeenCalled()
 })
+
+it('offers an on-demand guide video without loading it before opening',async()=>{
+  await render()
+  const details=host.querySelector('[data-healthsync-video]')
+  expect(details).not.toBeNull()
+  expect(details.querySelector('video')).toBeNull()
+  details.open=true
+  await act(async()=>details.dispatchEvent(new Event('toggle')))
+  const video=details.querySelector('video')
+  expect(video?.getAttribute('preload')).toBe('none')
+  expect(video?.hasAttribute('controls')).toBe(true)
+  expect(video?.getAttribute('src')).toContain('healthsync-guide.mp4')
+})

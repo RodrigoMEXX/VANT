@@ -1,3 +1,6 @@
+// Pause the introductory app tour until explicitly re-enabled; independent tutorials remain available.
+export const APP_TOUR_ENABLED = false
+
 // The app tour and its tutorials (components/Tour.jsx): coach marks on the real screens. The tour
 // is offered once after the first setup; it and four short tutorials (build a plan, make an
 // exercise, edit your data, export & import) run again from Settings → About & updates →

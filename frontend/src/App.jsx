@@ -52,7 +52,7 @@ import { syncPushSubscription } from './lib/push.js'
 import { MOBILE, nativePlatform } from './lib/mobile.js'
 import { ManagedSession } from './components/ManagedAccess.jsx'
 import { isOn } from './lib/modules.js'
-import { useTour } from './lib/tour.js'
+import { APP_TOUR_ENABLED, useTour } from './lib/tour.js'
 import { useTourOffer } from './lib/tour-offer.js'
 import { exitWorkoutEdit, startFlow, beginWorkout, bwSheet, finishWorkoutNow, confirmSheet } from './sheets.jsx'
 import { BrandMark } from './components/BrandLogo.jsx'
@@ -413,7 +413,7 @@ function Shell() {
   useNfcTagLinks(setupDone)
   // A friend's routine link (components/RoutineShare.jsx): the same wait for the setup.
   useRoutineLinks(setupDone)
-  useTourOffer(setupDone, loadTour)
+  useTourOffer(APP_TOUR_ENABLED && setupDone, loadTour)
   // The boot screen in index.html covers the start; it goes once there is something to show.
   useEffect(() => { if (ready) hideBoot() }, [ready])
   if (!ready && !authed) return (
@@ -491,7 +491,7 @@ function Shell() {
       <Modals />
       <Toast />
       <TimerFlash />
-      {tour && authed && <Suspense fallback={null}><Tour /></Suspense>}
+      {tour && authed && (APP_TOUR_ENABLED || (tour.kind === 'run' && tour.flow && tour.flow !== 'tour')) && <Suspense fallback={null}><Tour /></Suspense>}
       {/* Seasonal decoration (lib/seasonal.js): nothing, and nothing loaded, out of season. Never
           over a running workout or the first-launch screens. */}
       {authed && !needsMobileOnboarding && !permSteps && <SeasonalLayer hidden={inWorkout || loc.pathname === '/workout'} />}

@@ -71,19 +71,11 @@ afterEach(() => {
 
 const row = (title = 'Show the tour again') => [...host.querySelectorAll('.lrow')].find(b => b.querySelector('.lrow-t')?.textContent === title)
 
-describe('Settings: Show the tour again', () => {
-  it('starts the tour from the top, also after it was seen', () => {
-    markTourDone()
+describe('Settings: app tour paused', () => {
+  it('does not offer the main tour while leaving tutorials available', () => {
     act(() => root.render(<Settings page="about" />))
-    act(() => row().click())
-    expect(tourState()).toEqual({ kind: 'run', at: null })
-  })
-  it('waits for a running workout to end', () => {
-    mocks.S.active = { id: 'a', entries: [] }
-    act(() => root.render(<Settings page="about" />))
-    act(() => row().click())
-    expect(tourState()).toBe(null)
-    expect(mocks.toast).toHaveBeenCalledWith('Finish your workout first, then the tour is all yours.')
+    expect(row()).toBeUndefined()
+    expect(searchSettings('Show the tour again', { mobile: false }).some(h => h.title === 'Show the tour again')).toBe(false)
   })
 })
 
@@ -92,7 +84,7 @@ describe('Settings: Tutorials', () => {
     act(() => root.render(<Settings page="about" />))
     const sect = [...host.querySelectorAll('.sect')].find(x => x.textContent.includes('Tutorials'))
     expect([...sect.querySelectorAll('.lrow-t')].map(x => x.textContent))
-      .toEqual(['Show the tour again', 'Build your first plan', 'Create your own exercise', 'Edit your data', 'Export & import'])
+      .toEqual(['Build your first plan', 'Create your own exercise', 'Edit your data', 'Export & import'])
   })
   it('each runs its own tutorial, and one seen to the end says Done', () => {
     markTutorialDone('edit')
@@ -113,8 +105,6 @@ describe('Settings: Tutorials', () => {
   })
   it('the search still finds the tour by its old name, and the tutorials by theirs', () => {
     const ctx = { mobile: false }
-    expect(searchSettings('Show the tour again', ctx).some(h => h.title === 'Show the tour again' && h.page === 'about')).toBe(true)
-    expect(searchSettings('tour', ctx).some(h => h.title === 'Show the tour again')).toBe(true)
-    expect(searchSettings('tutorial', ctx).map(h => h.title)).toEqual(expect.arrayContaining(['Show the tour again', 'Build your first plan', 'Edit your data', 'Export & import']))
+    expect(searchSettings('tutorial', ctx).map(h => h.title)).toEqual(expect.arrayContaining(['Build your first plan', 'Edit your data', 'Export & import']))
   })
 })
