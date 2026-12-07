@@ -77,7 +77,7 @@ function BuiltinMedia({ ex, id, compact, minimizable, sayAs }) {
   if (!ex.gif) return null
   if (minimizable && gifSize === 'off') return null
   const mini = minimizable && gifSize === 'mini'
-  const toggleSize = e => { e.stopPropagation(); update(s => { s.gifSize = mini ? 'full' : 'mini'; s.gifSizeChosen = true }) }
+  const toggleSize = e => { e.stopPropagation(); update(s => { s.gifSize = mini ? 'full' : 'mini'; s.gifSizeChosenV2 = true }) }
   const showGif = playing && failed == null && !anim.still
   const onError = () => {
     if (showGif && at < anim.sources.length - 1) { setTried({ key: sourcesKey, i: at + 1 }); return }

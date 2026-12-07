@@ -148,7 +148,7 @@ export default function CustomMedia({ ex, id, compact, minimizable, sayAs }) {
   if (!m && !link) return null
   if (minimizable && gifSize === 'off') return null
   const mini = !!minimizable && gifSize === 'mini'
-  const toggleSize = e => { e.stopPropagation(); update(s => { s.gifSize = mini ? 'full' : 'mini'; s.gifSizeChosen = true }) }
+  const toggleSize = e => { e.stopPropagation(); update(s => { s.gifSize = mini ? 'full' : 'mini'; s.gifSizeChosenV2 = true }) }
   const toggle = minimizable
     // named like the catalogue's (Media.jsx): "My Curl: Minimize", one per exercise in a list (P4)
     ? <button className="giftoggle" aria-label={nameIn(sayAs || exerciseNameText(ex), mini ? t('Expand') : t('Minimize'))} onClick={toggleSize}><Icon name={mini ? 'expand' : 'minimize'} />{mini ? t('Expand') : t('Minimize')}</button>

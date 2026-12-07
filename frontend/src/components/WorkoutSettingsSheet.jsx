@@ -74,7 +74,7 @@ export function WorkoutSettings({ close }) {
       <Row icon="image" iconTint="var(--teal)" title={t('Exercise animations')}>
         <Segmented className="seg-inline"
           options={[{ value: 'full', label: t('Full') }, { value: 'mini', label: t('Small') }, { value: 'off', label: t('Hidden') }]}
-          value={gif} onChange={v => update(s => { s.gifSize = v; s.gifSizeChosen = true })} />
+          value={gif} onChange={v => update(s => { s.gifSize = v; s.gifSizeChosenV2 = true })} />
       </Row>
     </Section>
     <Section>

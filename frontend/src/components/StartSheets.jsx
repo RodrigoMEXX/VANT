@@ -174,7 +174,16 @@ function PreviewSession({ ids, date, supervised, canStart, close, st, request, r
     catch (error) { ui().toast(t(error.message)) }
   }
   const start = () => {
-    if (S().active || (supervisedOf(useStore.getState()) && !canStartSupervisedWorkout(S(), built.routineIds, date))) return
+    if (S().active) {
+      ui().openSheet(closeAlert => <>
+        <h3>{t('Workout in progress')}</h3>
+        <p>{t('Finish the current workout first.')}</p>
+        <Button variant="primary" icon="play" onClick={() => { close(); closeThenNav(closeAlert, '/workout') }}>{t('Continue session')}</Button>
+        <Button variant="ghost" onClick={closeAlert}>{t('Cancel')}</Button>
+      </>, { kind: 'center' })
+      return
+    }
+    if (supervisedOf(useStore.getState()) && !canStartSupervisedWorkout(S(), built.routineIds, date)) return
     close()
     startFlow(built.routineIds, supervised && date ? { scheduledDate: date } : {})
   }
@@ -246,7 +255,7 @@ function Preview({ ids, iso, close }) {
         ? () => { close(); assignedScheduleRequestSheet(date, routine) } : null
       return <PreviewSession key={session.join('+')} ids={session} date={date} supervised={supervised} st={st} close={close} done={done}
         request={request} requestChange={requestChange}
-        canStart={supervised ? canStartSupervisedWorkout(st, session, date) : !st.active} />
+        canStart={supervised ? canStartSupervisedWorkout({ ...st, active: null }, session, date) : true} />
     })}
     {!supervised && (date
       ? <Button variant="ghost" className="dim preview-action" onClick={() => { close(); dayOverrideSheet(date) }}>{t('Change what’s planned on one day')}</Button>

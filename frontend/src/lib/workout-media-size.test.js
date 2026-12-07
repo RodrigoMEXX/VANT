@@ -10,8 +10,10 @@ describe('workout media preferences', () => {
     }
   })
   it('respects an explicit choice made after the update', () => {
-    expect(workoutMediaSize({ gifSize: 'mini', gifSizeChosen: true })).toBe('mini')
-    expect(workoutMediaSize({ gifSize: 'off', gifSizeChosen: true })).toBe('off')
-    expect(workoutMediaSize({ gifSize: 'unknown', gifSizeChosen: true })).toBe('full')
+    expect(workoutMediaSize({ gifSize: 'mini', gifSizeChosen: true })).toBe('full')
+    expect(workoutMediaSize({ gifSize: 'off', gifSizeChosen: true })).toBe('full')
+    expect(workoutMediaSize({ gifSize: 'mini', gifSizeChosenV2: true })).toBe('mini')
+    expect(workoutMediaSize({ gifSize: 'off', gifSizeChosenV2: true })).toBe('off')
+    expect(workoutMediaSize({ gifSize: 'unknown', gifSizeChosenV2: true })).toBe('full')
   })
 })

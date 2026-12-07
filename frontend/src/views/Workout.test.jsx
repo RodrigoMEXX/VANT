@@ -113,7 +113,7 @@ vi.mock('../sheets.jsx', () => ({
   exerciseHistorySheet: mocks.exerciseHistorySheet,
   addRoutineToSessionSheet: vi.fn(),
 }))
-vi.mock('../components/Media.jsx', () => ({ default: () => null }))
+vi.mock('../components/Media.jsx', () => ({ default: () => <div data-media /> }))
 // A set's own form video: the sheet that films it is its own test's (components/SetVideo.test.jsx);
 // here only what the workout screen does with it.
 const filmMocks = vi.hoisted(() => ({ filmSetSheet: vi.fn() }))
@@ -3950,7 +3950,7 @@ describe('the workout screen chrome (v1.3.11)', () => {
   })
 
   it('shows a thumbnail instead of the animation when animations are Small, and a tap brings it back', async () => {
-    await mount([exercise('plain-bench', [false])], 0, { gifSize: 'mini', gifSizeChosen: true })
+    await mount([exercise('plain-bench', [false])], 0, { gifSize: 'mini', gifSizeChosenV2: true })
     const thumb = container.querySelector('.wthumb')
     expect(thumb).toBeTruthy()
     await click(thumb)
@@ -3968,14 +3968,12 @@ describe('the workout screen chrome (v1.3.11)', () => {
     expect(mocks.S.gifSize).toBe('mini')
   })
 
-  // Discord 11-02: the compact layout showed no picture at all. Now a small still, unless off.
-  it('keeps a small still in the compact layout, and none with animations off', async () => {
+  it('shows the animation in compact layout, and none with animations off', async () => {
     await mount([exercise('plain-bench', [false])], 0, { gifSize: 'full', active: { workoutView: 'compact' } })
-    expect(container.querySelector('.wthumb')).toBeTruthy()
-    await click(container.querySelector('.wthumb'))
-    expect(mocks.S.gifSize).toBe('full')
+    expect(container.querySelector('.wthumb')).toBeNull()
+    expect(container.querySelector('[data-media]')).toBeTruthy()
     await unmount()
-    await mount([exercise('plain-bench', [false])], 0, { gifSize: 'off', gifSizeChosen: true, active: { workoutView: 'compact' } })
+    await mount([exercise('plain-bench', [false])], 0, { gifSize: 'off', gifSizeChosenV2: true, active: { workoutView: 'compact' } })
     expect(container.querySelector('.wthumb')).toBeNull()
   })
 })

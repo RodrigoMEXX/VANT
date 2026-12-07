@@ -753,7 +753,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           <Segmented className="seg-inline"
             options={[{ value: 'full', label: t('Full') }, { value: 'mini', label: t('Small') }, { value: 'off', label: t('Hidden') }]}
             value={workoutMediaSize(S)}
-            onChange={v => update(s => { s.gifSize = v; s.gifSizeChosen = true })} />
+            onChange={v => update(s => { s.gifSize = v; s.gifSizeChosenV2 = true })} />
         </Row>
         {/* Store apps: how sharp the animations are, from packs this device downloads. Per device,
             never synced: the profile is not touched (components/Animations.jsx). */}
