@@ -159,14 +159,14 @@ function setsLine(entry, speedUnit, weightUnit) {
   return [body, warm ? t('warm-ups: {0}', String(warm)) : ''].filter(Boolean).join(' · ')
 }
 
-function PreviewSession({ ids, date, supervised, canStart, close, st, request, requestChange, done }) {
+export function PreviewSession({ ids, date, supervised, canStart, close, st, request, requestChange, done, readOnly = false }) {
   const { built, blocks } = useMemo(() => {
     const built = buildCombinedEntries(st, ids, { date, supervised })
     return { built, blocks: workoutPreviewBlocks(built, st) }
   }, [st, ids, date, supervised])
   const name = built.routines.length ? deriveSessionName(built.routines.map(r => r.name)) : t('Freestyle')
   const speedUnit = speedUnitOf(st)
-  const completed = supervised && done ? completedAssignedWorkout(st, ids, date) : null
+  const completed = !readOnly && supervised && done ? completedAssignedWorkout(st, ids, date) : null
   const resume = () => {
     const workout = completedAssignedWorkout(S(), ids, date)
     if (!workout) return
@@ -213,7 +213,7 @@ function PreviewSession({ ids, date, supervised, canStart, close, st, request, r
         <ol className="list preview-list" aria-label={heading || t('In this workout')}>
           {block.indices.map(i => {
             const e = built.entries[i]
-            const ex = exOr(e.id)
+            const ex = readOnly ? st.customEx?.find(ex => ex.id === e.id) || exOr(e.id) : exOr(e.id)
             const color = colors.get(e.id)
             return <li key={e.id + ':' + i} className="lrow">
               {color && <span className="workout-preview-swatch" style={{ backgroundColor: color }} aria-hidden="true" />}

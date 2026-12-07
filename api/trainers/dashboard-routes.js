@@ -28,13 +28,15 @@ import { originFor } from '../origin.js';
 import { cleanTrainerProgram } from './program-schema.js';
 import { compileTrainerProgram } from './program-compile.js';
 import { compileProgramUpdate } from './program-update.js';
+import { readAssignedPlan, editAssignedPlan } from './assigned-plan.js';
+import { liveDirectGrant } from './supervised.js';
 
 const DAY = 86400000;
 const isISO = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T00:00:00Z'));
 const isMap = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const UNDO_DAYS = 30;
 
-export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null, supervised = () => false }) {
+export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null, liveWorkout = () => false, supervised = () => false }) {
   const { guard, nameOf, person, gymCard, pausedWhy, consentBody, text, idOf } = helpers;
   const nowMs = () => Date.now();
 
@@ -120,9 +122,48 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
     if (e instanceof OpError || e instanceof OrgError) { json(res, e.status, { error: e.message, code: e.code }); return true; }
     return false;
   };
+  function assignedPlanAccess(user, memberId, action) {
+    const member = userById(idOf(memberId));
+    if (!member || member.disabled || member.id === user.id) return null;
+    const permission = perms.can(user, action, { memberId: member.id }, 'plans');
+    const grant = permission.ok && org.grant(permission.via);
+    return grant?.granteeId === user.id && liveDirectGrant(org, userById, grant) ? { member, grant } : null;
+  }
 
   return {
     /* ---------- the trainer ---------- */
+    'GET /api/trainer/assigned-plan': guard('trainer.list', async (req, res, user) => {
+      const memberId = query(req).get('id');
+      const access = assignedPlanAccess(user, memberId, 'view');
+      if (!access) return refuse(res, user, idOf(memberId));
+      const { member } = access;
+      const plan = readAssignedPlan(state.read(member.id), user.id, nowMs());
+      lookedAt(member.id, label(user), ['plans']);
+      json(res, 200, { ...plan, editable: !!assignedPlanAccess(user, member.id, 'apply'), active: !!liveWorkout(member.id) });
+    }),
+    'POST /api/trainer/assigned-plan': guard('trainer.ops', async (req, res, user) => {
+      const body = await readBody(req);
+      const memberId = idOf(body?.memberId);
+      const access = assignedPlanAccess(user, memberId, 'apply');
+      if (!access) return refuse(res, user, memberId);
+      if (typeof body.preview !== 'boolean') return json(res, 400, { code: 'bad-changes', error: 'Choose preview or publish.' });
+      const { member, grant } = access;
+      try {
+        if (body.preview) return json(res, 200, editAssignedPlan(structuredClone(state.read(member.id)), user, body, nowMs()));
+        const result = state.write(member.id, (S, stamp) => editAssignedPlan(S, user, body, stamp, !!liveWorkout(member.id)),
+          { skipIf: result => result.token === body.token });
+        const changed = result.token !== body.token;
+        if (changed) {
+          const by = label(user);
+          log.addInbox(member.id, { kind: 'comment', from: by, grantId: grant.id,
+            text: 'Tu programa de entrenamiento fue actualizado.', about: result.plan.programmes[result.plan.programme.id].name });
+          log.append(member.id, { ev: 'trainer.change', actor: by, cat: 'plans', msg: 'Assigned sessions updated' });
+          notify.push(member.id, 'comment', [user.name], 'Tu programa de entrenamiento fue actualizado.');
+          audit(req, 'trainer.assigned-plan.update', { user, msg: `${member.id}: ${body.changes.length} sessions` });
+        }
+        json(res, 200, { ...readAssignedPlan(state.read(member.id), user.id, nowMs()), editable: true, active: false, changed });
+      } catch (e) { if (!opFail(res, e)) throw e; }
+    }),
     'GET /api/trainer/members': guard('trainer.list', async (req, res, user) => {
       const today = todayOf(req);
       const inactiveDays = Math.max(2, Math.min(60, Number(query(req).get('inactive')) || 7));

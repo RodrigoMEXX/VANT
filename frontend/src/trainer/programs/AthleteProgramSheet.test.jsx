@@ -20,6 +20,8 @@ it('opens assignment for the selected athlete only and offers creation beside it
     expect(buttons.some(button => button.textContent === 'Crear programa')).toBe(true)
     act(() => buttons.find(button => button.textContent === 'Agregar Fuerza').click())
     expect([...host.querySelectorAll('[data-member-id]')].map(item => item.dataset.memberId)).toEqual(['a1'])
+    expect(host.querySelector('[data-action="assign-program"]').disabled).toBe(true)
+    act(() => host.querySelector('input[type="checkbox"]').click())
     expect(host.querySelector('[data-action="assign-program"]').disabled).toBe(false)
   } finally {
     act(() => root.unmount())

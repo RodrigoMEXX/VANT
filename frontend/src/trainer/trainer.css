@@ -216,7 +216,8 @@
 .tr-assignment-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .tr-assignment-fields label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; }
 .tr-assignment-fields .wide { grid-column: 1 / -1; }
-.tr-assignment-fields input, .tr-assignment-fields select, .tr-assignment-fields textarea {
+.tr-assignment-fields input, .tr-assignment-fields select, .tr-assignment-fields textarea,
+.tr-assigned-fields input, .tr-assigned-fields select {
   width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit;
 }
 .tr-assignment-members { display: grid; gap: 8px; }
@@ -274,4 +275,26 @@
   .trainer-nav { flex-direction: column; overflow: visible; }
   .trainer-workspace-switch { margin-top: auto; }
   .trainer-home { padding-top: 44px; }
+}
+.tr-assigned-plan > .card {
+  margin-block: 10px;
+}
+
+.tr-assigned-plan details {
+  margin-block: 8px;
+}
+
+.tr-assigned-plan summary {
+  cursor: pointer;
+}
+
+.tr-assigned-fields {
+  display: grid;
+  gap: 10px;
+  margin-block: 10px;
+}
+
+.tr-assigned-fields label {
+  display: grid;
+  gap: 4px;
 }

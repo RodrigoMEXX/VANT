@@ -29,7 +29,7 @@ export function withDayApart(map, day, apart) {
 export function daySessions(S, iso, today = todayISO()) {
   const ids = effectiveRoutineIds(S, iso, today)
   if (!ids.length) return []
-  return dayApart(S, iso) ? ids.map(id => [id]) : [ids]
+  return dayApart(S, iso) || Array.isArray(S.supervisedSchedule?.[iso]) ? ids.map(id => [id]) : [ids]
 }
 
 /**

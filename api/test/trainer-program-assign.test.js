@@ -15,7 +15,7 @@ const publishedProgram = () => ({
 });
 const memberState = () => ({ routines: [], customEx: [], programmes: {}, programme: null, week: {}, dayPlan: {}, workouts: [], edited: {} });
 
-function harness({ rateLimited = false } = {}) {
+function harness({ rateLimited = false, liveWorkout = () => false } = {}) {
   const trainer = { id: 'trainer', name: 'Roy' };
   const users = new Map([
     ['trainer', trainer], ['apply', { id: 'apply', name: 'Ana' }], ['suggest', { id: 'suggest', name: 'Sol' }],
@@ -56,7 +56,8 @@ function harness({ rateLimited = false } = {}) {
   };
   const org = {
     get: () => ({ grants: [...users.keys()].filter(id => id !== 'trainer').map(id => ({ id: `g-${id}`, kind: 'trainer', granteeId: 'trainer', memberId: id, status: 'active' })) }),
-    grant: id => ({ id, kind: 'trainer' }), rolesOf: () => ({ staff: [] }), staffOf: () => false, gym: () => null,
+    grant: id => org.get().grants.find(g => g.id === id), isFreeTrainer: uid => uid === trainer.id,
+    rolesOf: () => ({ staff: [] }), staffOf: () => false, gym: () => null,
   };
   const helpers = {
     guard: (_budget, handler) => (req, res) => handler(req, res, trainer),
@@ -67,15 +68,48 @@ function harness({ rateLimited = false } = {}) {
   const routes = dashboardRoutes({
     json: (res, status, body) => Object.assign(res, { status, body }), readBody: async req => req.body,
     userById: id => users.get(id) || null, audit() {}, org, perms, log, budgets,
-    notify: { push: (...args) => notifications.push(args) }, nutrition: null, state, origin: 'https://gym.example', helpers, media: null,
+    notify: { push: (...args) => notifications.push(args) }, nutrition: null, state, origin: 'https://gym.example', helpers, media: null, liveWorkout,
   });
   const call = async body => {
     const res = {};
     await routes['POST /api/trainer/program/assign']({ body, url: '/api/trainer/program/assign' }, res);
     return res;
   };
-  return { call, states, undos, inbox, notifications };
+  const assigned = async (id, body) => {
+    const res = {};
+    const method = body ? 'POST' : 'GET';
+    await routes[`${method} /api/trainer/assigned-plan`]({
+      url: '/api/trainer/assigned-plan?id=' + encodeURIComponent(id), body: body && { ...body, memberId: id },
+    }, res);
+    return res;
+  };
+  return { call, assigned, states, undos, inbox, notifications };
 }
+
+test('preview leaves an assigned plan private until save and a live workout prevents publication', async () => {
+  let active = true;
+  const h = harness({ liveWorkout: () => active });
+  await h.call({ memberIds: ['apply'], programId: 'p1', version: 2, startDate: '2026-11-09' });
+  const stored = h.states.get('apply');
+  const { body, status } = await h.assigned('apply');
+  assert.equal(status, 200);
+  const routine = body.plan.routines[0];
+  const changes = [{ id: routine.id, date: '2026-11-09', name: 'Fuerza actualizada' }];
+  const draft = { token: body.token, changes };
+  const preview = await h.assigned('apply', { ...draft, preview: true });
+  assert.equal(preview.body.plan.routines[0].name, 'Fuerza actualizada');
+  assert.equal(stored.routines[0].name, 'Día 1');
+  assert.equal((await h.assigned('apply', { ...draft, preview: false })).body.code, 'active-session');
+  assert.equal(h.inbox.length, 0);
+  active = false;
+  const saved = await h.assigned('apply', { ...draft, preview: false });
+  assert.equal(saved.status, 200);
+  assert.equal((await h.assigned('apply')).body.plan.routines[0].name, 'Fuerza actualizada');
+  assert.equal(h.states.get('trainer').trainerPrograms.p1.published.weeks[0].sessions[0].name, 'Día 1');
+  assert.equal(h.inbox[0].memberId, 'apply');
+  assert.equal((await h.assigned('suggest', { ...draft, preview: false })).status, 403);
+  assert.equal((await h.assigned('ghost')).status, 404);
+});
 
 test('programme assignment applies or suggests per member, hides strangers, survives failures, and records a manifest', async () => {
   const h = harness();

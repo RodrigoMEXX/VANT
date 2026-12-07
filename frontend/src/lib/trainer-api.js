@@ -24,6 +24,8 @@ export const assignRoutine = ({ memberIds, routineId, day, message }) => post('/
 export const assignProgram = payload => post('/api/trainer/program/assign', payload)
 export const cleanupTrainerPrograms = payload => post('/api/trainer/programs/cleanup', payload)
 export const updateAssignedProgram = payload => post('/api/trainer/program/update', payload)
+export const getAssignedPlan = id => api('/api/trainer/assigned-plan?' + q({ id }))
+export const editAssignedPlan = payload => post('/api/trainer/assigned-plan', payload)
 export const commentOn = (memberId, workoutId, text) => post('/api/trainer/comment', { memberId, workoutId, text })
 export const makeCode = ({ gymId, maxUses, days }) => post('/api/trainer/codes', { gymId, maxUses, days })
 export const revokeCode = id => post('/api/trainer/codes/revoke', { id })

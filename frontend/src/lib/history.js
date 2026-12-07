@@ -592,6 +592,9 @@ export function bestWeightFor(S, exId, as) {
  * other days. Once the session is done the pin is fulfilled and the day reads as if unpinned.
  */
 export function effectiveRoutineIds(S, iso, today = todayISO()) {
+  if (Array.isArray(S.supervisedSchedule?.[iso])) {
+    return S.supervisedSchedule[iso].filter(id => S.routines.some(r => r.id === id))
+  }
   const ov = S.dayPlan[iso]
   if (ov === 'rest') return []
   const pin = pinState(S, ov, today)

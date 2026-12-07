@@ -249,7 +249,7 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
         <div className="sub">{preview ? t('This is exactly what they see.') : gym ? t('At {0}', gym.name) : t('Private client')}</div>
       </div>
     </div>
-    {onProgram && <Button variant="primary" size="sm" onClick={onProgram}>Crear programa</Button>}
+    {onProgram && <Button variant="primary" size="sm" onClick={onProgram}>Programa</Button>}
     {tabs.length > 1 && <Segmented className="tr-tabs" options={tabs} value={tab} onChange={setTab} />}
     <div className="tr-pane" key={tab}>
       {tab === 'overview' && <Overview d={d} />}

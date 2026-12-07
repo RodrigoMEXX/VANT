@@ -1,0 +1,58 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { expect, it, vi } from 'vitest'
+import { editAssignedPlan, getAssignedPlan } from '../../lib/trainer-api.js'
+import AssignedPlanEditor from './AssignedPlanEditor.jsx'
+
+vi.mock('../../lib/trainer-api.js', async importOriginal => ({
+  ...await importOriginal(),
+  getAssignedPlan: vi.fn(),
+  editAssignedPlan: vi.fn(),
+}))
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+it('reviews the moved session alongside an existing session before publishing', async () => {
+  const src = { kind: 'trainer-program', trainerId: 'coach', programId: 'plan', version: 1 }
+  const plan = {
+    programme: { id: 'plan', startedOn: '2026-12-07', startsOn: '2026-12-07', startMode: 'calendar' },
+    programmes: { plan: { id: 'plan', name: 'Semana de prueba', src, weeks: [{ id: 'w1', days: { 4: ['lift'], 0: ['run'] } }] } },
+    routines: [
+      { id: 'lift', name: 'Fuerza jueves', origin: { ...src, weekId: 'w1' }, ex: [{ id: '0027', sets: 2, reps: 8 }] },
+      { id: 'run', name: 'Trabajo del domingo', origin: { ...src, weekId: 'w1' }, ex: [{ id: '0293', sets: 3, reps: 12 }] },
+    ],
+    workouts: [], customEx: [], unit: 'kg',
+  }
+  const base = { plan, token: 'initial', today: '2026-12-09', editable: true }
+  const updated = { ...base, token: 'saved', changed: true, plan: { ...plan,
+    supervisedSchedule: { '2026-12-10': ['lift', 'run'], '2026-12-13': [] },
+  } }
+  getAssignedPlan.mockResolvedValue(base)
+  editAssignedPlan.mockResolvedValue(updated)
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const button = label => [...host.querySelectorAll('button')].find(node => node.textContent === label)
+  try {
+    await act(async () => { root.render(<AssignedPlanEditor athlete={{ member: { id: 'a1', name: 'Atleta sintético' } }} />) })
+    expect(host.textContent).toContain('Vista del atleta')
+    const fields = [...host.querySelectorAll('input[type=date]')]
+    expect(fields).toHaveLength(2)
+    expect(button('Guardar cambios')).toBeUndefined()
+    await act(async () => {
+      fields[1].value = '2026-12-10'
+      fields[1].dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(host.textContent).toContain('Ese día ya tiene Fuerza jueves')
+    await act(async () => { button('Revisar cambios').click() })
+    expect(host.textContent).toContain('Vista previa del borrador')
+    expect(host.querySelectorAll('.card')[0].textContent).toContain('Trabajo del domingo')
+    expect(host.querySelectorAll('.card')[1].textContent).toContain('Sin sesiones programadas')
+    expect(editAssignedPlan.mock.calls.map(([payload]) => payload.preview)).toEqual([true])
+    await act(async () => { button('Guardar cambios').click() })
+    expect(host.textContent).toContain('Cambios publicados')
+    expect(editAssignedPlan.mock.lastCall[0]).toMatchObject({
+      memberId: 'a1', token: 'initial', preview: false,
+      changes: [{ id: 'run', date: '2026-12-13', target: '2026-12-10' }],
+    })
+  } finally { await act(() => root.unmount()) }
+}, 15000)

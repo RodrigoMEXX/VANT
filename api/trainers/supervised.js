@@ -6,7 +6,7 @@ import { memberISODate } from './ops.js';
 const list = v => Array.isArray(v) ? v : [];
 const map = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 const PLAN = ['routines', 'routineOrder', 'customEx', 'trainerPrograms', 'trainerProgramAssignments', 'programmes', 'programme', 'week', 'dayPlan', 'scheduleMode', 'rotation', 'queue', 'weekStart', 'resetAt'];
-const INTERNAL = ['scheduleRequests', 'supervisedSchedule'];
+const INTERNAL = ['scheduleRequests', 'supervisedSchedule', 'assignedPlanHistory'];
 const protectedStamp = (key, keys) => keys.includes(key.split('.')[0]);
 
 export function liveDirectGrant(org, userById, grant) {
@@ -55,12 +55,14 @@ export function assignedDay(S, iso) {
     !firstDay || iso < firstDay || (run.pausedOn && iso >= run.pausedOn)) return null;
   const number = weekNumber(S, iso), week = program.weeks?.[number - 1];
   if (!week) return null;
+  const override = S.supervisedSchedule?.[iso];
   const valid = new Set(list(S.routines).filter(r => r?.origin?.kind === 'trainer-program' &&
-    r.origin.trainerId === program.src.trainerId && r.origin.programId === program.src.programId && r.origin.weekId === week.id).map(r => r.id));
+    r.origin.trainerId === program.src.trainerId && r.origin.programId === program.src.programId &&
+    (r.origin.weekId === week.id || (Array.isArray(override) && override.includes(r.id)))).map(r => r.id));
   const elapsed = Math.round((Date.parse(iso) - Date.parse(run.startedOn)) / 86400000) + (run.startMode === 'exact' ? (run.startDayOffset || 0) : 0);
   const weekday = run.startMode === 'exact' ? (1 + ((elapsed % 7) + 7) % 7) % 7 : new Date(iso).getUTCDay();
   const base = week.days?.[weekday];
-  const ids = S.supervisedSchedule?.[iso] ?? base ?? [];
+  const ids = override ?? base ?? [];
   return { ids: [].concat(ids).filter(id => valid.has(id)), number, program };
 }
 
@@ -108,7 +110,10 @@ export function protectSupervisedState(cur, next, supervised, now = Date.now()) 
           list(earlier.entries).length === list(w.entries).length &&
           list(earlier.entries).every((e, ix) => e?.id === w.entries[ix]?.id &&
             e?.prescribedId === w.entries[ix]?.prescribedId && list(e?.sets).length === list(w.entries[ix]?.sets).length);
-        kept.set(keyFor(w), sameStructure ? w : earlier);
+        if (sameStructure) {
+          const { assignedPlanCarry: _clientValue, ...workout } = w;
+          kept.set(keyFor(w), earlier.assignedPlanCarry ? { ...workout, assignedPlanCarry: true } : workout);
+        } else kept.set(keyFor(w), earlier);
         continue;
       }
       const ids = Array.isArray(w.routineIds) ? w.routineIds : [w.routineId];
@@ -117,8 +122,12 @@ export function protectSupervisedState(cur, next, supervised, now = Date.now()) 
       const day = assignedDay(stored, scheduledDate);
       const direct = validDate(w.d) && stored.programmes?.[stored.programme?.id]?.src?.kind !== 'trainer-program' &&
         validDate(scheduledDate) && [].concat(stored.dayPlan?.[scheduledDate] ?? stored.week?.[new Date(scheduledDate).getUTCDay()] ?? []).includes(id);
-      const routine = list(stored.routines).find(r => r?.id === id &&
+      const currentRoutine = list(stored.routines).find(r => r?.id === id &&
         (day?.ids.includes(id) || (direct && r.origin?.kind === 'trainer')));
+      const saved = Number.isFinite(w.start) && list(stored.assignedPlanHistory).find(row => row.id === id && row.until > w.start);
+      const previous = saved && saved.date === scheduledDate &&
+        Math.abs(Date.parse(scheduledDate) - Date.parse(memberISODate(stored, w.start))) <= 7 * 86400000 ? saved : null;
+      const routine = previous || currentRoutine;
       if (!validDate(w.d) || ids.length !== 1 || !routine || (w.routineId != null && w.routineId !== id)) continue;
       const remaining = [...list(routine.ex)];
       const entries = list(w.entries);
@@ -126,7 +135,10 @@ export function protectSupervisedState(cur, next, supervised, now = Date.now()) 
         const at = remaining.findIndex(ex => ex?.id === (e?.prescribedId || e?.id));
         return at >= 0 && (remaining.splice(at, 1)[0].approvedAlternatives || []).concat(e?.prescribedId || e?.id).includes(e?.id);
       });
-      if (matches) kept.set(keyFor(w), { ...w, supervised: true });
+      if (matches) {
+        const { assignedPlanCarry: _clientValue, ...workout } = w;
+        kept.set(keyFor(w), { ...workout, supervised: true, ...(previous && !currentRoutine ? { assignedPlanCarry: true } : {}) });
+      }
     }
     for (const [key, w] of old) if (!kept.has(key)) kept.set(key, w);
     if (next.workouts !== undefined || kept.size) restore(next, 'workouts', [...kept.values()]);

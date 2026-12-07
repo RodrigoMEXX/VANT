@@ -37,9 +37,10 @@ export function assignedSessionsOn(S, iso = todayISO()) {
   const routines = new Map((S.routines || []).filter(routine => {
     const origin = routine.origin
     return coachSource(origin) && origin.programId === source.programId && origin.trainerId === source.trainerId
-      && (!rawWeek?.id || origin.weekId === rawWeek.id)
+      && (!rawWeek?.id || origin.weekId === rawWeek.id || (Array.isArray(override) && override.includes(routine.id)))
   }).map(routine => [routine.id, routine]))
-  const completed = new Set((S.workouts || []).filter(workout => (workout.scheduledDate || workout.d) === iso).flatMap(workoutIds))
+  const completed = new Set((S.workouts || []).filter(workout =>
+    (workout.scheduledDate || workout.d) === iso || (Array.isArray(override) && workout.assignedPlanCarry === true)).flatMap(workoutIds))
   return [...new Set(ids)].flatMap(id => {
     const routine = routines.get(id)
     return routine ? [{ ids: [id], routines: [routine], done: completed.has(id) }] : []
