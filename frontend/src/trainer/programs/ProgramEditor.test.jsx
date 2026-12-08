@@ -85,6 +85,18 @@ afterEach(() => {
 })
 
 describe('ProgramEditor', () => {
+  it('shows and saves the readiness toggle state', () => {
+    const host = mount()
+    const toggle = () => host.querySelector('.tr-readiness-toggle')
+    expect(toggle().textContent).toContain('Desactivado')
+    expect(toggle().getAttribute('aria-pressed')).toBe('false')
+    click(toggle())
+    expect(toggle().textContent).toContain('✓ Activado')
+    expect(toggle().getAttribute('aria-pressed')).toBe('true')
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].allowReadinessAdaptation).toBe(true)
+    click(toggle())
+    expect(toggle().textContent).toContain('Desactivado')
+  })
   it('preserves spaces while typing exercise notes and when the editor rerenders', () => {
     const host = mount()
     const note = () => host.querySelector('[data-exercise-row="e1"] [data-field="note"]')

@@ -124,6 +124,7 @@
 .tr-session-settings label { display: grid; gap: 3px; min-width: 0; color: var(--muted); font-size: 12px; }
 .tr-session-settings input, .tr-session-settings select, .tr-session-tools button, .tr-week-actions button { min-height: 34px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); font: inherit; }
 .tr-session-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; font-size: 12px; }
+.tr-session-tools .tr-readiness-toggle[aria-pressed="true"] { border-color: var(--acc); background: var(--acc-soft); color: var(--acc-ink, var(--acc)); font-weight: 600; }
 .tr-kind-select { flex: 0 1 7.5em; min-width: 0; padding: 5px 2px; font-size: 12px !important; }
 .tr-variable-detail-row > td { padding: 0; overflow: hidden; background: var(--card); }
 .tr-variable-detail-row:hover > td { background: var(--card); }
