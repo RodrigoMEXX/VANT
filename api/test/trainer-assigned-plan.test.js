@@ -141,3 +141,20 @@ test('saves variable circuit prescriptions and creates a personal exercise for t
   assert.equal(S.routines[2].ex[0].prescribedSets[1].w, 25);
   assert.equal(S.routines[2].ex[0].prescribedSets[1].targetRir, 2);
 });
+
+test('adds and removes assigned sessions without deleting completed work', () => {
+  const S = makePlan();
+  const history = structuredClone(S.workouts);
+  const change = { id: 'draft-1', date: '2026-12-10', add: true, name: 'Sesión extra',
+    target: '2026-12-14', exercises: [{ id: '0027', sets: 2, reps: 8 }] };
+  const result = save(S, [change, { id: 'thursday', date: '2026-12-10', remove: true }]);
+  const added = result.plan.routines.find(r => r.name === change.name);
+  assert.equal(added.origin.weekId, 'w2');
+  assert.deepEqual(assignedDay(S, '2026-12-14').ids, ['next', added.id]);
+  assert.deepEqual(assignedDay(S, '2026-12-10').ids, []);
+  assert.throws(() => save(S, [{ id: 'monday', date: '2026-12-07', remove: true }]), { code: 'completed-session' });
+  assert.throws(() => save(S, [{ ...change, exercises: [] }]), { code: 'bad-exercises' });
+  assert.deepEqual(S.workouts, history);
+  save(S, [{ id: added.id, date: '2026-12-14', remove: true }]);
+  assert.deepEqual(assignedDay(S, '2026-12-14').ids, ['next']);
+});

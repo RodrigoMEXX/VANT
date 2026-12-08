@@ -391,7 +391,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
   }
 
   return (
-    <div ref={gridRef} className="tr-exercise-grid" data-grid-navigation onKeyDownCapture={onGridKeyDown}>
+    <div ref={gridRef} className="tr-exercise-grid" role="region" aria-label="Hoja de ejercicios" tabIndex={0} data-grid-navigation onKeyDownCapture={onGridKeyDown}>
       {selected.size > 0 && <div className="tr-selection-toolbar" role="toolbar" aria-label="Acciones de ejercicios seleccionados">
         <strong>{selected.size} {selected.size === 1 ? 'seleccionado' : 'seleccionados'}</strong>
         <button type="button" data-action="copy-exercises" onClick={copySelected}>Copiar</button>

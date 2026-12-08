@@ -42,7 +42,7 @@ const errors = {
   'bad-exercises': 'Revisa los ejercicios, las series y las repeticiones.',
 }
 
-function SessionEditor({ routine, date, plan, catalogue, today, change, onChange, onReset, onCreateReusable, expanded, onToggle }) {
+function SessionEditor({ routine, date, plan, catalogue, today, change, onChange, onReset, onCreateReusable, expanded, onToggle, onDelete, maxDate }) {
   const target = change?.target || date
   const rows = change?.exercises || assignedGridRows(routine, catalogue)
   const neighbors = target !== date ? assignedSessionsOn(plan, target).filter(s => s.ids[0] !== routine.id) : []
@@ -56,6 +56,7 @@ function SessionEditor({ routine, date, plan, catalogue, today, change, onChange
     catalogue={catalogue}
     expanded={expanded}
     onToggle={onToggle}
+    onDelete={onDelete}
     onChange={next => {
       const fields = {}
       if (next.name !== (change?.name ?? routine.name)) fields.name = next.name
@@ -67,7 +68,7 @@ function SessionEditor({ routine, date, plan, catalogue, today, change, onChange
     onCreateReusable={onCreateReusable}
     onOpenExercise={exerciseDetailSheet}
     scheduleFields={<>
-      <label>Fecha de destino<input type="date" value={target} min={today}
+      <label>Fecha de destino<input type="date" value={target} min={today} max={maxDate}
         onInput={event => onChange({ target: event.currentTarget.value || date })} /></label>
       {target !== date && <>
         {!!neighbors.length && <p className="small">Ese día ya tiene {neighbors.map(s => s.routines[0].name).join(', ')}.</p>}
@@ -131,6 +132,10 @@ export default function AssignedPlanEditor({ athlete, back, done, openConstructo
   const dates = week ? Array.from({ length: 7 }, (_, i) => shift(week, i)) : []
   const affected = preview ? [...new Set(draft.flatMap(change => [change.date, change.target || change.date]))].sort() : []
   const submit = async isPreview => {
+    if (draft.some(change => change.add && !change.exercises.length)) {
+      setError('Agrega al menos un ejercicio a cada sesión nueva antes de revisar los cambios.')
+      return
+    }
     setBusy(true)
     setSaved('')
     setError('')
@@ -158,6 +163,35 @@ export default function AssignedPlanEditor({ athlete, back, done, openConstructo
     setExpanded(routine.id)
     setChange(routine, date, { restart: true, target: current.today })
   }
+  const discardChange = routineId => {
+    setChanges(previous => {
+      const next = { ...previous }
+      delete next[routineId]
+      return next
+    })
+  }
+  const weeks = original ? assignmentWeeks(original) : []
+  const lastDate = weeks.length ? shift(weeks.at(-1).id, 6) : ''
+  const startsOn = original?.programme.startsOn || original?.programme.startedOn
+  const minimumDate = startsOn && current.today < startsOn ? startsOn : current?.today
+  const addSession = () => {
+    const date = dates.find(day => day >= minimumDate) || minimumDate
+    const routine = { id: uid() }
+    setWeek(firstOfWeek(date, original))
+    setExpanded(routine.id)
+    setChange(routine, date, { add: true, name: 'Nueva sesión', exercises: [] })
+  }
+  const renderEditor = (routine, date, completed = false) => <SessionEditor
+    routine={routine} date={date} plan={original} catalogue={catalogue}
+    expanded={expanded === routine.id} onToggle={() => setExpanded(value => value === routine.id ? '' : routine.id)}
+    onCreateReusable={createReusableExercise}
+    today={current.today} maxDate={lastDate} change={changes[routine.id]}
+    onChange={fields => setChange(routine, date, fields)}
+    onReset={() => discardChange(routine.id)}
+    onDelete={!completed && expanded === routine.id ? () => {
+      if (changes[routine.id]?.add) discardChange(routine.id)
+      else setChange(routine, date, { remove: true, target: date })
+    } : undefined} />
   const renderDate = date => {
     const sessions = assignedSessionsOn(plan, date)
     return <section key={date} className="card">
@@ -171,15 +205,11 @@ export default function AssignedPlanEditor({ athlete, back, done, openConstructo
             plan={plan} expanded={!!preview && !!changes[routine.id]} />}
         {completed && changes[routine.id]?.restart && !preview && <p className="muted small">Nueva sesión: el entrenamiento completado se conserva en el historial.</p>}
         {openConstructor && current.editable && !completed && <button type="button" onClick={() => openConstructor(date, routine.id)}>Editar sesión</button>}
-        {!openConstructor && current.editable && !preview && (!completed || changes[routine.id]?.restart) && <SessionEditor routine={routine} date={date} plan={original} catalogue={catalogue}
-          expanded={expanded === routine.id} onToggle={() => setExpanded(value => value === routine.id ? '' : routine.id)}
-          onCreateReusable={createReusableExercise}
-          today={current.today} change={changes[routine.id]} onChange={fields => setChange(routine, date, fields)}
-          onReset={() => setChanges(previous => {
-            const next = { ...previous }
-            delete next[routine.id]
-            return next
-          })} />}
+        {!openConstructor && current.editable && !preview && changes[routine.id]?.remove &&
+          <div className="tr-assigned-locked"><span>{routine.name} · Pendiente de eliminar</span>
+            <button type="button" onClick={() => discardChange(routine.id)}>Deshacer</button></div>}
+        {!openConstructor && current.editable && !preview && !changes[routine.id]?.remove &&
+          (!completed || changes[routine.id]?.restart) && renderEditor(routine, date, completed)}
       </div>)}
     </section>
   }
@@ -196,7 +226,6 @@ export default function AssignedPlanEditor({ athlete, back, done, openConstructo
       <button type="button" className="primary" disabled={busy} onClick={() => submit(false)}>Guardar cambios</button>
     </>}
   </>
-  const weeks = original ? assignmentWeeks(original) : []
   const content = <div className="tr-assigned-plan">
     {error && <p role="alert">{error}</p>}
     {error && <button type="button" disabled={busy} onClick={() => {
@@ -212,6 +241,14 @@ export default function AssignedPlanEditor({ athlete, back, done, openConstructo
       {!preview && <WeekTabs weeks={weeks} selectedId={week} onSelect={date => { setWeek(date); setExpanded('') }} />}
       <div className="tr-program-workspace"><section className="tr-session-stack" aria-label="Sesiones de la semana">
         {(preview ? affected : dates).map(renderDate)}
+        {!openConstructor && current.editable && !preview && <>
+          {draft.filter(change => change.add && dates.includes(change.date)).map(change =>
+            <article key={change.id} className="tr-assigned-new-session">
+              {renderEditor({ id: change.id, name: change.name, ex: [] }, change.date)}
+            </article>)}
+          {!!lastDate && minimumDate <= lastDate && !original.programme.pausedOn &&
+            <button className="tr-add-session" type="button" onClick={addSession}>Agregar sesión</button>}
+        </>}
       </section></div>
     </>}
   </div>

@@ -67,6 +67,15 @@ it('reviews the moved session alongside an existing session before publishing', 
     expect(host.querySelector('[role="tablist"]')).not.toBeNull()
     expect(host.querySelectorAll('.tr-dose-table')).toHaveLength(1)
     expect(host.querySelector('[data-field="name"]').value).toBe('dumbbell bent over row')
+    await act(async () => button('Eliminar sesión').click())
+    expect(host.textContent).toContain('Pendiente de eliminar')
+    await act(async () => button('Deshacer').click())
+    await act(async () => button('Agregar sesión').click())
+    const newSession = host.querySelector('.tr-assigned-new-session')
+    expect(newSession.querySelector('[aria-label="Hoja de ejercicios"]')).not.toBeNull()
+    await act(async () => newSession.querySelector('[data-action="delete-session"]').click())
+    expect(host.querySelector('.tr-assigned-new-session')).toBeNull()
+    await act(async () => host.querySelector('[data-session-id="run"] .tr-session-toggle').click())
     const load = [...host.querySelectorAll('.tr-dose-table')].at(-1).querySelector('input[data-field="load"]')
     await act(async () => {
       load.value = '52.5'

@@ -13,7 +13,7 @@ export default function SessionCard({ session, expanded, catalogue, onToggle, on
           <span>{expanded ? '−' : '+'}</span>
         </button>
         {onDelete && <button type="button" className="tr-session-delete" data-action="delete-session" aria-label={`Eliminar sesión ${session.name}`} onClick={onDelete}>
-          Eliminar
+          {scheduleFields ? 'Eliminar sesión' : 'Eliminar'}
         </button>}
       </header>
       {expanded && <>

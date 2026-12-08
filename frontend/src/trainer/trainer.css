@@ -82,8 +82,9 @@
 .tr-week-add { white-space: nowrap; }
 .tr-week-duplicate, .tr-week-delete { white-space: nowrap; }
 .tr-week-tabs button:disabled { cursor: not-allowed; opacity: .45; }
-.tr-program-workspace { display: grid; gap: 18px; max-width: 1400px; margin: 0 auto; align-items: start; }
+.tr-program-workspace { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 18px; max-width: 1400px; margin: 0 auto; align-items: start; }
 .tr-session-stack { min-width: 0; display: grid; gap: 14px; }
+.tr-assigned-plan .tr-session-stack > .card, .tr-assigned-plan .tr-session-stack > .card > div { min-width: 0; }
 .tr-session-card { min-width: 0; width: 100%; box-sizing: border-box; overflow: visible; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
 .tr-session-header { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; }
 .tr-session-toggle { min-width: 0; flex: 1; display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 0; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 700; text-align: left; }
