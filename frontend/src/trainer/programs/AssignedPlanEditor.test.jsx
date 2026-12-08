@@ -61,21 +61,23 @@ it('reviews the moved session alongside an existing session before publishing', 
   const root = createRoot(host)
   const button = label => [...host.querySelectorAll('button')].find(node => node.textContent === label)
   try {
-    await act(async () => { root.render(<AssignedPlanEditor athlete={{ member: { id: 'a1', name: 'Atleta sintético' } }} />) })
-    expect(host.textContent).toContain('Vista del atleta')
-    expect(host.querySelectorAll('.tr-dose-table')).toHaveLength(2)
-    expect(host.querySelector('[data-field="name"]').value).toBe('barbell bent over row')
+    await act(async () => { root.render(<AssignedPlanEditor athlete={{ member: { id: 'a1', name: 'Atleta sintético' } }}
+      initialDate="2026-12-13" initialSession="run" />) })
+    expect(host.querySelector('main.tr-program-editor')).not.toBeNull()
+    expect(host.querySelector('[role="tablist"]')).not.toBeNull()
+    expect(host.querySelectorAll('.tr-dose-table')).toHaveLength(1)
+    expect(host.querySelector('[data-field="name"]').value).toBe('dumbbell bent over row')
     const load = [...host.querySelectorAll('.tr-dose-table')].at(-1).querySelector('input[data-field="load"]')
     await act(async () => {
       load.value = '52.5'
       load.dispatchEvent(new Event('input', { bubbles: true }))
     })
     const fields = [...host.querySelectorAll('input[type=date]')]
-    expect(fields).toHaveLength(2)
+    expect(fields).toHaveLength(1)
     expect(button('Guardar cambios')).toBeUndefined()
     await act(async () => {
-      fields[1].value = '2026-12-10'
-      fields[1].dispatchEvent(new Event('input', { bubbles: true }))
+      fields[0].value = '2026-12-10'
+      fields[0].dispatchEvent(new Event('input', { bubbles: true }))
     })
     expect(host.textContent).toContain('Ese día ya tiene Fuerza jueves')
     await act(async () => { button('Revisar cambios').click() })

@@ -5,6 +5,7 @@ import { showsDashboard } from '../lib/trainer-api.js'
 import { useStore } from '../store/useStore.js'
 import TrainerHome, { TrainerSection } from './TrainerHome.jsx'
 import ProgramList from './programs/ProgramList.jsx'
+import AssignedPlanEditor from './programs/AssignedPlanEditor.jsx'
 import ProgramEditor from './programs/ProgramEditor.jsx'
 import TrainerCalendar from './calendar/TrainerCalendar.jsx'
 import Library from '../views/Library.jsx'
@@ -84,6 +85,16 @@ function ProgramEditorRoute() {
   return <ProgramEditor programId={id} athleteId={athleteId} />
 }
 
+function AssignedProgramRoute() {
+  const { id } = useParams()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const query = new URLSearchParams(location.search)
+  return <AssignedPlanEditor key={location.key} athlete={{ member: { id, name: location.state?.athleteName } }}
+    initialDate={query.get('date')} initialSession={query.get('session')} restartOnOpen={query.get('restart') === '1'}
+    back={() => navigate(`/trainer/athletes/${encodeURIComponent(id)}`)} />
+}
+
 function TrainerSettings() {
   return <main className="trainer-home">
     <h1>{t('Settings')}</h1>
@@ -105,6 +116,7 @@ export function TrainerWorkspaceRoutes({ TrainerView }) {
         <Route path="athletes" element={<Athletes />} />
         <Route path="athletes/:id" element={<Athletes />} />
         <Route path="programs" element={<ProgramList />} />
+        <Route path="programs/assigned/:id" element={<AssignedProgramRoute />} />
         <Route path="programs/:id" element={<ProgramEditorRoute />} />
         <Route path="calendar" element={<TrainerCalendar />} />
         <Route path="library" element={<Library />} />

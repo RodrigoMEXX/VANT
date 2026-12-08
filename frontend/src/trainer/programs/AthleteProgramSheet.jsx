@@ -5,7 +5,7 @@ import AssignProgramSheet from './AssignProgramSheet.jsx'
 import AssignedPlanEditor from './AssignedPlanEditor.jsx'
 import { createTrainerDraft } from './store.js'
 
-export default function AthleteProgramSheet({ athlete, close, openDraft, done }) {
+export default function AthleteProgramSheet({ athlete, close, openDraft, openConstructor, done }) {
   const programs = useStore(state => state.S.trainerPrograms)
   const [selected, select] = useState(null)
   const [viewPlan, setViewPlan] = useState(false)
@@ -15,7 +15,8 @@ export default function AthleteProgramSheet({ athlete, close, openDraft, done })
 
   if (selected) return <AssignProgramSheet program={{ ...selected.published, id: selected.id }}
     members={[athlete]} close={close} done={done} />
-  if (viewPlan) return <AssignedPlanEditor athlete={athlete} back={() => setViewPlan(false)} done={done} />
+  if (viewPlan) return <AssignedPlanEditor athlete={athlete} back={() => setViewPlan(false)} done={done}
+    openConstructor={openConstructor && ((...args) => { close(); openConstructor(...args) })} />
 
   const draft = () => {
     const program = createTrainerDraft()

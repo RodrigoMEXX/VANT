@@ -24,11 +24,11 @@ export default function WeekTabs({
             className={week.id === selectedId ? 'active' : ''}
             onClick={() => onSelect(week.id)}
           >
-            Semana {index + 1}
+            Semana {week.number ?? index + 1}
           </button>
         ))}
       </div>
-      <div className="tr-week-actions" aria-label="Acciones de semana">
+      {onAdd && <div className="tr-week-actions" aria-label="Acciones de semana">
         <button type="button" className="tr-week-add" data-action="add-week" disabled={addDisabled} onClick={onAdd}>
           + Añadir semana
         </button>
@@ -40,7 +40,7 @@ export default function WeekTabs({
         </button>
         {canMoveBack && <button type="button" onClick={() => onMove(-1)}>Adelantar semana</button>}
         {canMoveForward && <button type="button" onClick={() => onMove(1)}>Atrasar semana</button>}
-      </div>
+      </div>}
     </div>
   )
 }

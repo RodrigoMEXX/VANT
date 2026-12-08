@@ -13,6 +13,7 @@ import SessionCard from './SessionCard.jsx'
 import AssignProgramSheet from './AssignProgramSheet.jsx'
 import PublishUpdateSheet from './PublishUpdateSheet.jsx'
 import AthletePreview from './AthletePreview.jsx'
+import ProgramWorkspace from './ProgramWorkspace.jsx'
 import DraftLabel from './DraftLabel.jsx'
 
 const clone = value => JSON.parse(JSON.stringify(value))
@@ -151,21 +152,15 @@ export default function ProgramEditor({ programId, athleteId }) {
     : sync?.pending ? 'Guardando…' : 'Guardado'
   const versionState = !program.published ? 'Borrador' : changed ? 'Cambios sin publicar' : `Publicado · versión ${program.version}`
   return (
-    <main className="tr-program-editor">
-      <header className="tr-program-heading">
-        <div><p className="trainer-eyebrow">Constructor de programa</p><h1>
-          <DraftLabel className="tr-program-name" aria-label="Nombre del programa" value={program.name} maxLength={120}
-            onSave={name => persist(next => { next.name = name })} />
-        </h1></div>
-        <div className="tr-program-actions">
+    <ProgramWorkspace title={<DraftLabel className="tr-program-name" aria-label="Nombre del programa" value={program.name} maxLength={120}
+            onSave={name => persist(next => { next.name = name })} />} actions={<>
           <span className="tr-save-state" role="status">{versionState} · {saveState}</span>
           <button type="button" data-action="toggle-preview" aria-expanded={previewOpen} onClick={() => setPreviewOpen(open => !open)}>Vista del cliente</button>
           <button type="button" data-action="publish-program" disabled={assignBusy} onClick={openPublication}>{program.published ? 'Publicar cambios' : 'Publicar'}</button>
           <button type="button" data-action="open-assignment" disabled={!program.published || assignBusy || sync?.offline} onClick={openAssignment} title={!program.published ? 'Publica una versión antes de asignarla' : ''}>
             {assignBusy ? 'Cargando…' : 'Asignar'}
           </button>
-        </div>
-      </header>
+        </>}>
       <WeekTabs
         weeks={program.weeks}
         selectedId={selectedWeek?.id}
@@ -205,6 +200,6 @@ export default function ProgramEditor({ programId, athleteId }) {
       {previewOpen && <div className="tr-preview-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setPreviewOpen(false) }}>
         <AthletePreview weekNumber={Math.max(1, program.weeks.findIndex(week => week.id === selectedWeek?.id) + 1)} session={previewSession} onClose={() => setPreviewOpen(false)} />
       </div>}
-    </main>
+    </ProgramWorkspace>
   )
 }

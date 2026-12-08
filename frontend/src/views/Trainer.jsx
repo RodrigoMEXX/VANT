@@ -27,7 +27,15 @@ import AthleteProgramSheet from '../trainer/programs/AthleteProgramSheet.jsx'
 
 function openAthleteProgram(openSheet, nav, athlete, done) {
   openSheet(close => <AthleteProgramSheet athlete={athlete} close={close} openDraft={id =>
-    nav(`/trainer/programs/${id}?athlete=${encodeURIComponent(athlete.member.id)}`)} done={done} />)
+    nav(`/trainer/programs/${id}?athlete=${encodeURIComponent(athlete.member.id)}`)} openConstructor={(date, session, restart) => {
+      const query = new URLSearchParams()
+      if (date) query.set('date', date)
+      if (session) query.set('session', session)
+      if (restart) query.set('restart', '1')
+      nav(`/trainer/programs/assigned/${encodeURIComponent(athlete.member.id)}?${query}`, {
+        state: { athleteName: athlete.member.name },
+      })
+    }} done={done} />)
 }
 
 // Held for this visit of the dashboard only (never stored): going from the list to a member and

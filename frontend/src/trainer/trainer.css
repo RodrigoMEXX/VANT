@@ -277,7 +277,7 @@
   .trainer-workspace-switch { margin-top: auto; }
   .trainer-home { padding-top: 44px; }
 }
-.tr-assigned-plan > .card {
+.tr-assigned-plan .tr-session-stack > .card {
   margin-block: 10px;
 }
 .tr-assigned-locked { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; padding: 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--text) 9%, var(--card)); color: var(--label-2); }

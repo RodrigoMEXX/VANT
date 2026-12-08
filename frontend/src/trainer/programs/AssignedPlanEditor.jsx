@@ -6,11 +6,32 @@ import { assignedSessionsOn } from '../../lib/supervised.js'
 import { editAssignedPlan, getAssignedPlan, trainerError } from '../../lib/trainer-api.js'
 import { customExSheet, exerciseDetailSheet } from '../../sheets.jsx'
 import { trainerProgrammeRow } from '../library/model.js'
-import ExerciseGrid from './ExerciseGrid.jsx'
+import SessionCard from './SessionCard.jsx'
+import ProgramWorkspace from './ProgramWorkspace.jsx'
+import WeekTabs from './WeekTabs.jsx'
 import { assignedGridRows } from './assigned-grid.js'
 
 const shift = (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10)
-const firstOfWeek = (date, plan) => shift(date, -((new Date(date).getUTCDay() - weekStartOf(plan) + 7) % 7))
+const firstOfWeek = (date, plan) => {
+  const { programme } = plan
+  if (programme.startMode === 'exact') {
+    const anchor = shift(programme.startedOn, -(programme.startDayOffset || 0))
+    const days = Math.floor((Date.parse(date) - Date.parse(anchor)) / 86400000)
+    return shift(anchor, Math.floor(days / 7) * 7)
+  }
+  const weekStart = programme.startMode === 'calendar' ? 1 : weekStartOf(plan)
+  return shift(date, -((new Date(date).getUTCDay() - weekStart + 7) % 7))
+}
+const assignmentWeeks = plan => {
+  const { programme, programmes } = plan
+  const anchor = firstOfWeek(programme.startedOn, plan)
+  const first = firstOfWeek(programme.startsOn || programme.startedOn, plan)
+  const firstIndex = Math.round((Date.parse(first) - Date.parse(anchor)) / (7 * 86400000))
+  return programmes[programme.id].weeks.slice(firstIndex).map((_, index) => ({
+    id: shift(first, index * 7),
+    number: firstIndex + index + 1,
+  }))
+}
 const activeError = 'El atleta está entrenando. Puedes revisar el borrador y guardar cuando termine.'
 const errors = {
   'active-session': activeError,
@@ -21,35 +42,43 @@ const errors = {
   'bad-exercises': 'Revisa los ejercicios, las series y las repeticiones.',
 }
 
-function SessionEditor({ routine, date, done, plan, catalogue, today, change, onChange, onReset, onCreateReusable }) {
-  if (done) return <p className="muted small">Sesión completada. Su registro está protegido.</p>
+function SessionEditor({ routine, date, plan, catalogue, today, change, onChange, onReset, onCreateReusable, expanded, onToggle }) {
   const target = change?.target || date
   const rows = change?.exercises || assignedGridRows(routine, catalogue)
   const neighbors = target !== date ? assignedSessionsOn(plan, target).filter(s => s.ids[0] !== routine.id) : []
-  return <details>
-    <summary>{change ? 'Editar borrador de la sesión' : 'Editar sesión'}</summary>
-    <div className="tr-assigned-fields">
-      <label>Nombre de la sesión<input value={change?.name ?? routine.name} maxLength={80}
-        onInput={event => onChange({ name: event.currentTarget.value })} /></label>
+  return <SessionCard
+    session={{
+      id: routine.id,
+      name: change?.name ?? routine.name,
+      exercises: rows,
+      allowReadinessAdaptation: change?.allowReadinessAdaptation ?? routine.origin?.allowReadinessAdaptation === true,
+    }}
+    catalogue={catalogue}
+    expanded={expanded}
+    onToggle={onToggle}
+    onChange={next => {
+      const fields = {}
+      if (next.name !== (change?.name ?? routine.name)) fields.name = next.name
+      if (next.exercises !== rows) fields.exercises = next.exercises
+      if (next.allowReadinessAdaptation !== (change?.allowReadinessAdaptation ?? routine.origin?.allowReadinessAdaptation === true))
+        fields.allowReadinessAdaptation = next.allowReadinessAdaptation
+      if (Object.keys(fields).length) onChange(fields)
+    }}
+    onCreateReusable={onCreateReusable}
+    onOpenExercise={exerciseDetailSheet}
+    scheduleFields={<>
       <label>Fecha de destino<input type="date" value={target} min={today}
         onInput={event => onChange({ target: event.currentTarget.value || date })} /></label>
       {target !== date && <>
-        {!!neighbors.length && <p>Ese día ya tiene {neighbors.map(s => s.routines[0].name).join(', ')}.</p>}
-        <label>Orden en la fecha de destino<select value={change?.position || 'last'} onChange={e => onChange({ position: e.target.value })}>
+        {!!neighbors.length && <p className="small">Ese día ya tiene {neighbors.map(s => s.routines[0].name).join(', ')}.</p>}
+        <label>Orden en la fecha de destino<select value={change?.position || 'last'} onChange={event => onChange({ position: event.target.value })}>
           <option value="first">Antes de las demás sesiones</option>
           <option value="last">Después de las demás sesiones</option>
         </select></label>
       </>}
-      <label className="tr-assigned-check">
-        <input type="checkbox" checked={change?.allowReadinessAdaptation ?? routine.origin?.allowReadinessAdaptation === true}
-          onChange={event => onChange({ allowReadinessAdaptation: event.currentTarget.checked, exercises: rows })} />
-        Permitir ajuste por readiness
-      </label>
-      <ExerciseGrid exercises={rows} catalogue={catalogue} onChange={exercises => onChange({ exercises })}
-        onCreateReusable={onCreateReusable} onOpenExercise={exerciseDetailSheet} />
-      {change && <button type="button" onClick={onReset}>Descartar cambios de esta sesión</button>}
-    </div>
-  </details>
+      {change && <div className="tr-session-tools"><button type="button" onClick={onReset}>Descartar cambios de esta sesión</button></div>}
+    </>}
+  />
 }
 
 function SessionReadout({ ids, routine, date, completed, plan, expanded }) {
@@ -60,9 +89,10 @@ function SessionReadout({ ids, routine, date, completed, plan, expanded }) {
   </details>
 }
 
-export default function AssignedPlanEditor({ athlete, back, done }) {
+export default function AssignedPlanEditor({ athlete, back, done, openConstructor, initialDate, initialSession, restartOnOpen }) {
   const [current, setCurrent] = useState(null)
   const [week, setWeek] = useState('')
+  const [expanded, setExpanded] = useState(initialSession || '')
   const [changes, setChanges] = useState({})
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -81,12 +111,19 @@ export default function AssignedPlanEditor({ athlete, back, done }) {
       setCurrent(result)
       if (result.plan) {
         const start = result.plan.programme.startsOn || result.plan.programme.startedOn
-        const end = shift(result.plan.programme.startedOn, result.plan.programmes[result.plan.programme.id].weeks.length * 7)
-        setWeek(firstOfWeek(result.today < start || result.today >= end ? start : result.today, result.plan))
+        const weeks = assignmentWeeks(result.plan)
+        const end = shift(weeks.at(-1)?.id || start, 7)
+        const requested = initialDate && initialDate >= firstOfWeek(start, result.plan) && initialDate < end
+          && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) && Number.isFinite(Date.parse(initialDate))
+        setWeek(firstOfWeek(requested ? initialDate : result.today < start || result.today >= end ? start : result.today, result.plan))
+        if (restartOnOpen && requested && reload === 0 && result.editable &&
+            assignedSessionsOn(result.plan, initialDate).some(session => session.done && session.ids[0] === initialSession)) {
+          setChanges({ [initialSession]: { id: initialSession, date: initialDate, restart: true, target: result.today } })
+        }
       }
     }).catch(e => { if (!cancelled) setError(trainerError(e)) })
     return () => { cancelled = true }
-  }, [id, reload])
+  }, [id, reload, initialDate, initialSession, restartOnOpen])
 
   const draft = Object.values(changes)
   const original = current?.plan
@@ -116,6 +153,11 @@ export default function AssignedPlanEditor({ athlete, back, done }) {
     setSaved('')
     setChanges(previous => ({ ...previous, [routine.id]: { id: routine.id, date, ...previous[routine.id], ...fields } }))
   }
+  const restart = (routine, date) => {
+    if (openConstructor) return openConstructor(date, routine.id, true)
+    setExpanded(routine.id)
+    setChange(routine, date, { restart: true, target: current.today })
+  }
   const renderDate = date => {
     const sessions = assignedSessionsOn(plan, date)
     return <section key={date} className="card">
@@ -123,13 +165,14 @@ export default function AssignedPlanEditor({ athlete, back, done }) {
       {!sessions.length && <p className="muted small">Sin sesiones programadas.</p>}
       {sessions.map(({ ids, routines: [routine], done: completed }) => <div key={routine.id}>
         {completed ? <div className="tr-assigned-locked"><strong>{routine.name}</strong><span>🔒 Completada · Bloqueada</span>
-          {current.editable && !preview && !changes[routine.id]?.restart && <button type="button" onClick={() =>
-            setChange(routine, date, { restart: true, target: current.today, exercises: assignedGridRows(routine, catalogue) })}>Reiniciar sesión</button>}
-        </div> :
+          {current.editable && !preview && !changes[routine.id]?.restart && <button type="button" onClick={() => restart(routine, date)}>Reiniciar sesión</button>}
+        </div> : (preview || openConstructor || !current.editable) &&
           <SessionReadout key={preview ? 'draft' : 'published'} ids={ids} routine={routine} date={date} completed={completed}
             plan={plan} expanded={!!preview && !!changes[routine.id]} />}
         {completed && changes[routine.id]?.restart && !preview && <p className="muted small">Nueva sesión: el entrenamiento completado se conserva en el historial.</p>}
-        {current.editable && !preview && (!completed || changes[routine.id]?.restart) && <SessionEditor routine={routine} date={date} done={false} plan={original} catalogue={catalogue}
+        {openConstructor && current.editable && !completed && <button type="button" onClick={() => openConstructor(date, routine.id)}>Editar sesión</button>}
+        {!openConstructor && current.editable && !preview && (!completed || changes[routine.id]?.restart) && <SessionEditor routine={routine} date={date} plan={original} catalogue={catalogue}
+          expanded={expanded === routine.id} onToggle={() => setExpanded(value => value === routine.id ? '' : routine.id)}
           onCreateReusable={createReusableExercise}
           today={current.today} change={changes[routine.id]} onChange={fields => setChange(routine, date, fields)}
           onReset={() => setChanges(previous => {
@@ -140,11 +183,21 @@ export default function AssignedPlanEditor({ athlete, back, done }) {
       </div>)}
     </section>
   }
-  return <section className="tr-assign-program tr-assigned-plan">
-    <div className="tr-dialog-actions"><button type="button" disabled={busy} onClick={() => {
-      if (!draft.length || window.confirm('¿Descartar el borrador y volver?')) back()
-    }}>Volver</button></div>
-    <h2>{preview ? 'Vista previa del borrador' : 'Vista del atleta'} · {athlete.member.name}</h2>
+  const goBack = () => {
+    if (!draft.length || window.confirm('¿Descartar el borrador y volver?')) back?.()
+  }
+  const title = plan?.programmes[plan.programme.id].name || 'Programa asignado'
+  const actions = <>
+    <button type="button" disabled={busy} onClick={goBack}>Volver</button>
+    {openConstructor && current?.editable && <button type="button" className="primary" onClick={() => openConstructor(week)}>Editar programa</button>}
+    {!preview && draft.length > 0 && <button type="button" className="primary" disabled={busy} onClick={() => submit(true)}>Revisar cambios</button>}
+    {preview && <>
+      <button type="button" disabled={busy} onClick={() => { setPreview(null); setError('') }}>Volver a editar</button>
+      <button type="button" className="primary" disabled={busy} onClick={() => submit(false)}>Guardar cambios</button>
+    </>}
+  </>
+  const weeks = original ? assignmentWeeks(original) : []
+  const content = <div className="tr-assigned-plan">
     {error && <p role="alert">{error}</p>}
     {error && <button type="button" disabled={busy} onClick={() => {
       if (draft.length && !window.confirm('¿Descartar el borrador y recargar el plan?')) return
@@ -154,21 +207,23 @@ export default function AssignedPlanEditor({ athlete, back, done }) {
     {!current && !error && <p role="status">Cargando programa…</p>}
     {current && !plan && <p className="muted">No hay un programa tuyo activo para este atleta.</p>}
     {plan && <>
-      <p>{plan.programmes[plan.programme.id].name}</p>
       {current.active && <p className="muted">{activeError}</p>}
-      <div className="tr-dialog-actions">
-        {!preview && <>
-          <button type="button" onClick={() => setWeek(shift(week, -7))}>Semana anterior</button>
-          <button type="button" onClick={() => setWeek(shift(week, 7))}>Semana siguiente</button>
-        </>}
-        {draft.length > 0 && <p>{draft.length} {draft.length === 1 ? 'sesión en el borrador' : 'sesiones en el borrador'}</p>}
-        {!preview && draft.length > 0 && <button type="button" className="primary" disabled={busy} onClick={() => submit(true)}>Revisar cambios</button>}
-        {preview && <>
-          <button type="button" disabled={busy} onClick={() => { setPreview(null); setError('') }}>Volver a editar</button>
-          <button type="button" className="primary" disabled={busy} onClick={() => submit(false)}>Guardar cambios</button>
-        </>}
-      </div>
-      {(preview ? affected : dates).map(renderDate)}
+      {draft.length > 0 && <p role="status">{draft.length} {draft.length === 1 ? 'sesión en el borrador' : 'sesiones en el borrador'}</p>}
+      {!preview && <WeekTabs weeks={weeks} selectedId={week} onSelect={date => { setWeek(date); setExpanded('') }} />}
+      <div className="tr-program-workspace"><section className="tr-session-stack" aria-label="Sesiones de la semana">
+        {(preview ? affected : dates).map(renderDate)}
+      </section></div>
     </>}
+  </div>
+  if (openConstructor) return <section className="tr-assign-program">
+    <div className="tr-dialog-actions">{actions}</div>
+    <h2>Vista del atleta · {athlete.member.name}</h2>
+    {plan && <p>{title}</p>}
+    {content}
   </section>
+  return <ProgramWorkspace title={title} actions={actions}>
+    {athlete.member.name && <p className="muted">Programa asignado a {athlete.member.name}</p>}
+    {preview && <h2>Vista previa del borrador</h2>}
+    {content}
+  </ProgramWorkspace>
 }
