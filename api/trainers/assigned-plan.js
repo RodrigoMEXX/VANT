@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { applyOps, memberISODate, OpError } from './ops.js';
 import { assignedDay, validDate } from './supervised.js';
+import { cleanProgramExercise } from './program-schema.js';
+import { compileTrainerRowExercise } from './program-compile.js';
 
 const fail = (status, code, message) => { throw new OpError(status, code, message); };
 const idsOf = workout => Array.isArray(workout?.routineIds) ? workout.routineIds : [workout?.routineId];
@@ -28,29 +30,70 @@ export function readAssignedPlan(S, trainerId, now) {
   return { plan: { ...plan, workouts }, token, today: memberISODate(S, now) };
 }
 
-function editedExercises(routine, edits, customEx) {
-  if (!Array.isArray(edits) || !edits.length || edits.length > 100 || edits.length < routine.ex.length)
-    fail(400, 'bad-exercises', 'Keep the existing exercise rows and add up to 100 total.');
-  return edits.map((edit, index) => {
-    const original = routine.ex[index];
-    if (!edit || (original ? edit.index !== index : edit.index !== undefined))
-      fail(400, 'bad-exercises', 'The exercise rows are out of order.');
-    const id = edit.id;
-    if (!original || original.id !== id) {
-      if (!(typeof id === 'string' && /^\d{1,12}$/.test(id)) && !customEx.some(ex => ex.id === id))
-        fail(400, 'bad-exercises', 'Choose a valid exercise.');
-    }
-    const ex = original ? { ...original, id } : { id, mode: 'reps', sets: 3, reps: 10 };
-    if (original && original.id !== id) delete ex.approvedAlternatives;
-    for (const [field, max] of [['sets', 30], ['reps', 1000]]) {
-      if (edit[field] === undefined) continue;
-      if (ex.prescribedSets?.length || (ex.mode && ex.mode !== 'reps') ||
-        !Number.isInteger(edit[field]) || edit[field] < 1 || edit[field] > max)
-        fail(400, 'bad-exercises', 'Invalid series or repetitions.');
-      ex[field] = edit[field];
-    }
-    return ex;
+function editedExerciseRows(routine, rows) {
+  if (!Array.isArray(rows) || rows.length > 100) fail(400, 'bad-exercises', 'Use at most 100 exercise rows.');
+  let cleaned;
+  try {
+    cleaned = rows.map((row, index) => cleanProgramExercise(row.exerciseId || row.name ? row : {
+      id: `${routine.id}-ex-${index + 1}`,
+      exerciseId: row.id,
+      name: '',
+      kind: 'strength',
+      sets: 3,
+      reps: 10,
+      ...(row.sets != null ? { sets: row.sets } : {}),
+      ...(row.reps != null ? { reps: row.reps } : {}),
+    }));
+  }
+  catch { fail(400, 'bad-exercises', 'Review the exercise rows.'); }
+  if (new Set(cleaned.map(row => row.id)).size !== cleaned.length) fail(400, 'bad-exercises', 'Exercise rows must have unique ids.');
+  const built = cleaned.map(row => {
+    const built = compileTrainerRowExercise(row, {
+      programId: routine.origin.programId,
+      weekId: routine.origin.weekId,
+      sessionId: routine.origin.sessionId,
+      preserveCustomId: true,
+    });
+    return { ...built, ex: { ...built.ex, assignedRowId: row.id } };
   });
+  const circuits = new Map();
+  cleaned.forEach((row, index) => {
+    if (!row.group || row.groupKind !== 'circuit') return;
+    if (!circuits.has(row.group)) circuits.set(row.group, []);
+    circuits.get(row.group).push({ row, ex: built[index].ex });
+  });
+  for (const stations of circuits.values()) {
+    const explicitRounds = stations.find(({ row }) => row.circuitRounds != null)?.row.circuitRounds;
+    const rest = stations.find(({ row }) => row.circuitRestSec != null)?.row.circuitRestSec;
+    const rounds = explicitRounds ?? Math.max(...stations.map(({ ex }) => ex.prescribedSets?.length || ex.sets || 1));
+    const format = stations.find(({ row }) => row.circuitFormat)?.row.circuitFormat;
+    const emomRow = stations.find(({ row }) => row.circuitFormat === 'emom' && row.circuitEverySec != null && row.circuitIntervalCount != null)?.row;
+    const name = stations.find(({ row }) => row.circuitName)?.row.circuitName || 'Circuito';
+    for (const [index, { ex }] of stations.entries()) {
+      ex.sgName = name;
+      if (format) ex.circuitFormat = format;
+      ex.sgCircuit = emomRow
+        ? { mode: 'emom', every: emomRow.circuitEverySec, count: emomRow.circuitIntervalCount }
+        : { mode: 'circuit', rounds, gap: 0, stationDoses: true };
+      if (emomRow) {
+        const visits = Math.max(1, Math.ceil((emomRow.circuitIntervalCount - index) / stations.length));
+        ex.sets = visits;
+        ex.prescribedSets = Array.from({ length: visits }, (_, i) => ({
+          ...ex.prescribedSets?.[Math.min(i, (ex.prescribedSets?.length || 1) - 1)],
+          restSec: 0,
+        }));
+        ex.restSec = 0;
+      } else if (explicitRounds != null || rest != null) {
+        ex.sets = rounds;
+        ex.prescribedSets = Array.from({ length: rounds }, (_, round) => ({
+          ...ex.prescribedSets?.[Math.min(round, (ex.prescribedSets?.length || 1) - 1)],
+          restSec: index === stations.length - 1 && round < rounds - 1 ? rest ?? 0 : 0,
+        }));
+        ex.restSec = 0;
+      }
+    }
+  }
+  return built;
 }
 
 export function editAssignedPlan(S, trainer, { token, changes } = {}, stamp, live = false) {
@@ -60,7 +103,7 @@ export function editAssignedPlan(S, trainer, { token, changes } = {}, stamp, liv
     fail(400, 'bad-changes', 'Choose between 1 and 30 sessions.');
   if (live) fail(409, 'active-session', 'The athlete is training. Wait until the workout finishes.');
 
-  const dates = new Map(), seen = new Set(), edits = [];
+  const dates = new Map(), seen = new Set(), edits = [], customExercises = new Map();
   const scheduleFor = date => {
     const day = assignedDay(S, date);
     if (!day) fail(409, 'invalid-plan-date', 'Choose a date within the assigned programme.');
@@ -80,13 +123,21 @@ export function editAssignedPlan(S, trainer, { token, changes } = {}, stamp, liv
     if (idsOf(S.active).includes(id)) fail(409, 'active-session', 'This session is in progress.');
     const name = change.name === undefined ? routine.name : cleanName(change.name);
     if (!name || (change.name !== undefined && name.length > 80)) fail(400, 'bad-name', 'Enter a session name of up to 80 characters.');
-    const ex = change.exercises === undefined ? routine.ex : editedExercises(routine, change.exercises, current.plan.customEx);
+    const built = change.exercises === undefined ? null : editedExerciseRows(routine, change.exercises);
+    const ex = built ? built.map(item => item.ex) : routine.ex;
+    for (const item of built || []) if (item.custom) customExercises.set(item.custom.id, item.custom);
+    let origin = routine.origin;
+    if (change.allowReadinessAdaptation != null) {
+      origin = { ...origin };
+      if (change.allowReadinessAdaptation) origin.allowReadinessAdaptation = true;
+      else delete origin.allowReadinessAdaptation;
+    }
     if (date !== target) {
       if (target < current.today) fail(409, 'target-past', 'Choose today or a future date.');
       scheduleFor(target);
       dates.set(date, dates.get(date).filter(rid => rid !== id));
     }
-    edits.push({ id, date, target, position, name, ex, routine });
+    edits.push({ id, date, target, position, name, ex, routine, origin });
   }
 
   for (const { id, date, target, position } of edits) if (target !== date) {
@@ -95,14 +146,17 @@ export function editAssignedPlan(S, trainer, { token, changes } = {}, stamp, liv
     if (position === 'first') ids.unshift(id);
     else ids.push(id);
   }
-  const routineOps = edits.flatMap(({ id, routine, name, ex }) =>
-    name !== routine.name || !isDeepStrictEqual(ex, routine.ex) ? [{ op: 'routine.put', id, routine: { name, ex } }] : []);
+  const routineOps = edits.flatMap(({ id, routine, name, ex, origin }) =>
+    name !== routine.name || !isDeepStrictEqual(ex, routine.ex) || !isDeepStrictEqual(origin, routine.origin)
+      ? [{ op: 'routine.put', id, routine: { name, ex }, origin }]
+      : []);
   const previous = edits.filter(({ routine, ex, date, target }) => date !== target || !isDeepStrictEqual(routine.ex, ex))
     .map(({ id, date, routine }) => ({
       id, date, until: stamp, ex: routine.ex.map(({ id, approvedAlternatives }) => ({ id, approvedAlternatives })),
     }));
   if (previous.length) S.assignedPlanHistory = [...(S.assignedPlanHistory || []), ...previous];
-  if (routineOps.length) applyOps(S, routineOps, { by: trainer, t: stamp });
+  const customOps = [...customExercises.values()].map(exercise => ({ op: 'custom.put', exercise }));
+  if (routineOps.length) applyOps(S, [...customOps, ...routineOps], { by: trainer, t: stamp });
   for (const [date, ids] of dates) {
     if (isDeepStrictEqual(assignedDay(S, date).ids, ids)) continue;
     S.supervisedSchedule = { ...S.supervisedSchedule, [date]: ids };

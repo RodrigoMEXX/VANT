@@ -35,6 +35,13 @@ it('reviews the moved session alongside an existing session before publishing', 
   try {
     await act(async () => { root.render(<AssignedPlanEditor athlete={{ member: { id: 'a1', name: 'Atleta sintético' } }} />) })
     expect(host.textContent).toContain('Vista del atleta')
+    expect(host.querySelectorAll('.tr-dose-table')).toHaveLength(2)
+    expect(host.querySelector('[data-field="name"]').value).toBe('barbell bent over row')
+    const load = [...host.querySelectorAll('.tr-dose-table')].at(-1).querySelector('input[data-field="load"]')
+    await act(async () => {
+      load.value = '52.5'
+      load.dispatchEvent(new Event('input', { bubbles: true }))
+    })
     const fields = [...host.querySelectorAll('input[type=date]')]
     expect(fields).toHaveLength(2)
     expect(button('Guardar cambios')).toBeUndefined()
@@ -52,7 +59,7 @@ it('reviews the moved session alongside an existing session before publishing', 
     expect(host.textContent).toContain('Cambios publicados')
     expect(editAssignedPlan.mock.lastCall[0]).toMatchObject({
       memberId: 'a1', token: 'initial', preview: false,
-      changes: [{ id: 'run', date: '2026-12-13', target: '2026-12-10' }],
+      changes: [{ id: 'run', date: '2026-12-13', target: '2026-12-10', exercises: [{ load: 52.5 }] }],
     })
   } finally { await act(() => root.unmount()) }
 }, 15000)

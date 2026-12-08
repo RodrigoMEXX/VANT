@@ -61,3 +61,72 @@ test('a workout started offline before a move can still sync with its original p
   protectSupervisedState(S, next, true, now + 120000);
   assert.deepEqual(next.workouts.map(w => w.id), [undefined, 'offline']);
 });
+
+test('saves a full programme-builder row without touching completed sessions', () => {
+  const S = makePlan();
+  const before = structuredClone(S.workouts);
+  save(S, [{
+    id: 'sunday',
+    date: '2026-12-13',
+    name: 'Trabajo completo',
+    allowReadinessAdaptation: true,
+    exercises: [{
+      id: 'assigned-run-1',
+      exerciseId: '0293',
+      name: 'Trabajo del domingo',
+      kind: 'strength',
+      sets: 4,
+      reps: 6,
+      load: 62.5,
+      rir: 2,
+      restSec: 90,
+      note: 'Tempo controlado',
+      tempo: '3-1-1',
+      approvedAlternatives: ['0027'],
+    }],
+  }]);
+  assert.deepEqual(S.workouts, before);
+  assert.equal(S.routines[2].origin.allowReadinessAdaptation, true);
+  assert.deepEqual(S.routines[2].ex[0], {
+    id: '0293',
+    assignedRowId: 'assigned-run-1',
+    mode: 'reps',
+    prescriptionKind: 'strength',
+    sets: 4,
+    reps: 6,
+    rir: 2,
+    restSec: 90,
+    tempo: '3-1-1',
+    note: 'Tempo controlado',
+    weight: 62.5,
+    loadUnit: 'kg',
+    approvedAlternatives: ['0027'],
+  });
+});
+
+test('saves variable circuit prescriptions and creates a personal exercise for the athlete', () => {
+  const S = makePlan();
+  save(S, [{
+    id: 'sunday',
+    date: '2026-12-13',
+    exercises: [{
+      id: 'assigned-custom-1',
+      exerciseId: 'custom_coach_1',
+      name: 'Remo en anillas',
+      personal: true,
+      muscle: 'Espalda',
+      kind: 'strength',
+      group: 'circuit-1',
+      groupKind: 'circuit',
+      circuitRounds: 2,
+      circuitRestSec: 45,
+      variableSets: [{ reps: 8, load: 30, rir: 1 }, { reps: 10, load: 25, rir: 2 }],
+    }],
+  }]);
+  assert.equal(S.customEx[0].id, 'custom_coach_1');
+  assert.equal(S.customEx[0].n, 'Remo en anillas');
+  assert.deepEqual(S.routines[2].ex[0].sgCircuit, { mode: 'circuit', rounds: 2, gap: 0, stationDoses: true });
+  assert.equal(S.routines[2].ex[0].prescribedSets.length, 2);
+  assert.equal(S.routines[2].ex[0].prescribedSets[1].w, 25);
+  assert.equal(S.routines[2].ex[0].prescribedSets[1].targetRir, 2);
+});

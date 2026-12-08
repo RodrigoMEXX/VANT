@@ -187,6 +187,9 @@ function cleanExercise(raw) {
   return out;
 }
 
+/** The same strict row boundary used by the programme builder, for a direct assigned-session edit. */
+export const cleanProgramExercise = raw => cleanExercise(raw);
+
 function cleanSession(raw) {
   if (!isMap(raw)) throw bad('every session must be an object');
   const exercises = raw.exercises;

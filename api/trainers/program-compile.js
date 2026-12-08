@@ -29,9 +29,13 @@ function nativeDose(dose, row, mode) {
   }));
 }
 
-function nativeExercise(program, week, session, row) {
+export function compileTrainerRowExercise(row, { programId, weekId, sessionId, preserveCustomId = false } = {}) {
   const custom = !row.exerciseId || row.personal;
-  const id = custom ? `tc_${hash(`${program.id}:${week.id}:${session.id}:${row.id}`)}` : row.exerciseId;
+  const id = custom
+    ? preserveCustomId && row.exerciseId
+      ? row.exerciseId
+      : `tc_${hash(`${programId}:${weekId}:${sessionId}:${row.id}`)}`
+    : row.exerciseId;
   const ex = { id };
   for (const key of ['sets', 'reps', 'rpe', 'rir', 'restSec', 'tempo', 'note', 'mode', 'distance', 'duration', 'pace', 'speed', 'watts', 'height']) {
     if (row[key] != null && row[key] !== '') ex[key] = row[key];
@@ -75,6 +79,9 @@ function nativeExercise(program, week, session, row) {
     ...(row.video ? { gif: row.video } : {}),
   } : null };
 }
+
+const nativeExercise = (program, week, session, row) =>
+  compileTrainerRowExercise(row, { programId: program.id, weekId: week.id, sessionId: session.id });
 
 /** Compile the trainer hierarchy into ordinary openGym routines plus a flexible native programme. */
 export function compileTrainerProgram(raw, { trainer, startDate, initialWeek = 1, startMode, origin = '' } = {}) {

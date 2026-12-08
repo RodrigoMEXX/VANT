@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
 import { PreviewSession } from '../../components/StartSheets.jsx'
-import { CATALOGUE, searchExercises } from '../../lib/exercises.js'
-import { fmtDate, weekStartOf } from '../../lib/format.js'
+import { allExercises } from '../../lib/exercises.js'
+import { fmtDate, uid, weekStartOf } from '../../lib/format.js'
 import { assignedSessionsOn } from '../../lib/supervised.js'
-import { editAssignedPlan, exName, getAssignedPlan, trainerError } from '../../lib/trainer-api.js'
+import { editAssignedPlan, getAssignedPlan, trainerError } from '../../lib/trainer-api.js'
+import { customExSheet, exerciseDetailSheet } from '../../sheets.jsx'
+import { trainerProgrammeRow } from '../library/model.js'
+import ExerciseGrid from './ExerciseGrid.jsx'
+import { assignedGridRows } from './assigned-grid.js'
 
 const shift = (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10)
 const firstOfWeek = (date, plan) => shift(date, -((new Date(date).getUTCDay() - weekStartOf(plan) + 7) % 7))
@@ -17,22 +21,10 @@ const errors = {
   'bad-exercises': 'Revisa los ejercicios, las series y las repeticiones.',
 }
 
-function ExercisePicker({ onPick, label }) {
-  const [query, setQuery] = useState('')
-  const matches = query.trim() ? searchExercises(CATALOGUE, query.trim()).slice(0, 6) : []
-  return <div>
-    <label>{label}<input type="search" value={query} onInput={e => setQuery(e.currentTarget.value)} /></label>
-    {matches.length > 0 && <div className="tr-dialog-actions">{matches.map(ex =>
-      <button key={ex.id} type="button" onClick={() => { onPick(ex.id); setQuery('') }}>{exName(ex.id)}</button>)}</div>}
-    {!!query.trim() && !matches.length && <p className="muted small">No se encontraron ejercicios.</p>}
-  </div>
-}
-
-function SessionEditor({ routine, date, done, plan, today, change, onChange, onReset }) {
+function SessionEditor({ routine, date, done, plan, catalogue, today, change, onChange, onReset, onCreateReusable }) {
   if (done) return <p className="muted small">Sesión completada. Su registro está protegido.</p>
   const target = change?.target || date
-  const rows = change?.exercises || routine.ex.map((ex, index) => ({ id: ex.id, index }))
-  const updateRow = (index, fields) => onChange({ exercises: rows.map((row, i) => i === index ? { ...row, ...fields } : row) })
+  const rows = change?.exercises || assignedGridRows(routine, catalogue)
   const neighbors = target !== date ? assignedSessionsOn(plan, target).filter(s => s.ids[0] !== routine.id) : []
   return <details>
     <summary>{change ? 'Editar borrador de la sesión' : 'Editar sesión'}</summary>
@@ -48,22 +40,13 @@ function SessionEditor({ routine, date, done, plan, today, change, onChange, onR
           <option value="last">Después de las demás sesiones</option>
         </select></label>
       </>}
-      {rows.map((row, index) => {
-        const ex = routine.ex[index]
-        const simple = !ex?.prescribedSets?.length && (!ex?.mode || ex.mode === 'reps')
-        const name = exName(row.id, plan.customEx)
-        return <details key={index}>
-          <summary>{name}</summary>
-          <ExercisePicker label={`Sustituir ${name}`} onPick={id => updateRow(index, { id })} />
-          {simple && <div className="tr-assigned-fields">
-            {[['sets', 'Series', 30, 3], ['reps', 'Repeticiones', 1000, 10]].map(([key, title, max, fallback]) =>
-              <label key={key}>{title}<input type="number" min="1" max={max} value={row[key] ?? ex?.[key] ?? fallback}
-                onInput={e => updateRow(index, { [key]: e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value) })} /></label>)}
-          </div>}
-          {!ex && <button type="button" onClick={() => onChange({ exercises: rows.filter((_, i) => i !== index) })}>Quitar del borrador</button>}
-        </details>
-      })}
-      {rows.length < 100 && <ExercisePicker label="Añadir ejercicio" onPick={id => onChange({ exercises: [...rows, { id }] })} />}
+      <label className="tr-assigned-check">
+        <input type="checkbox" checked={change?.allowReadinessAdaptation ?? routine.origin?.allowReadinessAdaptation === true}
+          onChange={event => onChange({ allowReadinessAdaptation: event.currentTarget.checked, exercises: rows })} />
+        Permitir ajuste por readiness
+      </label>
+      <ExerciseGrid exercises={rows} catalogue={catalogue} onChange={exercises => onChange({ exercises })}
+        onCreateReusable={onCreateReusable} onOpenExercise={exerciseDetailSheet} />
       {change && <button type="button" onClick={onReset}>Descartar cambios de esta sesión</button>}
     </div>
   </details>
@@ -87,6 +70,10 @@ export default function AssignedPlanEditor({ athlete, back, done }) {
   const [saved, setSaved] = useState('')
   const [reload, setReload] = useState(0)
   const id = athlete.member.id
+  const catalogue = allExercises({ customEx: current?.plan?.customEx || [] })
+  const createReusableExercise = (name, onCreated) => customExSheet(null, exercise => {
+    onCreated(trainerProgrammeRow(exercise, uid()))
+  }, name)
   useEffect(() => {
     let cancelled = false
     getAssignedPlan(id).then(result => {
@@ -137,7 +124,8 @@ export default function AssignedPlanEditor({ athlete, back, done }) {
       {sessions.map(({ ids, routines: [routine], done: completed }) => <div key={routine.id}>
         <SessionReadout key={preview ? 'draft' : 'published'} ids={ids} routine={routine} date={date} completed={completed}
           plan={plan} expanded={!!preview && !!changes[routine.id]} />
-        {current.editable && !preview && <SessionEditor routine={routine} date={date} done={completed} plan={original}
+        {current.editable && !preview && <SessionEditor routine={routine} date={date} done={completed} plan={original} catalogue={catalogue}
+          onCreateReusable={createReusableExercise}
           today={current.today} change={changes[routine.id]} onChange={fields => setChange(routine, date, fields)}
           onReset={() => setChanges(previous => {
             const next = { ...previous }
