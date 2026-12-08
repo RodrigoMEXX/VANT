@@ -122,9 +122,14 @@ export default function AssignedPlanEditor({ athlete, back, done }) {
       <h3>{fmtDate(date, true)}</h3>
       {!sessions.length && <p className="muted small">Sin sesiones programadas.</p>}
       {sessions.map(({ ids, routines: [routine], done: completed }) => <div key={routine.id}>
-        <SessionReadout key={preview ? 'draft' : 'published'} ids={ids} routine={routine} date={date} completed={completed}
-          plan={plan} expanded={!!preview && !!changes[routine.id]} />
-        {current.editable && !preview && <SessionEditor routine={routine} date={date} done={completed} plan={original} catalogue={catalogue}
+        {completed ? <div className="tr-assigned-locked"><strong>{routine.name}</strong><span>🔒 Completada · Bloqueada</span>
+          {current.editable && !preview && !changes[routine.id]?.restart && <button type="button" onClick={() =>
+            setChange(routine, date, { restart: true, target: current.today, exercises: assignedGridRows(routine, catalogue) })}>Reiniciar sesión</button>}
+        </div> :
+          <SessionReadout key={preview ? 'draft' : 'published'} ids={ids} routine={routine} date={date} completed={completed}
+            plan={plan} expanded={!!preview && !!changes[routine.id]} />}
+        {completed && changes[routine.id]?.restart && !preview && <p className="muted small">Nueva sesión: el entrenamiento completado se conserva en el historial.</p>}
+        {current.editable && !preview && (!completed || changes[routine.id]?.restart) && <SessionEditor routine={routine} date={date} done={false} plan={original} catalogue={catalogue}
           onCreateReusable={createReusableExercise}
           today={current.today} change={changes[routine.id]} onChange={fields => setChange(routine, date, fields)}
           onReset={() => setChanges(previous => {

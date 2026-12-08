@@ -12,7 +12,35 @@ vi.mock('../../lib/trainer-api.js', async importOriginal => ({
 }))
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
+it('shows completed sessions as locked without an expandable preview or editor', async () => {
+  const src = { kind: 'trainer-program', trainerId: 'coach', programId: 'plan', version: 1 }
+  const plan = {
+    programme: { id: 'plan', startedOn: '2026-12-07', startsOn: '2026-12-07', startMode: 'calendar' },
+    programmes: { plan: { id: 'plan', src, weeks: [{ id: 'w1', days: { 1: ['lift'] } }] } },
+    routines: [{ id: 'lift', name: 'Fuerza', origin: { ...src, weekId: 'w1' }, ex: [{ id: '0027', sets: 2 }] }],
+    workouts: [{ d: '2026-12-07', routineIds: ['lift'] }], customEx: [],
+  }
+  getAssignedPlan.mockResolvedValue({ plan, token: 'initial', today: '2026-12-07', editable: true })
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<AssignedPlanEditor athlete={{ member: { id: 'a1', name: 'Atleta' } }} />))
+    const locked = host.querySelector('.tr-assigned-locked')
+    expect(locked?.textContent).toContain('Fuerza')
+    expect(locked?.textContent).toContain('Bloqueada')
+    expect(locked?.querySelector('details')).toBeNull()
+    expect(locked?.querySelector('.tr-dose-table')).toBeNull()
+    await act(async () => locked.querySelector('button').click())
+    expect(host.textContent).toContain('el entrenamiento completado se conserva en el historial')
+    expect(host.querySelector('.tr-dose-table')).not.toBeNull()
+    editAssignedPlan.mockResolvedValue({ plan })
+    await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Revisar cambios').click())
+    expect(editAssignedPlan.mock.lastCall[0]).toMatchObject({ changes: [{ id: 'lift', date: '2026-12-07', target: '2026-12-07', restart: true }] })
+  } finally { await act(() => root.unmount()) }
+})
+
 it('reviews the moved session alongside an existing session before publishing', async () => {
+  editAssignedPlan.mockClear()
   const src = { kind: 'trainer-program', trainerId: 'coach', programId: 'plan', version: 1 }
   const plan = {
     programme: { id: 'plan', startedOn: '2026-12-07', startsOn: '2026-12-07', startMode: 'calendar' },

@@ -23,6 +23,17 @@ const move = { id: 'sunday', date: '2026-12-13', target: '2026-12-10', position:
 const save = (state, changes, token = readAssignedPlan(state, coach.id, now).token) =>
   editAssignedPlan(state, coach, { token, changes }, now);
 
+test('restarts a completed session as a new editable session while preserving the workout', () => {
+  const S = makePlan(), before = structuredClone(S.workouts);
+  save(S, [{ id: 'monday', date: '2026-12-07', target: '2026-12-10', restart: true, name: 'Fuerza renovada' }]);
+  assert.deepEqual(S.workouts, before);
+  assert.equal(S.routines.find(r => r.id === 'monday').name, 'monday');
+  const restarted = S.routines.find(r => r.name === 'Fuerza renovada');
+  assert.ok(restarted);
+  assert.deepEqual(assignedDay(S, '2026-12-10').ids, ['thursday', restarted.id]);
+  assert.ok(readAssignedPlan(S, coach.id, now).plan.routines.some(r => r.id === restarted.id));
+});
+
 test('moves and edits one athlete’s session while preserving both the neighbor and the completed log', () => {
   const S = makePlan(), other = makePlan(), before = structuredClone(S);
   save(S, [move]);

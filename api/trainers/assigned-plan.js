@@ -15,6 +15,7 @@ export function readAssignedPlan(S, trainerId, now) {
   if (program?.src?.kind !== 'trainer-program' || program.src.trainerId !== trainerId) return null;
   if (!Array.isArray(program.weeks)) return null;
   const ids = new Set(program.weeks.flatMap(week => Object.values(week?.days || {}).flat()));
+  for (const dayIds of Object.values(S.supervisedSchedule || {})) if (Array.isArray(dayIds)) for (const id of dayIds) ids.add(id);
   const routines = (S.routines || []).filter(routine => ids.has(routine.id) &&
     routine.origin?.kind === 'trainer-program' && routine.origin.trainerId === trainerId &&
     routine.origin.programId === program.src.programId);
@@ -117,9 +118,11 @@ export function editAssignedPlan(S, trainer, { token, changes } = {}, stamp, liv
     seen.add(id);
     const routine = current.plan.routines.find(r => r.id === id);
     if (!routine || !scheduleFor(date).includes(id)) fail(409, 'stale-plan', 'This session is no longer on that date.');
-    if ((S.workouts || []).some(w => idsOf(w).includes(id) &&
-      ((w.scheduledDate || w.d) === date || (S.supervisedSchedule?.[date]?.includes(id) && w.assignedPlanCarry))))
+    const completed = (S.workouts || []).some(w => idsOf(w).includes(id) &&
+      ((w.scheduledDate || w.d) === date || (S.supervisedSchedule?.[date]?.includes(id) && w.assignedPlanCarry)));
+    if (completed && change.restart !== true)
       fail(409, 'completed-session', 'This session was already completed.');
+    if (change.restart === true && !completed) fail(409, 'stale-plan', 'Only completed sessions can be restarted.');
     if (idsOf(S.active).includes(id)) fail(409, 'active-session', 'This session is in progress.');
     const name = change.name === undefined ? routine.name : cleanName(change.name);
     if (!name || (change.name !== undefined && name.length > 80)) fail(400, 'bad-name', 'Enter a session name of up to 80 characters.');
@@ -132,31 +135,39 @@ export function editAssignedPlan(S, trainer, { token, changes } = {}, stamp, liv
       if (change.allowReadinessAdaptation) origin.allowReadinessAdaptation = true;
       else delete origin.allowReadinessAdaptation;
     }
-    if (date !== target) {
+    if (change.restart === true && target < current.today) fail(409, 'target-past', 'Choose today or a future date.');
+    if (change.restart === true) scheduleFor(target);
+    else if (date !== target) {
       if (target < current.today) fail(409, 'target-past', 'Choose today or a future date.');
       scheduleFor(target);
       dates.set(date, dates.get(date).filter(rid => rid !== id));
     }
-    edits.push({ id, date, target, position, name, ex, routine, origin });
+    edits.push({ id, date, target, position, name, ex, routine, origin, restart: change.restart === true });
   }
 
-  for (const { id, date, target, position } of edits) if (target !== date) {
+  const restarts = edits.filter(edit => edit.restart);
+  for (const edit of restarts) {
+    const [created] = applyOps(S, [{ op: 'routine.put', routine: { name: edit.name, ex: edit.ex }, origin: edit.origin }], { by: trainer, t: stamp });
+    const ids = dates.get(edit.target);
+    if (edit.position === 'first') ids.unshift(created.summary.id); else ids.push(created.summary.id);
+  }
+  for (const { id, date, target, position, restart } of edits) if (!restart && target !== date) {
     const ids = dates.get(target);
     if (ids.includes(id)) fail(409, 'stale-plan', 'This session is already on the destination date.');
     if (position === 'first') ids.unshift(id);
     else ids.push(id);
   }
-  const routineOps = edits.flatMap(({ id, routine, name, ex, origin }) =>
+  const routineOps = edits.filter(edit => !edit.restart).flatMap(({ id, routine, name, ex, origin }) =>
     name !== routine.name || !isDeepStrictEqual(ex, routine.ex) || !isDeepStrictEqual(origin, routine.origin)
       ? [{ op: 'routine.put', id, routine: { name, ex }, origin }]
       : []);
-  const previous = edits.filter(({ routine, ex, date, target }) => date !== target || !isDeepStrictEqual(routine.ex, ex))
+  const previous = edits.filter(({ routine, ex, date, target, restart }) => !restart && (date !== target || !isDeepStrictEqual(routine.ex, ex)))
     .map(({ id, date, routine }) => ({
       id, date, until: stamp, ex: routine.ex.map(({ id, approvedAlternatives }) => ({ id, approvedAlternatives })),
     }));
   if (previous.length) S.assignedPlanHistory = [...(S.assignedPlanHistory || []), ...previous];
   const customOps = [...customExercises.values()].map(exercise => ({ op: 'custom.put', exercise }));
-  if (routineOps.length) applyOps(S, [...customOps, ...routineOps], { by: trainer, t: stamp });
+  if (customOps.length || routineOps.length) applyOps(S, [...customOps, ...routineOps], { by: trainer, t: stamp });
   for (const [date, ids] of dates) {
     if (isDeepStrictEqual(assignedDay(S, date).ids, ids)) continue;
     S.supervisedSchedule = { ...S.supervisedSchedule, [date]: ids };

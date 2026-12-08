@@ -280,6 +280,7 @@
 .tr-assigned-plan > .card {
   margin-block: 10px;
 }
+.tr-assigned-locked { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; padding: 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--text) 9%, var(--card)); color: var(--label-2); }
 
 .tr-assigned-plan details {
   margin-block: 8px;
