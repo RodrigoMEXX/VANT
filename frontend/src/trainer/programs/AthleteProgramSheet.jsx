@@ -24,11 +24,11 @@ export default function AthleteProgramSheet({ athlete, close, openDraft, openCon
   }
   return <section className="tr-assign-program">
     <h2>Programa para {athlete.member.name}</h2>
-    {athlete.levels?.plans && athlete.levels.plans !== 'off' && <div className="tr-dialog-actions">
-      <button type="button" onClick={() => setViewPlan(true)}>Vista del atleta</button>
-    </div>}
+    <div className="tr-dialog-actions tr-plan-entry">
+      <button type="button" onClick={() => setViewPlan(true)}>Editar entrenamiento</button>
+    </div>
     {!eligible ? <p className="muted">El atleta todavía no permite asignar o sugerir programas.</p>
-      : published.length ? <div className="tr-dialog-actions">{published.map(program =>
+      : published.length ? <div className="tr-published-programs">{published.map(program =>
         <button key={program.id} type="button" onClick={() => select(program)}>Agregar {program.published.name}</button>)}</div>
         : <p className="muted">Todavía no hay programas publicados para agregar.</p>}
     <div className="tr-dialog-actions">

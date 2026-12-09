@@ -246,8 +246,11 @@ export default function AssignedPlanEditor({ athlete, back, done, openConstructo
             <article key={change.id} className="tr-assigned-new-session">
               {renderEditor({ id: change.id, name: change.name, ex: [] }, change.date)}
             </article>)}
-          {!!lastDate && minimumDate <= lastDate && !original.programme.pausedOn &&
-            <button className="tr-add-session" type="button" onClick={addSession}>Agregar sesión</button>}
+          <button className="tr-add-session" type="button" onClick={addSession}
+            disabled={!lastDate || minimumDate > lastDate || !!original.programme.pausedOn}
+            title={original.programme.pausedOn ? 'El programa está pausado' : minimumDate > lastDate ? 'El programa ya terminó' : undefined}>Agregar sesión</button>
+          {minimumDate > lastDate && <p className="muted small">El programa terminó. Asigna un programa vigente para agregar sesiones.</p>}
+          {original.programme.pausedOn && <p className="muted small">El programa está pausado.</p>}
         </>}
       </section></div>
     </>}

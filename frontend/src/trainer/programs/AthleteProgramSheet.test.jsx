@@ -18,6 +18,7 @@ it('opens assignment for the selected athlete only and offers creation beside it
     act(() => root.render(<AthleteProgramSheet athlete={athlete} close={vi.fn()} openDraft={vi.fn()} />))
     const buttons = [...host.querySelectorAll('button')]
     expect(buttons.some(button => button.textContent === 'Crear programa')).toBe(true)
+    expect(buttons.some(button => button.textContent === 'Editar entrenamiento')).toBe(true)
     act(() => buttons.find(button => button.textContent === 'Agregar Fuerza').click())
     expect([...host.querySelectorAll('[data-member-id]')].map(item => item.dataset.memberId)).toEqual(['a1'])
     expect(host.querySelector('[data-action="assign-program"]').disabled).toBe(true)
@@ -27,4 +28,13 @@ it('opens assignment for the selected athlete only and offers creation beside it
     act(() => root.unmount())
     useStore.setState({ S: before.S })
   }
+})
+
+it('keeps the edit entry visible when the athlete details omit sharing levels', () => {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  try {
+    act(() => root.render(<AthleteProgramSheet athlete={{ member: { id: 'a1', name: 'Atleta' } }} close={vi.fn()} openDraft={vi.fn()} />))
+    expect([...host.querySelectorAll('button')].some(button => button.textContent === 'Editar entrenamiento')).toBe(true)
+  } finally { act(() => root.unmount()) }
 })

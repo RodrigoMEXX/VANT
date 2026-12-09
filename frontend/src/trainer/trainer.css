@@ -182,7 +182,10 @@
 .tr-custom-dialog h2 { margin: 0 0 4px; }
 .tr-custom-dialog label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; }
 .tr-custom-dialog input { min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit; }
-.tr-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.tr-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.tr-plan-entry { justify-content: flex-start; margin-block: 14px; }
+.tr-published-programs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; }
+.tr-published-programs button { min-width: 0; padding: 10px; border: 1px solid var(--sep); border-radius: 10px; background: var(--surface); color: var(--label); font: inherit; text-align: left; overflow-wrap: anywhere; }
 .tr-add-session { justify-self: start; }
 .tr-preview-backdrop { position: fixed; z-index: 250; inset: 0; display: flex; justify-content: flex-end; padding: 16px; background: rgba(0, 0, 0, .44); background: color-mix(in srgb, #000 44%, transparent); }
 .tr-athlete-preview { width: min(390px, 100%); height: calc(100dvh - 32px); min-width: 0; overflow: auto; padding: 15px; border: 1px solid var(--line); border-radius: 24px; color: var(--text); background: var(--bg); box-shadow: -18px 0 55px rgba(0, 0, 0, .35); box-shadow: -18px 0 55px color-mix(in srgb, #000 35%, transparent); }
