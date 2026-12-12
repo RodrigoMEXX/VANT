@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildCompletedWorkout, sessionEnd, FORGOTTEN_GAP_MS } from './finish-workout.js'
+import { buildCompletedWorkout, sessionEnd, uncertainManualDuration, FORGOTTEN_GAP_MS } from './finish-workout.js'
 import { cascadeWeight } from './history.js'
 import { buildSessionEntries } from './session-start.js'
 import { makeSideSet, setSideField, toggleSide, WEIGHT_ORIGIN_MANUAL } from './workout-model.js'
@@ -403,4 +403,12 @@ describe('supervised records', () => {
     expect(workout.entries[0]).toMatchObject({ id: '0043', prescribedId: '0025', target: { id: '0025', sets: 2 } })
     expect(workout.entries[1]).toMatchObject({ id: '0001', skippedNote: 'Machine in use' })
   })
+})
+
+it('uses the actual circuit end when the finished workout was left open', () => {
+  const start = 100000000, circuitEnd = start + 30 * 60000
+  const active = { start, entries: [], circuits: [{ at: circuitEnd, sec: 1800 }] }
+  expect(sessionEnd(active, circuitEnd + 2 * 60 * 60000)).toBe(circuitEnd)
+  expect(uncertainManualDuration(active, circuitEnd)).toBe(false)
+  expect(uncertainManualDuration({ ...active, circuits: [] }, circuitEnd)).toBe(true)
 })

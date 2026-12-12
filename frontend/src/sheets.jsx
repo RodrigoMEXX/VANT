@@ -94,7 +94,7 @@ import { speedUnitOf, toSpeed, fromSpeed } from './lib/speed.js'
 import { clampIncline, inclineFits, INCLINE_MAX, INCLINE_STEP, clampLevel, levelFits, LEVEL_MAX } from './lib/incline.js'
 import { savedEntryRecords, repRecordTable, liveRecordsOn } from './lib/set-records.js'
 import { RecordBadge } from './components/SetRecord.jsx'
-import { sessionPrs, buildCompletedWorkout, sessionEnd } from './lib/finish-workout.js'
+import { sessionPrs, buildCompletedWorkout, sessionEnd, uncertainManualDuration } from './lib/finish-workout.js'
 import { reopenRecord, saveReopen, readReopen, canReopen, applyReopen } from './lib/forgotten-workout.js'
 import { refillAfter } from './lib/rotation.js'
 import { isWarmupRow, hasCompletedWork, isSideSet } from './lib/workout-model.js'
@@ -119,6 +119,8 @@ import { buildCombinedEntries, deriveSessionName } from './lib/session-merge.js'
 import { leadEntries } from './lib/leftovers.js'
 import { workoutsOn, backfillStart, backfillEnd, completeBackfill, historyAsOf, sessionHistory } from './lib/backfill.js'
 import { moveWorkout, sameWorkout, startTimeOf, durationMinOf, setWorkoutDuration, rebuildPrHistory, MAX_DURATION_MIN, endsInFuture } from './lib/workout-date.js'
+import SessionRpe from './components/SessionRpe.jsx'
+import { reportSessionRpe } from './lib/session-rpe.js'
 import { editCompletedSession, editLeftEmpty, editedRecord, editChangesNothing } from './lib/session-edit.js'
 import { stampWorkout } from './lib/sync-merge.js'
 import { hrLabel } from './lib/heart-rate.js'
@@ -142,6 +144,7 @@ import { isOn } from './lib/modules.js'
 import { checkinMode, withForm, readForm, goLighter, canGoLighter, LIGHTER_KINDS } from './lib/daily-form.js'
 import { sleepHoursOn } from './lib/vitals.js'
 import DailyCheckin from './components/DailyCheckin.jsx'
+import { referenceForPlannedStart } from './lib/occurrence-start.js'
 import { canStartSupervisedWorkout, supervisedOf } from './lib/supervised.js'
 import { approvedAlternatives, cleanSkipNote, isSupervisedWorkout, SKIP_NOTE_MAX, substitutePrescribedExercise } from './lib/supervised-workout.js'
 
@@ -3674,6 +3677,14 @@ function WorkoutDurationEdit({ w, onDone, close }) {
 }
 export const workoutDurationSheet = (w, onDone) => !supervised(w) && ui().openSheet(close => <WorkoutDurationEdit w={w} onDone={onDone} close={close} />)
 
+function recordWorkoutEffort(workout, value) {
+  update(state => {
+    const matches = state.workouts.filter(row => sameWorkout(row, workout))
+    if (matches.length !== 1) return
+    if (reportSessionRpe(matches[0], value)) stampWorkout(matches[0])
+  })
+}
+
 function WorkoutDetail({ w, close }) {
   const restricted = useStore(state => isSupervisedWorkout(state, w))
   const noteRef = useRef(null)
@@ -3869,6 +3880,9 @@ function WorkoutDetail({ w, close }) {
     {w.partial && <div className="muted small">{t('Partial workout')}</div>}
     {/* Ended by itself (lib/forgotten-workout.js): said so, with Reopen for 24 hours. */}
     <AutoEndedNote w={w} close={close} />
+    {st.workouts.filter(row => sameWorkout(row, w)).length === 1 && <SessionRpe
+      rating={st.workouts.find(row => sameWorkout(row, w))?.sessionRpe}
+      onSave={value => recordWorkoutEffort(w, value)} />}
     {/* Circuits, AMRAPs, EMOMs and intervals: the score and the round times (lib/circuit.js). */}
     <CircuitResults w={w} />
     {grouped ? groups.map(g => {
@@ -4098,7 +4112,7 @@ function dailyCheckinSheet(routineIds, opts) {
 }
 // `opts` from the Apple Watch (lib/watch-sync.js): a session started there keeps the watch's id,
 // so the sets ticked on it find it, and its start time, however late the phone hears of it.
-export function beginWorkout(routineIds, bw, { id = null, start = null, lead = null, lighter = null, scheduledDate = null } = {}) {
+export function beginWorkout(routineIds, bw, { id = null, start = null, lead = null, lighter = null, scheduledDate = null, planned = false } = {}) {
   const st = S()
   const coachPlan = supervisedOf(useStore.getState())
   const date = id && start ? isoOf(new Date(start)) : todayISO()
@@ -4110,10 +4124,15 @@ export function beginWorkout(routineIds, bw, { id = null, start = null, lead = n
   const first = coachPlan ? [] : leadEntries(st, lead)
   const entries = first.length ? [...first, ...built.entries] : built.entries
   const startAt = Number.isFinite(start) && start > 0 ? start : Date.now()
+  const intendsPlan = coachPlan || planned || !!scheduledDate
+  const occurrenceDate = scheduledDate || date
+  const occurrence = intendsPlan && !lead ? referenceForPlannedStart(st, rids, occurrenceDate) : null
   update(s => {
     s.active = {
       id: id || uid(), d: date, start: startAt,
-      ...(coachPlan && scheduledDate && scheduledDate !== date ? { scheduledDate } : {}),
+      ...(occurrence ? { occurrence, scheduledDate: occurrenceDate } :
+        coachPlan && scheduledDate && scheduledDate !== date ? { scheduledDate } : {}),
+      ...(!intendsPlan && !id && st.trainingOccurrences?.version === 1 ? { executionKind: 'additional' } : {}),
       ...(coachPlan ? { supervised: true } : {}),
       // A session tracks its routines as a list; per-entry `rid` carries which one each
       // exercise came from. No top-level `excludeFromProgression` — per-entry `noProg` does it.
@@ -4786,8 +4805,9 @@ function FinishSummary({ w, prs, e1prs = [], additions = [], close }) {
       {e1prs.map(p => <div key={p.id} className="small accent row" style={{ gap: 6, alignItems: 'flex-start' }}><Icon name="chartLine" style={{ fontSize: 'var(--fs-footnote)', marginTop: 2, flex: 'none' }} /><span>{t('Best estimated 1RM:')} <span className={exerciseNameClass(EXIDX[p.id])}>{EXIDX[p.id] ? exerciseNameFor(EXIDX[p.id]) : p.id}</span> · {fmtNum(p.est)} {st.unit}</span></div>)}
     </div>}
     <CircuitResults w={w} />
-    {/* Done is one tap away right under the numbers: the body map, what's next and the photo
-        corner sit below it for whoever wants them, nobody has to scroll to leave (Discord). */}
+    <SessionRpe initialOpen rating={st.workouts.find(row => sameWorkout(row, w))?.sessionRpe}
+      onSave={value => recordWorkoutEffort(w, value)} />
+    {/* The body map, next session and photos remain below the primary actions. */}
     <div className="fin-actions">
       <Button variant="primary" onClick={() => closeThenNav(close, '/home')}>{t('Nice!')}</Button>
       {/* The workout as a picture for a Story or a chat (components/ShareCard.jsx), the same
@@ -4866,6 +4886,7 @@ function doFinishWorkout({ end: endAt, auto } = {}) {
     snapshotFor: e => isCustomEx(EXIDX[e.id]) ? exerciseMuscleSnapshot(EXIDX[e.id]) : null,
     brandFor: id => (isGymSplit(st, id) ? brandAt(st, id, A.gym?.id) : ''),
   })
+  if (!past && !autoEnd && !tappedAt && uncertainManualDuration(A, w.end)) w.durationUnverified = true
   w.vol = workoutVolume(w)
   // A run/walk session's step up its ladder was only noted when the run ended (store/useCircuit.js);
   // it is taken below, with the save, and the saved workout does not carry it.

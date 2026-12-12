@@ -122,8 +122,9 @@ export function setWorkoutDuration(workouts, ref, minutes, now = Date.now()) {
   const list = Array.isArray(workouts) ? workouts : []
   const current = list.find(w => sameWorkout(w, ref))
   const min = Math.min(MAX_DURATION_MIN, Math.max(1, Math.round(Number(minutes) || 0)))
-  if (!current || !Number.isFinite(current.start) || (current.end != null && min === durationMinOf(current))) return null
+  if (!current || !Number.isFinite(current.start) || (current.durationUnverified !== true && current.end != null && min === durationMinOf(current))) return null
   // A record from before ids is keyed by its day and start, and neither moves here.
   const edited = stampWorkout({ ...current, end: current.start + min * 60000 }, now)
+  if (current.durationUnverified === true) edited.durationUnverified = false
   return list.map(w => (w === current ? edited : w))
 }

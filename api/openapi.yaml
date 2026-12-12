@@ -5397,10 +5397,15 @@ paths:
       operationId: trainerMember
       summary: 'The trainer or gym lead: one member'
       description: >-
-        The projection of one member: only the categories they share with this person (`shared`), never the document. Workouts come without media and, unless notes are shared, without notes; paged newest first by `before`. Plus this person's own comments, suggestions and changes. 404 for a member this person was never connected to, 403 `not-shared` once a connection ended.
+        The projection of one member: only the categories they share with this person (`shared`), never the document. Workouts come without media and, unless notes are shared, without notes; paged newest first by `before` in the legacy response. Use `history=profile` to attach stable history to the initial profile, or `history=stable` for just the history. A continuation uses `history=stable` and repeats the athlete, range, time zone and limit. The range uses the stored local date. Plus this person's own comments, suggestions and changes. 404 for a member this person was never connected to, 403 `not-shared` once a connection ended.
       parameters:
         - { name: id, in: query, required: false, schema: { type: string }, description: 'Member id' }
-        - { name: before, in: query, required: false, schema: { type: string }, description: 'Workouts before this date (YYYY-MM-DD)' }
+        - { name: before, in: query, required: false, schema: { type: string }, description: 'Legacy only: workouts before this date (YYYY-MM-DD)' }
+        - { name: history, in: query, schema: { type: string, enum: [profile, stable] }, description: 'Opt in to workout history contract v1' }
+        - { name: from, in: query, schema: { type: string, format: date }, description: 'Inclusive first stored workout date for history v1' }
+        - { name: to, in: query, schema: { type: string, format: date }, description: 'Inclusive last stored workout date for history v1' }
+        - { name: timeZone, in: query, schema: { type: string }, description: 'Optional IANA display time zone. Does not reinterpret stored dates.' }
+        - { name: cursor, in: query, schema: { type: string }, description: 'Opaque history.nextCursor returned by the previous response' }
         - { name: limit, in: query, required: false, schema: { type: string }, description: 'Workouts per page (1 to 100, default 20)' }
         - { name: today, in: query, required: false, schema: { type: string }, description: 'Client date (YYYY-MM-DD)' }
       responses:
@@ -5409,6 +5414,16 @@ paths:
           content:
             application/json:
               schema: { type: object }
+        '400':
+          description: Invalid history query or cursor (`invalid-history-query`, `invalid-history-cursor`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: History, permission context or cursor lifetime changed (`stale-history-cursor`). Restart without a cursor.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
           description: Not allowed at this level, or the connection ended (`not-shared`).
@@ -5425,6 +5440,91 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+
+  /api/trainer/member/performance:
+    get:
+      tags: [trainers]
+      operationId: trainerMemberPerformance
+      summary: 'Versioned performance metrics for one athlete over a complete query range'
+      description: >-
+        Requires view on both workouts and metrics. Uses all authorized synced workouts in the
+        inclusive range, with no history cursor or page size. Includes sample coverage, weekly
+        aggregates, exercise series, athlete-reported session effort, internal training load with coverage,
+        and an equal-length comparison where supported. Tracked adherence also requires a direct grant to view the plan. Dates are
+        filtered on the stored workout date.
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string }, description: 'Member id' }
+        - { name: from, in: query, required: true, schema: { type: string, format: date }, description: 'Inclusive first date' }
+        - { name: to, in: query, required: true, schema: { type: string, format: date }, description: 'Inclusive last date. The range is at most 366 days.' }
+        - { name: today, in: query, schema: { type: string, format: date }, description: 'Client date, subject to server sanity checks' }
+        - { name: timeZone, in: query, schema: { type: string }, description: 'Optional IANA display time zone' }
+      responses:
+        '200':
+          description: Performance, definition version and data coverage.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Invalid date bounds, zone or paging parameters.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: The connection ended or workouts or metrics are not shared.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: The athlete is unknown, the connection is not visible, or trainers are disabled.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Over the existing trainer detail budget.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/trainer/member/occurrence:
+    get:
+      tags: [trainers]
+      operationId: trainerMemberOccurrence
+      summary: 'Read a tracked session, its preserved prescription and comparable completed dose'
+      description: 'Requires direct plans access and effective workouts and metrics grants. The occurrence must belong to the member and coach.'
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string }, description: 'Member id' }
+        - { name: occurrence, in: query, required: true, schema: { type: string }, description: 'Opaque occurrence id' }
+      responses:
+        '200': { description: 'Occurrence, frozen prescription, authorized record and dose' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'A known connection no longer permits the read' }
+        '404': { description: 'No accessible occurrence or connection' }
+
+  /api/trainer/member/occurrence/decision:
+    post:
+      tags: [trainers]
+      operationId: trainerMemberOccurrenceDecision
+      summary: 'Excuse, confirm an expired unperformed session, or remove a decision'
+      description: 'Requires direct plans apply and effective workouts and metrics grants. Cannot overwrite a linked record or a live session.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, occurrence, state]
+              properties:
+                id: { type: string }
+                occurrence: { type: string }
+                state: { type: string, enum: [excused, missed, clear] }
+      responses:
+        '200': { description: 'Decision applied or already recorded' }
+        '400': { description: 'Invalid decision payload' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'A known connection does not permit the decision' }
+        '404': { description: 'No accessible occurrence or connection' }
+        '409': { description: 'Occurrence is in progress, already has a result, or is still open for a missed decision' }
 
   /api/trainer/member/photo:
     get:

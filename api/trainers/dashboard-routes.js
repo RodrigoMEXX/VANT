@@ -1,3 +1,6 @@
+import { occurrencePublic, occurrenceReadModel } from './adherence.js';
+import { occurrenceDose, doseSummary } from './occurrence-dose.js';
+import { OCCURRENCE_FIELD } from './occurrence-log.js';
 /* The trainer dashboard, the gym lead's view, a trainer's writes and the member's inbox and Undo
  * (docs/TRAINERS.md). Built on routes.js: same guard, budgets, permissions and sharing log.
  *
@@ -22,23 +25,27 @@
  * read fresh on each request, and a member nobody may see answers 404, never 403. */
 import { OrgError } from './org-store.js';
 import { CATEGORY_IDS, cleanScopes, rank } from './scopes.js';
-import { summarize, project, customNames, progressPhotos } from './projections.js';
+import { summarize, project, customNames, progressPhotos, daysBetween, addDays } from './projections.js';
 import { cleanOps, applyOps, applyRestores, fingerprintOf, OpError, OP_CATEGORY, customCopy, routineCopy } from './ops.js';
 import { originFor } from '../origin.js';
 import { cleanTrainerProgram } from './program-schema.js';
 import { compileTrainerProgram } from './program-compile.js';
 import { compileProgramUpdate } from './program-update.js';
 import { readAssignedPlan, editAssignedPlan } from './assigned-plan.js';
-import { liveDirectGrant } from './supervised.js';
+import { liveDirectGrant, validDate } from './supervised.js';
+import { ANALYTICS_MAX_DAYS, workoutAnalytics } from './analytics-core.js';
+import { createWorkoutHistory, historyQuery, HistoryError } from './workout-history.js';
+import { agendaContext, agendaDates, agendaRecord, agendaSummary, projectAgenda } from './agenda.js';
 
 const DAY = 86400000;
 const isISO = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T00:00:00Z'));
 const isMap = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const UNDO_DAYS = 30;
 
-export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null, liveWorkout = () => false, supervised = () => false }) {
+export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null, liveWorkout = () => false, supervised = () => false, historySecret }) {
   const { guard, nameOf, person, gymCard, pausedWhy, consentBody, text, idOf } = helpers;
   const nowMs = () => Date.now();
+  const workoutHistory = createWorkoutHistory(historySecret);
 
   // The day the dashboard is looking at: the client's own date (its time zone), if it is within a
   // day of the server's; otherwise the server's.
@@ -130,16 +137,50 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
     return grant?.granteeId === user.id && liveDirectGrant(org, userById, grant) ? { member, grant } : null;
   }
 
+  function occurrenceAccess(user, memberId, action = 'view') {
+    const plan = assignedPlanAccess(user, memberId, action);
+    const acc = plan ? access(user, memberId) : null;
+    if (!plan || pausedWhy(plan.grant) || acc.levels.workouts === 'off' || acc.levels.metrics === 'off') return null;
+    return { ...plan, acc };
+  }
+
   return {
     /* ---------- the trainer ---------- */
     'GET /api/trainer/assigned-plan': guard('trainer.list', async (req, res, user) => {
-      const memberId = query(req).get('id');
+      const q = query(req);
+      const memberId = q.get('id');
       const access = assignedPlanAccess(user, memberId, 'view');
       if (!access) return refuse(res, user, idOf(memberId));
       const { member } = access;
-      const plan = readAssignedPlan(state.read(member.id), user.id, nowMs());
+      const S = state.read(member.id);
+      const now = nowMs();
+      const plan = readAssignedPlan(S, user.id, now);
+      const editable = !!assignedPlanAccess(user, member.id, 'apply');
       lookedAt(member.id, label(user), ['plans']);
-      json(res, 200, { ...plan, editable: !!assignedPlanAccess(user, member.id, 'apply'), active: !!liveWorkout(member.id) });
+      if (q.has('routine')) {
+        if (pausedWhy(access.grant)) return refuse(res, user, member.id);
+        const date = q.get('date');
+        const levels = Object.fromEntries(['workouts', 'notes'].map(category => {
+          const permission = perms.can(user, 'view', { memberId: member.id }, category);
+          return [category, permission.ok ? permission.level : 'off'];
+        }));
+        const ctx = agendaContext(S, { trainerId: user.id, memberId: member.id, programmes: state.read(user.id)?.trainerPrograms,
+          levels, grantId: access.grant.id, now, live: liveWorkout(member.id) });
+        const selected = projectAgenda(S, agendaDates(date, date), ctx).find(row =>
+          row.routineId === q.get('routine') && row.revision === q.get('revision'));
+        if (!selected || !plan?.plan) return json(res, 200, { session: null });
+        const result = agendaRecord(selected.workout, S, levels.notes !== 'off');
+        if (result) lookedAt(member.id, label(user), ['workouts', ...(levels.notes !== 'off' ? ['notes'] : [])]);
+        const { routines, customEx, unit } = plan.plan;
+        const savedPlan = selected.occurrencePlan;
+        const prescribed = savedPlan ? [savedPlan.routine] : routines.filter(routine => routine.id === selected.routineId);
+        const exerciseIds = new Set(prescribed.flatMap(routine => routine.ex.flatMap(ex => [ex.id, ...(ex.approvedAlternatives || [])])));
+        return json(res, 200, { session: agendaSummary(selected), member: person(member.id), editable,
+          prescription: { routines: prescribed, customEx: (savedPlan ? (S.customEx || []) : customEx).filter(exercise => exerciseIds.has(exercise?.id))
+            .map(({ id, n, name, bp, eq }) => ({ id, n, name, bp, eq })), unit: savedPlan ? savedPlan.unit : unit },
+          result });
+      }
+      json(res, 200, { ...plan, editable, active: !!liveWorkout(member.id) });
     }),
     'POST /api/trainer/assigned-plan': guard('trainer.ops', async (req, res, user) => {
       const body = await readBody(req);
@@ -166,6 +207,13 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
     }),
     'GET /api/trainer/members': guard('trainer.list', async (req, res, user) => {
       const today = todayOf(req);
+      const q = query(req);
+      const wantsAgenda = q.has('agendaFrom');
+      const from = q.get('agendaFrom') || today;
+      const dates = wantsAgenda ? agendaDates(from, q.get('agendaTo') || from) : [];
+      if (wantsAgenda && !dates.length) return json(res, 400, { error: 'Choose up to seven valid dates', code: 'invalid-agenda-range' });
+      const programmes = wantsAgenda ? state.read(user.id)?.trainerPrograms : null;
+      const agenda = [];
       const inactiveDays = Math.max(2, Math.min(60, Number(query(req).get('inactive')) || 7));
       const managed = helpers.managed;
       const mine = org.get().grants.filter(g => g.kind === 'trainer' && g.granteeId === user.id && g.status === 'active'
@@ -179,31 +227,84 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
         for (const c of CATEGORY_IDS) { const r = perms.can(user, 'view', { memberId: m.id }, c); levels[c] = r.ok && r.via === g.id ? r.level : 'off'; }
         const S = paused || (managed && Object.values(levels).every(l => l === 'off')) ? null : state.read(m.id);
         const sum = summarize(S, levels, { today, inactiveDays, pending: pendingFrom(m.id, user.id) });
+        if (wantsAgenda && !paused && levels.plans !== 'off' && liveDirectGrant(org, userById, g)) {
+          const now = nowMs();
+          const ctx = agendaContext(S, { memberId: m.id, trainerId: user.id, programmes, levels, grantId: g.id, now, live: liveWorkout(m.id) });
+          const suggestions = log.inbox(m.id).filter(item => item.kind === 'suggest' && item.status === 'open' &&
+            item.grantId === g.id && item.from?.id === user.id && (!item.expires || item.expires > now));
+          const rows = projectAgenda(S, dates, ctx, suggestions);
+          if (rows.length) lookedAt(m.id, label(user), ['plans', ...(rows.some(row => row.workout) ? ['workouts'] : [])]);
+          agenda.push(...rows.map(agendaSummary));
+        }
         if (!paused && levels.metrics !== 'off') lookedAt(m.id, { kind: 'trainer', id: user.id, name: user.name }, ['metrics']);
         members.push({ grantId: g.id, member: person(m.id), gym: g.gymId ? { id: g.gymId, name: org.gym(g.gymId)?.name || '' } : null,
           levels, paused, since: g.created, summary: sum, exNames: S ? prNames(S, sum) : [] });
       }
       const requests = managed ? 0 : org.get().grants.filter(g => g.kind === 'trainer' && g.granteeId === user.id && g.status === 'pending' && userById(g.memberId) && !userById(g.memberId).disabled).length;
       const roles = org.rolesOf(user.id);
-      json(res, 200, { today, members, requests,
+      json(res, 200, { today, members, requests, ...(wantsAgenda ? { agenda } : {}),
         leads: managed ? [] : roles.staff.filter(s => s.role === 'lead').map(s => ({ id: s.gymId, name: org.gym(s.gymId)?.name || '' })) });
     }),
 
     'GET /api/trainer/member': guard('trainer.detail', async (req, res, user) => {
       const q = query(req);
       const member = userById(idOf(q.get('id')));
-      const acc = member ? access(user, member.id) : null;
       if (!member || member.disabled) return json(res, 404, { error: 'no such member', code: 'not-found' });
+      let acc = access(user, member.id);
       if (!acc.any) return refuse(res, user, member.id);
+      const mode = q.get('history');
+      const narrow = mode === 'stable';
+      let criteria;
+      let historyPage;
+      let nut = null;
+      let S;
+      try {
+        if (mode != null && mode !== 'profile' && !narrow) {
+          throw new HistoryError(400, 'invalid-history-query', 'Unknown workout history mode.');
+        }
+        if (mode) criteria = historyQuery(q);
+        if (!narrow && acc.levels.nutrition !== 'off' && nutrition) {
+          const viaNutrition = acc.via.nutrition;
+          const status = nutrition.status(member.id);
+          nut = { status, ...(status === 'ok' ? { summary: await nutrition.getSummary(member.id) } : {}) };
+          acc = access(user, member.id);
+          if (!acc.any || member.disabled) return refuse(res, user, member.id);
+          if (viaNutrition !== acc.via.nutrition) nut = null;
+        }
+        if (criteria) {
+          if (criteria.cursor !== null && acc.levels.workouts === 'off') return refuse(res, user, member.id);
+          const grantRevisions = Object.fromEntries([...new Set(Object.values(acc.via))].map(id => {
+            const grant = org.grant(id);
+            return [id, [grant?.updated ?? null, grant?.consentId ?? null]];
+          }));
+          const context = { actorId: user.id, memberId: member.id, grantRevisions, ...acc };
+          const continuation = workoutHistory.continuation(context, criteria, nowMs());
+          // A narrow request must not load the athlete's state if workouts are not shared.
+          S = narrow && acc.levels.workouts === 'off' ? null : state.read(member.id);
+          historyPage = workoutHistory.page(S, context, criteria, continuation);
+        } else S = state.read(member.id);
+      } catch (error) {
+        if (error instanceof HistoryError) return json(res, error.status, { code: error.code, error: error.message });
+        throw error;
+      }
+      if (narrow) {
+        const page = historyPage.workouts?.list || [];
+        const ids = new Set(page.map(row => String(row.id)));
+        const comments = ids.size ? log.inbox(member.id).filter(item => item.kind === 'comment' &&
+          item.from?.id === user.id && ids.has(item.workoutId))
+          .map(item => ({ id: item.id, workoutId: item.workoutId, text: item.text, at: item.at, seen: !!item.seen })) : [];
+        if (acc.levels.workouts !== 'off') lookedAt(member.id, actorOf(user, acc.via.workouts), ['workouts']);
+        if (page.length && acc.levels.notes !== 'off') lookedAt(member.id, actorOf(user, acc.via.notes), ['notes']);
+        return json(res, 200, { ...historyPage, comments });
+      }
       const today = todayOf(req);
       const before = isISO(q.get('before')) ? q.get('before') : null;
-      const S = state.read(member.id);
-      let nut = null;
-      if (acc.levels.nutrition !== 'off' && nutrition) {
-        const status = nutrition.status(member.id);
-        nut = { status, ...(status === 'ok' ? { summary: await nutrition.getSummary(member.id) } : {}) };
+      const proj = project(S, acc.levels, { today, before, limit: Number(q.get('limit')) || 20, nutrition: nut,
+        workoutPage: historyPage?.workouts });
+      if (historyPage) {
+        proj.history = historyPage.history;
+        if (historyPage.workouts) proj.workouts = historyPage.workouts;
       }
-      const proj = project(S, acc.levels, { today, before, limit: Number(q.get('limit')) || 20, nutrition: nut });
       // What this person did here: their comments, suggestions and changes, as long as they still see the member.
       const inbox = log.inbox(member.id);
       const comments = acc.levels.workouts !== 'off' ? inbox.filter(i => i.kind === 'comment' && i.from?.id === user.id)
@@ -222,6 +323,98 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       const may = Object.fromEntries(CATEGORY_IDS.map(c => [c, acc.levels[c]]));
       json(res, 200, { member: person(member.id), today, levels: may, grants, ...proj, comments, suggestions, changes,
         pending: pendingFrom(member.id, user.id) });
+    }),
+
+    'GET /api/trainer/member/performance': guard('trainer.detail', async (req, res, user) => {
+      const q = query(req);
+      const member = userById(idOf(q.get('id')));
+      if (!member || member.disabled) return json(res, 404, { error: 'no such member', code: 'not-found' });
+      const acc = access(user, member.id);
+      if (!acc.any) return refuse(res, user, member.id);
+      const { workouts, metrics } = acc.levels;
+      if (workouts === 'off' || metrics === 'off') return json(res, 403, {
+        error: 'Workout history and metrics must both be shared.', code: 'performance-not-shared',
+      });
+
+      let criteria;
+      try {
+        if (q.has('history') || q.has('cursor') || q.has('limit')) {
+          throw new HistoryError(400, 'invalid-history-query', 'Performance uses the full date range without pagination.');
+        }
+        criteria = historyQuery(q);
+      } catch (error) {
+        if (error instanceof HistoryError) return json(res, error.status, { code: error.code, error: error.message });
+        throw error;
+      }
+      const { from, to, timeZone } = criteria;
+      const today = todayOf(req);
+      const days = from && to ? daysBetween(from, to) + 1 : 0;
+      if (days < 1 || days > ANALYTICS_MAX_DAYS || to > today || !validDate(addDays(from, -days))) {
+        return json(res, 400, { error: 'Choose up to 366 days, ending today or earlier.', code: 'invalid-performance-range' });
+      }
+      const S = state.read(member.id);
+      const plan = occurrenceAccess(user, member.id);
+      const result = workoutAnalytics(S, { from, to, today, occurrenceContext: { trainerId: user.id, now: nowMs(),
+        access: !!plan, editable: !!occurrenceAccess(user, member.id, 'apply'), live: plan ? liveWorkout(member.id) : null } });
+      if (plan) lookedAt(member.id, label(user), ['plans']);
+      for (const category of ['workouts', 'metrics']) lookedAt(member.id, actorOf(user, acc.via[category]), [category]);
+      json(res, 200, { athleteId: member.id, today, timeZone, dateBasis: 'stored-date',
+        permissions: { workouts, metrics }, ...result });
+    }),
+
+    'GET /api/trainer/member/occurrence': guard('trainer.detail', async (req, res, user) => {
+      const q = query(req);
+      const memberId = idOf(q.get('id'));
+      const permission = occurrenceAccess(user, memberId);
+      if (!permission) return refuse(res, user, memberId);
+      const S = state.read(memberId);
+      const row = occurrenceReadModel(S, { trainerId: user.id, live: liveWorkout(memberId), now: nowMs(), canReadWorkouts: true })
+        .find(entry => entry.item.id === q.get('occurrence'));
+      if (!row) return json(res, 404, { error: 'No such occurrence.', code: 'not-found' });
+      const routine = row.snapshot.routine;
+      const ids = new Set(routine.ex.flatMap(exercise => [exercise.id, ...(exercise.approvedAlternatives || [])]));
+      const customEx = (S.customEx || []).filter(exercise => exercise && ids.has(exercise.id)).map(({ id, n, name, eq, bp }) => ({ id, n, name, eq, bp }));
+      const doses = row.proof ? occurrenceDose(S, row.proof, row.snapshot) : [];
+      const notes = permission.acc.levels.notes !== 'off';
+      lookedAt(memberId, label(user), ['plans']);
+      lookedAt(memberId, actorOf(user, permission.acc.via.workouts), ['workouts']);
+      lookedAt(memberId, actorOf(user, permission.acc.via.metrics), ['metrics']);
+      if (row.proof && notes) lookedAt(memberId, actorOf(user, permission.acc.via.notes), ['notes']);
+      // Planned exercise notes belong to the shared prescription, as in the assigned-plan view.
+      json(res, 200, { athleteId: memberId, occurrence: occurrencePublic(row),
+        prescription: { routines: [routine], unit: row.snapshot.unit, customEx },
+        result: agendaRecord(row.proof, S, notes), dose: doseSummary(doses),
+        exerciseDoses: doses.filter(line => line.metrics.load).map(({ exerciseId, name, metrics }) => ({ exerciseId, name, load: metrics.load })),
+        editable: !!occurrenceAccess(user, memberId, 'apply'), decision: row.item.decision?.state || null });
+    }),
+
+    'POST /api/trainer/member/occurrence/decision': guard('trainer.ops', async (req, res, user) => {
+      const body = await readBody(req);
+      const memberId = idOf(body.id);
+      if (!occurrenceAccess(user, memberId, 'apply')) return refuse(res, user, memberId);
+      if (!['excused', 'missed', 'clear'].includes(body.state) || typeof body.occurrence !== 'string') {
+        return json(res, 400, { error: 'Choose an occurrence and a valid decision.', code: 'invalid-occurrence-decision' });
+      }
+      try {
+        const result = state.write(memberId, (S, stamp) => {
+          const now = nowMs();
+          const row = occurrenceReadModel(S, { trainerId: user.id, live: liveWorkout(memberId), now, canReadWorkouts: true })
+            .find(entry => entry.item.id === body.occurrence);
+          if (!row) throw new OrgError(404, 'not-found', 'No such occurrence.');
+          if (row.item.workoutId || row.state === 'in-progress' || (body.state === 'missed' && !row.closed)) {
+            throw new OrgError(409, 'occurrence-not-settled', 'This occurrence is still open, in progress, or has a record.');
+          }
+          if ((row.item.decision?.state || 'clear') === body.state) return { changed: false };
+          if (body.state === 'clear') delete row.item.decision;
+          else row.item.decision = { state: body.state, at: now, by: user.id };
+          S.edited = { ...S.edited, [OCCURRENCE_FIELD]: stamp };
+          return { changed: true };
+        }, { skipIf: result => !result.changed });
+        if (result.changed) audit(req, 'trainer.occurrence.decision', { user, msg: `${body.occurrence}: ${body.state}` });
+        json(res, 200, { ok: true });
+      } catch (error) {
+        if (!opFail(res, error)) throw error;
+      }
     }),
 
     // One progress photo of a member: the grant is read again for this very file, the file has to be

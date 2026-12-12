@@ -5,7 +5,7 @@ import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { startFlow, menuSheet, dayOverrideSheet } from '../sheets.jsx'
 import { t, tn, exerciseNameFor, exerciseNameClass } from '../lib/i18n.js'
-import { exCount, todayISO, DAYN, fmtDate, fmtDaysAgo } from '../lib/format.js'
+import { exCount, todayISO, DAYN, fmtDate, fmtDaysAgo, fmtNum } from '../lib/format.js'
 import { modeOf, setLabel } from '../lib/history.js'
 import { durationText } from '../lib/duration.js'
 import { isCompletionOnly, isWarmupRow } from '../lib/workout-model.js'
@@ -33,7 +33,7 @@ const S = () => useStore.getState().S
 // Settings → Workout → "Preview before starting" (#976): a planned session opens on what it
 // holds, with Start at its foot, instead of starting on the tap. Off (the default) starts at once,
 // the way it always did. Every start of a planned session goes through here.
-export function startOrPreview(routineIds) {
+export function startOrPreview(routineIds, { planned = false } = {}) {
   const ids = [].concat(routineIds || [])
   if (supervisedOf(useStore.getState())) {
     if (canStartSupervisedWorkout(S(), ids)) return plannedDayPreviewSheet(todayISO())
@@ -42,26 +42,27 @@ export function startOrPreview(routineIds) {
   // #985: the last session ended before its routine did. Asked once per such session, then the
   // answer is remembered (S.leftoverSeen) and Start goes back to one tap.
   const left = ids.length ? leftoversBefore(S(), todayISO(), ids) : null
-  if (left) return askLeftovers(left, ids)
-  if (S().previewStart === true && ids.length) { previewSheet(ids); return }
-  startFlow(ids)
+  if (left) return askLeftovers(left, ids, planned)
+  if (S().previewStart === true && ids.length) { previewSheet(ids, { planned }); return }
+  if (planned) startFlow(ids, { planned: true })
+  else startFlow(ids)
 }
 
 const answered = left => useStore.getState().update(s => { s.leftoverSeen = left.key })
 const leftFrom = left => t('From {0}, {1}', deriveSessionName(left.routines.map(r => r.name)), fmtDaysAgo(left.d))
 /** Starts the leftovers first, then `ids` (today's plan, or nothing). */
-export function startWithLeftovers(left, ids = []) {
+export function startWithLeftovers(left, ids = [], planned = false) {
   answered(left)
-  startFlow(ids, { lead: left })
+  startFlow(ids, { lead: left, ...(planned ? { planned: true } : {}) })
 }
-function askLeftovers(left, ids) {
+function askLeftovers(left, ids, planned) {
   const n = left.ex.length
   menuSheet({
     title: tn('You didn’t get to {0} exercise last time', 'You didn’t get to {0} exercises last time', n),
     subtitle: leftFrom(left),
     items: [
-      { icon: 'play', label: tn('Start with the {0} exercise you didn’t get to', 'Start with the {0} exercises you didn’t get to', n), sub: t('Then today’s plan, as usual'), onClick: () => startWithLeftovers(left, ids) },
-      { icon: 'skipForward', label: t('Just today’s plan'), sub: t('Let them go. No one’s counting.'), onClick: () => { answered(left); startOrPreview(ids) } },
+      { icon: 'play', label: tn('Start with the {0} exercise you didn’t get to', 'Start with the {0} exercises you didn’t get to', n), sub: t('Then today’s plan, as usual'), onClick: () => startWithLeftovers(left, ids, planned) },
+      { icon: 'skipForward', label: t('Just today’s plan'), sub: t('Let them go. No one’s counting.'), onClick: () => { answered(left); startOrPreview(ids, { planned }) } },
     ],
   })
 }
@@ -159,13 +160,46 @@ function setsLine(entry, speedUnit, weightUnit) {
   return [body, warm ? t('warm-ups: {0}', String(warm)) : ''].filter(Boolean).join(' · ')
 }
 
-export function PreviewSession({ ids, date, supervised, canStart, close, st, request, requestChange, done, readOnly = false }) {
+function prescriptionLine(config, unit) {
+  const doses = config.prescribedSets?.length ? config.prescribedSets : [{}]
+  const labels = doses.map(dose => {
+    const weight = doses.length === 1 && !config.prescribedSets?.length ? config.weight : dose.w
+    const reps = dose.r ?? (config.prescribedSets?.length ? undefined : config.reps)
+    const duration = dose.sec ?? (dose.min == null ? config.duration : dose.min * 60)
+    const distance = dose.m ?? config.m
+    const details = prescribedSetDetails({
+      targetRir: dose.targetRir ?? config.rir,
+      targetRpe: dose.targetRpe ?? config.rpe,
+      intensityPct: dose.intensityPct,
+      velocityLossPct: dose.velocityLossPct,
+      restSec: dose.restSec ?? config.restSec,
+    })
+    return [
+      reps != null && tn('{0} rep', '{0} reps', reps),
+      weight != null && `${fmtNum(weight)} ${unit}`,
+      distance != null && `${fmtNum(distance)} m`,
+      duration != null && durationText(duration),
+      config.pct != null && `${fmtNum(config.pct)}% 1RM`,
+      config.tempo,
+      details,
+    ].filter(Boolean).join(' · ')
+  })
+  const count = config.prescribedSets?.length || config.sets
+  if (labels.every(label => label === labels[0])) {
+    return [count && tn('{0} set', '{0} sets', count), labels[0]].filter(Boolean).join(' · ')
+  }
+  return labels.map((label, index) => `${index + 1}. ${label || '—'}`).join(' / ')
+}
+
+export function PreviewSession({ ids, date, supervised, canStart, close, st, request, requestChange, done, readOnly = false, prescriptionOnly = false, planned = false }) {
   const { built, blocks } = useMemo(() => {
     const built = buildCombinedEntries(st, ids, { date, supervised })
     return { built, blocks: workoutPreviewBlocks(built, st) }
   }, [st, ids, date, supervised])
   const name = built.routines.length ? deriveSessionName(built.routines.map(r => r.name)) : t('Freestyle')
   const speedUnit = speedUnitOf(st)
+  const exercise = id => (readOnly && st.customEx?.find(item => item.id === id)) || exOr(id)
+  const configs = prescriptionOnly ? built.routines.flatMap(routine => routine.ex || []) : []
   const completed = !readOnly && supervised && done ? completedAssignedWorkout(st, ids, date) : null
   const resume = () => {
     const workout = completedAssignedWorkout(S(), ids, date)
@@ -185,7 +219,7 @@ export function PreviewSession({ ids, date, supervised, canStart, close, st, req
     }
     if (supervisedOf(useStore.getState()) && !canStartSupervisedWorkout(S(), built.routineIds, date)) return
     close()
-    startFlow(built.routineIds, supervised && date ? { scheduledDate: date } : {})
+    startFlow(built.routineIds, { ...(supervised && date ? { scheduledDate: date } : {}), ...(planned ? { planned: true } : {}) })
   }
   const Heading = date ? 'h4' : 'h3'
   return <section className="preview-session">
@@ -201,25 +235,29 @@ export function PreviewSession({ ids, date, supervised, canStart, close, st, req
       const heading = block.kind === 'circuit' ? block.name || t('Circuit')
         : block.kind === 'strength' ? t(block.superset ? 'Strength block · superset' : 'Strength block')
           : blocks.length > 1 ? t('Intervals') : null
+      const circuit = prescriptionOnly && configs[block.indices[0]]?.sgCircuit
       const format = Object.hasOwn(CIRCUIT_FORMATS, block.format) ? block.format : null
       return <section key={block.indices[0]} className="workout-preview-block">
         {heading && <h5>{heading}</h5>}
         {block.kind === 'circuit' && <p className="muted small workout-preview-format">
           {format && <strong>{t(CIRCUIT_FORMATS[format])} · </strong>}
-          {tn('{0} round', '{0} rounds', block.rounds)}
+          {circuit?.mode === 'emom'
+            ? t('{0} intervals every {1}', circuit.count, durationText(circuit.every))
+            : tn('{0} round', '{0} rounds', block.rounds)}
           {format && <span>{t(circuitFormatCopy[format])}</span>}
         </p>}
-        {block.structure && <WorkoutEffortChart structure={block.structure} colors={colors} />}
+        {block.structure && <WorkoutEffortChart structure={block.structure} colors={colors} getExercise={readOnly ? exercise : undefined} />}
         <ol className="list preview-list" aria-label={heading || t('In this workout')}>
           {block.indices.map(i => {
             const e = built.entries[i]
-            const ex = readOnly ? st.customEx?.find(ex => ex.id === e.id) || exOr(e.id) : exOr(e.id)
+            const ex = exercise(e.id)
+            const dose = prescriptionOnly && configs[i] ? prescriptionLine(configs[i], st.unit) : setsLine(e, speedUnit, st.unit)
             const color = colors.get(e.id)
             return <li key={e.id + ':' + i} className="lrow">
               {color && <span className="workout-preview-swatch" style={{ backgroundColor: color }} aria-hidden="true" />}
               <span className="lrow-m">
                 <span className={'lrow-t ' + exerciseNameClass(ex)}>{exerciseNameFor(ex)}</span>
-                <span className="lrow-s">{setsLine(e, speedUnit, st.unit) || t('Pick sets as you go')}</span>
+                <span className="lrow-s">{dose || (prescriptionOnly ? '—' : t('Pick sets as you go'))}</span>
                 {e.target.note && <span className="lrow-s">{e.target.note}</span>}
               </span>
             </li>
@@ -237,7 +275,7 @@ export function PreviewSession({ ids, date, supervised, canStart, close, st, req
   </section>
 }
 
-function Preview({ ids, iso, close }) {
+function Preview({ ids, iso, close, planned = false }) {
   const st = useStore(s => s.S)
   const supervised = useStore(supervisedOf)
   const today = todayISO()
@@ -254,7 +292,7 @@ function Preview({ ids, iso, close }) {
       const requestChange = routine?.origin?.kind === 'trainer-program' && !done && st.active?.routineIds?.includes(routine.id) !== true
         ? () => { close(); assignedScheduleRequestSheet(date, routine) } : null
       return <PreviewSession key={session.join('+')} ids={session} date={date} supervised={supervised} st={st} close={close} done={done}
-        request={request} requestChange={requestChange}
+        request={request} requestChange={requestChange} planned={planned || date === today}
         canStart={supervised ? canStartSupervisedWorkout({ ...st, active: null }, session, date) : true} />
     })}
     {!supervised && (date
@@ -262,8 +300,8 @@ function Preview({ ids, iso, close }) {
       : <Button variant="ghost" className="dim preview-action" icon="swap" onClick={() => { close(); startPickerSheet() }}>{t('Choose a different workout')}</Button>)}
   </>
 }
-export const previewSheet = ids => {
+export const previewSheet = (ids, { planned = false } = {}) => {
   if (supervisedOf(useStore.getState())) return startOrPreview(ids)
-  return ui().openSheet(close => <Preview ids={[].concat(ids || [])} close={close} />)
+  return ui().openSheet(close => <Preview ids={[].concat(ids || [])} close={close} planned={planned} />)
 }
 export const plannedDayPreviewSheet = iso => ui().openSheet(close => <Preview iso={iso} close={close} />)

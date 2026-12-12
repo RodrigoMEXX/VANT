@@ -67,7 +67,7 @@ describe('trainer workspace routes', () => {
 
   it('provides the complete trainer route set', () => {
     for (const [path, text] of [
-      ['/trainer/home', 'Cargando panel…'],
+      ['/trainer/home', 'Overview'],
       ['/trainer/athletes', 'Existing trainer athlete view'],
       ['/trainer/programs', 'Programs'],
       ['/trainer/calendar', 'Calendar'],

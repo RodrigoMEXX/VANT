@@ -1,3 +1,5 @@
+import { trackedOccurrenceAt } from './occurrence-log.js';
+import { moveOccurrence } from './occurrence-schedule.js';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { applyOps, memberISODate, OpError } from './ops.js';
@@ -25,8 +27,13 @@ export function readAssignedPlan(S, trainerId, now) {
     const routineIds = idsOf(w).filter(id => ids.has(id));
     return routineIds.length ? [{ d: w.scheduledDate || w.d, routineIds, assignedPlanCarry: w.assignedPlanCarry }] : [];
   });
+  const sessions = Object.values(S.trainingOccurrences?.items || {}).filter(item => !item.retired &&
+    item.trainerId === trainerId && item.programId === program.src.programId &&
+    (!programme.occurrenceRun || programme.occurrenceRun === item.run))
+    .map(({ id, run, trainerId, programId, date, workoutId, routineId }) => ({ id, run, trainerId, programId, date, workoutId, routineId }));
   const plan = { programme, programmes: { [program.id]: program }, routines, customEx,
-    supervisedSchedule: S.supervisedSchedule, unit: S.unit, weekStart: S.weekStart };
+    supervisedSchedule: S.supervisedSchedule, unit: S.unit, weekStart: S.weekStart,
+    ...(sessions.length ? { trainingOccurrences: { items: Object.fromEntries(sessions.map(item => [item.id, item])) } } : {}) };
   const token = createHash('sha256').update(JSON.stringify(plan)).digest('base64url');
   return { plan: { ...plan, workouts }, token, today: memberISODate(S, now) };
 }
@@ -131,8 +138,9 @@ export function editAssignedPlan(S, trainer, { token, changes } = {}, stamp, liv
       routine = current.plan.routines.find(r => r.id === id);
       if (!routine || !scheduleFor(date).includes(id)) fail(409, 'stale-plan', 'This session is no longer on that date.');
     }
-    const completed = add !== true && (S.workouts || []).some(w => idsOf(w).includes(id) &&
-      ((w.scheduledDate || w.d) === date || (S.supervisedSchedule?.[date]?.includes(id) && w.assignedPlanCarry)));
+    const tracked = trackedOccurrenceAt(S, date, id);
+    const completed = add !== true && (tracked ? !!tracked.workoutId : (S.workouts || []).some(w => idsOf(w).includes(id) &&
+      ((w.scheduledDate || w.d) === date || (S.supervisedSchedule?.[date]?.includes(id) && w.assignedPlanCarry))));
     if (completed && change.restart !== true)
       fail(409, 'completed-session', 'This session was already completed.');
     if (change.restart === true && !completed) fail(409, 'stale-plan', 'Only completed sessions can be restarted.');

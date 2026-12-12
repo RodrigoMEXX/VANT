@@ -1,3 +1,4 @@
+import { EPLEY_REP_CAP, epleyFormula } from '../../../api/trainers/metric-rules.js'
 import { isAssisted } from './exercises.js'
 import { isSideSet } from './workout-model.js'
 import { entriesForExercise, metricRowsForEntry, workoutAt } from './history.js'
@@ -17,7 +18,7 @@ import { currentDbLoad, entryDbLoad, workoutAs } from './dumbbells.js'
 // Above this many reps an individual formula says more about work capacity than maximal
 // strength, and the formulas disagree by double digits. Refusing to guess beats printing
 // a fantasy.
-export const REP_CAP = 12
+export const REP_CAP = EPLEY_REP_CAP
 
 // Weighted ensemble can tolerate slightly higher reps because the blend cancels
 // individual-formula drift — but it still has a ceiling.
@@ -26,7 +27,7 @@ export const WEIGHTED_REP_CAP = 15
 // ── Formula Suite ────────────────────────────────────────────────────────────────
 
 export const FORMULAS = {
-  epley:    (w, r) => w * (1 + r / 30),
+  epley:    epleyFormula,
   brzycki:  (w, r) => w * 36 / (37 - r),
   lombardi: (w, r) => w * Math.pow(r, 0.1),
   oconner:  (w, r) => w * (1 + r / 40),

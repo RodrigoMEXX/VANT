@@ -181,3 +181,12 @@ test('a connector access token past aexp is not found; rotateToken changes the v
   assert.equal(findToken(db, token, () => user, 6000), null);
   assert.equal(findToken(db, next, () => user, 6000), row);
 });
+
+test('scoped access never discloses or supplies the private athlete self-report', () => {
+  const workout = { id: 'rated', sessionRpe: { value: 0, source: 'athlete' } };
+  const state = { workouts: [workout] };
+  const read = { workouts: 'view' };
+  assert.deepEqual(scopedState(state, read).workouts, [{ id: 'rated' }]);
+  assert.deepEqual(mergeScoped(state, scopedState(state, read), read).touched, []);
+  assert.deepEqual(mergeScoped(state, { workouts: [{ id: 'rated', sessionRpe: { value: 5 } }] }, { workouts: 'apply' }).touched, []);
+});

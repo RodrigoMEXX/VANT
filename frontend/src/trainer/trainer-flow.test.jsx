@@ -129,6 +129,6 @@ describe('complete trainer programme flow', () => {
     athlete.workouts.push(completed)
     const row = { member: { id: 'ana', name: 'Ana' }, levels: { metrics: 'view', plans: 'view' }, summary: summarize(athlete, { metrics: 'view', plans: 'view' }, { today: '2026-11-23' }) }
     expect(row.summary.week.done).toBe(1)
-    expect(trainerSummary([row], [], '2026-11-23')).toMatchObject({ active: 1, adherence: 100 })
+    expect(trainerSummary([row])).toMatchObject({ active: 1, recorded: 1, plannedDays: 1 })
   })
 })

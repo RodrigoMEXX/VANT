@@ -1,3 +1,5 @@
+import { trackedOccurrenceAt } from './occurrence-log.js';
+import { moveOccurrence } from './occurrence-schedule.js';
 import crypto from 'node:crypto';
 import { OrgError } from './org-store.js';
 import { memberISODate } from './ops.js';
@@ -5,8 +7,11 @@ import { assignedDay, liveDirectGrant, validDate } from './supervised.js';
 
 const fail = (status, code, message) => { throw new OrgError(status, code, message); };
 const rows = S => Array.isArray(S?.scheduleRequests) ? S.scheduleRequests : [];
-const completed = (S, date, id) => (S.workouts || []).some(w => w?.d === date &&
-  (w.routineId === id || w.routineIds?.includes(id) || w.entries?.some(e => e?.rid === id)));
+const completed = (S, date, id) => {
+  const tracked = trackedOccurrenceAt(S, date, id);
+  return tracked ? !!tracked.workoutId : (S.workouts || []).some(w => (w?.scheduledDate || w?.d) === date &&
+    (w.routineId === id || w.routineIds?.includes(id) || w.entries?.some(e => e?.rid === id)));
+};
 const publicRow = (row, member) => {
   const { grantId, trainerId, programmeId, version, ...detail } = row;
   return { ...detail, member: { id: member.id, name: member.name } };
@@ -67,7 +72,7 @@ export function scheduleRequestRoutes({ json, readBody, userById, org, perms, st
       json(res, 200, { request: publicRow(row, user) });
     }),
     'GET /api/trainer/schedule-requests': guard('trainer.list', async (_req, res, user) => {
-      json(res, 200, { requests: coachRows(user).map(({ row, member }) => publicRow(row, member)).sort((a, b) => b.createdAt - a.createdAt) });
+      json(res, 200, { requests: coachRows(user).map(({ row, member, grant }) => ({ ...publicRow(row, member), canApply: allowed(user, grant, 'apply') })).sort((a, b) => b.createdAt - a.createdAt) });
     }),
     'POST /api/trainer/schedule-requests/answer': guard('trainer.answer', async (req, res, user) => {
       const body = await readBody(req);
@@ -91,6 +96,7 @@ export function scheduleRequestRoutes({ json, readBody, userById, org, perms, st
             completed(S, row.targetDate, row.routineId))
             fail(409, 'schedule-changed', 'The assignment has changed since this request.');
           const changes = { [row.sourceDate]: source.ids.filter(id => id !== row.routineId), [row.targetDate]: [...target.ids, row.routineId] };
+          moveOccurrence(S, row.routineId, row.sourceDate, row.targetDate);
           S.supervisedSchedule = { ...S.supervisedSchedule, ...changes };
           S.dayPlan = { ...S.dayPlan };
           S.edited = { ...S.edited, supervisedSchedule: stamp };

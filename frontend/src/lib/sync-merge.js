@@ -76,6 +76,7 @@
  * exercise, weigh-in or favourite the other device had removed meanwhile.
  */
 import { beatsWeight } from './exercises.js'
+import { latestSessionRpe } from './session-rpe.js'
 import { bestWeightForEntry } from './history.js'
 import { convertStateUnit, convertBodyWeight } from './units.js'
 import { sanitizeAccent } from './accent.js'
@@ -997,7 +998,12 @@ export function mergeStates(a0, b0, { prefer } = {}) {
     for (const w of out.workouts) {
       const key = workoutKey(w)
       const x = nBy.get(key), y = oBy.get(key)
-      if (x && y) { mergeWorkoutMedia(w, x); mergeWorkoutMedia(w, y) }
+      if (x && y) {
+        mergeWorkoutMedia(w, x); mergeWorkoutMedia(w, y)
+        const rating = latestSessionRpe(x.sessionRpe, y.sessionRpe)
+        if (rating) w.sessionRpe = rating
+        else delete w.sessionRpe
+      }
     }
   }
   out.workouts.sort(byDayStart)
@@ -1060,6 +1066,9 @@ export function mergeStates(a0, b0, { prefer } = {}) {
   const overlaySource = !prefer && (Number(o.edited?.supervisedSchedule) || 0) > (Number(n.edited?.supervisedSchedule) || 0) ? o : n
   if (overlaySource.supervisedSchedule) out.supervisedSchedule = clone(overlaySource.supervisedSchedule)
   else delete out.supervisedSchedule
+  const occurrenceSource = (Number(o.edited?.trainingOccurrences) || 0) > (Number(n.edited?.trainingOccurrences) || 0) ? o : n
+  if (occurrenceSource.trainingOccurrences) out.trainingOccurrences = clone(occurrenceSource.trainingOccurrences)
+  else delete out.trainingOccurrences
   if (n.trainerPrograms || o.trainerPrograms) out.trainerPrograms = mergeTrainerPrograms(a, b, prefer)
   if (n.trainerProgramAssignments || o.trainerProgramAssignments) out.trainerProgramAssignments = mergeAssignmentRefs(a, b, prefer)
   // The plate-loading choices (lib/plates.js) are stamped the same way: an exercise's loading and

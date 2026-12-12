@@ -1,71 +1,72 @@
-import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getMembers } from '../lib/trainer-api.js'
-import { todayISO } from '../lib/format.js'
+import Icon from '../components/Icon.jsx'
+import { Button } from '../components/ui.jsx'
+import { fmtDate, todayISO } from '../lib/format.js'
+import { t } from '../lib/i18n.js'
+import { flagText, trainerRoles } from '../lib/trainer-api.js'
 import { useStore } from '../store/useStore.js'
-import { trainerAgenda, trainerSummary, visibleAttentionFlags } from './dashboard/selectors.js'
-
-const EMPTY_MAP = Object.freeze({})
-
-const concernText = flag => ({
-  missed: `${flag.n || 1} sesiones pendientes`,
-  inactive: `${flag.days || 0} días sin entrenar`,
-  pending: `${flag.n || 1} sugerencias por responder`,
-  weight: 'Cambio de peso reciente',
-}[flag.kind] || flag.kind)
+import TrainerPageHeader from './TrainerPageHeader.jsx'
+import TrainerAgendaRows from './dashboard/TrainerAgendaRows.jsx'
+import { agendaEntryOrder, attentionLink } from './dashboard/agenda-context.js'
+import { trainerSummary, visibleAttentionFlags } from './dashboard/selectors.js'
+import { useTrainerMembers } from './dashboard/useTrainerMembers.js'
 
 export default function TrainerHome() {
-  const programmeMap = useStore(state => state.S.trainerPrograms)
-  const assignmentMap = useStore(state => state.S.trainerProgramAssignments)
-  const programmes = programmeMap || EMPTY_MAP
-  const assignments = useMemo(() => Object.values(assignmentMap || EMPTY_MAP), [assignmentMap])
-  const [view, setView] = useState({ status: 'loading', members: [], today: todayISO() })
-
-  useEffect(() => {
-    let live = true
-    setView(current => ({ ...current, status: 'loading' }))
-    getMembers().then(response => {
-      if (live) setView({ status: 'ready', members: response.members || [], today: response.today || todayISO() })
-    }).catch(() => { if (live) setView(current => ({ ...current, status: 'error' })) })
-    return () => { live = false }
-  }, [])
-
-  const people = useMemo(() => new Map(view.members.map(item => [item.member.id, item])), [view.members])
-  const agenda = useMemo(() => trainerAgenda(assignments, programmes, view.today, 1).filter(item => people.has(item.memberId)), [assignments, programmes, view.today, people])
-  const summary = useMemo(() => trainerSummary(view.members, assignments, view.today, programmes), [view.members, assignments, view.today, programmes])
-  const attention = view.members.filter(member => !member.paused && visibleAttentionFlags(member).length)
-
-  if (view.status === 'loading') return <main className="trainer-home" data-state="loading"><p className="muted">Cargando panel…</p></main>
-  if (view.status === 'error') return <main className="trainer-home" data-state="error"><h1>No pudimos cargar el panel</h1><p className="muted">Revisa tu conexión e inténtalo de nuevo.</p></main>
-  if (!view.members.length) return <main className="trainer-home" data-state="empty"><header className="trainer-heading"><p className="trainer-eyebrow">Espacio de entrenador</p><h1>Resumen</h1></header><section className="trainer-empty"><h2>Todavía no tienes clientes conectados</h2><p>Cuando un cliente acepte tu invitación, aparecerá aquí.</p></section></main>
-
-  const cards = [
-    ['active', 'Clientes activos', summary.active],
-    ['adherence', 'Adherencia semanal', `${summary.adherence}%`],
-    ['attention', 'Requieren atención', summary.attention],
-    ['today', 'Sesiones hoy', agenda.length],
+  const ownerId = useStore(state => state.user?.id)
+  const config = useStore(state => state.config)
+  const { view, retry } = useTrainerMembers(ownerId, todayISO())
+  const people = new Map(view.members.map(item => [item.member.id, item]))
+  const attention = [...people.values()].filter(item => !item.paused && visibleAttentionFlags(item).length)
+  const agenda = [...view.agenda].sort(agendaEntryOrder)
+  const summary = trainerSummary(view.members)
+  const metrics = [
+    ['active', 'Linked athletes', summary.active],
+    ['recorded', 'Sessions recorded', summary.recorded],
+    ['planned', 'Planned athlete-days', summary.plannedDays],
   ]
-
-  return <main className="trainer-home" data-state="ready">
-    <header className="trainer-heading"><p className="trainer-eyebrow">Espacio de entrenador</p><h1>Resumen</h1><p>Lo importante de tus clientes y sus planes, en un solo lugar.</p></header>
-    <section className="trainer-summary-grid" aria-label="Resumen del día">
-      {cards.map(([id, label, value]) => <article key={id} data-summary={id}><span>{label}</span><strong>{value}</strong></article>)}
-    </section>
-    <div className="trainer-dashboard-columns">
-      <section className="trainer-panel"><div className="trainer-panel-heading"><h2>Requieren atención</h2><Link to="/trainer/athletes">Ver clientes</Link></div>
-        {attention.length ? <div className="trainer-attention-list">{attention.map(item => <Link key={item.member.id} to={`/trainer/athletes/${encodeURIComponent(item.member.id)}`}>
-          <strong>{item.member.name}</strong><span>{visibleAttentionFlags(item).map(concernText).join(' · ')}</span>
-        </Link>)}</div> : <p className="muted">No hay alertas pendientes.</p>}
+  const ready = view.status === 'ready'
+  return <main className="trainer-home" data-state={ready && !view.members.length ? 'empty' : view.status} aria-busy={view.status === 'loading'}>
+    <TrainerPageHeader title={t('Overview')} status={<p><time dateTime={view.today}>{fmtDate(view.today, true)}</time></p>} />
+    {view.status === 'loading' && <p role="status" className="trainer-empty">{t('Loading…')}</p>}
+    {view.status === 'error' && <div className="trainer-empty"><p role="alert">{t('Could not load the overview.')}</p>
+      <Button size="sm" onClick={retry}>{t('Retry')}</Button></div>}
+    {ready && !view.members.length && <section className="trainer-empty">
+      <h2>{t('Nobody connected yet')}</h2>
+      <Link className="trainer-action" to="/trainer/athletes">{t(trainerRoles(config).trainer ? 'Connect a member' : 'View athletes')}</Link>
+    </section>}
+    {ready && view.members.length > 0 && <>
+      <section className="trainer-metrics" aria-labelledby="trainer-metrics-title">
+        <header><h2 id="trainer-metrics-title">{t('This week')}</h2><p id="trainer-metrics-context">
+          {t('Counts follow each athlete’s week. A dash indicates no shared value.')}
+        </p></header>
+        <dl className="trainer-summary-grid" aria-describedby="trainer-metrics-context">
+          {metrics.map(([id, label, value]) => <div key={id} data-summary={id}>
+            <dt>{t(label)}</dt><dd>{value ?? '—'}</dd>
+          </div>)}
+        </dl>
       </section>
-      <section className="trainer-panel"><div className="trainer-panel-heading"><h2>Sesiones de hoy</h2><Link to="/trainer/calendar">Abrir calendario</Link></div>
-        {agenda.length ? <div className="trainer-agenda-list">{agenda.map(item => <Link key={item.id} data-agenda-item to={`/trainer/athletes/${encodeURIComponent(item.memberId)}`}>
-          <span className="trainer-slot">{item.slotLabel || item.slot}</span><span><strong>{item.name}</strong><small>{people.get(item.memberId)?.member.name}</small></span>
-        </Link>)}</div> : <p className="muted">No hay sesiones programadas para hoy.</p>}
-      </section>
-    </div>
+      <div className="trainer-dashboard-columns">
+        <section className="trainer-panel">
+          <header className="trainer-panel-heading"><h2>{t('Needs attention')} <span>{summary.attention}</span></h2>
+            <Link to="/trainer/athletes?filter=attention">{t('View athletes')}</Link></header>
+          {attention.length ? <div className="trainer-attention-list">{attention.flatMap(item =>
+            visibleAttentionFlags(item).map((flag, index) => <Link key={JSON.stringify([item.member.id, flag.kind, index])}
+              to={attentionLink(item.member.id, flag, item.levels)}>
+              <span className="trainer-row-copy"><strong>{item.member.name}</strong>
+                <small>{flagText(flag, item.exNames, item.summary?.unit).text}</small></span>
+              <Icon name="chevronRight" />
+            </Link>))}</div> : <p className="muted">{t('No alerts to review.')}</p>}
+        </section>
+        <section className="trainer-panel">
+          <header className="trainer-panel-heading"><h2>{t('Today’s sessions')} <span>{agenda.filter(item => !item.pending).length}</span></h2>
+            <Link to="/trainer/calendar">{t('Open calendar')}</Link></header>
+          {agenda.length ? <TrainerAgendaRows items={agenda} people={people} context={{ from: 'home' }} /> : <p className="muted">{t('No sessions scheduled today.')}</p>}
+        </section>
+      </div>
+    </>}
   </main>
 }
 
 export function TrainerSection({ title, text }) {
-  return <main className="trainer-home"><header className="trainer-heading"><p className="trainer-eyebrow">Espacio de entrenador</p><h1>{title}</h1>{text && <p>{text}</p>}</header></main>
+  return <main className="trainer-home"><TrainerPageHeader title={t(title)} status={text && <p>{t(text)}</p>} /></main>
 }

@@ -2,11 +2,12 @@
 // are written by the trainer routes, and may also be downloaded by clients predating supervision.
 import { isDeepStrictEqual } from 'node:util';
 import { memberISODate } from './ops.js';
+import { OCCURRENCE_FIELD, matchesPrescription, occurrenceForWorkout } from './occurrence-log.js';
 
 const list = v => Array.isArray(v) ? v : [];
 const map = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 const PLAN = ['routines', 'routineOrder', 'customEx', 'trainerPrograms', 'trainerProgramAssignments', 'programmes', 'programme', 'week', 'dayPlan', 'scheduleMode', 'rotation', 'queue', 'weekStart', 'resetAt'];
-const INTERNAL = ['scheduleRequests', 'supervisedSchedule', 'assignedPlanHistory'];
+const INTERNAL = ['scheduleRequests', 'supervisedSchedule', 'assignedPlanHistory', OCCURRENCE_FIELD];
 const protectedStamp = (key, keys) => keys.includes(key.split('.')[0]);
 
 export function liveDirectGrant(org, userById, grant) {
@@ -127,17 +128,12 @@ export function protectSupervisedState(cur, next, supervised, now = Date.now()) 
       const saved = Number.isFinite(w.start) && list(stored.assignedPlanHistory).find(row => row.id === id && row.until > w.start);
       const previous = saved && saved.date === scheduledDate &&
         Math.abs(Date.parse(scheduledDate) - Date.parse(memberISODate(stored, w.start))) <= 7 * 86400000 ? saved : null;
-      const routine = previous || currentRoutine;
+      const occurrence = occurrenceForWorkout(stored, w, now);
+      const routine = occurrence?.snapshot.routine || previous || currentRoutine;
       if (!validDate(w.d) || ids.length !== 1 || !routine || (w.routineId != null && w.routineId !== id)) continue;
-      const remaining = [...list(routine.ex)];
-      const entries = list(w.entries);
-      const matches = entries.length > 0 && entries.every(e => {
-        const at = remaining.findIndex(ex => ex?.id === (e?.prescribedId || e?.id));
-        return at >= 0 && (remaining.splice(at, 1)[0].approvedAlternatives || []).concat(e?.prescribedId || e?.id).includes(e?.id);
-      });
-      if (matches) {
+      if (matchesPrescription(w.entries, routine.ex)) {
         const { assignedPlanCarry: _clientValue, ...workout } = w;
-        kept.set(keyFor(w), { ...workout, supervised: true, ...(previous && !currentRoutine ? { assignedPlanCarry: true } : {}) });
+        kept.set(keyFor(w), { ...workout, supervised: true, ...((occurrence || previous) && !currentRoutine ? { assignedPlanCarry: true } : {}) });
       }
     }
     for (const [key, w] of old) if (!kept.has(key)) kept.set(key, w);

@@ -12,8 +12,8 @@ const isPause = s => s.phase === 'rest' || s.phase === 'transition'
 const distance = m => m >= 1000 ? `${Number((m / 1000).toFixed(3))} km` : `${Number(m.toFixed(3))} m`
 const intensityText = intensity => intensity.scale === 'rpe' ? `RPE ${intensity.value}` : `${intensity.value}%`
 
-function describeSegment(s) {
-  const name = s.exerciseId ? exerciseNameFor(exOr(s.exerciseId)) : null
+function describeSegment(s, getExercise) {
+  const name = s.exerciseId ? exerciseNameFor(getExercise(s.exerciseId)) : null
   return [
     t(phaseLabels[s.phase]),
     s.round != null ? t('Round {0}', String(s.round + 1)) : null,
@@ -35,7 +35,7 @@ export function effortColors(structure) {
   ]))
 }
 
-export default function WorkoutEffortChart({ structure, colors }) {
+export default function WorkoutEffortChart({ structure, colors, getExercise = exOr }) {
   const titleId = useId()
   const descId = useId()
   const { segments, layout, intensityScale, summary } = structure
@@ -60,7 +60,7 @@ export default function WorkoutEffortChart({ structure, colors }) {
     summary.operational ? t('Includes rest timer settings') : null,
     summary.groupedReps ? t('Grouped reps · intra-set rest unknown') : null,
   ].filter(Boolean).join(' · ')
-  const labels = segments.map(describeSegment)
+  const labels = segments.map(segment => describeSegment(segment, getExercise))
   const scroll = width > 320
   let x = 0
 

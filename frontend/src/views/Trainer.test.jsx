@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-// The trainer dashboard: the list with its flags and week dots, the detail with only what was
+// The trainer dashboard: the list with its flags and weekly counts, the detail with only what was
 // shared, assigning to several at once, the gym lead's view, and nobody else getting in.
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-let TrainerPage   // imported fresh per test: the page keeps the last list for 15 s, and the gym lead's is empty
+let TrainerPage
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -77,14 +77,14 @@ beforeEach(async () => {
 afterEach(() => { for (const r of mounted.splice(0)) act(() => r.unmount()) })
 
 describe('the trainer list', () => {
-  it('lists people, who needs a nudge first, paused last, with flags and this week as dots', async () => {
+  it('lists people, who needs a nudge first, paused last, with flags and independent weekly counts', async () => {
     const host = render(<TrainerPage />)
     await settle()
     const names = [...host.querySelectorAll('.tr-row-t')].map(n => n.textContent)
     expect(names).toEqual(['Tim Roth', 'Lea Sommer', 'Jo Keller'])
     expect(host.textContent).toContain('Quiet for 30 days')
     expect(host.textContent).toContain('2 new PRs')
-    expect(host.querySelector('.tr-dots').getAttribute('aria-label')).toBe('0 of 2 this week')
+    expect(host.querySelector('.tr-week-counts').textContent).toBe('0 recorded2 planned days')
     expect(host.textContent).toContain('Paused for now')
     // The connection request waits on top.
     expect(host.textContent).toContain('Mia')
@@ -96,7 +96,34 @@ describe('the trainer list', () => {
     await settle()
     await click(byText(host, 'PRs'))
     expect([...host.querySelectorAll('.tr-row-t')].map(n => n.textContent)).toEqual(['Lea Sommer'])
+    const input = host.querySelector('[aria-label="Search members"]')
+    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    await act(() => { set.call(input, 'Tim'); input.dispatchEvent(new Event('input', { bubbles: true })) })
+    expect(input.value).toBe('Tim')
+    expect(host.querySelectorAll('.tr-row-t')).toHaveLength(0)
+    await click(byText(host, 'Clear filters'))
+    await act(() => { set.call(input, 'Tim'); input.dispatchEvent(new Event('input', { bubbles: true })) })
+    expect([...host.querySelectorAll('.tr-row-t')].map(n => n.textContent)).toEqual(['Tim Roth'])
   })
+  it('distinguishes loading, failure with retry, and an empty roster', async () => {
+    let reject
+    mocks.answers['/api/trainer/members'] = () => new Promise((_, fail) => { reject = fail })
+    const host = render(<TrainerPage />)
+    expect(host.querySelector('[role=status]').textContent).toBe('Loading…')
+    expect(host.textContent).not.toContain('Nobody connected yet')
+    await act(async () => reject(new Error('offline')))
+    expect(host.querySelector('[role=alert]').textContent).toBe('Could not load athletes.')
+    expect(host.textContent).not.toContain('Nobody connected yet')
+
+    mocks.answers['/api/trainer/members'] = { today, leads: [], members: [] }
+    mocks.answers['/api/trainer/schedule-requests'] = { requests: [] }
+    await click(byText(host, 'Retry'))
+    await settle()
+    expect(host.querySelector('[role=alert]')).toBeNull()
+    expect(host.textContent).toContain('Nobody connected yet')
+    expect([...host.querySelectorAll('button')].filter(button => button.textContent.trim() === 'Connect a member')).toHaveLength(1)
+  })
+
   it('opens a member, and assigns to several at once', async () => {
     const host = render(<TrainerPage />)
     await settle()
@@ -131,13 +158,22 @@ describe('one member', () => {
     await settle()
     expect(mocks.calls.some(c => c.startsWith('/api/trainer/member?id=u_lea'))).toBe(true)
     const tabs = [...host.querySelectorAll('.tr-tabs button')].map(b => b.textContent)
-    expect(tabs).toEqual(['Overview', 'Workouts', 'Plan', 'You'])
+    expect(tabs).toEqual(['Overview', 'Performance', 'Workouts', 'Plan', 'You'])
     expect(host.textContent).toContain('Not shared: Body weight, Body measurements, Progress photos, Notes, Nutrition.')
     await click(byText(host, 'Workouts'))
     expect(host.textContent).toContain('Lovely bench')
     await click(byText(host, 'Plan'))
     expect(host.textContent).toContain('from Marco')
     expect(host.textContent).toContain('Assign a routine')
+  })
+  it('hides Performance when metrics or workouts are not shared', async () => {
+    mocks.params = { id: 'u_lea' }
+    const profile = mocks.answers['/api/trainer/member']
+    mocks.answers['/api/trainer/member'] = { ...profile, levels: lv({ metrics: 'off' }), shared: ['workouts', 'plans'] }
+    const host = render(<TrainerPage />)
+    await settle()
+    expect(byText(host, 'Performance')).toBeUndefined()
+    expect(byText(host, 'Workouts')).toBeTruthy()
   })
   it('corrects a workout, logs one and a check-in, each as the member allows', async () => {
     mocks.params = { id: 'u_lea' }
@@ -174,6 +210,100 @@ describe('one member', () => {
     await click(byText(ms, 'Send'))
     expect(mocks.posts.at(-1)[1].ops[0]).toMatchObject({ op: 'measurement.put', values: { waist: 80 } })
   })
+  const historyPage = (athleteId, list, nextCursor = null) => ({
+    history: { athleteId, nextCursor, from: '2026-11-01', to: '2026-11-30', coverage: { status: 'available' } },
+    workouts: { list, next: null }, customEx: [], comments: [],
+  })
+  const historyWorkout = (name, key, start = null) => ({
+    id: key, historyKey: key, name, d: '2026-11-26', start, entries: [],
+  })
+  const requestQuery = path => new URL(path, 'http://test').searchParams
+
+  it('retains range and rows while loading, retries a failed page and renders the final double session only once', async () => {
+    mocks.params = { id: 'u_lea' }
+    mocks.search = '?tab=workouts&historyFrom=2026-11-01&historyTo=2026-11-30'
+    const profile = mocks.answers['/api/trainer/member']
+    const morning = historyWorkout('Morning', 'am', Date.parse('2026-11-26T10:00:00Z'))
+    const evening = historyWorkout('Evening', 'pm')
+    let attempts = 0
+    let reject
+    mocks.answers['/api/trainer/member'] = path => {
+      const q = requestQuery(path)
+      if (q.get('history') === 'profile') return { ...profile, ...historyPage('u_lea', [morning], 'first') }
+      expect(q.get('cursor')).toBe('first')
+      expect(q.get('from')).toBe('2026-11-01')
+      expect(q.get('to')).toBe('2026-11-30')
+      if (!attempts++) return new Promise((_, fail) => { reject = fail })
+      return historyPage('u_lea', [morning, evening])
+    }
+    const host = render(<TrainerPage />)
+    await settle()
+    expect(host.querySelector('input[name=from]').value).toBe('2026-11-01')
+    await click(byText(host, 'Show older'))
+    expect(host.textContent).toContain('Loading older workouts…')
+    expect(host.textContent).toContain('Morning')
+    await act(async () => reject(new Error('offline')))
+    expect(host.querySelector('[role=alert]')).toBeTruthy()
+    await click(byText(host, 'Retry'))
+    await settle()
+    expect([...host.querySelectorAll('.tr-wo-n')].map(node => node.textContent)).toEqual(['Morning', 'Evening'])
+    expect(host.textContent).toContain('Time not recorded')
+    expect(host.textContent).toContain('End of workout history')
+    expect(byText(host, 'Show older')).toBeUndefined()
+  })
+
+  it('clears a pending page on athlete change and ignores its late response', async () => {
+    mocks.params = { id: 'u_lea' }
+    mocks.search = '?tab=workouts'
+    const profile = mocks.answers['/api/trainer/member']
+    let finishPage
+    mocks.answers['/api/trainer/member'] = path => {
+      const q = requestQuery(path)
+      if (q.get('id') === 'u_tim') return {
+        ...profile, member: { id: 'u_tim', name: 'Tim Roth' },
+        ...historyPage('u_tim', [historyWorkout('New athlete', 'tim')]),
+      }
+      if (q.get('cursor')) return new Promise(resolve => { finishPage = resolve })
+      return { ...profile, ...historyPage('u_lea', [historyWorkout('Old athlete', 'lea')], 'cursor') }
+    }
+    const host = render(<TrainerPage />)
+    await settle()
+    await click(byText(host, 'Show older'))
+    mocks.params = { id: 'u_tim' }
+    await act(async () => mounted.at(-1).render(<TrainerPage />))
+    await act(async () => finishPage(historyPage('u_lea', [historyWorkout('Stale workout', 'stale')])))
+    expect(host.textContent).toContain('New athlete')
+    expect(host.textContent).not.toContain('Old athlete')
+    expect(host.textContent).not.toContain('Stale workout')
+  })
+
+  it.each([
+    [403, 'not-shared'],
+    [409, 'stale-history-cursor'],
+  ])('clears already rendered records on a %s continuation and keeps the tab when restarted', async (status, code) => {
+    mocks.params = { id: 'u_lea' }
+    const profile = mocks.answers['/api/trainer/member']
+    let authorized = true
+    mocks.answers['/api/trainer/member'] = path => {
+      if (requestQuery(path).get('cursor')) {
+        authorized = false
+        return Promise.reject(Object.assign(new Error(code), { status, data: { code } }))
+      }
+      return { ...profile, ...historyPage('u_lea', [historyWorkout(authorized ? 'Prior history' : 'Refreshed history', 'one')],
+        authorized ? 'cursor' : null) }
+    }
+    const host = render(<TrainerPage />)
+    await settle()
+    await click(byText(host, 'Workouts'))
+    await click(byText(host, 'Show older'))
+    await settle()
+    expect(host.querySelector('[role=alert]')).toBeTruthy()
+    expect(host.textContent).not.toContain('Prior history')
+    await click(byText(host, 'Retry'))
+    await settle()
+    expect(host.textContent).toContain('Refreshed history')
+  })
+
   it('says it plainly when the connection ended', async () => {
     mocks.params = { id: 'u_lea' }
     mocks.answers['/api/trainer/member'] = undefined
@@ -192,14 +322,54 @@ describe('the gym lead', () => {
       trainers: [{ id: 'u_marco', name: 'Marco', members: 1 }],
       members: [
         { member: { id: 'u_lea', name: 'Lea' }, trainers: [{ id: 'u_marco', name: 'Marco' }], sharesWithLead: true, levels: lv(), summary: { lastWorkout: today, streak: 2, flags: [] } },
-        { member: { id: 'u_ruth', name: 'Ruth' }, trainers: [], sharesWithLead: false, levels: {}, summary: { flags: [] } },
+        { member: { id: 'u_ruth', name: 'Ruth' }, trainers: [], sharesWithLead: false, levels: {}, summary: { flags: [{ kind: 'inactive', days: 30 }] } },
       ] }
     const host = render(<TrainerPage />)
     await settle(); await settle()
     expect(host.querySelector('h1').textContent).toBe('FitBox')
     expect(host.textContent).toContain('Shares nothing with you')
+    expect(host.textContent).not.toContain('Quiet for 30 days')
+    const search = host.querySelector('[aria-label="Search members"]')
+    const staff = host.querySelector('details')
+    expect(search.compareDocumentPosition(staff) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(staff.open).toBe(false)
     await click(byText(host, 'No trainer'))
     expect([...host.querySelectorAll('.tr-row-t')].map(n => n.textContent)).toEqual(['Ruth'])
     expect(host.querySelector('.tr-row-b').disabled).toBe(true)
+    const input = host.querySelector('[aria-label="Search members"]')
+    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    await act(() => { set.call(input, 'Ruth'); input.dispatchEvent(new Event('input', { bubbles: true })) })
+    expect(input.value).toBe('Ruth')
+    expect([...host.querySelectorAll('.tr-row-t')].map(n => n.textContent)).toEqual(['Ruth'])
+    await act(() => { set.call(input, 'Missing'); input.dispatchEvent(new Event('input', { bubbles: true })) })
+    expect(host.querySelector('[role=status]').textContent).toContain('Nobody here with that')
+    await click(byText(host, 'Clear filters'))
+    expect([...host.querySelectorAll('.tr-row-t')].map(n => n.textContent)).toEqual(['Lea', 'Ruth'])
+  })
+
+  it('offers a contextual retry for a gym failure and distinguishes an empty gym from a failed query', async () => {
+    mocks.config = { trainers: { on: true, roles: { trainer: false, lead: true } } }
+    mocks.answers['/api/trainer/members'] = { today, members: [], leads: [{ id: 'g_1', name: 'FitBox' }] }
+    const host = render(<TrainerPage />)
+    await settle(); await settle()
+    expect(host.querySelector('[role=alert]')).toBeTruthy()
+    expect(host.textContent).not.toContain('Nobody joined yet')
+    let resolve
+    mocks.answers['/api/gym'] = () => new Promise(done => { resolve = done })
+    await click(byText(host, 'Retry'))
+    expect(host.querySelector('[role=status]').textContent).toBe('Loading…')
+    await act(async () => resolve({ gym: { id: 'g_1', name: 'FitBox' }, members: [], trainers: [] }))
+    expect(host.textContent).toContain('Nobody joined yet')
+    expect(host.querySelector('[aria-label="Search members"]')).toBeNull()
+  })
+
+  it('does not offer a private invitation to a gym-only lead without a gym in the response', async () => {
+    mocks.config = { trainers: { on: true, roles: { trainer: false, lead: true } } }
+    mocks.answers['/api/trainer/members'] = { today, members: [], leads: [] }
+    const host = render(<TrainerPage />)
+    await settle()
+    expect(host.textContent).toContain('No gyms yet.')
+    expect(host.querySelector('[aria-label="Connect a member"]')).toBeNull()
+    expect(byText(host, 'Connect a member')).toBeUndefined()
   })
 })

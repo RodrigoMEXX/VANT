@@ -1,3 +1,5 @@
+import TrainerPerformance from '../trainer/performance/TrainerPerformance.jsx'
+import { agendaReturn } from '../trainer/dashboard/agenda-context.js'
 // The trainer dashboard (docs/TRAINERS.md): the people who connected to me, what each of them
 // shares, who needs a nudge, and one gym's whole picture for its gym lead. Only for sessions that
 // train someone or lead a gym (config.trainers.roles); every number on it is a projection the
@@ -6,7 +8,7 @@
 //   /trainer            the list (and on a wide screen, the detail beside it)
 //   /trainer/m/:id      one member
 //   /trainer?gym=<id>   the gym lead's view of that gym
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -14,7 +16,7 @@ import { t } from '../lib/i18n.js'
 import { fmtDaysAgo, todayISO } from '../lib/format.js'
 import { categoryLabel } from '../lib/sharing-api.js'
 import {
-  getOverview, getMembers, getMember, getGym, sendOps, answerRequest, dropMember, setGymTrainer,
+  getOverview, getMembers, getMember, getMemberHistory, getGym, sendOps, answerRequest, dropMember, setGymTrainer,
   sortMembers, trainerError, trainerRoles, showsDashboard,
 } from '../lib/trainer-api.js'
 import { confirmSheet } from '../sheets.jsx'
@@ -38,11 +40,7 @@ function openAthleteProgram(openSheet, nav, athlete, done) {
     }} done={done} />)
 }
 
-// Held for this visit of the dashboard only (never stored): going from the list to a member and
-// back does not fetch the list again for a few seconds.
-let listCache = null
 const SORTS = () => [{ value: 'attention', label: t('Needs you first') }, { value: 'last', label: t('Last workout') }, { value: 'streak', label: t('Streak') }, { value: 'name', label: t('Name') }]
-const CACHE_MS = 15000
 
 function useWide() {
   const q = '(min-width: 1000px)'
@@ -58,13 +56,11 @@ function useWide() {
   return wide
 }
 
-// This week as dots: filled for a session done, a ring for a planned day still to come.
-function WeekDots({ week }) {
+function WeekCounts({ week }) {
   if (!week) return null
-  const total = Math.max(week.planned || 0, week.done || 0)
-  if (!total) return null
-  return <span className="tr-dots" aria-label={t('{0} of {1} this week', week.done, week.planned || week.done)}>
-    {Array.from({ length: Math.min(total, 7) }, (_, i) => <i key={i} className={i < week.done ? 'on' : ''} />)}
+  return <span className="tr-week-counts">
+    <span>{t('{0} recorded', week.done)}</span>
+    <span>{t('{0} planned days', week.planned)}</span>
   </span>
 }
 
@@ -92,9 +88,9 @@ function MemberRow({ m, today, selecting, picked, onPick, onOpen, current, showG
       <span className="tr-row-m">
         <span className="tr-row-t">{m.member.name}</span>
         <span className="tr-row-s">{m.paused ? t('Paused for now. Nothing is shared while it is.') : metaLine(m.summary, today)}{showGym ? ' · ' + (m.gym ? m.gym.name : t('Private client')) : ''}</span>
-        {!m.paused && flags.length > 0 && <span className="tr-flags">{flags.slice(0, 2).map(f => <FlagPill key={f.kind} f={f} exNames={m.exNames} />)}{flags.length > 2 && <span className="tr-pill more">+{flags.length - 2}</span>}</span>}
+        {!m.paused && flags.length > 0 && <span className="tr-flags">{flags.slice(0, 2).map(f => <FlagPill key={f.kind} f={f} exNames={m.exNames} unit={m.summary?.unit} />)}{flags.length > 2 && <span className="tr-pill more">+{flags.length - 2}</span>}</span>}
       </span>
-      {!m.paused && <WeekDots week={m.summary?.week} />}
+      {!m.paused && <WeekCounts week={m.summary?.week} />}
       {!selecting && <Icon name="chevronRight" className="tr-row-c" />}
     </button>
   </div>
@@ -116,12 +112,13 @@ function Requests({ overview, reload }) {
   </Section>
 }
 
-function MemberList({ list, overview, reload, selected, setSelected, openMember, currentId, loading }) {
+function MemberList({ list, overview, reload, selected, setSelected, openMember, currentId, search, status }) {
   const openSheet = useUI(s => s.openSheet)
   const nav = useNavigate()
-  const [query, setQuery] = useState('')
-  const [sort, setSort] = useState('attention')
-  const [filter, setFilter] = useState('all')
+  const [query, setQuery] = useState(() => search.get('q') || '')
+  const [sort, setSort] = useState(() => SORTS().some(item => item.value === search.get('sort')) ? search.get('sort') : 'attention')
+  const [filter, setFilter] = useState(() => ['attention', 'pr', 'inactive'].includes(search.get('filter')) ? search.get('filter') : 'all')
+  const open = member => openMember(member, { q: query, sort: sort === 'attention' ? '' : sort, filter: filter === 'all' ? '' : filter })
   const [selecting, setSelecting] = useState(false)
   const today = list?.today || todayISO()
   const shown = useMemo(() => sortMembers(list?.members || [], sort, query, filter), [list, sort, query, filter])
@@ -137,16 +134,14 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
   const mixed = new Set((list?.members || []).map(m => m.gym?.id || '')).size > 1
   return <div className="tr-list">
     <div className="hdr">
-      <div><h1>{t('Trainer')}</h1><div className="sub">{n ? t('{0} people trust you with their training', n) : t('Nobody connected yet')}</div></div>
+      <div><h1>{t('Athletes')}</h1>{list && <div className="sub">{t('{0} linked athletes', n)}</div>}</div>
       <div className="hdr-actions">
         {n > 0 && <Button size="sm" variant="plain" onClick={selecting ? stop : () => setSelecting(true)}>{selecting ? t('Done') : t('Select')}</Button>}
-        <button className="iconbtn" onClick={invite} aria-label={t('Connect a member')}><Icon name="qr" /></button>
+        {n > 0 && status === 'ready' && <button className="iconbtn" onClick={invite} aria-label={t('Connect a member')}><Icon name="qr" /></button>}
       </div>
     </div>
-    <Requests overview={overview} reload={reload} />
-    <CoachScheduleRequests onChanged={reload} />
     {n > 0 && <>
-      <SearchField value={query} onChange={setQuery} onClear={() => setQuery('')} placeholder={t('Search members')} aria-label={t('Search members')} />
+      <SearchField value={query} onChange={event => setQuery(event.target.value)} onClear={() => setQuery('')} placeholder={t('Search members')} aria-label={t('Search members')} />
       <div className="tr-controls">
         <div className="tr-chips" role="group" aria-label={t('Filter')}>
           {[{ value: 'all', label: t('All') }, { value: 'attention', label: t('Needs you') }, { value: 'pr', label: t('PRs') }, { value: 'inactive', label: t('Quiet') }].map(o =>
@@ -156,17 +151,21 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
           onClick={() => openSelectSheet({ title: t('Sort'), value: sort, options: SORTS(), onChange: setSort })}><Icon name="chevronsUpDown" /></button>
       </div>
     </>}
-    {loading && !list && <p className="muted small tr-pad">{t('Loading…')}</p>}
-    {list && !n && <div className="tr-hello">
-      <Icon name="qr" />
+    {status === 'loading' && <p className="muted small tr-pad" role="status">{t('Loading…')}</p>}
+    {status === 'error' && <div className="tr-pad"><p role="alert">{t('Could not load athletes.')}</p>
+      <Button size="sm" onClick={reload}>{t('Retry')}</Button></div>}
+    {status === 'ready' && !n && <div className="tr-hello">
+      <strong>{t('Nobody connected yet')}</strong>
       <p>{t('Make a code, they scan it, they choose what you see. That is the whole handshake.')}</p>
       <Button variant="primary" onClick={invite}>{t('Connect a member')}</Button>
     </div>}
-    {n > 0 && !shown.length && <p className="tr-empty">{t('Nobody here with that. Try another filter.')}</p>}
+    {status === 'ready' && n > 0 && !shown.length && <div className="tr-empty">{t('Nobody here with that. Try another filter.')}
+      <Button size="sm" variant="plain" onClick={() => { setQuery(''); setFilter('all') }}>{t('Clear filters')}</Button>
+    </div>}
     <div className="tr-rows">
       {shown.map(m => <div className="tr-athlete-row" key={m.grantId}>
         <MemberRow m={m} today={today} selecting={selecting} picked={selected.includes(m.member.id)} showGym={mixed}
-          onPick={pick} onOpen={openMember} current={currentId === m.member.id} />
+          onPick={pick} onOpen={open} current={currentId === m.member.id} />
         {!selecting && !m.paused && <Button size="xs" onClick={() => openAthleteProgram(openSheet, nav, m, reload)}>
           Programa
         </Button>}
@@ -176,6 +175,8 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
       <span>{t('{0} selected', chosen.length)}</span>
       <Button variant="primary" size="sm" icon="dumbbell" disabled={!chosen.length} onClick={assign}>{t('Assign a routine')}</Button>
     </div>}
+    {status === 'ready' && <Requests overview={overview} reload={reload} />}
+    {status === 'ready' && <CoachScheduleRequests compact onChanged={reload} />}
   </div>
 }
 
@@ -183,13 +184,21 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
 function GymView({ gymId, openMember }) {
   const toast = useUI(s => s.toast)
   const openSheet = useUI(s => s.openSheet)
-  const [g, setG] = useState(null)
+  const [result, setResult] = useState(null)
+  const [attempt, setAttempt] = useState(0)
   const [who, setWho] = useState('')
   const [trainer, setTrainer] = useState('all')
   const [add, setAdd] = useState('')
-  const load = () => getGym(gymId).then(setG).catch(e => toast(trainerError(e)))
-  useEffect(() => { setG(null); load() }, [gymId])
-  if (!g) return <p className="muted small tr-pad">{t('Loading…')}</p>
+  const load = () => setAttempt(value => value + 1)
+  useEffect(() => {
+    let current = true
+    getGym(gymId).then(gym => { if (current) setResult({ attempt, gym }) })
+      .catch(error => { if (current) setResult({ attempt, error: trainerError(error) }) })
+    return () => { current = false }
+  }, [gymId, attempt])
+  if (result?.attempt !== attempt) return <p className="muted small tr-pad" role="status">{t('Loading…')}</p>
+  if (result.error) return <div className="tr-pad"><p role="alert">{result.error}</p><Button size="sm" onClick={load}>{t('Retry')}</Button></div>
+  const g = result.gym
   const today = g.today || todayISO()
   const members = g.members.filter(m => (trainer === 'all' || (trainer === 'none' ? !m.trainers.length : m.trainers.some(x => x.id === trainer)))
     && (!who.trim() || m.member.name.toLowerCase().includes(who.trim().toLowerCase())))
@@ -205,17 +214,8 @@ function GymView({ gymId, openMember }) {
       <div><h1>{g.gym.name}</h1><div className="sub">{t('Members: {0} · Trainers: {1}', g.members.length, g.trainers.length)}</div></div>
       <div className="hdr-actions"><button className="iconbtn" onClick={() => openSheet(close => <GymCodeSheet gym={g.gym} close={close} />)} aria-label={t('Gym join code')}><Icon name="qr" /></button></div>
     </div>
-    <Section title={t('Trainers')} footer={t('Add a trainer by the account id from their Settings. Members still decide what each trainer sees.')}>
-      {g.trainers.map(tr => <Row key={tr.id} icon="personCircle" iconTint="var(--acc)" title={tr.name} subtitle={t('Members: {0}', tr.members)}>
-        <Button size="xs" variant="plain" className="tr-danger" onClick={() => remove(tr)}>{t('Remove')}</Button>
-      </Row>)}
-      <div className="tr-add">
-        <TextField value={add} onChange={e => setAdd(e.target.value)} placeholder={t('Account id')} aria-label={t('Account id')} autoCapitalize="off" spellCheck={false} />
-        <Button size="sm" variant="tinted" disabled={!add.trim()} onClick={addTrainer}>{t('Add')}</Button>
-      </div>
-    </Section>
-    <SearchField value={who} onChange={setWho} onClear={() => setWho('')} placeholder={t('Search members')} aria-label={t('Search members')} />
-    {g.trainers.length > 0 && <div className="tr-chips" role="group" aria-label={t('Filter by trainer')}>
+    {g.members.length > 0 && <SearchField value={who} onChange={event => setWho(event.target.value)} onClear={() => setWho('')} placeholder={t('Search members')} aria-label={t('Search members')} />}
+    {g.members.length > 0 && g.trainers.length > 0 && <div className="tr-chips" role="group" aria-label={t('Filter by trainer')}>
       {[{ id: 'all', name: t('All') }, ...g.trainers, { id: 'none', name: t('No trainer') }].map(x =>
         <button key={x.id} className={'chip nocap' + (trainer === x.id ? ' on' : '')} aria-pressed={trainer === x.id} onClick={() => setTrainer(x.id)}>{x.name}</button>)}
     </div>}
@@ -226,36 +226,122 @@ function GymView({ gymId, openMember }) {
           <span className="tr-row-m">
             <span className="tr-row-t">{m.member.name}</span>
             <span className="tr-row-s">{[m.trainers.map(x => x.name).join(', ') || t('No trainer'), m.sharesWithLead ? metaLine(m.summary, today) : t('Shares nothing with you')].join(' · ')}</span>
-            {(m.summary?.flags || []).length > 0 && <span className="tr-flags">{m.summary.flags.map(f => <FlagPill key={f.kind} f={f} />)}</span>}
+            {m.sharesWithLead && (m.summary?.flags || []).length > 0 && <span className="tr-flags">{m.summary.flags.map(f => <FlagPill key={f.kind} f={f} unit={m.summary?.unit} />)}</span>}
           </span>
           {m.sharesWithLead && <Icon name="chevronRight" className="tr-row-c" />}
         </button>
       </div>)}
-      {!members.length && <p className="tr-empty">{g.members.length ? t('Nobody here with that. Try another filter.') : t('Nobody joined yet. The join code is up top.')}</p>}
     </div>
+    {!members.length && <div className="tr-empty" role="status">
+      {g.members.length ? t('Nobody here with that. Try another filter.') : t('Nobody joined yet. The join code is up top.')}
+      {g.members.length > 0 && <Button size="sm" variant="plain" onClick={() => { setWho(''); setTrainer('all') }}>{t('Clear filters')}</Button>}
+    </div>}
+    <details className="tr-schedule-requests">
+      <summary>{t('Trainers')} ({g.trainers.length})</summary>
+      <Section footer={t('Add a trainer by the account id from their Settings. Members still decide what each trainer sees.')}>
+        {g.trainers.map(tr => <Row key={tr.id} icon="personCircle" iconTint="var(--acc)" title={tr.name} subtitle={t('Members: {0}', tr.members)}>
+          <Button size="xs" variant="plain" className="tr-danger" onClick={() => remove(tr)}>{t('Remove')}</Button>
+        </Row>)}
+        <div className="tr-add">
+          <TextField value={add} onChange={e => setAdd(e.target.value)} placeholder={t('Account id')} aria-label={t('Account id')} autoCapitalize="off" spellCheck={false} />
+          <Button size="sm" variant="tinted" disabled={!add.trim()} onClick={addTrainer}>{t('Add')}</Button>
+        </div>
+      </Section>
+    </details>
   </div>
 }
 
 // The exercises a member did lately, newest first: the quick picks when logging a workout for them.
 const recentIds = d => [...new Set((d.workouts?.list || []).flatMap(w => w.entries.map(e => String(e.id))))]
 
-function Detail({ id, entry, onBack, reloadList }) {
+function Detail({ id, onBack, reloadList, initialTab, planDate, sessionChanged, suggestionId, historyFrom, historyTo, onHistoryRange }) {
   const toast = useUI(s => s.toast)
   const openSheet = useUI(s => s.openSheet)
   const nav = useNavigate()
   const [d, setD] = useState(null)
   const [err, setErr] = useState(null)
+  const [pageError, setPageError] = useState(null)
   const [more, setMore] = useState(false)
-  const load = () => getMember(id).then(r => { setD(r); setErr(null) }).catch(e => setErr(trainerError(e)))
-  useEffect(() => { setD(null); setErr(null); load() }, [id])
-  if (err) return <div className="tr-detail"><p className="tr-empty" role="alert">{err}</p>{onBack && <Button onClick={onBack}>{t('Back')}</Button>}</div>
-  if (!d) return <div className="tr-detail"><p className="muted small tr-pad">{t('Loading…')}</p></div>
+  const [attempt, setAttempt] = useState(0)
+  const [activeTab, setActiveTab] = useState(initialTab)
+  const request = useRef(null)
+  const paging = useRef(null)
+  const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+  const load = () => {
+    request.current?.abort()
+    setD(null)
+    setErr(null)
+    setPageError(null)
+    setMore(false)
+    setAttempt(value => value + 1)
+  }
+  useEffect(() => {
+    const controller = new AbortController()
+    request.current = controller
+    getMemberHistory(id, { from: historyFrom, to: historyTo, timeZone }, controller.signal)
+      .then(data => { if (!controller.signal.aborted) setD(data) })
+      .catch(error => { if (!controller.signal.aborted) setErr(trainerError(error)) })
+    return () => {
+      controller.abort()
+      if (paging.current === controller) paging.current = null
+    }
+  }, [id, attempt, historyFrom, historyTo, timeZone])
+  if (err) return <div className="tr-detail"><p className="tr-empty" role="alert">{err}</p>
+    <Button onClick={load}>{t('Retry')}</Button>{onBack && <Button onClick={onBack}>{t('Back')}</Button>}</div>
+  if (!d) return <div className="tr-detail"><p role="status" className="muted small tr-pad">{t('Loading…')}</p></div>
   const member = d.member
   const mine = (d.grants || []).find(g => g.kind === 'trainer')
   const levels = d.levels || {}
   const asMember = { member, levels }
   const writable = c => levels[c] === 'suggest' || levels[c] === 'apply'
-  const older = () => { setMore(true); getMember(id, d.workouts.next).then(r => setD(x => ({ ...x, workouts: { list: [...x.workouts.list, ...r.workouts.list], next: r.workouts.next } }))).catch(e => toast(trainerError(e))).finally(() => setMore(false)) }
+  const older = async () => {
+    const controller = request.current
+    const cursor = d.history?.nextCursor
+    const before = d.workouts?.next
+    if (!controller || controller.signal.aborted || paging.current || (!cursor && !before)) return
+    paging.current = controller
+    setPageError(null)
+    setMore(true)
+    try {
+      const next = cursor
+        ? await getMemberHistory(id, { from: historyFrom, to: historyTo, timeZone, cursor }, controller.signal)
+        : await getMember(id, before, controller.signal)
+      if (controller.signal.aborted) return
+      if ((cursor && (next.history?.athleteId !== id || !next.workouts)) || (!cursor &&
+          (d.levels?.notes !== next.levels?.notes || !next.workouts))) {
+        load()
+        return
+      }
+      setD(current => {
+        if (!current?.workouts || (cursor ? current.history?.nextCursor !== cursor : current.workouts.next !== before)) return current
+        const mergeBy = (left, right, key) =>
+          [...new Map([...(left || []), ...(right || [])].map(value => [key(value), value])).values()]
+        return {
+          ...(cursor ? current : next),
+          history: next.history,
+          customEx: mergeBy(current.customEx, next.customEx, value => value.id),
+          comments: mergeBy(current.comments, next.comments, value => value.id),
+          workouts: { ...next.workouts, list: mergeBy(current.workouts.list, next.workouts.list, row => row.historyKey ?? row.id) },
+        }
+      })
+    } catch (error) {
+      if (controller.signal.aborted) return
+      if (error.data?.code === 'stale-history-cursor') {
+        setD(null)
+        setErr(t('The history query changed. Reload it to see the current results.'))
+      } else if ([401, 403, 404].includes(error.status)) {
+        setD(null)
+        setErr(trainerError(error))
+      } else {
+        setPageError(trainerError(error))
+      }
+    } finally {
+      if (paging.current === controller) {
+        paging.current = null
+        if (!controller.signal.aborted) setMore(false)
+      }
+    }
+  }
   const removeRoutine = r => confirmSheet({
     title: t('Remove {0}?', r.name), message: levels.plans === 'apply' ? t('{0} can undo it from their side.', member.name) : t('{0} gets it as a suggestion.', member.name),
     confirmText: t('Remove'), danger: true,
@@ -266,7 +352,10 @@ function Detail({ id, entry, onBack, reloadList }) {
     confirmText: t('Disconnect'), danger: true,
     onConfirm: () => dropMember(mine.id).then(() => { toast(t('Disconnected')); reloadList(); nav('/trainer', { replace: true }) }).catch(e => toast(trainerError(e))),
   })
-  return <TrainerMember d={d} onBack={onBack} more={more}
+  return <TrainerMember d={d} onBack={onBack} more={more} pageError={pageError} initialTab={activeTab} onTabChange={setActiveTab}
+    onHistoryRange={d.history ? onHistoryRange : undefined}
+    renderPerformance={levels.workouts && levels.workouts !== 'off' && levels.metrics && levels.metrics !== 'off'
+      ? () => <TrainerPerformance athleteId={id} onInspect={onHistoryRange} /> : undefined} planDate={planDate} sessionChanged={sessionChanged} suggestionId={suggestionId}
     onProgram={mine ? () => openAthleteProgram(openSheet, nav, asMember, load) : null}
     onMore={older}
     onComment={levels.workouts !== 'off' && mine ? w => openSheet(close => <CommentSheet member={member} workout={w} close={close} done={load} />) : null}
@@ -281,53 +370,84 @@ function Detail({ id, entry, onBack, reloadList }) {
 
 export default function TrainerPage() {
   const config = useStore(s => s.config)
+  const userId = useStore(s => s.user?.id)
   if (!config) return <p className="muted small tr-pad">{t('Loading…')}</p>
   if (!showsDashboard(config)) return <Navigate to="/home" replace />
-  return <Dashboard config={config} />
+  return <Dashboard key={userId} config={config} />
 }
 
 function Dashboard({ config }) {
   const roles = trainerRoles(config)
-  const toast = useUI(s => s.toast)
   const nav = useNavigate()
   const loc = useLocation()
   const { id } = useParams()
   const wide = useWide()
-  const gymParam = new URLSearchParams(loc.search).get('gym')
-  const [list, setList] = useState(() => (listCache && Date.now() - listCache.at < CACHE_MS ? listCache.list : null))
-  const [overview, setOverview] = useState(() => listCache?.overview || null)
-  const [loading, setLoading] = useState(false)
+  const search = new URLSearchParams(loc.search)
+  const gymParam = search.get('gym')
+  const [list, setList] = useState(null)
+  const [overview, setOverview] = useState(null)
+  const [status, setStatus] = useState('loading')
+  const [attempt, setAttempt] = useState(0)
   const [selected, setSelected] = useState([])
-  const load = () => {
-    setLoading(true)
-    Promise.all([roles.trainer ? getMembers() : Promise.resolve({ members: [], leads: [] }), roles.trainer ? getOverview().catch(() => null) : Promise.resolve(null)])
-      .then(([l, o]) => { setList(l); setOverview(o); listCache = { at: Date.now(), list: l, overview: o } })
-      .catch(e => toast(trainerError(e)))
-      .finally(() => setLoading(false))
-  }
-  useEffect(() => { if (!list) load() }, [])
-  // The gyms this person leads come with the list; a lead without trainer role gets them from config.
-  const leads = list?.leads || []
-  const [leadGyms, setLeadGyms] = useState([])
+  const load = useCallback(() => { setStatus('loading'); setAttempt(value => value + 1) }, [])
   useEffect(() => {
-    if (roles.trainer || !roles.lead) return
-    getMembers().then(l => setLeadGyms(l.leads || [])).catch(() => {})
-  }, [roles.trainer, roles.lead])
-  const gyms = leads.length ? leads : leadGyms
+    let live = true
+    Promise.all([getMembers(), roles.trainer ? getOverview().catch(() => null) : Promise.resolve(null)])
+      .then(([members, connections]) => {
+        if (live) { setList(members); setOverview(connections); setStatus('ready') }
+      }).catch(() => { if (live) { setList(null); setOverview(null); setStatus('error') } })
+    return () => { live = false }
+  }, [attempt, roles.trainer])
+  const gyms = list?.leads || []
   const view = gymParam || (!roles.trainer && gyms[0]?.id) || 'mine'
-  const back = () => nav(gymParam ? `/trainer/athletes?gym=${gymParam}` : '/trainer/athletes')
-  const open = m => nav(`/trainer/athletes/${encodeURIComponent(m.member.id)}${gymParam ? `?gym=${gymParam}` : ''}`)
+  const directory = new URLSearchParams()
+  for (const key of ['gym', 'filter', 'q', 'sort']) {
+    if (search.has(key)) directory.set(key, search.get(key))
+  }
+  const fromAgenda = agendaReturn(search)
+  const back = () => nav(fromAgenda || `/trainer/athletes${directory.size ? `?${directory}` : ''}`)
+  const open = (member, context = {}) => {
+    const query = new URLSearchParams(directory)
+    for (const [key, value] of Object.entries(context)) {
+      if (value) query.set(key, value)
+      else query.delete(key)
+    }
+    const suffix = query.size ? `?${query}` : ''
+    nav(`/trainer/athletes/${encodeURIComponent(member.member.id)}${suffix}`)
+  }
   const switchOpts = (roles.trainer ? 1 : 0) + gyms.length
   const switcher = switchOpts > 1 && <Segmented className="tr-switch" value={view} onChange={v => nav(v === 'mine' ? '/trainer/athletes' : `/trainer/athletes?gym=${v}`, { replace: true })}
     options={[...(roles.trainer ? [{ value: 'mine', label: t('My members') }] : []), ...gyms.map(g => ({ value: g.id, label: g.name }))]} />
-  const left = view === 'mine'
-    ? <MemberList list={list} overview={overview} reload={load} selected={selected} setSelected={setSelected} openMember={open} currentId={id} loading={loading} />
-    : <GymView gymId={view} openMember={open} />
-  if (id && !wide) return <div className="tr-dash"><Detail id={id} onBack={back} reloadList={load} /></div>
-  return <div className={'tr-dash' + (wide ? ' wide' : '')}>
+  let left
+  if (view !== 'mine') left = <GymView key={view} gymId={view} openMember={open} />
+  else if (roles.trainer) left = <MemberList list={list} overview={overview} reload={load} selected={selected} setSelected={setSelected} openMember={open} currentId={id} search={search} status={status} />
+  else left = <div className="tr-pad">
+    <h1>{t('Athletes')}</h1>
+    {status === 'loading' && <p role="status">{t('Loading…')}</p>}
+    {status === 'ready' && <p>{t('No gyms yet.')}</p>}
+    {status === 'error' && <><p role="alert">{t('Could not load athletes.')}</p><Button size="sm" onClick={load}>{t('Retry')}</Button></>}
+  </div>
+  const date = search.get('date')
+  const planDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '') && Number.isFinite(Date.parse(date)) ? date : undefined
+  const historyFrom = search.get('historyFrom') || ''
+  const historyTo = search.get('historyTo') || ''
+  const selectHistoryRange = (from, to) => {
+    const next = new URLSearchParams(search)
+    next.set('tab', 'workouts')
+    for (const [key, value] of [['historyFrom', from], ['historyTo', to]]) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    nav({ pathname: loc.pathname, search: '?' + next })
+  }
+  const detail = id && <Detail key={id + loc.search} id={id} onBack={wide && !fromAgenda ? undefined : back} reloadList={load}
+    initialTab={search.get('tab')} planDate={planDate}
+    historyFrom={historyFrom} historyTo={historyTo} onHistoryRange={selectHistoryRange} sessionChanged={search.has('sessionChanged')} suggestionId={search.get('suggestion')} />
+  if (id && !wide) return <main className="tr-dash">{detail}</main>
+  return <main className={'tr-dash' + (wide ? ' wide' : '')}>
     <div className="tr-col-l">{switcher}{left}</div>
     {wide && <div className="tr-col-r">
-      {id ? <Detail id={id} reloadList={load} /> : <div className="tr-placeholder"><Icon name="personCircle" /><p>{t('Pick someone on the left. You see what they chose to share, and nothing else.')}</p></div>}
+      {id ? detail : <div className="tr-placeholder"><Icon name="personCircle" /><p>{t('Pick someone on the left. You see what they chose to share, and nothing else.')}</p></div>}
     </div>}
-  </div>
+  </main>
 }

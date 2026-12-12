@@ -152,12 +152,12 @@ export default function ProgramEditor({ programId, athleteId }) {
     : sync?.pending ? 'Guardando…' : 'Guardado'
   const versionState = !program.published ? 'Borrador' : changed ? 'Cambios sin publicar' : `Publicado · versión ${program.version}`
   return (
-    <ProgramWorkspace title={<DraftLabel className="tr-program-name" aria-label="Nombre del programa" value={program.name} maxLength={120}
-            onSave={name => persist(next => { next.name = name })} />} actions={<>
-          <span className="tr-save-state" role="status">{versionState} · {saveState}</span>
+    <ProgramWorkspace title={<DraftLabel wrap className="tr-program-name" aria-label="Nombre del programa" value={program.name} maxLength={120}
+            onSave={name => persist(next => { next.name = name })} />}
+        status={<p className="tr-save-state" role="status">{versionState} · {saveState}</p>} actions={<>
           <button type="button" data-action="toggle-preview" aria-expanded={previewOpen} onClick={() => setPreviewOpen(open => !open)}>Vista del cliente</button>
-          <button type="button" data-action="publish-program" disabled={assignBusy} onClick={openPublication}>{program.published ? 'Publicar cambios' : 'Publicar'}</button>
-          <button type="button" data-action="open-assignment" disabled={!program.published || assignBusy || sync?.offline} onClick={openAssignment} title={!program.published ? 'Publica una versión antes de asignarla' : ''}>
+          <button type="button" data-action="publish-program" className={!program.published ? "primary" : undefined} disabled={assignBusy} onClick={openPublication}>{program.published ? 'Publicar cambios' : 'Publicar'}</button>
+          <button type="button" data-action="open-assignment" className={program.published && !sync?.offline ? "primary" : undefined} disabled={!program.published || assignBusy || sync?.offline} onClick={openAssignment} title={!program.published ? 'Publica una versión antes de asignarla' : ''}>
             {assignBusy ? 'Cargando…' : 'Asignar'}
           </button>
         </>}>

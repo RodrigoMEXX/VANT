@@ -205,11 +205,18 @@ const writable = (k, scopes) => {
 /** The categories a key belongs to (for the sharing log), or []. */
 export const categoriesOf = k => (Array.isArray(keyClass(k)) ? keyClass(k) : []);
 
+// Session effort is a self-report. Scoped integrations keep their existing workout fields.
+const withoutSessionRpe = value => Array.isArray(value) ? value.map(row => {
+  if (!row || typeof row !== 'object' || !Object.hasOwn(row, 'sessionRpe')) return row;
+  const { sessionRpe: _private, ...rest } = row;
+  return rest;
+}) : value;
+
 /** The part of document `S` a token with `scopes` may read. A read-only setting rides along. */
 export function scopedState(S, scopes) {
   const out = {};
   if (!S || typeof S !== 'object' || Array.isArray(S)) return out;
-  for (const [k, v] of Object.entries(S)) if (readable(k, scopes)) out[k] = v;
+  for (const [k, v] of Object.entries(S)) if (readable(k, scopes)) out[k] = k === 'workouts' ? withoutSessionRpe(v) : v;
   return out;
 }
 
@@ -232,14 +239,16 @@ export function mergeScoped(cur, sent, scopes) {
   const touched = new Set();
   for (const [k, v] of Object.entries(sent)) {
     if (BOOK.has(k)) continue;
+    const prior = k === 'workouts' ? withoutSessionRpe(base[k]) : base[k];
+    const received = k === 'workouts' ? withoutSessionRpe(v) : v;
     if (writable(k, scopes)) {
-      if (!same(base[k], v)) {
-        if (v === undefined) delete next[k]; else next[k] = JSON.parse(JSON.stringify(v));
+      if (!same(prior, received)) {
+        if (received === undefined) delete next[k]; else next[k] = JSON.parse(JSON.stringify(received));
         for (const c of KEY_CATEGORY[k]) if (allows(scopes, c, 'apply')) touched.add(c);
       }
       continue;
     }
-    if (readable(k, scopes) && same(base[k], v)) continue;
+    if (readable(k, scopes) && same(prior, received)) continue;
     throw new ScopeError(403, 'scope', `this token may not change ${JSON.stringify(k).slice(0, 60)}`);
   }
   return { next, touched: [...touched] };

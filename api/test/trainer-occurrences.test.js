@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { compileTrainerProgram } from '../trainers/program-compile.js';
+import { applyOps } from '../trainers/ops.js';
+import { protectSupervisedState } from '../trainers/supervised.js';
+import { reconcileOccurrenceSchedule, moveOccurrence } from '../trainers/occurrence-schedule.js';
+import { occurrenceForWorkout, verifyOccurrenceExecutions } from '../trainers/occurrence-log.js';
+import { adherenceForRange, occurrenceReadModel } from '../trainers/adherence.js';
+import { occurrenceDose, doseSummary } from '../trainers/occurrence-dose.js';
+
+const trainer = { id: 'coach', name: 'Coach', kind: 'trainer' };
+const date = '2026-11-23';
+const nextDay = '2026-11-24';
+const installed = Date.parse(date + 'T06:00:00Z');
+const started = installed + 60000;
+const week = { id: 'week', sessions: ['am', 'pm'].map((name, index) => ({
+  id: name, name, weekday: 1, slot: index ? 'PM' : 'AM',
+  exercises: [{ id: name + 'lift', exerciseId: '0025', kind: 'strength', sets: 2, reps: 5, load: 30 }],
+})) };
+const p = id => ({ id, name: 'Synthetic program', version: 1, weeks: [week] });
+const options = { trainer, startDate: date, startMode: 'calendar' };
+const fixture = (program = p('p1')) => {
+  const prev = { unit: 'kg', reminder: { tz: 'America/Mexico_City' }, workouts: [] };
+  const S = structuredClone(prev);
+  applyOps(S, [{ op: 'program.install', bundle: compileTrainerProgram(program, options) }], { by: trainer, t: installed });
+  reconcileOccurrenceSchedule(prev, S, installed);
+  return S;
+};
+const rows = S => Object.values(S.trainingOccurrences.items);
+const claim = (S, item, id = 'log', start = started, ex = {}) => ({
+  id, d: date, scheduledDate: item.revisions[0].date, start, end: start + 120000,
+  supervised: true, routineId: item.routineId, routineIds: [item.routineId],
+  occurrence: { id: item.id, revision: item.revisions[0].id },
+  entries: [{ id: '0025', target: { mode: 'reps' }, sets: [{ w: 25, r: 5, done: true }, { w: 25, r: 5, done: true }] }],
+  ...ex,
+});
+const sync = (prior, list, now = started + 900000, supervised = true) => {
+  const next = structuredClone({ ...prior, workouts: list });
+  protectSupervisedState(prior, next, supervised, now);
+  verifyOccurrenceExecutions(prior, next, now);
+  return next;
+};
+const analytics = (S, now, from = date, to = date, options = {}) =>
+  adherenceForRange(S, { trainerId: trainer.id, from, to, now, ...options });
+
+test('two same-day occurrences are distinct across turns, programs, installs and athletes', () => {
+  const S = fixture(), B = fixture();
+  const assignments = rows(S);
+  assert.equal(assignments.length, 2);
+  assert.equal(assignments[0].date, assignments[1].date);
+  assert.notEqual(assignments[0].id, assignments[1].id);
+  assert.notEqual(assignments[0].id, rows(B)[0].id);
+  assert.equal(occurrenceForWorkout(B, claim(S, assignments[0]), started + 900000), null);
+  assert.ok(rows(fixture(p('p2'))).every(item => item.programId === 'p2' && !assignments.some(old => old.id === item.id)));
+  const repeated = structuredClone(S);
+  reconcileOccurrenceSchedule(S, repeated, started);
+  assert.deepEqual(repeated.trainingOccurrences, S.trainingOccurrences);
+});
+
+test('reprogramming keeps identity and an offline execution still binds to its started prescription', () => {
+  const initial = fixture(), [item] = rows(initial);
+  const changedAt = started + 100000;
+  const next = structuredClone(initial);
+  moveOccurrence(next, item.routineId, date, nextDay);
+  next.supervisedSchedule = { [date]: [rows(initial)[1].routineId], [nextDay]: [item.routineId] };
+  const routine = next.routines.find(row => row.id === item.routineId);
+  routine.ex[0].weight = 55;
+  routine.origin.version = 2;
+  routine._ts = changedAt;
+  reconcileOccurrenceSchedule(initial, next, changedAt);
+  const moved = next.trainingOccurrences.items[item.id];
+  assert.equal(moved.date, nextDay);
+  assert.equal(moved.originalDate, date);
+  assert.equal(moved.revisions.length, 2);
+  assert.equal(analytics(next, changedAt, date, nextDay).summary.rescheduled, 1);
+  const active = { occurrence: claim(initial, item).occurrence, startedAt: started };
+  assert.equal(occurrenceReadModel(next, { trainerId: trainer.id, live: active, now: changedAt, canReadWorkouts: true })
+    .find(row => row.item.id === item.id).state, 'in-progress');
+  const old = claim(initial, item);
+  assert.equal(occurrenceForWorkout(next, { ...old, start: changedAt + 50 }, changedAt + 500000), null);
+  const synced = sync(next, [old], changedAt + 500000);
+  const result = analytics(synced, changedAt + 500000, date, nextDay);
+  assert.equal(result.summary.completed, 1);
+  assert.equal(result.rows.find(row => row.id === item.id).version, 1);
+  assert.equal(synced.trainingOccurrences.snapshots[item.revisions[0].snapshot].routine.ex[0].weight, 30);
+  assert.deepEqual(result.dose.volume, { planned: 300, executed: 250, samples: 1, percent: 83.333 });
+});
+
+test('finished partials, deliberate no-shows and excused sessions govern the denominator', () => {
+  const S = fixture(), [morning, evening] = rows(S);
+  const partial = claim(S, morning, 'partial', started, { entries: [{ id: '0025', sets: [{ w: 20, r: 4, done: true }] }] });
+  const next = sync(S, [partial]);
+  const later = Date.parse('2026-12-02T10:00:00Z');
+  let result = analytics(next, later);
+  assert.equal(result.summary.partial, 1);
+  assert.equal(result.summary.unknown, 1);
+  assert.equal(result.summary.adherence.percent, null);
+  next.trainingOccurrences.items[evening.id].decision = { state: 'missed', at: later };
+  result = analytics(next, later);
+  assert.equal(result.summary.missed, 1);
+  assert.deepEqual(result.summary.adherence, { eligible: 2, completed: 0, percent: 0 });
+  next.trainingOccurrences.items[evening.id].decision = { state: 'excused', at: later };
+  result = analytics(next, later);
+  assert.equal(result.summary.excused, 1);
+  assert.equal(result.summary.adherence.eligible, 1);
+  const late = sync(next, [...next.workouts, claim(next, evening, 'late')], later);
+  result = analytics(late, later);
+  assert.equal(result.summary.completed, 1);
+  assert.equal(result.summary.excused, 0);
+  assert.equal(result.summary.adherence.percent, 50);
+});
+
+test('retries are idempotent and preserve older unlinked history, explicit additional logs and unrelated real attempts', () => {
+  const S = fixture(), [first] = rows(S);
+  S.workouts.push({ id: 'legacy', d: date, start: started, routineId: first.routineId, entries: [] });
+  const work = claim(S, first);
+  const saved = sync(S, [...S.workouts, work], undefined, false);
+  const replay = { ...work, id: 'replay' };
+  const different = claim(S, first, 'second-attempt', started + 10);
+  const forged = { ...claim(S, first, 'forged'), occurrence: { ...work.occurrence, revision: 'or_' + 'z'.repeat(32) } };
+  const retry = sync(saved, [work, replay, different, forged, { ...saved.workouts[0], occurrence: work.occurrence },
+    { id: 'free', d: date, executionKind: 'additional', entries: [] }], undefined, false);
+  assert.deepEqual(retry.workouts.map(row => row.id), ['log', 'second-attempt', 'forged', 'legacy', 'free']);
+  assert.equal(retry.workouts.find(row => row.id === 'legacy').occurrence, undefined);
+  assert.equal(retry.workouts.find(row => row.id === 'forged').occurrence, undefined);
+  assert.equal(retry.trainingOccurrences.items[first.id].workoutId, 'log');
+  const result = analytics(retry, Date.parse('2026-12-03T00:00:00Z'));
+  assert.equal(result.coverage.unlinkedWorkouts, 2);
+  assert.equal(result.summary.additional, 2);
+  assert.equal(result.summary.adherence.percent, null);
+});
+
+test('legacy enrollment is prospective and preserves unavailable coverage and separate workout permission', () => {
+  const S = fixture();
+  delete S.trainingOccurrences;
+  delete S.programme.occurrenceRun;
+  const next = structuredClone(S);
+  reconcileOccurrenceSchedule(S, next, installed, { enrol: true });
+  assert.equal(next.trainingOccurrences?.trackedFrom?.coach, nextDay);
+  const response = analytics(next, installed, date, date);
+  assert.equal(response.summary.planned, null);
+  assert.equal(response.coverage.status, 'partial');
+  assert.deepEqual(analytics(next, installed, date, date, { access: false }).coverage, { status: 'not-shared' });
+});
+
+test('compares known sets, strength load and work time without mixing units or unavailable operands', () => {
+  const snapshot = { unit: 'lb', routine: { ex: [
+    { id: '0025', mode: 'reps', weight: 100, sets: 2, reps: 5 },
+    { id: 'timer', mode: 'time', sec: 20, sets: 2 },
+    { id: 'distance', mode: 'distance', m: 200, sets: 1 },
+  ] } };
+  const executed = { entries: [
+    { id: '0025', sets: [{ done: true, w: 50, r: 4 }, { phase: 'warmup', done: true, w: 20, r: 3 }] },
+    { id: 'timer', sets: [{ done: true, sec: 10 }] },
+    { id: 'distance', sets: [{ done: true, min: 7 }] },
+  ] };
+  const detail = occurrenceDose({ unit: 'kg' }, executed, snapshot);
+  assert.deepEqual(detail[0].metrics.load, { planned: 45.359, executed: 50 });
+  assert.deepEqual(detail[1].metrics.duration, { planned: 40, executed: 10 });
+  assert.equal(detail[2].metrics.distance, undefined);
+  assert.equal(doseSummary(detail).reps.percent, null);
+  assert.equal(doseSummary(detail).duration.percent, null);
+});

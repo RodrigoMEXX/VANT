@@ -6,8 +6,8 @@ export function positionFor(value) {
   return QUICK_RIR_LEVELS.reduce((best, n, i) =>
     Math.abs(n - value) < Math.abs(QUICK_RIR_LEVELS[best] - value) ? i : best, 0)
 }
-export function positionAt(clientX, left, width) {
+export function positionAt(clientX, left, width, last = QUICK_RIR_LEVELS.length - 1) {
   if (!Number.isFinite(clientX) || !Number.isFinite(left) || !(width > 0)) return null
-  return Math.max(0, Math.min(5, Math.round((clientX - left) / width * 5)))
+  return Math.max(0, Math.min(last, Math.round((clientX - left) / width * last)))
 }
 export function rirAt(position) { return QUICK_RIR_LEVELS[position] }

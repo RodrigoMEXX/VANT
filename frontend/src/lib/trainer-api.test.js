@@ -39,8 +39,9 @@ describe('sortMembers', () => {
 describe('words', () => {
   it('flags', () => {
     expect(flagText({ kind: 'missed', n: 2 }).text).toBe('Missed 2 planned')
-    expect(flagText({ kind: 'weight', delta: -1.2 }).text).toBe('-1.2 kg in 2 weeks')
-    expect(flagText({ kind: 'weight', delta: 1.5 }).text).toBe('+1.5 kg in 2 weeks')
+    expect(flagText({ kind: 'weight', delta: -1.2 }, [], 'kg').text).toBe('-1.2 kg in 2 weeks')
+    expect(flagText({ kind: 'weight', delta: 1.5 }, [], 'lb').text).toBe('+1.5 lb in 2 weeks')
+    expect(flagText({ kind: 'weight', delta: 1.5 }).text).toBe('Recent weight change')
     expect(flagText({ kind: 'pr', n: 1, ex: ['c_x'] }, [{ id: 'c_x', name: 'Landmine' }]).text).toBe('PR: Landmine')
     expect(flagText({ kind: 'pr', n: 3 }).tone).toBe('good')
   })

@@ -4025,7 +4025,7 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
    in Trainer & gym. One idea carries it: each person is a row you can read without opening it,
    with this week as dots on the right (filled done, ring still planned). Everything else stays
    quiet on the app's own grouped surfaces. On a wide screen the list and the person sit side by side. */
-@media (min-width:1000px){#app:has(.tr-dash.wide){max-width:1180px}}
+@media (min-width:1000px){#app:has(.tr-dash.wide):not(:has(.trainer-workspace)){max-width:1180px}}
 .tr-dash.wide{display:grid;grid-template-columns:minmax(340px,400px) 1fr;gap:28px;align-items:start}
 .tr-dash.wide .tr-col-r{position:sticky;top:calc(var(--sat) + 12px);max-height:calc(100dvh - var(--sat) - 24px);overflow:auto;padding-bottom:24px;scrollbar-width:thin}
 .tr-switch{margin:4px 0 14px}

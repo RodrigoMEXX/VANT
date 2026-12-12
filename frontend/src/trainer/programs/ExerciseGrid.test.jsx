@@ -45,6 +45,22 @@ afterEach(() => {
   for (const root of mounted.splice(0)) act(() => root.unmount())
 })
 
+it('switches exercise layout without replacing inputs or losing the row selection', () => {
+  const onChange = vi.fn()
+  const host = render({ exercises: [{ id: 'press', name: 'Press', kind: 'strength', sets: 3, reps: 8 }], onChange })
+  const grid = host.querySelector('.tr-exercise-grid')
+  const field = host.querySelector('[data-exercise-row="press"] [data-field="reps"]')
+  clickText(host, 'Spreadsheet')
+  expect(grid.dataset.layout).toBe('table')
+  act(() => host.querySelector('[data-action="select-exercise"]').click())
+  clickText(host, 'Exercise fields')
+  expect(grid.dataset.layout).toBe('fields')
+  expect(host.querySelector('[data-exercise-row="press"] [data-field="reps"]')).toBe(field)
+  expect(host.querySelector('[data-exercise-row="press"]').dataset.selected).toBe('true')
+  input(field, '9')
+  expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'press', reps: 9 })])
+})
+
 describe('ExerciseGrid reusable creation', () => {
   it('delegates detailed creation and inserts the returned reusable programme row', () => {
     const onChange = vi.fn()

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
-import { finishWorkoutNow } from './sheets.jsx'
+import { finishWorkoutNow, workoutDetailSheet } from './sheets.jsx'
 
 const clone = v => JSON.parse(JSON.stringify(v))
 const mounted = []
@@ -46,7 +46,7 @@ describe('finish summary: Share', () => {
     const [done, share] = row.querySelectorAll('button')
     expect(done.textContent).toBe('Nice!')
     expect(share.textContent).toBe('Share')
-    // Nothing but the numbers and the records list between the title and the way out.
+    // The way out remains above the body map and sharing galleries.
     const tiles = host.querySelector('.tiles.fin')
     expect(tiles.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(host.querySelector('.bodymap, [data-keep-in-routine]')?.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
@@ -68,4 +68,28 @@ describe('finish summary: Share', () => {
     const labels = [...host.querySelectorAll('.share-opts button')].map(b => b.textContent)
     expect(labels).toEqual(['Story 9:16', 'Portrait 4:5', 'Square 1:1', 'Dark', 'Light', 'Accent'])
   })
+})
+
+
+it('saves the workout before asking for effort, and corrects the same record from history', async () => {
+  act(() => finishWorkoutNow())
+  const initial = useStore.getState().S.workouts[0]
+  expect(initial.sessionRpe).toBeUndefined()
+  expect(useStore.getState().S.active).toBeNull()
+  renderTopSheet()
+  const rate = (...keys) => act(() => {
+    const slider = host.querySelector('.session-rpe [role=slider]')
+    for (const key of [...keys, 'Enter']) slider.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+  })
+  const tap = name => act(() => [...host.querySelectorAll('button')].find(node => node.textContent === name).click())
+  rate('Home')
+  expect(useStore.getState().S.workouts[0].sessionRpe).toMatchObject({ value: 0, source: 'athlete' })
+  act(() => workoutDetailSheet(initial))
+  renderTopSheet()
+  await settle()
+  tap('Edit session RPE')
+  rate('ArrowRight')
+  const [updated] = useStore.getState().S.workouts
+  expect(updated).toMatchObject({ id: initial.id, start: initial.start, end: initial.end, sessionRpe: { value: 6 } })
+  expect(useStore.getState().S.workouts).toHaveLength(1)
 })

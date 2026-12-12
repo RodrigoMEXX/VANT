@@ -1,9 +1,13 @@
+import { trackedOccurrenceAt } from './occurrence-start.js'
 import { todayISO, isoOf, weekStartOf, weekDayOffset } from './format.js'
 import { programmeStatus } from './programmes.js'
 
 export const isSupervised = config => config?.trainers?.roles?.supervised === true
 const coachSource = origin => origin?.kind === 'trainer-program'
 const workoutIds = workout => Array.isArray(workout?.routineIds) ? workout.routineIds : [workout?.routineId]
+
+const trackedWorkout = (S, item) => (S.workouts || []).find(workout =>
+  workout.occurrence?.id === item.id && (!item.workoutId || workout.id === item.workoutId))
 
 export function assignedProgramme(S, iso = todayISO()) {
   const start = S?.programme?.startsOn || S?.programme?.startedOn
@@ -43,7 +47,8 @@ export function assignedSessionsOn(S, iso = todayISO()) {
     (workout.scheduledDate || workout.d) === iso || (Array.isArray(override) && workout.assignedPlanCarry === true)).flatMap(workoutIds))
   return [...new Set(ids)].flatMap(id => {
     const routine = routines.get(id)
-    return routine ? [{ ids: [id], routines: [routine], done: completed.has(id) }] : []
+    const tracked = trackedOccurrenceAt(S, id, iso)
+    return routine ? [{ ids: [id], routines: [routine], done: tracked ? !!tracked.workoutId || !!trackedWorkout(S, tracked) : completed.has(id) }] : []
   })
 }
 
@@ -60,6 +65,8 @@ export function canStartSupervisedWorkout(S, ids, iso = todayISO(), today = toda
 
 export function completedAssignedWorkout(S, ids, iso, today = todayISO()) {
   if (S.active || !withinAssignedWindow(iso, today) || !assignedSessionsOn(S, iso).some(session => session.done && session.ids[0] === ids?.[0])) return null
+  const tracked = trackedOccurrenceAt(S, ids[0], iso)
+  if (tracked) return trackedWorkout(S, tracked) || null
   return (S.workouts || []).find(workout => (workout.scheduledDate || workout.d) === iso && workoutIds(workout).includes(ids[0])) || null
 }
 
@@ -67,6 +74,9 @@ export function isAssignedActive(S) {
   const active = S.active
   if (!active?.d || active.editingWorkoutId || active.backfill) return false
   const ids = workoutIds(active)
+  const reference = active.occurrence
+  const occurrence = reference && S.trainingOccurrences?.items?.[reference.id]
+  if (occurrence && occurrence.routineId === ids[0] && occurrence.revisions?.some(revision => revision.id === reference.revision)) return true
   return ids.length === 1 && assignedSessionsOn(S, active.scheduledDate || active.d).some(session => session.ids[0] === ids[0])
 }
 

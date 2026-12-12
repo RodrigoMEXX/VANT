@@ -333,7 +333,8 @@ export function applyOps(S, ops, { by, t, rand = crypto.randomBytes } = {}) {
         }
         const initial = Math.max(1, Math.min(bundle.programme.weeks?.length || 1, Math.round(Number(bundle.run.initialWeek) || 1)));
         const pending = bundle.run.startsOn && memberISODate(S, t) < bundle.run.startsOn;
-        S.programme = { ...clone(bundle.run), ...(pending ? { appliedWeek: 0 } : {}), saved };
+        const occurrenceRun = 'run_' + crypto.randomBytes(20).toString('base64url');
+        S.programme = { ...clone(bundle.run), occurrenceRun, ...(pending ? { appliedWeek: 0 } : {}), saved };
         if (!pending) {
           S.week = clone(bundle.programme.weeks?.[initial - 1]?.days || bundle.programme.days || {});
           S.scheduleMode = 'week';

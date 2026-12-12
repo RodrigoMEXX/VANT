@@ -1,8 +1,14 @@
-import { useEffect } from 'react'
+import TrainerSession from './calendar/TrainerSession.jsx'
+import { agendaReturn } from './dashboard/agenda-context.js'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import BrandLogo from '../components/BrandLogo.jsx'
+import Icon from '../components/Icon.jsx'
+import { DEFAULT_ACCENT, NEW_ACCENT } from '../lib/accent.js'
 import { t } from '../lib/i18n.js'
 import { showsDashboard } from '../lib/trainer-api.js'
 import { useStore } from '../store/useStore.js'
+import TrainerPageHeader from './TrainerPageHeader.jsx'
 import TrainerHome, { TrainerSection } from './TrainerHome.jsx'
 import ProgramList from './programs/ProgramList.jsx'
 import AssignedPlanEditor from './programs/AssignedPlanEditor.jsx'
@@ -13,16 +19,45 @@ import { hasOfflineTrainerDrafts } from './workspace.js'
 import './trainer.css'
 
 const NAV = [
-  ['/trainer/home', 'Home'],
-  ['/trainer/athletes', 'Athletes'],
-  ['/trainer/programs', 'Programs'],
-  ['/trainer/calendar', 'Calendar'],
-  ['/trainer/library', 'Library'],
-  ['/trainer/settings', 'Settings'],
+  ['/trainer/home', 'Home', 'house'],
+  ['/trainer/athletes', 'Athletes', 'person'],
+  ['/trainer/programs', 'Programs', 'clipboard'],
+  ['/trainer/calendar', 'Calendar', 'calendar'],
+  ['/trainer/library', 'Library', 'dumbbell'],
+  ['/trainer/settings', 'Settings', 'gear'],
 ]
+
+function NavItem({ item: [to, label, icon], onClick }) {
+  return <NavLink to={to} onClick={onClick}><Icon name={icon} /><span>{t(label)}</span></NavLink>
+}
+
+function MoreNavigation({ items, onClose, onSwitchWorkspace }) {
+  const panel = useRef(null)
+  useEffect(() => {
+    const dialog = panel.current
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '')
+    dialog.querySelector('a, button')?.focus()
+    return () => { if (dialog.open && typeof dialog.close === 'function') dialog.close() }
+  }, [])
+
+  return <dialog ref={panel} id="trainer-more" className="trainer-more" aria-labelledby="trainer-more-title"
+    onCancel={event => { event.preventDefault(); onClose(true) }}
+    onClick={event => { if (event.target === event.currentTarget) onClose(true) }}>
+    <div className="trainer-more-content">
+      <header><h2 id="trainer-more-title">{t('More')}</h2>
+        <button type="button" className="iconbtn" aria-label={t('Close')} onClick={() => onClose(true)}><Icon name="xmark" /></button>
+      </header>
+      <nav aria-label={t('More')}>{items.map(item => <NavItem key={item[0]} item={item} onClick={() => onClose(false)} />)}</nav>
+      <button type="button" className="trainer-workspace-switch" onClick={onSwitchWorkspace}><Icon name="swap" />{t('Athlete workspace')}</button>
+    </div>
+  </dialog>
+}
 
 export default function TrainerShell() {
   const config = useStore(state => state.config)
+  const usesProfileAccent = useStore(({ S }) => !!S.edited?.accent
+    || !!S.accent && S.accent !== DEFAULT_ACCENT && S.accent !== NEW_ACCENT)
   const update = useStore(state => state.update)
   const user = useStore(state => state.user)
   const sync = useStore(state => state.sync)
@@ -30,6 +65,18 @@ export default function TrainerShell() {
   const refreshConfig = useStore(state => state.refreshConfig)
   const location = useLocation()
   const navigate = useNavigate()
+  const [moreOpen, setMoreOpen] = useState(false)
+  const moreTrigger = useRef(null)
+  useEffect(() => {
+    const desktop = window.matchMedia?.('(min-width: 900px)')
+    const syncViewport = event => { if (event.matches) setMoreOpen(false) }
+    desktop?.addEventListener?.('change', syncViewport)
+    return () => desktop?.removeEventListener?.('change', syncViewport)
+  }, [])
+  const closeMore = useCallback(restoreFocus => {
+    setMoreOpen(false)
+    if (restoreFocus) requestAnimationFrame(() => moreTrigger.current?.focus())
+  }, [])
 
   useEffect(() => {
     if (!user || !refreshConfig) return
@@ -45,32 +92,45 @@ export default function TrainerShell() {
   if (!config && !offlineDrafts) return <p className="muted small tr-pad">{t('Loading…')}</p>
   if (!offlineDrafts && !showsDashboard(config)) return <Navigate to="/home" replace />
 
+  const mainItems = navItems.filter(item => NAV.indexOf(item) < 4)
+  const moreItems = navItems.filter(item => NAV.indexOf(item) >= 4)
+  const moreActive = moreItems.some(([to]) => location.pathname === to)
   const openAthleteWorkspace = () => {
+    closeMore(false)
     update(state => { state.workspaceMode = 'athlete' })
     navigate('/home', { replace: true })
   }
 
   return (
-    <div className="trainer-workspace">
+    <div className="trainer-workspace" data-trainer-accent={usesProfileAccent ? 'profile' : 'brand'}>
       <aside className="trainer-sidebar">
-        <div className="trainer-brand">
-          <strong>{t('Trainer')}</strong>
-          <span>{t('Workspace')}</span>
-        </div>
+        <div className="trainer-brand"><BrandLogo size={28} /><span>{t('Trainer')}</span></div>
         <nav className="trainer-nav" aria-label={t('Trainer')}>
-          {navItems.map(([to, label]) => (
-            <NavLink key={to} to={to} className={({ isActive }) => isActive ? 'active' : ''}>
-              {t(label)}
-            </NavLink>
-          ))}
+          {navItems.map(item => <NavItem key={item[0]} item={item} />)}
         </nav>
         <button className="trainer-workspace-switch" type="button" data-workspace="athlete" onClick={openAthleteWorkspace}>
-          {t('Athlete workspace')}
+          <Icon name="swap" />{t('Athlete workspace')}
         </button>
       </aside>
+      <div className="trainer-mobile-header trainer-brand"><BrandLogo size={24} /><span>{t('Trainer')}</span></div>
       <section className="trainer-content"><Outlet /></section>
+      <nav className="trainer-mobile-nav" aria-label={t('Trainer')}>
+        {mainItems.map(item => <NavItem key={item[0]} item={item} />)}
+        <button ref={moreTrigger} type="button" className={moreActive ? 'active' : ''} aria-expanded={moreOpen}
+          aria-controls={moreOpen ? 'trainer-more' : undefined} aria-haspopup="dialog" onClick={() => setMoreOpen(true)}>
+          <Icon name={moreItems.length ? 'more' : 'swap'} /><span>{t(moreItems.length ? 'More' : 'Athlete')}</span>
+        </button>
+      </nav>
+      {moreOpen && <MoreNavigation items={moreItems} onClose={closeMore} onSwitchWorkspace={openAthleteWorkspace} />}
     </div>
   )
+}
+
+
+function TrainerIndex() {
+  const { search } = useLocation()
+  const gym = new URLSearchParams(search).get('gym')
+  return <Navigate to={gym ? { pathname: 'athletes', search } : 'home'} replace />
 }
 
 function LegacyMemberRedirect() {
@@ -92,16 +152,20 @@ function AssignedProgramRoute() {
   const query = new URLSearchParams(location.search)
   return <AssignedPlanEditor key={location.key} athlete={{ member: { id, name: location.state?.athleteName } }}
     initialDate={query.get('date')} initialSession={query.get('session')} restartOnOpen={query.get('restart') === '1'}
-    back={() => navigate(`/trainer/athletes/${encodeURIComponent(id)}`)} />
+    back={() => navigate(agendaReturn(query) || `/trainer/athletes/${encodeURIComponent(id)}`)} />
 }
 
 function TrainerSettings() {
   return <main className="trainer-home">
-    <h1>{t('Settings')}</h1>
+    <TrainerPageHeader title={t('Settings')} />
     <div className="trainer-attention-list">
-      <Link to="/settings/account">{t('Account')}</Link>
-      <Link to="/settings/look">{t('Look & Home')}</Link>
-      <Link to="/settings/trainer">{t('Trainer & gym')}</Link>
+      {[
+        ['/settings/account', 'Account', 'personCircle'],
+        ['/settings/look', 'Look & Home', 'sparkles'],
+        ['/settings/trainer', 'Trainer & gym', 'gear'],
+      ].map(([to, label, icon]) => <Link key={to} to={to}>
+        <Icon name={icon} /><span className="trainer-row-copy">{t(label)}</span><Icon name="chevronRight" />
+      </Link>)}
     </div>
   </main>
 }
@@ -111,7 +175,7 @@ export function TrainerWorkspaceRoutes({ TrainerView }) {
   return (
     <Routes>
       <Route element={<TrainerShell />}>
-        <Route index element={<Navigate to="home" replace />} />
+        <Route index element={<TrainerIndex />} />
         <Route path="home" element={<TrainerHome />} />
         <Route path="athletes" element={<Athletes />} />
         <Route path="athletes/:id" element={<Athletes />} />
@@ -119,7 +183,8 @@ export function TrainerWorkspaceRoutes({ TrainerView }) {
         <Route path="programs/assigned/:id" element={<AssignedProgramRoute />} />
         <Route path="programs/:id" element={<ProgramEditorRoute />} />
         <Route path="calendar" element={<TrainerCalendar />} />
-        <Route path="library" element={<Library />} />
+        <Route path="calendar/session/:id" element={<TrainerSession />} />
+        <Route path="library" element={<div className="trainer-library"><Library /></div>} />
         <Route path="settings" element={<TrainerSettings />} />
         <Route path="m/:id" element={<LegacyMemberRedirect />} />
       </Route>

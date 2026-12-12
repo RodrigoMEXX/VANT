@@ -1,3 +1,5 @@
+import { t } from '../../lib/i18n.js'
+import TrainerPageHeader from '../TrainerPageHeader.jsx'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { cleanupTrainerPrograms, trainerError } from '../../lib/trainer-api.js'
@@ -67,7 +69,8 @@ export default function ProgramList() {
   const card = program => <button type="button" className="trainer-home-card tr-program-card" key={program.id} onClick={() => navigate(`/trainer/programs/${program.id}`)}><strong>{program.name || 'Sin nombre'}</strong><span>{program.weeks.length} semanas · Versión {program.version}</span></button>
   return (
     <main className="trainer-home tr-program-list">
-      <header className="tr-program-heading"><div><p className="trainer-eyebrow">Programas</p><h1>Constructor de planes</h1></div><button type="button" className="primary" onClick={create}>Nuevo programa</button></header>
+      <TrainerPageHeader className="tr-program-heading" title={t('Programs')}
+        actions={<button type="button" className="primary" onClick={create}>Nuevo programa</button>} />
       {user && keeper && (hasCopies || emptyIds.length > 0) && <p><button type="button" disabled={cleaning} onClick={clean}>
         {cleaning ? 'Archivando…' : 'Archivar duplicados y borradores vacíos'}</button></p>}
       {notice && <p role="status">{notice}</p>}

@@ -51,6 +51,9 @@ import { createOrgStore } from './trainers/org-store.js';
 import { trainerRoutes } from './trainers/routes.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
 import { liveDirectGrant, protectSupervisedState } from './trainers/supervised.js';
+import { OCCURRENCE_FIELD, occurrenceReference, verifyOccurrenceExecutions } from './trainers/occurrence-log.js';
+import { reconcileSessionRpe } from './trainers/session-rpe.js';
+import { reconcileOccurrenceSchedule } from './trainers/occurrence-schedule.js';
 import { scheduleRequestRoutes } from './trainers/schedule-requests.js';
 import { archiveTrainerProgramCopies } from './trainers/program-recovery.js';
 import { createNotify } from './trainers/notify.js';
@@ -556,6 +559,7 @@ function writeStateAs(uid, fn, { skipIf = null, create = false } = {}) {
   const runId = cur.programme?.id;
   if (cur.supervisedSchedule && (runId !== next.programme?.id ||
     cur.programme?.startedOn !== next.programme?.startedOn ||
+    cur.programme?.occurrenceRun !== next.programme?.occurrenceRun ||
     cur.programmes?.[runId]?.src?.version !== next.programmes?.[runId]?.src?.version)) {
     for (const [date, ids] of Object.entries(cur.supervisedSchedule)) {
       if (next.dayPlan && Array.isArray(ids) && next.dayPlan[date] === (ids[0] || 'rest')) {
@@ -567,6 +571,7 @@ function writeStateAs(uid, fn, { skipIf = null, create = false } = {}) {
     next.edited = { ...next.edited, supervisedSchedule: t };
   }
   if (skipIf && skipIf(result)) return result;
+  if (TRAINERS) reconcileOccurrenceSchedule(cur, next, Date.now());
   stampPut(cur, next, { stamped: true, now: t });
   const curRev = cur._rev || 0;
   next._rev = curRev + 1;
@@ -584,7 +589,7 @@ function writeStateAs(uid, fn, { skipIf = null, create = false } = {}) {
 // token's PUT /api/token/data (tokens.js). `cur` is the stored document, `state` the one to store
 // (mutated), `overRead` whether the writer sent the revision it read and it is the current one.
 // → { status, body } for the answer.
-function commitState(uid, cur, state, { overRead = false, stamped = false, trainerCleanup } = {}) {
+function commitState(uid, cur, state, { overRead = false, stamped = false, trainerCleanup, athleteWrite = false } = {}) {
   const curRev = cur?._rev || 0;
   delete state.active;              // in-progress workouts stay device-local
   // "Reset everything" stamps the profile (`resetAt`, with `resetIds`: what it wiped). The stamp
@@ -605,8 +610,13 @@ function commitState(uid, cur, state, { overRead = false, stamped = false, train
   const report = {};
   try {
     const supervised = TRAINERS && trainerRolesOf(uid).supervised;
-    report.changed = protectSupervisedState(cur, state, supervised);
+    const now = Date.now();
+    report.changed = protectSupervisedState(cur, state, supervised, now);
+    if (verifyOccurrenceExecutions(cur, state, now)) report.changed = true;
+    if (supervised && cur && !state[OCCURRENCE_FIELD] &&
+        reconcileOccurrenceSchedule(cur, state, now, { enrol: true })) report.changed = true;
     stampPut(cur, state, { overRead, stamped, report });
+    if (reconcileSessionRpe(cur, state, now, athleteWrite)) report.changed = true;
   }
   catch (e) { if (e instanceof RangeError) return { status: 400, body: { error: 'invalid state' } }; throw e; }
   const recovered = archiveTrainerProgramCopies(cur, state, Math.max(Date.now(), highestStamp(cur) + 1, highestStamp(state) + 1), trainerCleanup);
@@ -3416,7 +3426,7 @@ const routes = {
         (body.baseRev != null && typeof body.baseWid === 'string' && cur?._wid && body.baseWid !== cur._wid)) {
       return json(res, 409, { error: 'conflict', rev: curRev, state: forClient(cur) });
     }
-    const done = commitState(user.id, cur, body.state, { overRead: body.baseRev != null && body.baseRev === curRev, stamped: body.stamped === true });
+    const done = commitState(user.id, cur, body.state, { overRead: body.baseRev != null && body.baseRev === curRev, stamped: body.stamped === true, athleteWrite: true });
     json(res, done.status, done.body);
   },
 
@@ -3566,6 +3576,7 @@ const routes = {
         exIdx: +body.exIdx || 0, exTotal: +body.exTotal || 0,
         setsDone: +body.setsDone || 0, setsTotal: +body.setsTotal || 0,
         startedAt: +body.startedAt || Date.now(),
+        occurrence: occurrenceReference(body.occurrence),
         updatedAt: Date.now()
       });
     } else if (body.reason === 'hidden') {
@@ -3597,7 +3608,8 @@ const routes = {
         lastSync: lastSyncOf(u, S),
         hasPush: db.subs.some(s => s.userId === u.id),
         // Training right now is a fact about the server's load; which routine and how far along is theirs.
-        live: live ? (view ? live : { startedAt: live.startedAt }) : null,
+        live: live ? (view ? Object.fromEntries(Object.entries(live).filter(([key]) => key !== 'occurrence'))
+          : { startedAt: live.startedAt }) : null,
         // The sign-in e-mail is an admin's to see (to hand out a reset code, to tell two
         // profiles apart), and only while the instance takes passwords at all.
         ...(PASSWORD_LOGIN ? { password: hasPassword(u), email: u.email || null } : {})
@@ -3852,7 +3864,7 @@ const routes = {
     supervised: uid => trainerRolesOf(uid).supervised,
   }),
   ...dashboardRoutes({
-    json, readBody, audit, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,
+    json, readBody, audit, historySecret: SECRET, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,
     org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers, liveWorkout: livePresence, supervised: uid => trainerRolesOf(uid).supervised,
     state: { read: uid => readStateCached(uid), write: writeStateAs },
     media: MEDIA_ON ? { file: (uid, hash) => MEDIA.file(uid, hash), send: sendMediaFile } : null

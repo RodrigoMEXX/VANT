@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 import { boundPort } from './helpers.mjs';
 import * as M from './media-samples.mjs';
 
+import { workoutAnalytics } from '../trainers/analytics-core.js';
+
 const API = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SECRET = crypto.randomBytes(32).toString('hex');
 const mint = uid => {
@@ -207,6 +209,80 @@ test('connect, share, read, assign, suggest, comment, undo, lead, disconnect: 40
   assert.equal((await call('u_marco', 'GET', '/api/trainer/members')).body.members.length, 0);
   // Tim, who never knew her, still hears 404.
   assert.equal((await call('u_tim', 'GET', '/api/trainer/member?id=u_lea')).status, 404);
+});
+
+test('signed workout history restarts after a same-day sync and denies continuation after revocation', async t => {
+  const date = daysAgo(1);
+  const morning = Date.parse(date + 'T09:00:00Z');
+  const evening = Date.parse(date + 'T18:00:00Z');
+  const h = await start(t, { TRAINER_SUPERVISION: 'off' }, { workouts: [
+    { id: 'morning', d: date, start: morning, end: morning + 60000, entries: [] },
+    { id: 'evening', d: date, start: evening, end: evening + 60000, entries: [] },
+  ] });
+  const { call } = h;
+  const { conn, consent } = await connected(h, { workouts: 'view', metrics: 'view' });
+  const url = '/api/trainer/member?' + new URLSearchParams({ id: 'u_lea', history: 'stable', from: date, to: date, limit: '1' });
+  const first = await call('u_marco', 'GET', url);
+  assert.equal(first.status, 200);
+  assert.equal(first.body.workouts.list[0].id, 'evening');
+  const oldPage = url + '&cursor=' + first.body.history.nextCursor;
+  assert.equal((await call('u_marco', 'GET', oldPage)).body.workouts.list[0].id, 'morning');
+  const state = h.state('u_lea');
+  const backfill = { id: 'lunch', d: date, start: morning + 10800000, end: morning + 10900000, entries: [] };
+  assert.equal((await call('u_lea', 'PUT', '/api/data', { baseRev: state._rev, stamped: true,
+    state: { ...state, workouts: [...state.workouts, backfill] } })).status, 200);
+  assert.equal((await call('u_marco', 'GET', oldPage)).body.code, 'stale-history-cursor');
+  const refreshed = await call('u_marco', 'GET', url);
+  const currentPage = url + '&cursor=' + refreshed.body.history.nextCursor;
+  assert.equal((await call('u_marco', 'GET', currentPage)).body.workouts.list[0].id, 'lunch');
+  assert.equal((await call('u_lea', 'POST', '/api/sharing/update', { id: conn.id, scopes: { metrics: 'view' }, consent })).status, 200);
+  const revoked = await call('u_marco', 'GET', currentPage);
+  assert.equal(revoked.status, 403);
+  assert.equal(revoked.body.workouts, undefined);
+});
+
+test('performance reads the full workout range and respects both grants at each request', async t => {
+  const date = daysAgo(2);
+  const from = daysAgo(3);
+  const startAt = Date.parse(date + 'T12:00:00Z');
+  const workouts = Array.from({ length: 110 }, (_, index) => ({
+    id: 'perf-' + index, d: date, start: startAt + index * 1000, end: startAt + index * 1000 + 3600000,
+    note: 'Private workout note', entries: [
+      { id: '0025', target: { mode: 'reps', eq: 'barbell' }, sets: [{ done: true, w: 25, r: 10 }] },
+    ],
+  }));
+  const h = await start(t, {}, { workouts });
+  const { call } = h;
+  const url = '/api/trainer/member/performance?' + new URLSearchParams({ id: 'u_lea', from, to: date, today, timeZone: 'UTC' });
+  assert.equal((await call('u_marco', 'GET', url)).status, 404);
+  const { conn, consent } = await connected(h, { workouts: 'view', metrics: 'view' });
+  const result = await call('u_marco', 'GET', url);
+  assert.equal(result.status, 200);
+  const data = result.body;
+  assert.equal(data.athleteId, 'u_lea');
+  assert.equal(data.dateBasis, 'stored-date');
+  assert.deepEqual(data.permissions, { workouts: 'view', metrics: 'view' });
+  const sameConsumer = workoutAnalytics(h.state('u_lea'), { from, to: date, today });
+  assert.deepEqual(data.summary, sameConsumer.summary);
+  assert.deepEqual(data.timeline, sameConsumer.timeline);
+  assert.deepEqual(data.exercises, sameConsumer.exercises);
+  assert.equal(data.summary.sessions.value, 110);
+  assert.equal(data.summary.strengthVolume.value, 27500);
+  assert.equal(data.summary.typicalDurationSeconds.value, 3600);
+  assert.equal(data.workouts, undefined);
+  assert.equal(data.plans, undefined);
+  assert.ok(!JSON.stringify(data).includes('Private workout note'));
+  const page = await call('u_marco', 'GET', '/api/trainer/member?id=u_lea&history=stable&limit=5&from=' + from + '&to=' + date);
+  assert.equal(page.body.workouts.list.length, 5);
+  assert.equal(page.body.history.coverage.records, data.summary.sessions.value);
+  assert.equal((await call('u_marco', 'GET', url + '&limit=1')).status, 400);
+  assert.equal((await call('u_marco', 'GET', url.replace('from=' + from, 'from=2020-01-01'))).body.code, 'invalid-performance-range');
+  for (const [scopes, hidden] of [[{ workouts: 'view' }, 'metrics'], [{ metrics: 'view' }, 'workouts']]) {
+    assert.equal((await call('u_lea', 'POST', '/api/sharing/update', { id: conn.id, scopes, consent })).status, 200, hidden);
+    const denied = await call('u_marco', 'GET', url);
+    assert.equal(denied.status, 403, hidden);
+    assert.equal(denied.body.summary, undefined);
+  }
 });
 
 test('supervised: coach approves a date change, sync protects the plan and accepts assigned actuals', async t => {
@@ -476,4 +552,96 @@ test('pilot: coach assigns strength and timed work, athlete syncs a result once 
   assert.equal(coachRead.body.workouts.list.filter(w => w.id === result.id).length, 1);
   assert.equal((await call('u_tim', 'GET', '/api/trainer/member?id=u_lea')).status, 404);
   assert.ok(!JSON.stringify((await call('u_tim', 'GET', '/api/data')).body).includes(result.id));
+});
+
+test('2C syncs a verified occurrence and reads its immutable dose with plan, workout and metric grants', async t => {
+  const h = await start(t, {}, { workouts: [] });
+  const { call } = h;
+  const { conn, consent } = await connected(h, { metrics: 'view', workouts: 'view', plans: 'apply' });
+  const athlete = 'u_lea', coachId = 'u_marco';
+  const coach = h.state(coachId);
+  const program = { id: 'occ-test', version: 1, status: 'published', published: { name: 'Occurrence fixture', version: 1,
+    weeks: [{ id: 'w', sessions: ['AM', 'PM'].map(slot => ({ id: slot, slot, name: slot, weekday: new Date(today + 'T12:00:00Z').getUTCDay(),
+      exercises: [{ id: 'lift' + slot, exerciseId: '0025', kind: 'strength', sets: 2, reps: 5, load: 40 }],
+    })) }] } };
+  coach.trainerPrograms = { [program.id]: program };
+  fs.writeFileSync(path.join(h.dataDir, 'state-u_marco.json'), JSON.stringify(coach));
+  const assigned = await call(coachId, 'POST', '/api/trainer/program/assign', { programId: program.id, version: 1, startDate: today, memberIds: [athlete] });
+  assert.equal(assigned.body.applied, 1);
+  const initial = h.state(athlete);
+  const items = Object.values(initial.trainingOccurrences.items);
+  assert.equal(items.length, 2);
+  const [morning, evening] = items;
+  assert.notEqual(morning.id, evening.id);
+  const get = item => '/api/trainer/member/occurrence?' + new URLSearchParams({ id: athlete, occurrence: item.id });
+  const startAt = Date.now();
+  const occurrence = { id: morning.id, revision: morning.revisions.at(-1).id };
+  assert.equal((await call(athlete, 'POST', '/api/activity', { active: true, startedAt: startAt, occurrence })).status, 200);
+  assert.equal((await call(coachId, 'GET', get(morning))).body.occurrence.state, 'in-progress');
+  const log = { id: 'occ-log', occurrence, d: today, scheduledDate: today, start: startAt, end: startAt + 1000,
+    routineId: morning.routineId, routineIds: [morning.routineId], supervised: true,
+    sessionRpe: { value: 6, recordedAt: startAt + 1000, revision: startAt + 1000, source: 'athlete' },
+    entries: [{ id: '0025', sets: [{ done: true, w: 37, r: 4 }] }] };
+  const update = { baseRev: initial._rev, stamped: true, state: { ...initial, workouts: [log] } };
+  assert.equal((await call(athlete, 'PUT', '/api/data', update)).status, 200);
+  const recorded = (await call(coachId, 'GET', get(morning))).body;
+  assert.equal(recorded.occurrence.state, 'partial');
+  assert.equal(recorded.result.record.id, 'occ-log');
+  assert.deepEqual(recorded.exerciseDoses[0].load, { planned: 40, executed: 37 });
+  assert.deepEqual(recorded.dose.volume, { planned: 400, executed: 148, samples: 1, percent: 37 });
+  assert.deepEqual(h.state(athlete).workouts[0].occurrence, occurrence);
+  assert.equal(h.state(athlete).workouts[0].sessionRpe.value, 6);
+
+  const decision = '/api/trainer/member/occurrence/decision';
+  assert.equal((await call(coachId, 'POST', decision, { id: athlete, occurrence: evening.id, state: 'missed' })).status, 409);
+  assert.equal((await call(coachId, 'POST', decision, { id: athlete, occurrence: evening.id, state: 'excused' })).status, 200);
+  assert.equal((await call(coachId, 'GET', get(evening))).body.occurrence.state, 'excused');
+  const url = '/api/trainer/member/performance?' + new URLSearchParams({ id: athlete, from: today, to: today, today });
+  let stats = (await call(coachId, 'GET', url)).body;
+  assert.deepEqual([stats.adherence.summary.planned, stats.adherence.summary.partial, stats.adherence.summary.excused], [2, 1, 1]);
+  assert.equal(stats.adherence.summary.adherence.percent, null);
+  assert.equal((await call('u_tim', 'GET', get(morning))).status, 404);
+  assert.equal((await call(athlete, 'POST', '/api/sharing/update', { id: conn.id, scopes: { metrics: 'view', workouts: 'view' }, consent })).status, 200);
+  stats = (await call(coachId, 'GET', url)).body;
+  assert.equal(stats.adherence.coverage.status, 'not-shared');
+  assert.equal(stats.adherence.summary, undefined);
+  assert.equal(stats.trainingLoad.sessions[0].sessionTrainingLoad, 0.1);
+  assert.equal((await call(coachId, 'GET', get(morning))).status, 403);
+});
+
+test('2D accepts independent athlete ratings, preserves zero on legacy writes and requires both grants', async t => {
+  const at = Date.now() - 1000, day = daysAgo(1);
+  const startAt = Date.parse(day + 'T10:00:00Z');
+  const rating = (value, revision = at) => ({ value, source: 'athlete', recordedAt: revision, revision });
+  const session = (id, offset) => ({ id, d: day, start: startAt + offset, end: startAt + offset + 1800000, entries: [] });
+  const h = await start(t, { TRAINER_SUPERVISION: 'off' }, { workouts: [] });
+  const { call } = h;
+  const athlete = 'u_lea', coach = 'u_marco';
+  const { conn, consent } = await connected(h, { workouts: 'view', metrics: 'view' });
+  const current = h.state(athlete);
+  const workout = session('off-am', 0);
+  const evening = session('off-pm', 3600000);
+  const send = (state, baseRev = state._rev) => call(athlete, 'PUT', '/api/data', { state, baseRev, stamped: true });
+  const offline = { ...current, workouts: [{ ...workout, sessionRpe: rating(6) }, { ...evening, sessionRpe: rating(11) }] };
+  assert.equal((await send(offline)).status, 200);
+  assert.equal((await send(offline)).status, 409, 'an offline retry cannot duplicate a session');
+  let snapshot = h.state(athlete);
+  assert.equal(snapshot.workouts.length, 2);
+  assert.equal(snapshot.workouts[1].sessionRpe, undefined);
+  const url = '/api/trainer/member/performance?' + new URLSearchParams({ id: athlete, from: day, to: day, today });
+  const load = (await call(coach, 'GET', url)).body.trainingLoad;
+  assert.deepEqual([load.load, load.status, load.evaluated, load.recorded], [180, 'subtotal', 1, 2]);
+  assert.equal((await call('u_tim', 'GET', url)).status, 404);
+  assert.equal((await send({ ...snapshot, workouts: [{ ...workout, sessionRpe: rating(0, at + 1) }, evening] })).status, 200);
+  snapshot = h.state(athlete);
+  assert.equal((await call(athlete, 'PUT', '/api/data', { baseRev: snapshot._rev, state: { ...snapshot,
+    workouts: [{ ...workout, note: 'older client' }, evening] } })).status, 200);
+  assert.equal(h.state(athlete).workouts[0].sessionRpe.value, 0);
+  assert.equal((await call(coach, 'GET', url)).body.trainingLoad.load, 0);
+  assert.equal((await call(coach, 'GET', '/api/trainer/member?id=' + athlete)).body.workouts.list.some(row => row.sessionRpe), false);
+  assert.equal((await call(athlete, 'POST', '/api/sharing/update',
+    { id: conn.id, scopes: { workouts: 'view', metrics: 'off' }, consent })).status, 200);
+  const revoked = await call(coach, 'GET', url);
+  assert.equal(revoked.status, 403);
+  assert.equal(revoked.body.trainingLoad, undefined);
 });

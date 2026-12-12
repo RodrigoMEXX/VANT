@@ -1,3 +1,4 @@
+import { LB_KG } from '../../../api/trainers/metric-rules.js'
 // Converting a profile between kg and lb. Until now the unit switch only relabelled the numbers
 // (60 kg became "60 lb", issue #22); this walks every stored weight once. Rounded to what a gym
 // can load: lb to the nearest 0.5, kg to the nearest 0.25 — enough that a value converted there
@@ -20,7 +21,7 @@ export function convertWeight(value, from, to) {
 // while its weights are still stored in the profile's. Those convert exactly, not to a plate grid:
 // 45 lb on a kg profile is stored as 20.4117 kg and reads back as 45 lb. Four places in storage,
 // three on screen (EXACT_VIEW): a number typed in the other unit then comes back exactly as typed.
-export const LB_KG = 0.45359237
+export { LB_KG } from '../../../api/trainers/metric-rules.js'
 export const EXACT_STORE = 4
 export const EXACT_VIEW = 3
 export function convertExact(value, from, to, places = EXACT_STORE) {

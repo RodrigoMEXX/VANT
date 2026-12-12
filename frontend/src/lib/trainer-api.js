@@ -15,16 +15,28 @@ export const showsDashboard = config => { const r = trainerRoles(config); return
 
 /* ---------- the trainer ---------- */
 export const getOverview = () => api('/api/trainer')
-export const getMembers = () => api('/api/trainer/members?' + q({ today: todayISO() }))
+export const getMembers = agenda => api('/api/trainer/members?' + q({ today: todayISO(),
+  ...(agenda && { agendaFrom: agenda.from || todayISO(), agendaTo: agenda.to }) }))
 /** One progress photo of a member, as a Blob (the server checks the photos grant for each file). */
 export const photoBlob = (memberId, hash) => apiBlob('/api/trainer/member/photo?' + q({ id: memberId, hash }), { expectSize: 25 * 1048576 })
-export const getMember = (id, before) => api('/api/trainer/member?' + q({ id, before, today: todayISO() }))
+export const getMember = (id, before, signal) => api('/api/trainer/member?' + q({ id, before, today: todayISO() }), { signal })
+export const getMemberHistory = (id, { from, to, timeZone, cursor }, signal) => api('/api/trainer/member?' + q({
+  id, history: cursor ? 'stable' : 'profile', from, to, timeZone, cursor, today: todayISO(),
+}), { signal })
+export const getMemberPerformance = (id, { from, to, timeZone, today }, signal) =>
+  api('/api/trainer/member/performance?' + q({ id, from, to, today, timeZone }), { signal })
+export const getMemberOccurrence = (id, occurrence, signal) =>
+  api('/api/trainer/member/occurrence?' + q({ id, occurrence }), { signal })
+export const setOccurrenceDecision = (id, occurrence, state) =>
+  post('/api/trainer/member/occurrence/decision', { id, occurrence, state })
 export const sendOps = (memberId, ops, message) => post('/api/trainer/ops', { memberId, ops, message })
 export const assignRoutine = ({ memberIds, routineId, day, message }) => post('/api/trainer/assign', { memberIds, routineId, day, message })
 export const assignProgram = payload => post('/api/trainer/program/assign', payload)
 export const cleanupTrainerPrograms = payload => post('/api/trainer/programs/cleanup', payload)
 export const updateAssignedProgram = payload => post('/api/trainer/program/update', payload)
 export const getAssignedPlan = id => api('/api/trainer/assigned-plan?' + q({ id }))
+export const getAgendaSession = (id, { date, routine, revision }, signal) =>
+  api('/api/trainer/assigned-plan?' + q({ id, date, routine, revision }), { signal })
 export const editAssignedPlan = payload => post('/api/trainer/assigned-plan', payload)
 export const commentOn = (memberId, workoutId, text) => post('/api/trainer/comment', { memberId, workoutId, text })
 export const makeCode = ({ gymId, maxUses, days }) => post('/api/trainer/codes', { gymId, maxUses, days })
@@ -88,7 +100,7 @@ export function sortMembers(list, sort = 'attention', query = '', filter = 'all'
 }
 
 /** One flag as a short pill: { kind, text, tone }. */
-export function flagText(f, exNames) {
+export function flagText(f, exNames, unit) {
   switch (f.kind) {
     case 'missed': return { kind: f.kind, tone: 'warn', icon: 'calendar', text: t('Missed {0} planned', f.n) }
     case 'inactive': return { kind: f.kind, tone: 'warn', icon: 'moon', text: t('Quiet for {0} days', f.days) }
@@ -96,7 +108,9 @@ export function flagText(f, exNames) {
       const one = f.n === 1 && f.ex?.[0] ? exName(f.ex[0], exNames) : null
       return { kind: f.kind, tone: 'good', icon: 'trophy', text: one ? t('PR: {0}', one) : t('{0} new PRs', f.n) }
     }
-    case 'weight': return { kind: f.kind, tone: 'info', icon: 'scale', text: t('{0} kg in 2 weeks', (f.delta > 0 ? '+' : '') + f.delta) }
+    case 'weight': return { kind: f.kind, tone: 'info', icon: 'scale', text: unit === 'lb'
+      ? t('{0} lb in 2 weeks', (f.delta > 0 ? '+' : '') + f.delta)
+      : unit === 'kg' ? t('{0} kg in 2 weeks', (f.delta > 0 ? '+' : '') + f.delta) : t('Recent weight change') }
     case 'pending': return { kind: f.kind, tone: 'info', icon: 'envelope', text: t('{0} waiting for an answer', f.n) }
     default: return { kind: f.kind, tone: 'info', icon: 'info', text: f.kind }
   }

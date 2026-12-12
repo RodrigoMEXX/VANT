@@ -131,3 +131,7 @@ it('aligns coach weeks to Monday even if the athlete starts their calendar on Su
   expect(planned(S, '2026-11-29')).toEqual([['lift']])
   expect(planned(S, '2026-11-30')).toEqual([['run']])
 })
+
+it('treats a free session with no routine or occurrence as unassigned', () => {
+  expect(isAssignedActive({ active: { id: 'free', d: '2026-12-12', entries: [] } })).toBe(false)
+})

@@ -18,7 +18,7 @@
 //
 // Times in ms. The choices are this device's (localStorage), like the gym reminder they lean on:
 // the places only exist on this phone, and a laptop has no business ending a phone's workout.
-import { sessionEnd } from './finish-workout.js'
+import { sessionEnd, timedCircuitResults } from './finish-workout.js'
 import { hasCompletedWork } from './workout-model.js'
 
 export const FORGOTTEN_KEY = 'gym_forgotten_v1'
@@ -101,15 +101,16 @@ export function usualRestSec(last, restSec = DEFAULT_REST_SEC) {
  * (`activeAt`: a tick, an edit, the app opened on it), a "Keep going" answered (`snoozeAt`).
  */
 export function idleSince(A, { activeAt = 0, snoozeAt = 0 } = {}) {
-  return Math.max(lastSetOf(A)?.at || 0, num(A?.start), num(activeAt), num(snoozeAt))
+  return Math.max(lastSetOf(A)?.at || 0, num(A?.start), num(activeAt), num(snoozeAt), ...timedCircuitResults(A).map(result => result.at))
 }
 
 /** When a workout that ended by itself really ended: the reach of its sets plus the usual rest. */
 export function honestEnd(A, { restSec = DEFAULT_REST_SEC, now = Date.now() } = {}) {
   const last = lastSetOf(A)
-  // Nothing logged: it ended where it began (or where it was last touched, if later).
+  const circuit = Math.max(0, ...timedCircuitResults(A).map(result => result.at))
+  // An automatically closed circuit has its own recorded finish and needs no added rest.
+  if (circuit && circuit >= (last?.at ?? 0)) return Math.min(now, sessionEnd(A, Number.MAX_SAFE_INTEGER))
   if (!last) return Math.min(now, Math.max(num(A?.start), 0) || now)
-  // The reach of the run of sets (a cardio row's own minutes included), however long ago.
   const reach = sessionEnd(A, Number.MAX_SAFE_INTEGER)
   return Math.min(now, Math.max(reach, last.at) + usualRestSec(last, restSec) * 1000)
 }

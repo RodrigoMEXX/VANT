@@ -79,6 +79,15 @@ describe('TrainerShell', () => {
     expect(host.querySelector('[data-testid="location"]').textContent).toBe('/home')
   })
 
+  it('uses the brand accent by default and respects explicit profile accents', () => {
+    state.S = { accent: 'lime' }
+    const original = render().host
+    expect(original.querySelector('.trainer-workspace').dataset.trainerAccent).toBe('brand')
+    state.S = { accent: 'lime', edited: { accent: 1 } }
+    const custom = render().host
+    expect(custom.querySelector('.trainer-workspace').dataset.trainerAccent).toBe('profile')
+  })
+
   it('redirects immediately and unmounts cached trainer content when the role disappears', () => {
     const onUnmount = vi.fn()
     const { host, root } = render('/trainer/home', <Child onUnmount={onUnmount} />)

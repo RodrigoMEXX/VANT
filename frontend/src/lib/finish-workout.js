@@ -67,12 +67,26 @@ function rowLengthMs(set) {
 // of the one before.
 const isBurst = run => run.ticks.length > 1 && run.ticks.every((t, i) => i === 0 || t.at - run.ticks[i - 1].at < BURST_MS)
 
-export function sessionEnd(active, now = Date.now(), gap = FORGOTTEN_GAP_MS) {
-  const ticks = (active?.entries || [])
+export const timedCircuitResults = active => (active?.circuits || [])
+  .filter(circuit => Number.isFinite(circuit.at) && Number.isFinite(circuit.sec) && circuit.sec > 0)
+
+function workoutTicks(active) {
+  const setTicks = (active?.entries || [])
     .flatMap(e => e.sets || [])
     .filter(s => hasCompletedWork(s) && Number.isFinite(s.at))
     .map(s => ({ at: s.at, len: rowLengthMs(s) }))
-    .sort((a, b) => a.at - b.at)
+  const circuitTicks = timedCircuitResults(active)
+    .map(circuit => ({ at: circuit.at, len: 0, startsAt: circuit.at - circuit.sec * 1000 }))
+  return [...setTicks, ...circuitTicks]
+}
+
+export function uncertainManualDuration(active, end) {
+  return end - active.start > FORGOTTEN_GAP_MS &&
+    !workoutTicks(active).some(tick => tick.at >= active.start && tick.at <= end)
+}
+
+export function sessionEnd(active, now = Date.now(), gap = FORGOTTEN_GAP_MS) {
+  const ticks = workoutTicks(active).sort((a, b) => a.at - b.at)
   if (!ticks.length) return now
   const spans = pauseSpans(active, now)
   const breakMs = (from, to) => to - from - pausedBetween(spans, from, to)
@@ -83,7 +97,7 @@ export function sessionEnd(active, now = Date.now(), gap = FORGOTTEN_GAP_MS) {
   const runs = []
   for (const t of ticks) {
     const last = runs[runs.length - 1]
-    const pause = last ? breakMs(last.reach, t.at - t.len) : 0
+    const pause = last ? breakMs(last.reach, t.startsAt ?? t.at - t.len) : 0
     if (!last || pause > gap) runs.push({ ticks: [t], reach: t.at + t.len, breakBefore: pause })
     else { last.ticks.push(t); last.reach = Math.max(last.reach, t.at + t.len) }
   }
@@ -186,6 +200,8 @@ export function buildCompletedWorkout(active, { end = Date.now(), prs = [], snap
     id: active.id,
     d: active.d,
     ...(active.scheduledDate ? { scheduledDate: active.scheduledDate } : {}),
+    ...(active.occurrence ? { occurrence: active.occurrence } : {}),
+    ...(active.executionKind ? { executionKind: active.executionKind } : {}),
     start: active.start,
     // Finished while paused (#976): it ended at the pause, not while it sat waiting.
     end: stopAt(active, end),

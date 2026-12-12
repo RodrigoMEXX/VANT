@@ -8,6 +8,7 @@
  * `levels` is permissions.js levelsFor(): { metrics: 'view', workouts: 'off', ... }. A category at
  * 'off' is simply absent from the answer, so nothing here can leak what was not granted. Media
  * references, photo hashes and notes are stripped from workouts unless their own category is on. */
+import { epleyFormula } from './metric-rules.js';
 import { effectiveRoutineId } from '../queue.js';
 import { excusedOn } from '../nudge.js';
 import { streakWalk } from '../coach/core/streak.js';
@@ -41,7 +42,7 @@ export const workoutVolume = w => Math.round(entriesOf(w).reduce((v, e) => v + e
 export const workoutSets = w => entriesOf(w).reduce((n, e) => n + e.sets.reduce((a, s) => a + setDone(s), 0), 0);
 const minutes = w => (num(w.end) > num(w.start) && num(w.start) > 0 ? Math.round((num(w.end) - num(w.start)) / 60000) : null);
 // Epley, the same estimate everywhere a single number is wanted (lib/onerm.js has the rest).
-const e1rm = (w, r) => (r > 0 && w > 0 ? (r === 1 ? w : w * (1 + r / 30)) : 0);
+const e1rm = (w, r) => (r > 0 && w > 0 ? (r === 1 ? w : epleyFormula(w, r)) : 0);
 
 const dated = S => records(S?.workouts).filter(w => isISO(w.d)).sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : num(b.start) - num(a.start)));
 
@@ -235,16 +236,21 @@ export function progressPhotos(S) {
  * The member detail. `opts.before` pages the workouts (an ISO date, exclusive), `opts.limit` caps
  * them (default 20). Every key in the answer is one category; `shared` lists them.
  */
-export function project(S, levels, { today, before = null, limit = 20, nutrition = null } = {}) {
+export function project(S, levels, { today, before = null, limit = 20, nutrition = null, workoutPage = null } = {}) {
   const out = { shared: Object.keys(levels || {}).filter(c => on(levels, c)), unit: S?.unit === 'lb' ? 'lb' : 'kg' };
   if (!S || typeof S !== 'object') return out;
   const exIds = new Set();
   if (on(levels, 'metrics')) out.metrics = { ...summarize(S, levels, { today }), stats: stats(S, levels, today) };
   if (on(levels, 'workouts')) {
-    const all = dated(S).filter(w => !before || w.d < before);
-    const page = all.slice(0, Math.max(1, Math.min(100, limit)));
-    const notes = on(levels, 'notes');
-    out.workouts = { list: page.map(w => cleanWorkout(w, { notes })), next: all.length > page.length ? page[page.length - 1].d : null };
+    let page = workoutPage?.list;
+    if (page) {
+      out.workouts = workoutPage;
+    } else {
+      const all = dated(S).filter(w => !before || w.d < before);
+      page = all.slice(0, Math.max(1, Math.min(100, limit)));
+      const notes = on(levels, 'notes');
+      out.workouts = { list: page.map(w => cleanWorkout(w, { notes })), next: all.length > page.length ? page[page.length - 1].d : null };
+    }
     for (const w of page) for (const e of records(w.entries)) {
       exIds.add(e.id);
       if (e.prescribedId) exIds.add(e.prescribedId);

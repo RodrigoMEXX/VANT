@@ -4,7 +4,7 @@
 // arrive at all; everything below renders from what is there and says plainly what is not.
 import { useEffect, useMemo, useState } from 'react'
 import { t } from '../lib/i18n.js'
-import { fmtDate, fmtDaysAgo, fmtNum, todayISO, weekOrder } from '../lib/format.js'
+import { fmtClock, fmtDate, fmtDaysAgo, fmtNum, todayISO, weekOrder } from '../lib/format.js'
 import { CATEGORY_IDS } from '../lib/sharing-scopes.js'
 import { categoryLabel } from '../lib/sharing-api.js'
 import { exName, flagText, changeLines, weekdayName, initials, tintOf } from '../lib/trainer-api.js'
@@ -50,16 +50,17 @@ function Overview({ d }) {
     {m && <div className="tr-tiles">
       <Tile label={t('Last workout')} value={m.lastWorkout ? fmtDaysAgo(m.lastWorkout, today) : t('Not yet')} />
       <Tile label={t('Streak')} value={t('{0} wk', m.streak ?? 0)} />
-      <Tile label={t('This week')} value={m.week ? (m.week.planned ? `${m.week.done} / ${m.week.planned}` : String(m.week.done)) : '–'} sub={m.week?.planned ? t('done of planned') : null} />
+      <Tile label={t('Sessions recorded this week')} value={m.week?.done ?? '—'}
+        sub={m.week?.planned == null ? null : t('{0} planned days', m.week.planned)} />
       <Tile label={t('Per week')} value={fmtNum(m.perWeek ?? 0)} sub={t('last 4 weeks')} />
     </div>}
-    {m?.flags?.length > 0 && <div className="tr-flags tr-flags-wide">{m.flags.map(f => <FlagPill key={f.kind} f={f} exNames={d.customEx} />)}</div>}
-    {m?.stats?.weeks && <div className="tr-card">
-      <div className="tr-card-t">{t('Sessions per week')}</div>
+    {m?.flags?.length > 0 && <div className="tr-flags tr-flags-wide">{m.flags.map(f => <FlagPill key={f.kind} f={f} exNames={d.customEx} unit={d.unit} />)}</div>}
+    {m?.stats?.weeks && <section className="tr-card tr-profile-module">
+      <h3 className="tr-card-t">{t('Sessions per week')}</h3>
       <WeekBars weeks={m.stats.weeks} />
-    </div>}
-    {m?.stats?.lifts?.length > 0 && <div className="tr-card">
-      <div className="tr-card-t">{t('Best estimated 1RM, last 120 days')}</div>
+    </section>}
+    {m?.stats?.lifts?.length > 0 && <section className="tr-card tr-profile-module">
+      <h3 className="tr-card-t">{t('Best estimated 1RM, last 120 days')}</h3>
       {m.stats.lifts.map(l => {
         const pct = l.before ? Math.round((l.e1rm - l.before) / l.before * 100) : null
         return <div key={l.id} className="tr-line">
@@ -67,21 +68,21 @@ function Overview({ d }) {
           <span className="tr-line-v">{fmtNum(l.e1rm)} {d.unit}{pct != null && pct !== 0 && <b className={pct > 0 ? 'up' : 'down'}> {pct > 0 ? '+' : ''}{pct}%</b>}</span>
         </div>
       })}
-    </div>}
-    {bw?.entries?.length > 0 && <div className="tr-card">
-      <div className="tr-card-t">{t('Body weight')}</div>
+    </section>}
+    {bw?.entries?.length > 0 && <section className="tr-card tr-profile-module">
+      <h3 className="tr-card-t">{t('Body weight')}</h3>
       <div className="tr-weight">
         <div><span className="tr-weight-v">{fmtNum(bw.entries[bw.entries.length - 1].w)}</span> <span className="muted">{d.unit}</span>
           <div className="tr-tile-s">{fmtDate(bw.entries[bw.entries.length - 1].d)}{bw.targetW ? ' · ' + t('Goal {0} {1}', fmtNum(bw.targetW), d.unit) : ''}</div></div>
         <Spark points={bw.entries.slice(-30)} />
       </div>
-    </div>}
+    </section>}
     {!m && !bw && <p className="tr-empty">{t('No key numbers shared. The other tabs show what is.')}</p>}
   </>
 }
 
-export function FlagPill({ f, exNames }) {
-  const x = flagText(f, exNames)
+export function FlagPill({ f, exNames, unit }) {
+  const x = flagText(f, exNames, unit)
   return <span className={'tr-pill ' + x.tone}><Icon name={x.icon} />{x.text}</span>
 }
 
@@ -96,12 +97,12 @@ function bestSet(e) {
   return best
 }
 
-function WorkoutCard({ w, d, comments, onComment, onEdit }) {
-  const [open, setOpen] = useState(false)
+export function WorkoutCard({ w, d, comments, onComment, onEdit, initialOpen = false, showTime = false }) {
+  const [open, setOpen] = useState(initialOpen)
   const mine = comments.filter(c => c.workoutId === String(w.id))
   return <div className="tr-card tr-wo">
     <button className="tr-wo-h" onClick={() => setOpen(!open)} aria-expanded={open}>
-      <span className="tr-wo-d">{fmtDate(w.d)}</span>
+      <span className="tr-wo-d">{fmtDate(w.d)}{showTime && <small className="tr-history-clock">{w.start ? fmtClock(w.start) : t('Time not recorded')}</small>}</span>
       <span className="tr-wo-n">{w.name || t('Workout')}{w.partial && <span className="tr-pill">Parcial</span>}</span>
       <span className="tr-wo-m">{[w.mins ? t('{0} min', w.mins) : null, w.volume ? `${fmtNum(w.volume)} ${d.unit}` : null, t('{0} sets', w.sets)].filter(Boolean).join(' · ')}</span>
       {w.prs?.length > 0 && <span className="tr-pill good"><Icon name="trophy" />{t('PRs: {0}', w.prs.length)}</span>}
@@ -133,14 +134,44 @@ function WorkoutCard({ w, d, comments, onComment, onEdit }) {
   </div>
 }
 
-function Workouts({ d, onComment, onEdit, onLog, onMore, more, levels }) {
+function HistoryRange({ history, onChange }) {
+  const [error, setError] = useState(false)
+  const submit = event => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const from = String(form.get('from') || '')
+    const to = String(form.get('to') || '')
+    if (from && to && from > to) { setError(true); return }
+    setError(false)
+    onChange(from, to)
+  }
+  return <form className="tr-history-range" onSubmit={submit}>
+    <label>{t('From date')}<input name="from" type="date" defaultValue={history.from || ''} /></label>
+    <label>{t('To date')}<input name="to" type="date" defaultValue={history.to || ''} /></label>
+    <Button type="submit" size="sm" variant="tinted">{t('Filter workouts')}</Button>
+    {(history.from || history.to) && <Button type="button" size="sm" variant="ghost" onClick={() => onChange('', '')}>{t('Clear filters')}</Button>}
+    {error && <p role="alert">{t('The start date must be on or before the end date.')}</p>}
+  </form>
+}
+
+function Workouts({ d, onComment, onEdit, onLog, onMore, more, levels, pageError, onHistoryRange }) {
   const list = d.workouts?.list || []
+  const history = d.history
+  const coverage = history?.coverage?.status
+  const next = history ? history.nextCursor : d.workouts?.next
   const log = onLog && <Button variant="tinted" icon="plus" onClick={onLog}>{levels?.workouts === 'apply' ? t('Log a workout') : t('Suggest a workout')}</Button>
-  if (!list.length) return <><p className="tr-empty">{t('No workouts yet. Everyone starts somewhere.')}</p>{log}</>
   return <>
+    {history && onHistoryRange && <HistoryRange history={history} onChange={onHistoryRange} />}
+    {!list.length && <p className="tr-empty">{t(coverage === 'unavailable' ? 'Workout history has not synced yet.'
+      : history?.from || history?.to ? 'No recorded workouts in this range.' : 'No workouts yet. Everyone starts somewhere.')}</p>}
+    {coverage === 'partial' && <p className="muted small">{t('The synced history includes partial or undated records.')}</p>}
     {log}
-    {list.map(w => <WorkoutCard key={w.id} w={w} d={d} comments={d.comments || []} onComment={onComment} onEdit={onEdit} />)}
-    {d.workouts.next && onMore && <Button onClick={onMore} disabled={more}>{t('Show older')}</Button>}
+    {list.map(w => <WorkoutCard key={w.historyKey ?? w.id} w={w} d={d} comments={d.comments || []}
+      onComment={onComment} onEdit={onEdit} showTime={!!history} />)}
+    {pageError && <p className="tr-empty" role="alert">{pageError}</p>}
+    {more && <p role="status" className="muted small">{t('Loading older workouts…')}</p>}
+    {next && onMore && <Button onClick={onMore} disabled={more}>{t(pageError ? 'Retry' : 'Show older')}</Button>}
+    {history && list.length > 0 && !next && <p className="muted small">{t('End of workout history')}</p>}
   </>
 }
 
@@ -208,14 +239,14 @@ function Notes({ d }) {
   </div>)}</div>
 }
 
-function Activity({ d }) {
+function Activity({ d, suggestionId }) {
   const rows = [
     ...(d.changes || []).map(c => ({ at: c.at, icon: 'pencil', text: changeLines(c.summary, d.unit).join(', '), sub: c.undoneAt ? t('Undone by them') : t('Changed directly') })),
-    ...(d.suggestions || []).map(s => ({ at: s.at, icon: 'lightbulb', text: changeLines(s.summary, d.unit).join(', '),
+    ...(d.suggestions || []).map(s => ({ id: s.id, at: s.at, icon: 'lightbulb', text: changeLines(s.summary, d.unit).join(', '),
       sub: { open: t('Waiting for an answer'), accepted: t('Taken'), declined: t('Not taken'), expired: t('Lapsed') }[s.status] || s.status })),
-  ].sort((a, b) => b.at - a.at)
+  ].sort((a, b) => Number(!!suggestionId && b.id === suggestionId) - Number(!!suggestionId && a.id === suggestionId) || b.at - a.at)
   if (!rows.length) return <p className="tr-empty">{t('Nothing from you yet. Assign a routine or leave a comment.')}</p>
-  return <div className="tr-card">{rows.map((r, i) => <div key={i} className="tr-line">
+  return <div className="tr-card">{rows.map((r, i) => <div key={r.id || i} className="tr-line" data-agenda-suggestion={!!suggestionId && r.id === suggestionId || undefined}>
     <span className="tr-line-t"><Icon name={r.icon} className="tr-line-i" />{r.text}</span>
     <span className="tr-line-v muted">{r.sub} · {fmtDate(new Date(r.at).toISOString().slice(0, 10))}</span>
   </div>)}</div>
@@ -225,17 +256,18 @@ function Activity({ d }) {
  * `d` is a projection (GET /api/trainer/member or /api/sharing/preview). The handlers are optional:
  * without them the view is read-only (the member's preview, a gym lead).
  */
-export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onAssign, onProgram, onWeigh, onMeasure, onRemoveRoutine, onDisconnect, onMore, more, preview = false }) {
+export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onAssign, onProgram, onWeigh, onMeasure, onRemoveRoutine, onDisconnect, onMore, more, pageError, onHistoryRange, onTabChange, renderPerformance, preview = false, initialTab, planDate, sessionChanged, suggestionId }) {
   const shared = useMemo(() => new Set(d.shared || []), [d])
   const tabs = useMemo(() => [
     { value: 'overview', label: t('Overview') },
+    renderPerformance && { value: 'performance', label: t('Performance') },
     shared.has('workouts') && { value: 'workouts', label: t('Workouts') },
     shared.has('plans') && { value: 'plan', label: t('Plan') },
     (shared.has('bodyweight') || shared.has('measurements')) && { value: 'body', label: t('Body') },
     shared.has('notes') && { value: 'notes', label: t('Notes') },
     !preview && { value: 'activity', label: t('You') },
-  ].filter(Boolean), [shared, preview])
-  const [tab, setTab] = useState('overview')
+  ].filter(Boolean), [shared, preview, renderPerformance])
+  const [tab, setTab] = useState(() => !preview && tabs.some(item => item.value === initialTab) ? initialTab : 'overview')
   useEffect(() => { if (!tabs.some(x => x.value === tab)) setTab('overview') }, [tabs])
   const notShared = CATEGORY_IDS.filter(c => !shared.has(c))
   const levels = d.levels || {}
@@ -248,16 +280,19 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
         <h2>{d.member?.name}</h2>
         <div className="sub">{preview ? t('This is exactly what they see.') : gym ? t('At {0}', gym.name) : t('Private client')}</div>
       </div>
+      {onProgram && <Button className="tr-profile-action" variant="tinted" size="sm" onClick={onProgram}>{t('Programme')}</Button>}
     </div>
-    {onProgram && <Button variant="primary" size="sm" onClick={onProgram}>Programa</Button>}
-    {tabs.length > 1 && <Segmented className="tr-tabs" options={tabs} value={tab} onChange={setTab} />}
+    {tabs.length > 1 && <Segmented className="tr-tabs" options={tabs} value={tab} onChange={value => { setTab(value); onTabChange?.(value) }} />}
     <div className="tr-pane" key={tab}>
       {tab === 'overview' && <Overview d={d} />}
-      {tab === 'workouts' && <Workouts d={d} onComment={onComment} onEdit={onEdit} onLog={onLog} onMore={onMore} more={more} levels={levels} />}
+      {tab === 'performance' && renderPerformance?.()}
+      {tab === 'workouts' && <Workouts d={d} onComment={onComment} onEdit={onEdit} onLog={onLog} onMore={onMore} more={more} levels={levels} pageError={pageError} onHistoryRange={onHistoryRange} />}
+      {tab === 'plan' && d.plans && planDate && <p className="tr-agenda-context">{t('Calendar · {0}', fmtDate(planDate, true))}</p>}
+      {tab === 'plan' && d.plans && sessionChanged && <p className="tr-agenda-context" role="status">{t('The exact session could not be verified. Here is the athlete’s plan.')}</p>}
       {tab === 'plan' && d.plans && <Plan d={d} onAssign={onAssign} onRemove={onRemoveRoutine} levels={levels} />}
       {tab === 'body' && <Body d={d} onWeigh={onWeigh} onMeasure={onMeasure} levels={levels} />}
       {tab === 'notes' && <Notes d={d} />}
-      {tab === 'activity' && <Activity d={d} />}
+      {tab === 'activity' && <Activity d={d} suggestionId={suggestionId} />}
       {tab === 'overview' && shared.has('nutrition') && <div className="tr-card"><div className="tr-card-t">{t('Nutrition')}</div>
         <p className="tr-empty">{d.nutrition?.status === 'ok' ? t('Linked. Numbers arrive with the next version of openNutrition.') : t('Shared, but no nutrition app is linked yet.')}</p></div>}
       {tab === 'overview' && shared.has('photos') && <TrainerPhotos photos={d.photos} memberId={preview ? null : d.member?.id} />}
