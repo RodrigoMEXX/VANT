@@ -773,3 +773,9 @@
   color: var(--label-2);
 }
 [data-theme="dark"] .tr-performance small.tr-performance-comparison { color: var(--acc-ink); }
+
+
+.tr-program-list .tr-program-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
+.tr-program-list .tr-program-open { display: grid; text-align: start; justify-items: start; min-width: 0; overflow-wrap: anywhere; }
+.tr-program-list .tr-program-remove { color: var(--danger, var(--red)); }
+.tr-completed-prescription > summary { cursor: pointer; padding-block: .55rem; overflow-wrap: anywhere; }

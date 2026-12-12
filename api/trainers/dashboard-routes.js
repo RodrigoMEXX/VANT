@@ -180,7 +180,8 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
             .map(({ id, n, name, bp, eq }) => ({ id, n, name, bp, eq })), unit: savedPlan ? savedPlan.unit : unit },
           result });
       }
-      json(res, 200, { ...plan, editable, active: !!liveWorkout(member.id) });
+      const plans = editable ? 'apply' : assignedPlanAccess(user, member.id, 'suggest') ? 'suggest' : 'view';
+      json(res, 200, { ...plan, member: person(member.id), levels: { plans }, editable, active: !!liveWorkout(member.id) });
     }),
     'POST /api/trainer/assigned-plan': guard('trainer.ops', async (req, res, user) => {
       const body = await readBody(req);
@@ -523,7 +524,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       if (body.startMode != null && !['calendar', 'exact'].includes(body.startMode)) return json(res, 400, { error: 'invalid start mode', code: 'start-mode' });
       const own = state.read(user.id) || {};
       const source = own.trainerPrograms && own.trainerPrograms[String(body.programId || '')];
-      if (!source?.published) return json(res, 404, { error: 'no published program of yours', code: 'no-program' });
+      if (!source?.published || source.status === 'archived') return json(res, 404, { error: 'no published program of yours', code: 'no-program' });
       if (Number(body.version) !== Number(source.published.version)) return json(res, 409, { error: 'that published version is no longer current', code: 'stale-version' });
       let program, bundle;
       try {
@@ -580,7 +581,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       const own = state.read(user.id) || {};
       const source = own.trainerPrograms && own.trainerPrograms[String(body.programId || '')];
       const fromVersion = Math.round(Number(body.fromVersion) || 0), toVersion = Math.round(Number(body.toVersion) || 0);
-      if (!source?.published || Number(source.published.version) !== toVersion) return json(res, 409, { error: 'that published version is no longer current', code: 'stale-version' });
+      if (!source?.published || source.status === 'archived' || Number(source.published.version) !== toVersion) return json(res, 409, { error: 'that published version is no longer current', code: 'stale-version' });
       const previousSnapshot = source.versions?.[fromVersion];
       if (!previousSnapshot || toVersion <= fromVersion) return json(res, 409, { error: 'the source version is not available', code: 'stale-version' });
       let previous, next;

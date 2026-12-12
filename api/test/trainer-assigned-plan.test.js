@@ -158,3 +158,31 @@ test('adds and removes assigned sessions without deleting completed work', () =>
   save(S, [{ id: added.id, date: '2026-12-14', remove: true }]);
   assert.deepEqual(assignedDay(S, '2026-12-14').ids, ['next']);
 });
+
+test('keeps grouped variable doses available for the spreadsheet after saving', () => {
+  const S = makePlan();
+  save(S, [{ id: 'sunday', date: '2026-12-13', exercises: [{
+    id: 'lift', exerciseId: '0027', name: 'Lift', kind: 'strength',
+    variableBlocks: [{ sets: 2, reps: 8, load: 20, blockRestSec: 120 }, { sets: 2, reps: 5, load: 25 }],
+  }] }]);
+  const exercise = readAssignedPlan(S, coach.id, now).plan.routines.find(row => row.id === 'sunday').ex[0];
+  assert.equal(exercise.editorDose.variableBlocks[0].blockRestSec, 120);
+  assert.deepEqual(exercise.prescribedSets.map(set => set.r), [8, 8, 5, 5]);
+});
+
+test('changes the relative order of editable sessions on the same day', () => {
+  const S = makePlan();
+  save(S, [move]);
+  save(S, [{ id: 'thursday', date: '2026-12-10', position: 'first' }]);
+  assert.deepEqual(assignedDay(S, '2026-12-10').ids, ['thursday', 'sunday']);
+});
+
+
+test('converts spreadsheet kilograms to the athlete’s native pounds on publish', () => {
+  const S = makePlan();
+  S.unit = 'lb';
+  save(S, [{ id: 'sunday', date: '2026-12-13', exercises: [{
+    id: 'lift', exerciseId: '0027', name: 'Lift', kind: 'strength', load: 20, sets: 2, reps: 5,
+  }] }]);
+  assert.equal(S.routines.find(row => row.id === 'sunday').ex[0].weight, 44.0925);
+});

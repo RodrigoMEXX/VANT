@@ -25,19 +25,10 @@ import Icon from '../components/Icon.jsx'
 import TrainerMember, { Avatar, FlagPill } from '../components/TrainerMember.jsx'
 import { InviteSheet, GymCodeSheet, AssignSheet, CommentSheet, WeighSheet, WorkoutEditSheet, WorkoutAddSheet, MeasureSheet } from '../components/TrainerSheets.jsx'
 import CoachScheduleRequests from '../trainer/CoachScheduleRequests.jsx'
-import AthleteProgramSheet from '../trainer/programs/AthleteProgramSheet.jsx'
-
-function openAthleteProgram(openSheet, nav, athlete, done) {
-  openSheet(close => <AthleteProgramSheet athlete={athlete} close={close} openDraft={id =>
-    nav(`/trainer/programs/${id}?athlete=${encodeURIComponent(athlete.member.id)}`)} openConstructor={(date, session, restart) => {
-      const query = new URLSearchParams()
-      if (date) query.set('date', date)
-      if (session) query.set('session', session)
-      if (restart) query.set('restart', '1')
-      nav(`/trainer/programs/assigned/${encodeURIComponent(athlete.member.id)}?${query}`, {
-        state: { athleteName: athlete.member.name },
-      })
-    }} done={done} />)
+function openAthleteProgram(navigate, athlete) {
+  navigate(`/trainer/programs/assigned/${encodeURIComponent(athlete.member.id)}`, {
+    state: { athlete },
+  })
 }
 
 const SORTS = () => [{ value: 'attention', label: t('Needs you first') }, { value: 'last', label: t('Last workout') }, { value: 'streak', label: t('Streak') }, { value: 'name', label: t('Name') }]
@@ -166,8 +157,8 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
       {shown.map(m => <div className="tr-athlete-row" key={m.grantId}>
         <MemberRow m={m} today={today} selecting={selecting} picked={selected.includes(m.member.id)} showGym={mixed}
           onPick={pick} onOpen={open} current={currentId === m.member.id} />
-        {!selecting && !m.paused && <Button size="xs" onClick={() => openAthleteProgram(openSheet, nav, m, reload)}>
-          Programa
+        {!selecting && !m.paused && m.levels?.plans !== 'off' && <Button size="xs" onClick={() => openAthleteProgram(nav, m)}>
+          {t('Open program')}
         </Button>}
       </div>)}
     </div>
@@ -356,7 +347,7 @@ function Detail({ id, onBack, reloadList, initialTab, planDate, sessionChanged, 
     onHistoryRange={d.history ? onHistoryRange : undefined}
     renderPerformance={levels.workouts && levels.workouts !== 'off' && levels.metrics && levels.metrics !== 'off'
       ? () => <TrainerPerformance athleteId={id} onInspect={onHistoryRange} /> : undefined} planDate={planDate} sessionChanged={sessionChanged} suggestionId={suggestionId}
-    onProgram={mine ? () => openAthleteProgram(openSheet, nav, asMember, load) : null}
+    onProgram={mine && levels.plans !== 'off' ? () => openAthleteProgram(nav, asMember) : null}
     onMore={older}
     onComment={levels.workouts !== 'off' && mine ? w => openSheet(close => <CommentSheet member={member} workout={w} close={close} done={load} />) : null}
     onAssign={writable('plans') && mine ? () => openSheet(close => <AssignSheet members={[asMember]} close={close} done={load} />) : null}

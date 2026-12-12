@@ -2,7 +2,7 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEF, useStore } from '../../store/useStore.js'
 import ProgramList from './ProgramList.jsx'
 import { createBlankTrainerWeek, createTrainerProgram } from './model.js'
@@ -62,4 +62,22 @@ describe('ProgramList', () => {
       expect.objectContaining({ weekday: 1, slot: 'AM', name: 'Día 1 AM', exercises: [] }),
     ])
   })
+})
+
+it('removes a program from the directory and restores it with its assignments intact', () => {
+  const confirm = window.confirm
+  window.confirm = vi.fn(() => true)
+  const host = document.createElement('div'); document.body.appendChild(host)
+  const root = createRoot(host); mounted.push(root)
+  const assignments = { a: { programId: 'recent' } }
+  useStore.setState(state => ({ S: { ...state.S, trainerProgramAssignments: assignments } }))
+  try {
+    act(() => root.render(<MemoryRouter><ProgramList /></MemoryRouter>))
+    act(() => host.querySelector('[aria-label="Eliminar Reciente"]').click())
+    expect(host.querySelector('[aria-label="Eliminar Reciente"]')).toBeNull()
+    expect(useStore.getState().S.trainerPrograms.recent.status).toBe('archived')
+    expect(useStore.getState().S.trainerProgramAssignments).toEqual(assignments)
+    act(() => [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Recuperar').click())
+    expect(host.querySelector('[aria-label="Eliminar Reciente"]')).not.toBeNull()
+  } finally { window.confirm = confirm }
 })

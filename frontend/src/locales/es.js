@@ -1,5 +1,6 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Open program": "Abrir programa",
   "Programme editor": "Constructor de programa",
   "Exercise fields": "Por ejercicio",
   "Exercise layout": "Vista de ejercicios",

@@ -6,7 +6,7 @@ import { cleanupTrainerPrograms, trainerError } from '../../lib/trainer-api.js'
 import { sameTrainerProgramConflictRevision, sameTrainerProgramContent } from '../../lib/trainer-program-lineage.js'
 import { useStore } from '../../store/useStore.js'
 import { createBlankTrainerWeek, createTrainerProgram } from './model.js'
-import { createTrainerDraft } from './store.js'
+import { createTrainerDraft, saveTrainerProgram } from './store.js'
 
 function isRecoverableCopy(program, programs, assigned) {
   if (program._conflictOf && !assigned.has(program.id) && program.id.includes('-conflict-')) return true
@@ -34,15 +34,16 @@ export default function ProgramList() {
   const user = useStore(state => state.user)
   const [cleaning, setCleaning] = useState(false)
   const [notice, setNotice] = useState('')
-  const { programs, recovery } = useMemo(() => {
+  const { programs, recovery, archived } = useMemo(() => {
     const assigned = new Set(Object.values(assignmentMap || {}).map(ref => ref?.programId))
-    const programs = [], recovery = []
+    const programs = [], recovery = [], archived = []
     const sorted = Object.values(programMap || {}).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
     for (const program of sorted) {
-      if (isRecoverableCopy(program, programMap, assigned)) recovery.push(program)
+      if (program.status === 'archived') archived.push(program)
+      else if (isRecoverableCopy(program, programMap, assigned)) recovery.push(program)
       else programs.push(program)
     }
-    return { programs, recovery }
+    return { programs, recovery, archived }
   }, [programMap, assignmentMap])
   const create = () => {
     const program = createTrainerDraft()
@@ -66,7 +67,24 @@ export default function ProgramList() {
     } catch (error) { setNotice(trainerError(error)) }
     finally { setCleaning(false) }
   }
-  const card = program => <button type="button" className="trainer-home-card tr-program-card" key={program.id} onClick={() => navigate(`/trainer/programs/${program.id}`)}><strong>{program.name || 'Sin nombre'}</strong><span>{program.weeks.length} semanas · Versión {program.version}</span></button>
+  const remove = program => {
+    const name = program.name || 'Sin nombre'
+    if (!window.confirm(`¿Eliminar “${name}” de la lista? Las asignaciones existentes se conservan. Puedes recuperarlo en Programas eliminados.`)) return
+    saveTrainerProgram({ ...program, status: 'archived', updatedAt: Math.max(Date.now(), (program.updatedAt || 0) + 1) })
+    setNotice('Programa eliminado de la lista.')
+  }
+  const restore = program => {
+    saveTrainerProgram({ ...program, status: program.published ? 'published' : 'draft',
+      updatedAt: Math.max(Date.now(), (program.updatedAt || 0) + 1) })
+    setNotice('Programa recuperado.')
+  }
+  const card = program => <div className="trainer-home-card tr-program-card" key={program.id}>
+    <button type="button" className="tr-program-open" onClick={() => navigate(`/trainer/programs/${program.id}`)}>
+      <strong>{program.name || 'Sin nombre'}</strong><span>{program.weeks.length} semanas · Versión {program.version}</span>
+    </button>
+    <button type="button" className="tr-program-remove" aria-label={`Eliminar ${program.name || 'programa sin nombre'}`}
+      onClick={() => remove(program)}>Eliminar</button>
+  </div>
   return (
     <main className="trainer-home tr-program-list">
       <TrainerPageHeader className="tr-program-heading" title={t('Programs')}
@@ -81,6 +99,11 @@ export default function ProgramList() {
         <summary>Copias de conflicto recuperables ({recovery.length})</summary>
         <p className="muted">Copias generadas durante la sincronización. Puedes revisarlas antes de archivar.</p>
         <div className="trainer-home-grid">{recovery.map(card)}</div>
+      </details>}
+      {archived.length > 0 && <details className="tr-conflict-recovery">
+        <summary>Programas eliminados ({archived.length})</summary>
+        <ul>{archived.map(program => <li key={program.id}>{program.name || 'Sin nombre'}{' '}
+          <button type="button" onClick={() => restore(program)}>Recuperar</button></li>)}</ul>
       </details>}
       {!programs.length && <p className="muted">Todavía no has creado programas.</p>}
     </main>

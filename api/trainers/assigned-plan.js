@@ -1,8 +1,8 @@
-import { trackedOccurrenceAt } from './occurrence-log.js';
+import { occurrenceRevision, trackedOccurrenceAt } from './occurrence-log.js';
 import { moveOccurrence } from './occurrence-schedule.js';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { applyOps, memberISODate, OpError } from './ops.js';
+import { applyOps, memberISODate, OpError, programRoutineForMember } from './ops.js';
 import { assignedDay, validDate } from './supervised.js';
 import { cleanProgramExercise } from './program-schema.js';
 import { compileTrainerRowExercise } from './program-compile.js';
@@ -21,8 +21,9 @@ export function readAssignedPlan(S, trainerId, now) {
   const routines = (S.routines || []).filter(routine => ids.has(routine.id) &&
     routine.origin?.kind === 'trainer-program' && routine.origin.trainerId === trainerId &&
     routine.origin.programId === program.src.programId);
+  const completedPrescriptions = {};
+  const workoutById = new Map((S.workouts || []).map(workout => [workout.id, workout]));
   const customIds = new Set(routines.flatMap(r => r.ex.flatMap(ex => [ex.id, ...(ex.approvedAlternatives || [])])));
-  const customEx = (S.customEx || []).filter(ex => customIds.has(ex.id)).map(({ id, n, name, bp, eq }) => ({ id, n, name, bp, eq }));
   const workouts = (S.workouts || []).flatMap(w => {
     const routineIds = idsOf(w).filter(id => ids.has(id));
     return routineIds.length ? [{ d: w.scheduledDate || w.d, routineIds, assignedPlanCarry: w.assignedPlanCarry }] : [];
@@ -30,12 +31,25 @@ export function readAssignedPlan(S, trainerId, now) {
   const sessions = Object.values(S.trainingOccurrences?.items || {}).filter(item => !item.retired &&
     item.trainerId === trainerId && item.programId === program.src.programId &&
     (!programme.occurrenceRun || programme.occurrenceRun === item.run))
-    .map(({ id, run, trainerId, programId, date, workoutId, routineId }) => ({ id, run, trainerId, programId, date, workoutId, routineId }));
+    .map(({ id, run, trainerId, programId, date, workoutId, routineId }) => {
+      const workout = workoutById.get(workoutId);
+      const accepted = occurrenceRevision(S, workout?.occurrence, workout?.start, now);
+      if (accepted?.item.id === id) {
+        const snapshot = accepted.snapshot;
+        completedPrescriptions[JSON.stringify([date, routineId])] = { routine: snapshot.routine, unit: snapshot.unit };
+        for (const ex of snapshot.routine.ex) {
+          customIds.add(ex.id);
+          for (const alternative of ex.approvedAlternatives || []) customIds.add(alternative);
+        }
+      }
+      return { id, run, trainerId, programId, date, workoutId, routineId };
+    });
+  const customEx = (S.customEx || []).filter(ex => customIds.has(ex.id)).map(({ id, n, name, bp, eq }) => ({ id, n, name, bp, eq }));
   const plan = { programme, programmes: { [program.id]: program }, routines, customEx,
     supervisedSchedule: S.supervisedSchedule, unit: S.unit, weekStart: S.weekStart,
     ...(sessions.length ? { trainingOccurrences: { items: Object.fromEntries(sessions.map(item => [item.id, item])) } } : {}) };
   const token = createHash('sha256').update(JSON.stringify(plan)).digest('base64url');
-  return { plan: { ...plan, workouts }, token, today: memberISODate(S, now) };
+  return { plan: { ...plan, workouts, completedPrescriptions }, token, today: memberISODate(S, now) };
 }
 
 function editedExerciseRows(routine, rows) {
@@ -153,7 +167,7 @@ export function editAssignedPlan(S, trainer, { token, changes } = {}, stamp, liv
     const name = change.name === undefined ? routine.name : cleanName(change.name);
     if (!name || (change.name !== undefined && name.length > 80)) fail(400, 'bad-name', 'Enter a session name of up to 80 characters.');
     const built = change.exercises === undefined ? null : editedExerciseRows(routine, change.exercises);
-    const ex = built ? built.map(item => item.ex) : routine.ex;
+    const ex = built ? programRoutineForMember({ ex: built.map(item => item.ex) }, S.unit).ex : routine.ex;
     for (const item of built || []) if (item.custom) customExercises.set(item.custom.id, item.custom);
     let origin = routine.origin;
     if (change.allowReadinessAdaptation != null) {
@@ -162,13 +176,14 @@ export function editAssignedPlan(S, trainer, { token, changes } = {}, stamp, liv
       else delete origin.allowReadinessAdaptation;
     }
     if (change.restart === true && target < current.today) fail(409, 'target-past', 'Choose today or a future date.');
+    const reorder = date === target && change.position != null;
     if (restart === true || add === true) scheduleFor(target);
     else if (date !== target) {
       if (target < current.today) fail(409, 'target-past', 'Choose today or a future date.');
       scheduleFor(target);
       dates.set(date, dates.get(date).filter(rid => rid !== id));
     }
-    edits.push({ id, date, target, position, name, ex, routine, origin, create: restart === true || add === true });
+    edits.push({ id, date, target, position, reorder, name, ex, routine, origin, create: restart === true || add === true });
   }
 
   for (const edit of edits.filter(edit => edit.create)) {
@@ -176,7 +191,8 @@ export function editAssignedPlan(S, trainer, { token, changes } = {}, stamp, liv
     const ids = dates.get(edit.target);
     if (edit.position === 'first') ids.unshift(created.summary.id); else ids.push(created.summary.id);
   }
-  for (const { id, date, target, position, create } of edits) if (!create && target !== date) {
+  for (const { id, date, target, position, reorder, create } of edits) if (!create && (target !== date || reorder)) {
+    if (reorder) dates.set(target, dates.get(target).filter(rid => rid !== id));
     const ids = dates.get(target);
     if (ids.includes(id)) fail(409, 'stale-plan', 'This session is already on the destination date.');
     if (position === 'first') ids.unshift(id);

@@ -12,7 +12,7 @@ vi.mock('../../lib/trainer-api.js', async importOriginal => ({
 }))
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-it('shows completed sessions as locked without an expandable preview or editor', async () => {
+it('shows completed sessions as locked and opens the prescribed session without editing', async () => {
   const src = { kind: 'trainer-program', trainerId: 'coach', programId: 'plan', version: 1 }
   const plan = {
     programme: { id: 'plan', startedOn: '2026-12-07', startsOn: '2026-12-07', startMode: 'calendar' },
@@ -25,12 +25,17 @@ it('shows completed sessions as locked without an expandable preview or editor',
   const root = createRoot(host)
   try {
     await act(async () => root.render(<AssignedPlanEditor athlete={{ member: { id: 'a1', name: 'Atleta' } }} />))
-    const locked = host.querySelector('.tr-assigned-locked')
+    const locked = host.querySelector('.tr-completed-prescription')
     expect(locked?.textContent).toContain('Fuerza')
     expect(locked?.textContent).toContain('Bloqueada')
-    expect(locked?.querySelector('details')).toBeNull()
-    expect(locked?.querySelector('.tr-dose-table')).toBeNull()
-    await act(async () => locked.querySelector('button').click())
+    await act(async () => {
+      locked.open = true
+      locked.dispatchEvent(new Event('toggle'))
+    })
+    expect(locked.querySelector('h4')).not.toBeNull()
+    expect(host.querySelector('.tr-dose-table')).toBeNull()
+    expect(editAssignedPlan).not.toHaveBeenCalled()
+    await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Reiniciar sesión').click())
     expect(host.textContent).toContain('el entrenamiento completado se conserva en el historial')
     expect(host.querySelector('.tr-dose-table')).not.toBeNull()
     editAssignedPlan.mockResolvedValue({ plan })

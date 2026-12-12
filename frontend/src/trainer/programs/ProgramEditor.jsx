@@ -38,7 +38,7 @@ export default function ProgramEditor({ programId, athleteId }) {
     if (!selectedWeek?.sessions?.some(session => session.id === expandedSessionId)) setExpandedSessionId(selectedWeek?.sessions?.[0]?.id || '')
   }, [selectedWeek, expandedSessionId])
 
-  if (!program) return <main className="tr-program-editor"><p>Programa no encontrado.</p></main>
+  if (!program || program.status === 'archived') return <main className="tr-program-editor"><p>Programa no encontrado.</p></main>
 
   const persist = mutator => {
     const next = clone(program)

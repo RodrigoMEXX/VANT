@@ -36,7 +36,11 @@ export function compileTrainerRowExercise(row, { programId, weekId, sessionId, p
       ? row.exerciseId
       : `tc_${hash(`${programId}:${weekId}:${sessionId}:${row.id}`)}`
     : row.exerciseId;
-  const ex = { id };
+  const editorDose = Object.fromEntries([
+    'variableBlocks', 'variableSets', 'circuitRounds', 'circuitRestSec',
+    'restDisplayUnit', 'intensityPct', 'velocityLossPct',
+  ].filter(key => row[key] != null).map(key => [key, row[key]]));
+  const ex = { id, ...(Object.keys(editorDose).length && { editorDose }) };
   for (const key of ['sets', 'reps', 'rpe', 'rir', 'restSec', 'tempo', 'note', 'mode', 'distance', 'duration', 'pace', 'speed', 'watts', 'height']) {
     if (row[key] != null && row[key] !== '') ex[key] = row[key];
   }

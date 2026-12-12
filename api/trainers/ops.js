@@ -19,7 +19,7 @@ import crypto from 'node:crypto';
 import { stampEntry } from '../sync-stamps.js';
 
 // The trainer grid enters kg. Routine and set values in a member profile use that profile's unit.
-function programRoutineForMember(routine, unit) {
+export function programRoutineForMember(routine, unit) {
   const installed = clone(routine);
   if (unit !== 'lb') return installed;
   const toPounds = kg => Math.round(kg * 2.2046226218 * 10000) / 10000;

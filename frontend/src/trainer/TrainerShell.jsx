@@ -11,6 +11,8 @@ import { useStore } from '../store/useStore.js'
 import TrainerPageHeader from './TrainerPageHeader.jsx'
 import TrainerHome, { TrainerSection } from './TrainerHome.jsx'
 import ProgramList from './programs/ProgramList.jsx'
+import { useUI } from '../store/useUI.js'
+import AthleteProgramSheet from './programs/AthleteProgramSheet.jsx'
 import AssignedPlanEditor from './programs/AssignedPlanEditor.jsx'
 import ProgramEditor from './programs/ProgramEditor.jsx'
 import TrainerCalendar from './calendar/TrainerCalendar.jsx'
@@ -150,7 +152,12 @@ function AssignedProgramRoute() {
   const location = useLocation()
   const navigate = useNavigate()
   const query = new URLSearchParams(location.search)
-  return <AssignedPlanEditor key={location.key} athlete={{ member: { id, name: location.state?.athleteName } }}
+  const athlete = location.state?.athlete || { member: { id, name: location.state?.athleteName } }
+  const openAssignment = details => useUI.getState().openSheet(close =>
+    <AthleteProgramSheet athlete={details} close={close} openDraft={programId =>
+      navigate(`/trainer/programs/${programId}?athlete=${encodeURIComponent(id)}`)}
+      done={() => navigate(location.pathname + location.search, { replace: true, state: location.state })} />)
+  return <AssignedPlanEditor key={location.key} athlete={athlete} onAssign={openAssignment}
     initialDate={query.get('date')} initialSession={query.get('session')} restartOnOpen={query.get('restart') === '1'}
     back={() => navigate(agendaReturn(query) || `/trainer/athletes/${encodeURIComponent(id)}`)} />
 }
