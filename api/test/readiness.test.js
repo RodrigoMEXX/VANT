@@ -261,3 +261,32 @@ test('authenticated routes serialize competing claims, isolate accounts and reje
   assert.equal((await call('PUT', '/feedback', { date, revision: 1, feedback: 'better' })).status, 409);
   assert.equal((await call('GET')).body.current.local_date, shiftDate(date, 1));
 });
+
+test('Apple Health uses daily SDNN summaries as a provisional reference for a timed reading from the same import device', async () => {
+  const { appleHealthCandidates } = await import('../readiness/apple-health.js');
+  const { morningPhysiology } = await import('../readiness/physiology.js');
+  const date = '2026-12-13', zone = 'UTC', athleteId = 'athlete';
+  const at = (day, hour) => Date.parse(day + 'T' + hour + ':00:00Z');
+  const hr = { type: 'hrv_sdnn', unit: 'ms', value: 60, device: 'phone', sourceName: 'Apple Health' };
+  const days = Array.from({ length: 8 }, (_, i) => '2026-12-0' + (i + 1));
+  const summaries = days.map((d, i) => ({
+    ...hr, id: 'daily-' + i, aggregation: 'day', d, start: at(d, '00'), end: at(d, '00') + 86400000,
+  }));
+  const rows = [...summaries, {
+    ...hr, id: 'watch-1', sourceName: 'Watch', start: at(date, '03'), end: at(date, '03') + 60_000,
+  }, {
+    id: 'sleep', type: 'sleep_analysis', stage: 'asleep_core', d: date,
+    start: at('2026-12-12', '23'), end: at(date, '07'),
+  }];
+  const now = at(date, '15');
+  const assess = inputs => morningPhysiology(appleHealthCandidates(inputs.map(row => ({ ...row, ingestedAt: now })), { athleteId, zone, now }),
+    { athleteId, date, zone, now, firstSession: () => Infinity });
+  const result = assess(rows);
+  assert.equal(result.selected.hrv.score, 85);
+  assert.equal(result.selected.hrv.mature, false);
+  assert.equal(result.provenance.hrv.protocol, 'apple-health-daily-context');
+  assert.equal(result.provenance.hrv.baseline.n, 8);
+  assert.equal(result.selected.sleep.score, 100);
+  assert.equal(assess(rows.map(r => r.aggregation ? { ...r, device: 'other' } : r)).selected.hrv, undefined);
+  assert.equal(assess(rows.map(r => r.aggregation ? { ...r, end: r.start + 12 * 3600000 } : r)).selected.hrv, undefined);
+});

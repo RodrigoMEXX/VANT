@@ -14,12 +14,23 @@ export function morningPhysiology(candidates, { athleteId, date, zone, now, firs
   const missing = {};
   const seriesFor = new Map();
   const seen = new Set();
+  const dailyReferences = new Map();
+  const contextualSamples = new Map();
   let sleep = null;
   for (const row of candidates) {
     if (!row || row.athleteId !== athleteId || row.valid !== true || !row.id || !row.provider) continue;
     if (Number.isFinite(row.ingestedAt) && row.ingestedAt > now) continue;
     const time = row.endAt ?? row.measuredAt;
     if (!Number.isFinite(time) || time <= 0 || time > now || time > 8.64e15) continue;
+    if (row.protocol === 'apple-health-daily-reference') {
+      const day = row.referenceDay;
+      if (day < oldest || day >= date || !row.referenceDevice || !Number.isFinite(row.value) || row.value <= 0) continue;
+      if (!dailyReferences.has(row.referenceDevice)) dailyReferences.set(row.referenceDevice, new Map());
+      const days = dailyReferences.get(row.referenceDevice);
+      const previous = days.get(day);
+      if (!previous || time > previous.endAt || time === previous.endAt && String(row.id) < String(previous.id)) days.set(day, row);
+      continue;
+    }
     const clock = clockAt(time, zone);
     if (clock.date < oldest || clock.date > date || clock.time >= '12:00:00') continue;
     if (time >= firstSession(clock.date)) continue;
@@ -40,6 +51,10 @@ export function morningPhysiology(candidates, { athleteId, date, zone, now, firs
     const identity = JSON.stringify([key, row.id]);
     if (seen.has(identity)) continue;
     seen.add(identity);
+    if (row.metric === 'hrv' && row.provider === 'Apple Health' && clock.date === date && row.referenceDevice) {
+      if (!contextualSamples.has(key)) contextualSamples.set(key, []);
+      contextualSamples.get(key).push(row);
+    }
     if (!seriesFor.has(key)) seriesFor.set(key, { key, metric: row.metric, rows: new Map(), provider: row.provider, method: row.method, protocol: row.protocol });
     const series = seriesFor.get(key);
     if (!series.rows.has(clock.date)) series.rows.set(clock.date, []);
@@ -75,6 +90,28 @@ export function morningPhysiology(candidates, { athleteId, date, zone, now, firs
       ids: current.ids,
     };
   }
+  if (!selected.hrv && sleep) {
+    // Full-day summaries are a contextual reference, never a nocturnal baseline.
+    // Keep today on one watch and use references imported by the same device.
+    const groups = [...contextualSamples].sort(([keyA, a], [keyB, b]) =>
+      Number(b[0].mainSleep) - Number(a[0].mainSleep) || keyA.localeCompare(keyB));
+    for (const [key, samples] of groups) {
+      const history = [...(dailyReferences.get(samples[0].referenceDevice) || [])].sort(([a], [b]) => a.localeCompare(b));
+      if (history.length < 7) continue;
+      const { center, mad, scale, n, score } = normalizePhysiology('hrv', median(samples.map(row => row.value)),
+        history.map(([, row]) => row.value));
+      selected.hrv = { score, mature: false, flags: [] };
+      provenance.hrv = {
+        provider: samples[0].provider, method: 'sdnn', protocol: 'apple-health-daily-context',
+        series: key, source: 'estimated',
+        baseline: { center, mad, scale, n, mature: false, dates: history.map(([day]) => day), ids: history.map(([, row]) => row.id) },
+        ids: [...new Set(samples.map(row => row.id))].sort(),
+      };
+      delete missing.hrv;
+      break;
+    }
+  }
+
   if (sleep && sleep.time < noon) {
     selected.sleep = { score: sleep.value, directHigh: sleep.source === 'direct' && sleep.coverage === 'high' };
     provenance.sleep = { provider: sleep.provider, source: sleep.source, coverage: sleep.coverage, ids: [sleep.id] };

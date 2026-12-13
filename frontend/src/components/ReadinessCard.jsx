@@ -233,6 +233,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
       {snapshot?.sources && Object.entries(snapshot.sources).map(([metric, source]) => <p className="small" key={metric}>
         {t({ hrv: 'HRV', rhr: 'Resting heart rate', sleep: 'Sleep' }[metric])}: {source.provider}{source.method && ' · ' + source.method}
         {metric === 'sleep' && source.source === 'estimated' && ' · ' + t('Estimate from sleep duration')}
+        {metric === 'hrv' && source.protocol === 'apple-health-daily-context' && ' · ' + t('Provisional daily reference')}
       </p>)}
       {snapshot?.missing.filter(metric => metric !== 'predictive').length > 0 && <p className="small dim">{t('Unavailable for this estimate: {0}',
         snapshot.missing.filter(metric => metric !== 'predictive').map(metric => t({ hrv: 'HRV', rhr: 'Resting heart rate', sleep: 'Sleep' }[metric])).join(', '))}</p>}

@@ -1,4 +1,4 @@
-import { atHour, clockAt } from './calendar.js';
+import { atHour, clockAt, shiftDate, validDate } from './calendar.js';
 import { sleepEpisodes } from '../sources/healthsync-model.js';
 
 const HOUR = 3_600_000;
@@ -27,10 +27,22 @@ export function appleHealthCandidates(rows, { athleteId, zone, now }) {
   }
 
   for (const row of available) {
-    if (!row.device || !(row.sourceBundle || row.sourceName) || row.aggregation === 'day') continue;
+    if (!row.device || !(row.sourceBundle || row.sourceName)) continue;
     const hrv = row.type === 'hrv_sdnn' && row.unit === 'ms';
     const rhr = row.type === 'resting_heart_rate' && row.unit === 'count/min';
     if (!hrv && !rhr) continue;
+    if (row.aggregation === 'day') {
+      if (hrv && validDate(row.d) && row.start === atHour(row.d, 0, zone) &&
+        row.end >= atHour(shiftDate(row.d, 1), 0, zone) - 1000 &&
+        row.end <= atHour(shiftDate(row.d, 1), 0, zone)) {
+        candidates.push({
+          athleteId, provider, valid: true, id: row.id, ingestedAt: row.ingestedAt,
+          metric: 'hrv', method: 'sdnn', unit: 'ms', protocol: 'apple-health-daily-reference',
+          referenceDay: row.d, referenceDevice: row.device, endAt: row.end, value: row.value,
+        });
+      }
+      continue;
+    }
     const day = clockAt(row.end, zone).date;
     const overnight = [mainSleep.get(day), mainSleep.get(clockAt(row.end + 12 * HOUR, zone).date)]
       .find(episode => episode && row.start >= episode.sleepStart && row.end <= episode.sleepEnd);
@@ -40,7 +52,7 @@ export function appleHealthCandidates(rows, { athleteId, zone, now }) {
     candidates.push({
       athleteId, provider, valid: true, id: row.id, ingestedAt: row.ingestedAt,
       metric: hrv ? 'hrv' : 'rhr', method: hrv ? 'sdnn' : 'resting-heart-rate', unit: hrv ? 'ms' : 'bpm',
-      series: JSON.stringify([row.device, row.sourceBundle || row.sourceName]),
+      referenceDevice: row.device, series: JSON.stringify([row.device, row.sourceBundle || row.sourceName]),
       protocol: overnight ? 'overnight' : 'apple-health-morning', mainSleep: !!overnight,
       endAt: overnight?.sleepEnd ?? row.end, value: row.value,
     });
