@@ -42,7 +42,7 @@ const isISO = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Nu
 const isMap = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const UNDO_DAYS = 30;
 
-export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null, liveWorkout = () => false, supervised = () => false, historySecret }) {
+export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null, liveWorkout = () => false, supervised = () => false, historySecret, readiness = null }) {
   const { guard, nameOf, person, gymCard, pausedWhy, consentBody, text, idOf } = helpers;
   const nowMs = () => Date.now();
   const workoutHistory = createWorkoutHistory(historySecret);
@@ -68,6 +68,14 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
     }
     return { levels, via, any: Object.values(levels).some(l => l !== 'off') };
   }
+  function addReadiness(proj, uid, today) {
+    if (!proj.metrics || !readiness) return;
+    try {
+      const rows = readiness(uid, today);
+      if (rows.length) proj.metrics.readiness = rows;
+    } catch { /* A Readiness storage error leaves the other metrics usable. */ }
+  }
+
   const pendingFrom = (memberId, trainerId) => log.inbox(memberId).filter(i => i.kind === 'suggest' && i.status === 'open' && i.from?.id === trainerId).length;
   const lookedAt = (memberId, actor, cats) => { for (const c of cats) { try { log.noteAccess(memberId, actor, c); } catch (e) { console.error('share log', e.message); } } };
   const prNames = (S, sum) => {
@@ -302,6 +310,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       const before = isISO(q.get('before')) ? q.get('before') : null;
       const proj = project(S, acc.levels, { today, before, limit: Number(q.get('limit')) || 20, nutrition: nut,
         workoutPage: historyPage?.workouts });
+      addReadiness(proj, member.id, today);
       if (historyPage) {
         proj.history = historyPage.history;
         if (historyPage.workouts) proj.workouts = historyPage.workouts;
@@ -830,8 +839,10 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       for (const c of CATEGORY_IDS) if (levels[c] !== 'off') levels[c] = 'view';
       const today = todayOf(req);
       const nut = levels.nutrition !== 'off' ? { status: nutrition ? nutrition.status(user.id) : 'not-linked' } : null;
+      const projection = project(state.read(user.id), levels, { today, nutrition: nut });
+      addReadiness(projection, user.id, today);
       json(res, 200, { member: person(user.id), today, levels: cleanScopes(g.scopes, g.kind === 'lead' ? 'view' : 'apply'),
-        ...project(state.read(user.id), levels, { today, nutrition: nut }), comments: [], suggestions: [], changes: [] });
+        ...projection, comments: [], suggestions: [], changes: [] });
     }),
   };
 }

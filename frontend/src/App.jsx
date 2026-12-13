@@ -426,7 +426,7 @@ function Shell() {
 
   const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
     <Routes location={l}>
-      <Route path="/home" element={trainerHome !== '/home' ? <Navigate to={trainerHome} replace /> : <Home />} />
+      <Route path="/home" element={trainerHome !== '/home' ? <Navigate to={trainerHome} replace /> : <Home readinessBlocked={!setupDone || l !== loc || !!tour || !!l.search || !!l.hash} />} />
       {/* A module switched off (Settings → Modules, lib/modules.js) takes its screens with it: the
           route falls through to the catch-all redirect below. The data stays where it is. */}
       {!supervised && isOn(S, 'checkin') && <Route path="/checkin" element={<CheckIn />} />}

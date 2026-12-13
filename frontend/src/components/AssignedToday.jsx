@@ -1,3 +1,4 @@
+import ReadinessCard from './ReadinessCard.jsx'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
@@ -71,7 +72,9 @@ function SleepHistory({ daily, today, canImport }) {
   </figure>
 }
 
-function Recovery({ state, today }) {
+function Recovery({ state, today, readinessBlocked }) {
+  const user = useStore(s => s.user)
+  const server = useStore(s => s.sync?.server)
   const enabled = useHealthSyncEnabled()
   const pending = usePendingHealthGuide()
   const health = useHealthSync(enabled, 7, 1, today)
@@ -97,7 +100,10 @@ function Recovery({ state, today }) {
     ['hrv', 'heart', 'HRV (SDNN)', hrv ? fmtNum(hrv.hrv) + ' ms' : '—', hrv ? fmtDate(hrv.d) : missing],
   ]
   return <>
-    <VantStatus metrics={metrics} />
+    {user && (!user.managedAccess || user.managedAccess.role === 'athlete')
+      ? <ReadinessCard blocked={readinessBlocked} key={(server || '') + '|' + user.id}
+          renderStatus={readiness => <VantStatus metrics={{ ...metrics, readiness }} />} />
+      : <VantStatus metrics={metrics} />}
     {logged.length > 0 && <p className="vs-demand-context small muted">{t('Time logged in VANT · 7 days')}</p>}
     <section className="card assigned-today-recovery">
     <div className="assigned-readiness-summary">
@@ -114,7 +120,7 @@ function Recovery({ state, today }) {
   </>
 }
 
-export default function AssignedToday() {
+export default function AssignedToday({ readinessBlocked = false }) {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const ready = useStore(s => s.ready)
@@ -177,6 +183,6 @@ export default function AssignedToday() {
         </li>)}
       </ul>}
     </section>
-    <Recovery state={S} today={today} />
+    <Recovery state={S} today={today} readinessBlocked={readinessBlocked} />
   </>
 }

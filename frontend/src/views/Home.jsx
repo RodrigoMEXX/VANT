@@ -1,3 +1,5 @@
+import ReadinessCard from '../components/ReadinessCard.jsx'
+import VantStatus from '../components/VantStatus.jsx'
 import Greeting from '../greetings/Greeting.jsx'
 import TrainerNotice from '../components/TrainerNotice.jsx'
 import { useMemo, useState } from 'react'
@@ -43,15 +45,16 @@ import { supervisedOf } from '../lib/supervised.js'
 import { AssignedHome } from '../components/AssignedProgramme.jsx'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
-export default function Home() {
+export default function Home({ readinessBlocked = false }) {
   const supervised = useStore(supervisedOf)
-  return supervised ? <AssignedHome /> : <PersonalHome />
+  return supervised ? <AssignedHome readinessBlocked={readinessBlocked} /> : <PersonalHome readinessBlocked={readinessBlocked} />
 }
 
-function PersonalHome() {
+function PersonalHome({ readinessBlocked }) {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
+  const server = useStore(s => s.sync?.server)
   // The banner switched off and the sync stuck: a dot on the gear (Settings → Show connection status).
   const trouble = useConnectionTrouble()
   const [weekOffset, setWeekOffset] = useState(0)
@@ -173,6 +176,9 @@ function PersonalHome() {
       </div>
     </div>
     <TrainerNotice />
+    {user && (!user.managedAccess || user.managedAccess.role === 'athlete') &&
+      <ReadinessCard blocked={readinessBlocked} key={(server || '') + '|' + user.id}
+        renderStatus={readiness => <VantStatus metrics={{ readiness }} />} />}
     <HealthSyncWelcome />
 
     <div className="card">

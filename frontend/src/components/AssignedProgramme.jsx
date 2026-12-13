@@ -60,7 +60,7 @@ function SessionRows({ sessions, iso }) {
       onClick={() => plannedDayPreviewSheet(iso)} />)}</div>
 }
 
-export function AssignedHome() {
+export function AssignedHome({ readinessBlocked = false }) {
   const nav = useNavigate()
   const S = useStore(state => state.S)
   const user = useStore(state => state.user)
@@ -80,7 +80,7 @@ export function AssignedHome() {
       </div>
     </div>
     <AssignedWeek week={week} today={today} />
-    <AssignedToday />
+    <AssignedToday readinessBlocked={readinessBlocked} />
   </div>
 }
 

@@ -1,0 +1,159 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import VantStatus from './VantStatus.jsx'
+import ReadinessCard, { readinessPeriod } from './ReadinessCard.jsx'
+import { api } from '../lib/api.js'
+import { useStore } from '../store/useStore.js'
+import { useUI } from '../store/useUI.js'
+import { setLang } from '../lib/i18n.js'
+
+vi.mock('../lib/api.js', async importOriginal => ({ ...await importOriginal(), api: vi.fn() }))
+
+const day = '2026-12-17'
+const row = {
+  local_date: day, timezone: 'UTC', fused_readiness: 82, final_readiness: 82, revision: 1,
+  feedback: null, mode: 'predictive', classification: 'favorable', confidence: 'medium', flags: [],
+  missing: ['hrv', 'rhr', 'sleep'], sources: {}, components: {}, resolved_days_7: 5,
+}
+let host, root, snapshot, claimed, denyWrite
+const response = () => ({ current: snapshot, local_date: day, timezone: 'UTC', can_claim: !claimed && !snapshot.feedback && snapshot.fused_readiness !== null })
+const mount = (props = {}) => act(async () => root.render(<ReadinessCard {...props} />))
+const button = text => [...host.querySelectorAll('button')].find(node => node.textContent === text)
+const click = node => act(async () => node.click())
+const auto = () => host.querySelector('[role="group"]')
+
+beforeEach(async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(new Date(day + 'T07:30:00Z'))
+  await setLang('en')
+  useUI.setState({ sheets: [] })
+  useStore.setState(s => ({ S: { ...s.S, active: null, reminder: { tz: 'UTC' } }, tourSandbox: false }))
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  snapshot = { ...row }
+  claimed = false
+  denyWrite = false
+  api.mockReset().mockImplementation(async (path, init) => {
+    if (path.includes('/claim')) {
+      if (claimed || snapshot.feedback) return { claimed: false }
+      claimed = true
+      return { claimed: true, snapshot }
+    }
+    if (path.includes('/feedback')) {
+      if (denyWrite) throw new Error('offline')
+      const { feedback } = JSON.parse(init.body)
+      snapshot = { ...snapshot, feedback, final_readiness: row.fused_readiness + { better: 10, same: 0, worse: -10 }[feedback] }
+      return { snapshot }
+    }
+    if (path.includes('/history')) return { snapshots: [snapshot], summary: { days: 1, valid_days: 1, average: 82 } }
+    return response()
+  })
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.useRealTimers()
+})
+
+it('automatically offers the same feedback buttons on the fused base; persists and replaces feedback', async () => {
+  await mount()
+  expect(auto().textContent).toContain('Your readiness today is 82.')
+  await click(button('I feel better'))
+  expect(auto()).toBeNull()
+  expect(host.textContent).toContain('92 / 100')
+  expect(host.textContent).toContain('Adjusted to how you feel')
+  await click(button('Readiness details'))
+  await click(button('I feel worse'))
+  expect(host.textContent).toContain('72 / 100')
+  await click(button('Matches how I feel'))
+  expect(host.textContent).toContain('82 / 100')
+  expect(host.textContent).toContain('Matches how you feel')
+})
+
+it('dismisses with Escape, restores focus, and stays dismissed across a fresh mount', async () => {
+  await mount()
+  button('Not now').focus()
+  await act(async () => button('Not now').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  expect(auto()).toBeNull()
+  expect(document.activeElement).toBe(button('Readiness details'))
+  expect(api.mock.calls.filter(([path]) => path.includes('/feedback'))).toHaveLength(0)
+  await act(async () => { root.unmount(); root = createRoot(host); root.render(<ReadinessCard />) })
+  expect(auto()).toBeNull()
+})
+
+it('waits for the sheet, workout and deep link guards and offers manual feedback after noon', async () => {
+  useUI.setState({ sheets: [{}] })
+  useStore.setState(s => ({ S: { ...s.S, active: {} } }))
+  await mount({ blocked: true })
+  expect(auto()).toBeNull()
+  await act(async () => useUI.setState({ sheets: [] }))
+  await mount()
+  expect(auto()).toBeNull()
+  await act(async () => {
+    vi.setSystemTime(new Date(day + 'T15:00:00Z'))
+    useStore.setState(s => ({ S: { ...s.S, active: null } }))
+    window.dispatchEvent(new Event('focus'))
+  })
+  expect(auto()).toBeNull()
+  await click(button('Readiness details'))
+  expect(button('I feel better')).toBeDefined()
+  expect(api.mock.calls.filter(([path]) => path.includes('/claim'))).toHaveLength(0)
+})
+
+it('reaches 06:00 without a reload and presents only after another sheet closes', async () => {
+  vi.setSystemTime(new Date(day + 'T05:59:50Z'))
+  useUI.setState({ sheets: [{}] })
+  await mount()
+  expect(auto()).toBeNull()
+  await act(async () => vi.advanceTimersByTimeAsync(15_000))
+  expect(auto()).toBeNull()
+  await act(async () => useUI.setState({ sheets: [] }))
+  expect(auto()).not.toBeNull()
+})
+
+it('keeps the score and offers a retry when feedback fails; never shows a fallback zero', async () => {
+  await mount()
+  denyWrite = true
+  await click(button('I feel better'))
+  expect(host.textContent).toContain('Your response could not be confirmed.')
+  expect(host.textContent).toContain('82 / 100')
+  expect(host.textContent).not.toContain('Adjusted to how you feel')
+  denyWrite = false
+  await click(button('I feel better'))
+  expect(host.textContent).toContain('92 / 100')
+  snapshot = { ...row, final_readiness: null, fused_readiness: null, status: 'stale' }
+  await act(async () => window.dispatchEvent(new Event('online')))
+  expect(host.textContent).toContain('Recent records are insufficient')
+  expect(host.textContent).not.toContain('/ 100')
+})
+
+it('shows a valid zero, calculates hour boundaries in the athlete zone, and uses Spanish copy', async () => {
+  await setLang('es')
+  snapshot = { ...row, final_readiness: 0, fused_readiness: 0, classification: 'low' }
+  await mount()
+  expect(host.textContent).toContain('0 / 100')
+  expect(auto().textContent).toContain('¿Coincide con cómo te sientes?')
+  expect(button('Me siento mejor')).toBeDefined()
+  expect(readinessPeriod(new Date(day + 'T05:59Z'), 'UTC')).toMatch(/early$/)
+  expect(readinessPeriod(new Date(day + 'T06:00Z'), 'UTC')).toMatch(/morning$/)
+  expect(readinessPeriod(new Date(day + 'T11:59Z'), 'UTC')).toMatch(/morning$/)
+  expect(readinessPeriod(new Date(day + 'T12:00Z'), 'UTC')).toMatch(/late$/)
+})
+
+it('updates the existing VANT Status ring after feedback while preserving Sleep and Demand', async () => {
+  await mount({ renderStatus: readiness => <VantStatus metrics={{
+    sleep: { status: 'missing' }, demand: { value: 60, unit: 'min' }, readiness,
+  }} /> })
+  const status = host.querySelector('[aria-label="VANT STATUS"]')
+  expect(status.textContent).toContain('82%')
+  expect(status.textContent).toContain('60 min')
+  expect(status.querySelector('[aria-label*="Sleep"]').textContent).toContain('—')
+  await click(button('I feel better'))
+  expect(status.textContent).toContain('92%')
+  expect(status.textContent).toContain('60 min')
+})

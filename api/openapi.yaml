@@ -2281,6 +2281,80 @@ paths:
               example: { error: "credential already registered", code: "credential-exists" }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
+  /api/readiness:
+    get:
+      tags: [data]
+      operationId: readinessToday
+      summary: Read today's adaptive Readiness
+      description: Returns the caller's morning snapshot, previous dated estimate if needed, and presentation eligibility. Before 06:00 it returns the prior date. Scores can be null.
+      parameters:
+        - { in: query, name: timezone, schema: { type: string }, description: IANA device zone used in the absence of a profile preference. }
+      responses:
+        '200': { description: Daily snapshots and presentation eligibility. }
+        '400': { description: A valid IANA zone is required. }
+        '401': { description: A profile session is required. }
+        '503': { description: Readiness storage is unavailable. }
+
+  /api/readiness/history:
+    get:
+      tags: [data]
+      operationId: readinessHistory
+      summary: Read a page of morning snapshots
+      parameters:
+        - { in: query, name: timezone, schema: { type: string }, description: IANA device zone. }
+        - { in: query, name: end, schema: { type: string, format: date }, description: Inclusive last date. }
+        - { in: query, name: days, schema: { type: integer, minimum: 1, maximum: 31, default: 7 } }
+      responses:
+        '200': { description: Dated snapshots in descending order and a summary that excludes null scores from the average. }
+        '400': { description: Invalid history range or timezone. }
+        '401': { description: A profile session is required. }
+
+  /api/readiness/claim:
+    post:
+      tags: [data]
+      operationId: readinessClaim
+      summary: Claim the morning card on this device
+      parameters:
+        - { in: query, name: timezone, schema: { type: string }, description: IANA device zone. }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date]
+              properties:
+                date: { type: string, format: date }
+      responses:
+        '200': { description: Returns claimed true and the snapshot to display when this device wins. }
+        '401': { description: A profile session is required. }
+
+  /api/readiness/feedback:
+    put:
+      tags: [data]
+      operationId: readinessFeedback
+      summary: Save how the athlete feels about today's estimate
+      parameters:
+        - { in: query, name: timezone, schema: { type: string }, description: IANA device zone. }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date, feedback, revision]
+              properties:
+                date: { type: string, format: date }
+                feedback: { type: string, enum: [better, same, worse] }
+                revision: { type: integer, minimum: 1, description: Revision of the base shown to the athlete. }
+                feedback_revision: { type: integer, minimum: 0, default: 0, description: Revision of the previously read response. }
+      responses:
+        '200': { description: Updated daily snapshot with a server-calculated score. }
+        '400': { description: Invalid feedback or timezone. }
+        '401': { description: A profile session is required. }
+        '403': { description: Another athlete cannot be selected. }
+        '409': { description: Date or response changed. Reload the current snapshot. }
+
   /api/data:
     get:
       tags: [data]
@@ -5357,6 +5431,40 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+
+  /api/trainer/assigned-plan:
+    get:
+      tags: [trainers]
+      operationId: getTrainerAssignedPlan
+      summary: Read an athlete’s assigned plan or a dated session
+      parameters:
+        - { in: query, name: id, required: true, schema: { type: string } }
+        - { in: query, name: routine, schema: { type: string } }
+        - { in: query, name: date, schema: { type: string, format: date } }
+        - { in: query, name: revision, schema: { type: string } }
+      responses:
+        '200': { description: Assigned plan or requested session. }
+        '403': { description: Plan access is required. }
+    post:
+      tags: [trainers]
+      operationId: updateTrainerAssignedPlan
+      summary: Preview or publish edits to an athlete’s assigned sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [memberId, preview, changes]
+              properties:
+                memberId: { type: string }
+                preview: { type: boolean }
+                changes: { type: array, items: { type: object } }
+                token: { type: string }
+      responses:
+        '200': { description: Preview or updated assigned plan. }
+        '400': { description: Invalid edit. }
+        '403': { description: Permission to apply plan changes is required. }
 
   /api/trainer/members:
     get:

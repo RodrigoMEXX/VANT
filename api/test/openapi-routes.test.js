@@ -47,6 +47,7 @@ test('every route the server registers is in openapi.yaml, and nothing else is',
     ...routeKeys(read(path.join(API, 'oidc', 'routes.js'))),
     ...routeKeys(read(path.join(API, 'trainers', 'routes.js'))),
     ...routeKeys(read(path.join(API, 'trainers', 'dashboard-routes.js'))),
+    ...routeKeys(read(path.join(API, 'readiness', 'routes.js'))),
     ...Object.keys(createHealthSync({ dataDir: API, requested: false }).routes)
   ]);
   const ops = new Set(specOperations(spec));

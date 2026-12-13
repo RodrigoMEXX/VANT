@@ -1,3 +1,4 @@
+import { readinessText } from '../lib/readiness-copy.js'
 // One member as a trainer or gym lead sees them (views/Trainer.jsx), and as the member sees
 // themselves in "See what Marco sees" (views/MyTrainer.jsx): the same component on the same
 // projection, so the preview cannot drift from the truth. Only the categories the member shared
@@ -55,6 +56,13 @@ function Overview({ d }) {
       <Tile label={t('Per week')} value={fmtNum(m.perWeek ?? 0)} sub={t('last 4 weeks')} />
     </div>}
     {m?.flags?.length > 0 && <div className="tr-flags tr-flags-wide">{m.flags.map(f => <FlagPill key={f.kind} f={f} exNames={d.customEx} unit={d.unit} />)}</div>}
+    {m?.readiness?.length > 0 && <div className="tr-card">
+      <div className="tr-card-t">{t('Readiness')} · {readinessText('Estimated from training')}</div>
+      {m.readiness.map(row => <div key={row.date} className="tr-line">
+        <span className="tr-line-t">{fmtDate(row.date, true)}</span>
+        <span className="tr-line-v">{row.score === null ? readinessText('No score') : fmtNum(row.score) + ' / 100'}</span>
+      </div>)}
+    </div>}
     {m?.stats?.weeks && <section className="tr-card tr-profile-module">
       <h3 className="tr-card-t">{t('Sessions per week')}</h3>
       <WeekBars weeks={m.stats.weeks} />

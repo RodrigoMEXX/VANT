@@ -1,3 +1,5 @@
+import { readinessRoutes } from './readiness/routes.js';
+import { readinessStore, removeReadiness, coachReadiness, exportReadiness } from './readiness/store.js';
 import { greetingHistory, assignGreeting, removeGreetings } from './greetings-store.js';
 /* opengym-api — passkey (WebAuthn) auth + per-user state storage for openGym
    No framework, JSON-file storage, signed session cookies.               */
@@ -1682,6 +1684,7 @@ function removeAccount(u) {
   // The training history and any Coach credential of theirs, both outside db.json.
   try { fs.unlinkSync(stateFile(u.id)); } catch { /* already gone */ }
   try { fs.unlinkSync(watchFile(u.id)); } catch { /* never had a watch */ }
+  try { removeReadiness(DATA, u.id); } catch (e) { console.error('readiness: account data removal failed', e.code); }
   try { coachConfig.clearProfileAuth(u.id); } catch { /* nothing stored */ }
   // The Coach's own record of them: plans waiting for a yes, the job history, the cohort switch.
   try { coachJobs.removeUser(u.id); } catch (e) { console.error('coach: could not remove the record of', u.id, e.message); }
@@ -2686,7 +2689,17 @@ const MANAGED_ENTRY = new Set([
   'GET /api/sharing/export', 'GET /api/sharing/log'
 ]);
 
+const readiness = readinessStore({ dir: DATA, write: atomicWrite });
 const routes = {
+  ...readinessRoutes({
+    json, readBody, readSession, store: readiness,
+    allowed: user => canUseManagedAccount(user) && (!MANAGED_ACCESS || managedAccess(user).role === 'athlete'),
+    readState: uid => {
+      const state = readStateStrict(uid);
+      if (state === UNREADABLE) throw new Error('state unreadable');
+      return state;
+    }
+  }),
   'POST /api/account/preferred-name': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
@@ -3331,7 +3344,11 @@ const routes = {
       if (!user) return notSignedIn(res);
       const state = readStateStrict(user.id);
       if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
-      json(res, 200, { user: publicUser(user), email: user.email || null, state: forClient(state), sharing: org.memberRecord(user.id) },
+      let snapshots;
+      try { snapshots = exportReadiness(DATA, user.id); }
+      catch { return json(res, 503, { error: 'readiness temporarily unavailable' }); }
+      json(res, 200, { user: publicUser(user), email: user.email || null, state: forClient(state), sharing: org.memberRecord(user.id),
+        ...(snapshots.length ? { readiness: snapshots } : {}) },
         { 'Content-Disposition': 'attachment; filename="vant-account.json"', 'Cache-Control': 'no-store' });
     }
   } : {}),
@@ -3864,6 +3881,7 @@ const routes = {
     supervised: uid => trainerRolesOf(uid).supervised,
   }),
   ...dashboardRoutes({
+    readiness: (uid, date) => coachReadiness(DATA, uid, date),
     json, readBody, audit, historySecret: SECRET, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,
     org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers, liveWorkout: livePresence, supervised: uid => trainerRolesOf(uid).supervised,
     state: { read: uid => readStateCached(uid), write: writeStateAs },
