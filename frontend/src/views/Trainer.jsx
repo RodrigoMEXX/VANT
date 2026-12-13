@@ -245,7 +245,7 @@ function GymView({ gymId, openMember }) {
 // The exercises a member did lately, newest first: the quick picks when logging a workout for them.
 const recentIds = d => [...new Set((d.workouts?.list || []).flatMap(w => w.entries.map(e => String(e.id))))]
 
-function Detail({ id, onBack, reloadList, initialTab, planDate, sessionChanged, suggestionId, historyFrom, historyTo, onHistoryRange }) {
+function Detail({ id, onBack, reloadList, initialTab, planDate, sessionChanged, suggestionId, historyFrom, historyTo, onHistoryRange, reportAthletes, reportGymId }) {
   const toast = useUI(s => s.toast)
   const openSheet = useUI(s => s.openSheet)
   const nav = useNavigate()
@@ -346,7 +346,8 @@ function Detail({ id, onBack, reloadList, initialTab, planDate, sessionChanged, 
   return <TrainerMember d={d} onBack={onBack} more={more} pageError={pageError} initialTab={activeTab} onTabChange={setActiveTab}
     onHistoryRange={d.history ? onHistoryRange : undefined}
     renderPerformance={levels.workouts && levels.workouts !== 'off' && levels.metrics && levels.metrics !== 'off'
-      ? () => <TrainerPerformance athleteId={id} onInspect={onHistoryRange} /> : undefined} planDate={planDate} sessionChanged={sessionChanged} suggestionId={suggestionId}
+      ? () => <TrainerPerformance athleteId={id} athlete={member} reportAthletes={reportAthletes}
+        reportGymId={reportGymId} onInspect={onHistoryRange} /> : undefined} planDate={planDate} sessionChanged={sessionChanged} suggestionId={suggestionId}
     onProgram={mine && levels.plans !== 'off' ? () => openAthleteProgram(nav, asMember) : null}
     onMore={older}
     onComment={levels.workouts !== 'off' && mine ? w => openSheet(close => <CommentSheet member={member} workout={w} close={close} done={load} />) : null}
@@ -431,8 +432,11 @@ function Dashboard({ config }) {
     }
     nav({ pathname: loc.pathname, search: '?' + next })
   }
+  const reportAthletes = (list?.members || []).filter(row => !row.paused && row.levels?.workouts &&
+    row.levels.workouts !== 'off' && row.levels?.metrics && row.levels.metrics !== 'off').map(row => row.member)
   const detail = id && <Detail key={id + loc.search} id={id} onBack={wide && !fromAgenda ? undefined : back} reloadList={load}
-    initialTab={search.get('tab')} planDate={planDate}
+    initialTab={search.get('tab')} planDate={planDate} reportAthletes={reportAthletes}
+    reportGymId={gyms.some(gym => gym.id === view) ? view : undefined}
     historyFrom={historyFrom} historyTo={historyTo} onHistoryRange={selectHistoryRange} sessionChanged={search.has('sessionChanged')} suggestionId={search.get('suggestion')} />
   if (id && !wide) return <main className="tr-dash">{detail}</main>
   return <main className={'tr-dash' + (wide ? ' wide' : '')}>

@@ -1,6 +1,8 @@
 import TrainerAdherence from './TrainerAdherence.jsx'
 import TrainerTrainingLoad from './TrainerTrainingLoad.jsx'
 import PerformanceBars from './PerformanceBars.jsx'
+import TrainerReport from './TrainerReport.jsx'
+import { shift, presetRange, periodOptions, validRange } from './performance-range.js'
 import { useEffect, useId, useState } from 'react'
 import { Button, Segmented } from '../../components/ui.jsx'
 import { fmtDate, fmtDateRange, fmtNum, todayISO } from '../../lib/format.js'
@@ -8,18 +10,12 @@ import { exerciseNameFor, t } from '../../lib/i18n.js'
 import { exOr } from '../../lib/exercises.js'
 import { getMemberPerformance, trainerError } from '../../lib/trainer-api.js'
 
-const DAY = 86400000
-const shift = (date, days) => new Date(Date.parse(date) + DAY * days).toISOString().slice(0, 10)
 const durations = new Set(['durationSeconds', 'typicalDurationSeconds'])
 const metricLabels = {
   sessions: 'Sessions recorded', activeDays: 'Active days', frequencyPerWeek: 'Sessions per week',
   durationSeconds: 'Total duration', typicalDurationSeconds: 'Typical duration',
   workSets: 'Completed work sets', reps: 'Recorded repetitions', strengthVolume: 'Strength volume',
 }
-const periodOptions = [
-  { value: '7', label: '7 days' }, { value: '28', label: '28 days' },
-  { value: '90', label: '90 days' }, { value: 'custom', label: 'Custom range' },
-]
 const number = value => value == null ? '—' : fmtNum(value, 2)
 const duration = seconds => seconds == null ? '—' : seconds >= 3600
   ? t('{0} h', number(seconds / 3600)) : t('{0} min', number(seconds / 60))
@@ -169,7 +165,8 @@ function FormulaNotes({ version }) {
   </details>
 }
 
-export default function TrainerPerformance({ athleteId, onInspect }) {
+export default function TrainerPerformance({ athleteId, athlete, reportAthletes, reportGymId, onInspect }) {
+  const [reportOpen, setReportOpen] = useState(false)
   const [period, setPeriod] = useState('28')
   const [today, setToday] = useState(todayISO)
   const [custom, setCustom] = useState(null)
@@ -177,7 +174,7 @@ export default function TrainerPerformance({ athleteId, onInspect }) {
   const [attempt, retry] = useState(0)
   const [response, setResponse] = useState(null)
   const until = shift(today, -1)
-  const range = period === 'custom' ? custom : { from: shift(today, -Number(period)), to: until }
+  const range = period === 'custom' ? custom : presetRange(today, period)
   const from = range?.from
   const to = range?.to
   const key = JSON.stringify([athleteId, today, from, to, attempt])
@@ -205,7 +202,7 @@ export default function TrainerPerformance({ athleteId, onInspect }) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const start = String(form.get('from') || ''), end = String(form.get('to') || '')
-    if (!start || !end || start > end || end > today || (Date.parse(end) - Date.parse(start)) / DAY >= 366) {
+    if (!validRange({ from: start, to: end }, today)) {
       setFormError(true)
       return
     }
@@ -218,8 +215,14 @@ export default function TrainerPerformance({ athleteId, onInspect }) {
     <header className="tr-performance-header">
       <div><h3>{t('Performance')}</h3>
         <p>{range ? dateSpan(range) : t('Choose a date range.')}</p></div>
-      <Segmented value={period} onChange={setPeriod} options={periodOptions.map(item => ({ ...item, label: t(item.label) }))} />
+      <div className="tr-performance-actions">
+        <Segmented value={period} onChange={setPeriod} options={periodOptions.map(item => ({ ...item, label: t(item.label) }))} />
+        {athlete && <Button size="sm" variant="tinted" disabled={!range || current?.denied}
+          onClick={() => setReportOpen(true)}>{t('Generate report')}</Button>}
+      </div>
     </header>
+    {reportOpen && athlete && <TrainerReport key={athleteId} athlete={athlete} athletes={reportAthletes}
+      gymId={reportGymId} period={period} range={range} onClose={() => setReportOpen(false)} />}
     {period === 'custom' && <form className="tr-history-range" onSubmit={submit}>
       <label>{t('From date')}<input type="date" name="from" defaultValue={custom?.from || shift(today, -28)} max={today} required /></label>
       <label>{t('To date')}<input type="date" name="to" defaultValue={custom?.to || until} max={today} required /></label>

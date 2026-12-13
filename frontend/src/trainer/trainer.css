@@ -779,3 +779,32 @@
 .tr-program-list .tr-program-open { display: grid; text-align: start; justify-items: start; min-width: 0; overflow-wrap: anywhere; }
 .tr-program-list .tr-program-remove { color: var(--danger, var(--red)); }
 .tr-completed-prescription > summary { cursor: pointer; padding-block: .55rem; overflow-wrap: anywhere; }
+
+.tr-performance-actions{display:grid;gap:8px;justify-items:end;min-width:0}
+.tr-report{inset:0;margin:auto;width:min(1120px,calc(100% - 24px));max-height:calc(100dvh - 24px);max-width:none;padding:0;
+  border:1px solid var(--sep);border-radius:16px;background:var(--bg);color:var(--text);overflow:auto}
+.tr-report::backdrop{background:#0009}
+.tr-report-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px;
+  position:sticky;top:0;z-index:1;background:var(--bg);border-bottom:1px solid var(--sep)}
+.tr-report h2{font-size:1.15rem;margin:0}
+.tr-report-layout{display:grid;grid-template-columns:minmax(240px,310px) minmax(0,1fr)}
+.tr-report-options{display:grid;gap:12px;align-content:start;padding:16px 18px;border-inline-end:1px solid var(--sep)}
+.tr-report-options label{font-size:.9rem;font-weight:500;min-width:0}
+.tr-report-options select,.tr-report-options textarea,.tr-report-options input[type=date]{display:block;width:100%;min-width:0;
+  margin-top:4px;padding:7px 8px;color:inherit;background:var(--bg);border:1px solid var(--sep);border-radius:6px;font:inherit}
+.tr-report-options fieldset{min-width:0;margin:0;padding:6px 10px 8px;border:1px solid var(--sep);border-radius:6px}
+.tr-report-options legend{padding-inline:4px;font-size:.88rem}
+.tr-report-check{display:flex;gap:8px;align-items:center;padding-block:3px}
+.tr-report-check input{margin:0;accent-color:var(--acc-ink,var(--teal))}
+.tr-report-dates,.tr-report-controls{display:flex;flex-wrap:wrap;gap:8px}
+.tr-report-dates label{flex:1 1 115px}
+.tr-report-options p{margin:0}
+.tr-report-preview{display:grid;min-height:360px;align-items:start;min-width:0}
+.tr-report-preview>p{padding:12px 18px}
+.tr-report-preview iframe{width:100%;height:100%;min-height:600px;border:0;background:#fff}
+@media(max-width:710px){
+  .tr-performance-actions{justify-items:start}
+  .tr-report-layout{grid-template-columns:minmax(0,1fr)}
+  .tr-report-options{border-inline-end:0;border-bottom:1px solid var(--sep)}
+  .tr-report-preview iframe{height:min(78dvh,700px);min-height:410px}
+}

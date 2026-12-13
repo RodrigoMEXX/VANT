@@ -134,32 +134,34 @@ export const PRINT_CSS = `
  * One printable page, complete and self-contained (inline styles, no fetches): the masthead
  * with logo, title and facts, then `body`, then a closing line.
  *  - `title`   the big heading, also the document title (a saved PDF's default file name)
+ *  - `documentName` optional suggested file name, independent of the printed heading
+ *  - `brand` optional text wordmark for another workspace
  *  - `kicker`  small line above the title ("Performance report")
  *  - `facts`   short strings under the title, joined with dots
  *  - `owner`   who it is for (optional); `date` the day it was made (ISO, default today)
  *  - `credit`  a line printed under the closing line: the media licence's attribution when the
  *              page carries catalogue pictures (lib/print-pictures.js MEDIA_CREDIT)
  */
-export function printShell({ title, kicker = '', facts = [], owner = '', date, body, css = '', credit = '' }) {
+export function printShell({ title, kicker = '', facts = [], owner = '', date, body, css = '', credit = '', documentName = title, brand = null }) {
   const lang = getLang()
   const made = paperDate(date || new Date().toISOString().slice(0, 10))
   const meta = [owner ? `<b>${esc(owner)}</b>` : '', esc(made)].filter(Boolean).join('<br>')
   const factLine = facts.filter(Boolean).map(esc).join('<span class="dot">·</span>')
   return `<!doctype html><html lang="${esc(lang)}" dir="${RTL_LANGS.has(lang) ? 'rtl' : 'ltr'}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title>
+<title>${esc(documentName)}</title>
 <style>${PRINT_CSS}
   @page { @bottom-right { content: ${pageNumberContent()}; } }
 ${css}</style></head>
 <body><div class="doc">
   <header class="mast keep">
-    <div class="mast-top"><div class="brand">${LOGO_SVG}<span>open<span class="g">Gym</span></span></div><div class="mast-meta">${meta}</div></div>
+    <div class="mast-top"><div class="brand">${brand ? esc(brand) : LOGO_SVG + '<span>open<span class="g">Gym</span></span>'}</div><div class="mast-meta">${meta}</div></div>
     ${kicker ? `<div class="kicker">${esc(kicker)}</div>` : ''}
     <h1>${esc(title)}</h1>
     ${factLine ? `<div class="facts">${factLine}</div>` : ''}
   </header>
   ${body}
-  <div class="end keep">${esc(t('Made with openGym'))} · opengym.ch${credit ? `<div class="credit" lang="en" dir="ltr">${esc(credit)}</div>` : ''}</div>
+  <div class="end keep">${brand ? esc(brand) : esc(t('Made with openGym')) + ' · opengym.ch'}${credit ? `<div class="credit" lang="en" dir="ltr">${esc(credit)}</div>` : ''}</div>
 </div></body></html>`
 }
 
@@ -213,8 +215,8 @@ function printInFrame(html) {
  * sheet in the app (Android's WebView has no window.print()). `name` names the print job and the
  * suggested PDF file; Android refuses a job without one.
  */
-export function printDocument(html, name) {
-  if (MOBILE) return printHtml(html, name || 'openGym', printOptions()).catch(err => {
+export function printDocument(html, name, options = printOptions()) {
+  if (MOBILE) return printHtml(html, name || 'openGym', options).catch(err => {
     // A dismissed sheet stays quiet. A phone with no print service at all (#991) says so: the
     // store comes in through a dynamic import, since plain Node tests load this file too.
     if (err?.code !== 'no-service') return
