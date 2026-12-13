@@ -19,6 +19,7 @@
 // from every helper here: nothing changes for it. Older apps do not know the map and show the
 // stored numbers in the profile unit, which is what they are.
 import { convertExact, convertStep, exUnitPin, mapEntryWeights, mapSetWeights, mapTargetWeights, EXACT_STORE, EXACT_VIEW } from './units.js'
+import { convertLoad, isLoadUnit, isLoadValue, originalLoad } from '../../../api/trainers/metric-rules.js'
 
 export { exUnitPin }
 
@@ -27,6 +28,7 @@ const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
 export const profileUnit = S => (S?.unit === 'lb' ? 'lb' : 'kg')
 /** The unit explicitly chosen for this exercise in the running session, if any. */
 export function sessionExUnitPin(session, exId) {
+  if (isLoadUnit(session?.weightInputUnit)) return session.weightInputUnit
   const unit = session?.exUnit?.[exId]
   return unit === 'kg' || unit === 'lb' ? unit : null
 }
@@ -74,7 +76,13 @@ export function storedWeight(S, exId, v, old, session = null) {
 
 const viewFns = (S, exId, session = null) => {
   const from = profileUnit(S), to = exUnitOf(S, exId, session)
-  return [v => convertExact(v, from, to, EXACT_VIEW), v => convertStep(v, from, to, EXACT_VIEW)]
+  return [(v, _old, row) => {
+    const input = originalLoad(row, S.unit)
+    if (input) return convertLoad(input.value, input.unit, to)
+    if (row?.loadUnitUnknown || (row && !isLoadUnit(S.unit))) return v
+    if (isLoadUnit(session?.weightInputUnit) && isLoadValue(v)) return convertLoad(v, from, to)
+    return convertExact(v, from, to, EXACT_VIEW)
+  }, v => convertStep(v, from, to, EXACT_VIEW)]
 }
 const storeFns = (S, exId, session = null) => {
   const from = exUnitOf(S, exId, session), to = profileUnit(S)
@@ -105,7 +113,7 @@ const knownOf = (S, exId, prev, walk, session = null) => {
   const known = new Map()
   if (!prev) return known
   const [view] = viewFns(S, exId, session)
-  walk(prev, x => { if (x != null && Number.isFinite(Number(x))) known.set(view(x), x); return x })
+  walk(prev, (x, _old, row) => { if (x != null && Number.isFinite(Number(x))) known.set(view(x, undefined, row), x); return x })
   return known
 }
 const backKnown = (back, known) => (v, old) => {
@@ -116,9 +124,12 @@ const backKnown = (back, known) => (v, old) => {
 
 /** A row changed in the exercise's unit, back in the profile's; `prev` is the stored row. */
 export function storedRow(S, exId, row, prev, session = null) {
-  if (!row || !exConverted(S, exId, session)) return row
-  const known = knownOf(S, exId, prev, (r, c) => mapSetWeights(r, c), session)
-  return mapSetWeights(row, backKnown(storeFns(S, exId, session)[0], known), prev)
+  if (!row) return row
+  const converted = exConverted(S, exId, session)
+  const known = converted ? knownOf(S, exId, prev, (r, c) => mapSetWeights(r, c), session) : null
+  const saved = converted ? mapSetWeights(row, backKnown(storeFns(S, exId, session)[0], known), prev) : row
+  trackInput(saved, row, viewRow(S, exId, prev, session), exUnitOf(S, exId, session), profileUnit(S))
+  return saved
 }
 /** A session entry in the exercise's unit. */
 export function viewEntry(S, entry, session = null) {
@@ -202,11 +213,30 @@ export const storedBar = (S, exId, v, session = null) => (v > 0 ? storedWeight(S
  */
 export function inEntryUnit(s, idx, fn) {
   const e = s?.active?.entries?.[idx]
-  if (!e || !exConverted(s, e.id, s.active)) return fn(e)
+  if (!e) return fn(e)
   const v = viewEntry(s, e, s.active)
+  const before = structuredClone(v.sets || [])
   const out = fn(v)
-  s.active.entries[idx] = storedEntry(s, v, e, s.active)
+  const saved = storedEntry(s, v, e, s.active)
+  const unit = exUnitOf(s, e.id, s.active)
+  saved.sets?.forEach((row, i) => trackInput(row, v.sets[i], before[i], unit, profileUnit(s)))
+  s.active.entries[idx] = saved
   return out
+}
+
+function trackInput(row, shown, before, unit, storedUnit) {
+  if (!row || !shown) return
+  const input = originalLoad(row, storedUnit)
+  if (!row.sides && shown.w !== before?.w && (!input || convertLoad(input.value, input.unit, unit) !== shown.w)) {
+    delete row.loadInput
+    if (isLoadValue(shown.w)) {
+      row.loadInput = { value: shown.w, unit }
+      row.w = convertLoad(shown.w, unit, storedUnit)
+      delete row.loadUnitUnknown
+    }
+  }
+  for (const side of ['L', 'R']) trackInput(row.sides?.[side], shown.sides?.[side], before?.sides?.[side], unit, storedUnit)
+  row.drops?.forEach((drop, i) => trackInput(drop, shown.drops?.[i], before?.drops?.[i], unit, storedUnit))
 }
 
 /** " (lb)" after a line of sets of an exercise shown in a unit other than the profile's, else "". */

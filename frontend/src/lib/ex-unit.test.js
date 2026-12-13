@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   exUnitOf, exConverted, withExUnit, shownWeight, storedWeight, exView, viewTarget, storedTarget,
-  viewRow, storedRow, viewEntry, storedEntry, storedBar,
+  viewRow, storedRow, viewEntry, storedEntry, storedBar, inEntryUnit,
 } from './ex-unit.js'
 import { convertStateUnit, convertExact, convertStep } from './units.js'
 import { buildPlannedEntry, buildSessionEntry } from './session-start.js'
@@ -102,7 +102,9 @@ describe('converting at the edge', () => {
     const v = viewRow(S, BENCH, row)
     expect(v.w).toBe(135.143)
     expect(storedRow(S, BENCH, v, row)).toEqual(row)
-    expect(storedRow(S, BENCH, { ...v, w: 140 }, row).w).toBe(63.5029)
+    expect(storedRow(S, BENCH, { ...v, w: 140 }, row)).toMatchObject({
+      w: 140 * 0.45359237, loadInput: { value: 140, unit: 'lb' },
+    })
     const side = { sides: { L: { w: 20, r: 5 }, R: { w: 20, r: 5 } }, w: 20, r: 10 }
     expect(viewRow(S, BENCH, side).sides.L.w).toBe(44.092)
     expect(storedRow(S, BENCH, viewRow(S, BENCH, side), side).sides.R.w).toBe(20)
@@ -289,12 +291,11 @@ describe('the profile switch', () => {
     }
     const L = convertStateUnit(S, 'lb')
     const [bench, curl, squat] = L.workouts[0].entries
-    // The lb exercise lands on its own numbers, the kg one is kept exact, the plain one on the grid.
-    expect(bench.sets[0].w).toBe(45)
-    expect(curl.sets[0].w).toBe(77.1618)
+    expect(bench.sets[0].w).toBe(20.4117 / 0.45359237)
+    expect(curl.sets[0].w).toBe(35 / 0.45359237)
     expect(shownWeight(L, CURL, curl.sets[0].w)).toBe(35)
-    expect(squat.sets[0].w).toBe(220.5)
-    expect(L.routines[0].ex[0].weight).toBe(135)
+    expect(squat.sets[0].w).toBe(100 / 0.45359237)
+    expect(L.routines[0].ex[0].weight).toBe(61.235 / 0.45359237)
     expect(L.routines[0].ex[1].inc).toBe(5)
     expect(shownWeight(L, CURL, L.exWeights[CURL].w)).toBe(35)
     // And back again, still the same numbers on screen.
@@ -321,6 +322,28 @@ describe('sync', () => {
     const a = { unit: 'kg', _ts: 10, exUnit: withExUnit({}, BENCH, 'lb', 5) }
     const old = { unit: 'kg', _ts: 20 }
     expect(mergeStates(old, a).exUnit[BENCH].unit).toBe('lb')
+  })
+
+  it('keeps mixed units and empty fields through local storage, offline sync and a later profile change', () => {
+    const state = { unit: 'kg', _ts: 12, active: { weightInputUnit: 'lb', entries: [
+      { id: BENCH, sets: [{ w: 60, r: 10, done: true }, { w: 60, r: 10, done: true }] },
+    ] } }
+    inEntryUnit(state, 0, entry => { entry.sets[0].w = 135 })
+    const restored = JSON.parse(JSON.stringify(state))
+    expect(restored.active.weightInputUnit).toBe('lb')
+    restored.active.weightInputUnit = 'kg'
+    inEntryUnit(restored, 0, entry => { entry.sets[1].w = 60.25 })
+    const record = { id: 'offline', name: 'Press', d: '2026-12-12', start: 10, end: 20,
+      entries: restored.active.entries, _ts: 12 }
+    const merged = mergeStates({ unit: 'lb', unitSet: { at: 20, convert: true }, _ts: 20, workouts: [] },
+      { unit: 'kg', _ts: 12, workouts: [record] })
+    expect(merged.workouts[0].entries[0].sets.map(row => row.loadInput)).toEqual([
+      { value: 135, unit: 'lb' }, { value: 60.25, unit: 'kg' },
+    ])
+    expect(merged.workouts[0].entries[0].sets[0].w).toBe(135)
+    inEntryUnit(restored, 0, entry => { delete entry.sets[0].w; entry.sets[1].w = 0 })
+    expect(restored.active.entries[0].sets[0]).not.toHaveProperty('loadInput')
+    expect(restored.active.entries[0].sets[1].loadInput).toEqual({ value: 0, unit: 'kg' })
   })
 })
 

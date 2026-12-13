@@ -2,6 +2,7 @@
 // are written by the trainer routes, and may also be downloaded by clients predating supervision.
 import { isDeepStrictEqual } from 'node:util';
 import { memberISODate } from './ops.js';
+import { convertLoad, isLoadUnit } from './metric-rules.js';
 import { OCCURRENCE_FIELD, matchesPrescription, occurrenceForWorkout } from './occurrence-log.js';
 
 const list = v => Array.isArray(v) ? v : [];
@@ -18,9 +19,8 @@ export function liveDirectGrant(org, userById, grant) {
 }
 
 function asUnit(routines, from, to) {
-  if ((from === 'lb') === (to === 'lb')) return routines;
-  const factor = to === 'lb' ? 2.2046226218 : 1 / 2.2046226218;
-  const convert = v => Math.round(v * factor * 10000) / 10000;
+  if (from === to || !isLoadUnit(from) || !isLoadUnit(to)) return routines;
+  const convert = v => convertLoad(v, from, to);
   const result = structuredClone(routines);
   for (const r of list(result)) for (const ex of list(r?.ex)) {
     if (!ex) continue;

@@ -17,12 +17,13 @@
  * (null: it did not exist), or for the week plan the weekday's value. */
 import crypto from 'node:crypto';
 import { stampEntry } from '../sync-stamps.js';
+import { convertLoad } from './metric-rules.js';
 
 // The trainer grid enters kg. Routine and set values in a member profile use that profile's unit.
 export function programRoutineForMember(routine, unit) {
   const installed = clone(routine);
   if (unit !== 'lb') return installed;
-  const toPounds = kg => Math.round(kg * 2.2046226218 * 10000) / 10000;
+  const toPounds = kg => convertLoad(kg, 'kg', 'lb');
   for (const ex of installed.ex) {
     if (ex.weight != null) ex.weight = toPounds(ex.weight);
     for (const set of ex.prescribedSets || []) if (set.w != null) set.w = toPounds(set.w);

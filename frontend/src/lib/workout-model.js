@@ -72,10 +72,10 @@ export function extraVolumeOf(set) {
   // both sides' drops — the row itself has no `drops`. dropsOf reads a side's own {type,drops}.
   if (isSideSet(source)) {
     return [source.sides.L, source.sides.R].reduce(
-      (v, side) => v + dropsOf(side).reduce((n, d) => n + (Number(d?.w) || 0) * (Number(d?.r) || 0), 0), 0)
+      (v, side) => v + extraVolumeOf(side), 0)
   }
   const drops = dropsOf(source)
-  return drops.reduce((v, d) => v + (Number(d?.w) || 0) * (Number(d?.r) || 0), 0)
+  return drops.reduce((v, d) => v + (d?.loadUnitUnknown ? 0 : (Number(d?.w) || 0) * (Number(d?.r) || 0)), 0)
 }
 
 /** Append a weight drop to a row, marking it a drop-set. */
@@ -227,12 +227,15 @@ export const hasCompletedWork = set => isSideSet(set)
 export function completedVolumeOf(set) {
   if (isSideSet(set)) return completedVolumeOf(set.sides.L) + completedVolumeOf(set.sides.R)
   if (!set?.done) return 0
-  return (Number(set.w) || 0) * (Number(set.r) || 0) + extraVolumeOf(set)
+  return (set.loadUnitUnknown ? 0 : (Number(set.w) || 0) * (Number(set.r) || 0)) + extraVolumeOf(set)
 }
 
 const sideOf = value => {
   const v = objectOf(value)
   const out = { w: Number(v.w) || 0, r: Number(v.r) || 0, done: v.done === true }
+  if (v.w === null) out.w = null
+  if (v.loadInput) out.loadInput = v.loadInput
+  if (v.loadUnitUnknown === true) out.loadUnitUnknown = true
   if (v.rir != null) out.rir = v.rir
   if (v.rpe != null) out.rpe = v.rpe
   if (v.weightOrigin === WEIGHT_ORIGIN_MANUAL) out.weightOrigin = WEIGHT_ORIGIN_MANUAL
@@ -252,7 +255,9 @@ export function makeSideSet(row = {}) {
   const base = objectOf(row)
   const half = Math.round((Number(base.r) || 0) / 2)
   const w = Number(base.w) || 0
-  const side = () => ({ w, r: half, done: false })
+  const side = () => ({ w, r: half, done: false,
+    ...(base.loadInput ? { loadInput: base.loadInput } : {}),
+    ...(base.loadUnitUnknown ? { loadUnitUnknown: true } : {}) })
   const next = { ...base, sides: { L: side(), R: side() } }
   // effort/done/reps on the parent become derived — drop any straight-set leftovers so the row
   // carries one source of truth, then recompute the aggregate.
@@ -268,6 +273,8 @@ export function syncSideAggregate(row) {
   const L = sideOf(base.sides.L)
   const R = sideOf(base.sides.R)
   const out = { ...base, sides: { L, R }, r: L.r + R.r, w: Math.max(L.w, R.w), done: L.done && R.done }
+  delete out.loadInput
+  delete out.loadUnitUnknown
   // The row's effort tail shows the harder side: fewer reps in reserve (lower RIR) or a higher RPE.
   // Only one scale is ever in play, matching how a straight row carries rir XOR rpe.
   delete out.rir; delete out.rpe

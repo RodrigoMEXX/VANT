@@ -77,7 +77,7 @@ export function readWorkoutRange(profile, { from, to }, { notes = false, analyti
     if (analytics) return { d: raw.d, start, end, partial: raw.partial === true, historyKey, id,
       name: typeof raw.name === 'string' ? raw.name.slice(0, 80) : '',
       sessionRpe: sessionRpeOf(raw.sessionRpe), durationUnverified: raw.durationUnverified === true,
-      analyticsEntries: storedWorkoutAnalytics(raw, customById) };
+      analyticsEntries: storedWorkoutAnalytics(raw, customById, profile?.unit) };
     const workout = cleanWorkout(raw, { notes });
     for (const entry of workout.entries) {
       names.add(entry.id);

@@ -1,4 +1,5 @@
 import { externalLoadKg, storedWorkoutAnalytics } from './analytics-input.js';
+import { recordedLoadKg } from './metric-rules.js';
 import { isWarmupRow } from './metric-rules.js';
 
 const finite = x => typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null;
@@ -99,7 +100,7 @@ export function occurrenceDose(S, workout, snapshot) {
         (expected.machineVariant && expected.machineVariant === logged.machineVariant);
       if (sameMachine && !expected.assisted && !logged.assisted && expected.convention !== 'unknown' && logged.convention !== 'unknown') {
         const prescribedLoad = row => externalLoadKg(finite(row.w), snapshot.unit, expected.convention, 'bilateral');
-        const executedLoad = row => externalLoadKg(finite(row.w), S.unit, logged.convention, 'bilateral');
+        const executedLoad = row => externalLoadKg(recordedLoadKg(row, S.unit), 'kg', logged.convention, 'bilateral');
         const total = (rows, load) => addOrMissing(rows, row => {
           const kg = load(row);
           const repetitions = reps(row);

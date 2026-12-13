@@ -39,11 +39,11 @@ describe('convertStateUnit', () => {
     expect(out.exWeights['0025'].w).toBe(176.5)
     expect(out.exWeights.legacy).toBe(220.5)
     expect(out.barWeights['0025']).toBe(33)     // a custom 15 kg bar is the 33 lb bar
-    expect(out.routines[0].ex[0]).toMatchObject({ weight: 176.5, inc: 5, warmup: [{ weight: 88, reps: 8 }] })
+    expect(out.routines[0].ex[0]).toMatchObject({ weight: 80 / 0.45359237, inc: 5, warmup: [{ weight: 40 / 0.45359237, reps: 8 }] })
     expect(out.routines[0].ex[1]).toEqual({ id: 'plank', mode: 'time', sec: 30, inc: 5 })   // seconds stay seconds
-    expect(out.workouts[0].entries[0]).toMatchObject({ topW: 176.5, target: { weight: 176.5 }, planned: { sets: 3, reps: 5, weight: 176.5 } })
-    expect(out.workouts[0].entries[0].sets[0]).toMatchObject({ w: 176.5, done: true, drops: [{ w: 132.5, r: 5 }] })
-    expect(out.active.entries[0].sets[0].w).toBe(182)
+    expect(out.workouts[0].entries[0]).toMatchObject({ topW: 80 / 0.45359237, target: { weight: 80 / 0.45359237 }, planned: { sets: 3, reps: 5, weight: 80 / 0.45359237 } })
+    expect(out.workouts[0].entries[0].sets[0]).toMatchObject({ w: 80 / 0.45359237, done: true, drops: [{ w: 60 / 0.45359237, r: 5 }] })
+    expect(out.active.entries[0].sets[0].w).toBe(82.5 / 0.45359237)
     expect(out.workoutView).toBe('list')
     expect(S.unit).toBe('kg')                       // the input is not mutated
     expect(S.workouts[0].entries[0].sets[0].w).toBe(80)
@@ -53,7 +53,7 @@ describe('convertStateUnit', () => {
   })
   it('converts a pyramid’s weight per set, leaving a set at 0 at 0 (#445)', () => {
     const state = { ...S, routines: [{ id: 'r', ex: [{ id: '0025', sets: 3, reps: 12, weight: 0, pyramid: [12, 10, 8], pyramidWeight: [60, 0, 80] }] }] }
-    expect(convertStateUnit(state, 'lb').routines[0].ex[0].pyramidWeight).toEqual([132.5, 0, 176.5])
+    expect(convertStateUnit(state, 'lb').routines[0].ex[0].pyramidWeight).toEqual([60 / 0.45359237, 0, 80 / 0.45359237])
   })
   // History rows, the detail header, the month calendar and the heatmap tooltips read the
   // cached `vol` and `bw` off the saved workout rather than summing sets, so a conversion that
@@ -64,14 +64,34 @@ describe('convertStateUnit', () => {
       workouts: [{ id: 'w', vol: 700, bw: 82.4, entries: [drop] }, { id: 'x', entries: [] }],
       active: { ...S.active, bw: 82.4 } }
     const out = convertStateUnit(state, 'lb')
-    // 176.5 × 5 plus the 132.5 × 5 drop, warm-up left out — what the converted set list adds up to.
-    expect(out.workouts[0].vol).toBe(1545)
-    expect(workoutVolume(out.workouts[0])).toBe(1545)
+    expect(out.workouts[0].vol).toBeCloseTo(700 / 0.45359237, 8)
+    expect(workoutVolume(out.workouts[0])).toBeCloseTo(700 / 0.45359237, 8)
     expect(out.workouts[0].bw).toBe(181.7)
     expect(out.active.bw).toBe(181.7)
     // A workout that never had a cached volume does not grow one.
     expect(out.workouts[1]).not.toHaveProperty('vol')
     expect(state.workouts[0].vol).toBe(700)          // the input is not mutated
+  })
+  it('keeps the original and its physical load after 100 switches, including a prescribed set', () => {
+    const loadInput = { value: 135, unit: 'lb' }
+    const first = { unit: 'kg', workouts: [{ entries: [{ id: '0025', sets: [{ w: 61.23496995, loadInput, r: 10, done: true }] }] }],
+      routines: [{ ex: [{ id: '0025', prescribedSets: [{ w: 60, r: 10 }] }] }] }
+    let state = first
+    for (let i = 0; i < 100; i++) {
+      state = convertStateUnit(state, i % 2 ? 'kg' : 'lb')
+      const row = state.workouts[0].entries[0].sets[0]
+      expect(row.loadInput).toEqual(loadInput)
+      expect(row.w).toBeCloseTo(i % 2 ? 61.23496995 : 135, 10)
+      expect(state.routines[0].ex[0].prescribedSets[0].w).toBeCloseTo(i % 2 ? 60 : 132.27735731, 7)
+    }
+  })
+
+  it('keeps unidentified historical weights as ambiguous after choosing a profile unit', () => {
+    const original = { w: 135, r: 10, done: true }
+    const state = convertStateUnit({ workouts: [{ entries: [{ sets: [original] }] }] }, 'lb')
+    expect(state.workouts[0].entries[0].sets[0]).toEqual({ ...original, loadUnitUnknown: true })
+    expect(workoutVolume(state.workouts[0])).toBe(0)
+    expect(original).not.toHaveProperty('loadUnitUnknown')
   })
   // Body weight is weighed in and edited at 0.1, not loaded on a bar: rounding it to plate steps
   // moved 22 of 24 weigh-ins on a kg → lb → kg round trip (QA C15). The goal weight is one too.

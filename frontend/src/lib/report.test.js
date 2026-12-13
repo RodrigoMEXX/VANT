@@ -2,6 +2,8 @@
 import { describe, it, expect } from 'vitest'
 import { reportRange, reportData, totalsOf, bucketsOf, calendarOf, topLiftsOf, prsOf, inRange, workSetsOf } from './report.js'
 import { reportPrintHTML, workoutPrintHTML, barChartSVG, lineChartSVG } from './report-print.js'
+import { convertStateUnit } from './units.js'
+import { sessionPrs } from './finish-workout.js'
 
 const at = (iso, h = 18) => new Date(iso + `T${String(h).padStart(2, '0')}:00:00`).getTime()
 const workout = (d, entries, extra = {}) => ({ id: 'w' + d, d, start: at(d), end: at(d) + 60 * 60000, name: 'Push', entries, ...extra })
@@ -43,6 +45,16 @@ describe('reportRange', () => {
 })
 
 describe('totals', () => {
+  it('keeps the volume printed in reports equivalent and does not award a PR for rounding', () => {
+    const row = { w: 61.23496995, r: 10, done: true, loadInput: { value: 135, unit: 'lb' } }
+    const press = { id: '0025', sets: [row] }
+    const S = { unit: 'kg', workouts: [workout('2026-10-12', [press])] }
+    const L = convertStateUnit(S, 'lb')
+    expect(totalsOf(S.workouts).volume).toBeCloseTo(612.35, 2)
+    expect(totalsOf(L.workouts).volume).toBe(1350)
+    const previous = { ...S, workouts: [workout('2026-10-11', [{ ...press, sets: [{ w: 61.2349, r: 10, done: true }] }])] }
+    expect(sessionPrs(previous, [press])).toEqual({ prs: [], e1prs: [] })
+  })
   it('counts work sets only (warm-ups and unticked sets out), volume, time and distinct new bests', () => {
     const S = state()
     const ws = inRange(S, reportRange('7d', { today: TODAY }))

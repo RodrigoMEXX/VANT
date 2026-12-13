@@ -5,6 +5,7 @@ import { normalizeTempo, repSec } from './lib/tempo.js'
 import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from './store/useStore.js'
 import { exView, exUnitPin, exUnitOf, exUnitTag, withExUnit, profileUnit, viewTarget, storedTarget, storedBar, viewEntry, viewRow, shownWeight } from './lib/ex-unit.js'
+import { convertLoad, isLoadUnit, originalLoad } from '../../api/trainers/metric-rules.js'
 import { useUI } from './store/useUI.js'
 import { EXDB, EXIDX, BODYPARTS, isCardio, isBodyweightEq, allExercises, equipmentOf, byCategory, smOf, searchExercises, similarExercises, exOr, isAssisted, betterWeight, beatsWeight, isCustomEx } from './lib/exercises.js'
 import { activeProfile, exAvailable, ALL_EQUIPMENT, newProfile, profileEquipment, ACC_V, kitOf, knownKit } from './lib/equipment.js'
@@ -3690,6 +3691,8 @@ function WorkoutDetail({ w, close }) {
   const noteRef = useRef(null)
   const onNoteFocus = useSheetKeyboard(noteRef)
   const st = useStore(s => s.S)
+  const [displayUnit, setDisplayUnit] = useState(null)
+  const weightView = displayUnit ? { ...w, weightInputUnit: displayUnit } : w
   const watch = useWorkoutWatch(w, st)
   const update = useStore(s => s.update)
   // The session note is editable here rather than only at the finish sheet: what you want to
@@ -3734,12 +3737,12 @@ function WorkoutDetail({ w, close }) {
   // A per-side hold is one row per side: it says which, as a per-side lift does ("L 15×8 · R 15×7").
   const sideOfHold = s => ((s.side === 'L' || s.side === 'R') && Number(s.sec) > 0 && !(Number(s.r) > 0) && !isSideSet(s) ? s.side : '')
   const detailSets = e => {
-    const ve = viewEntry(st, e, w)
+    const ve = viewEntry(st, e, weightView)
     const last = trendsOn ? lastTimeBefore(st, w, e) : null
-    const trends = last ? setTrendsFor(ve, viewEntry(st, { ...last, id: e.id }, w), { formula: formulaOf(st) }) : []
+    const trends = last ? setTrendsFor(ve, viewEntry(st, { ...last, id: e.id }, weightView), { formula: formulaOf(st) }) : []
     // The same trophies the sets earned live (lib/set-records.js), against the workouts before this one.
     const recs = liveRecordsOn(st) ? savedEntryRecords(st, w, e, { as: entryDbLoad(e), formula: formulaOf(st) }) : []
-    const unit = exUnitOf(st, e.id, w)
+    const unit = exUnitOf(st, e.id, weightView)
     const shown = ve.sets.map((s, j) => [s, j]).filter(([s]) => hasCompletedWork(s))
     if (!shown.length) return t('no sets')
     return shown.map(([s, j], k) => <Fragment key={j}>
@@ -3761,7 +3764,20 @@ function WorkoutDetail({ w, close }) {
       {ex && <button type="button" className="wd-thumb" aria-label={nameIn(exerciseNameText(ex), t('Details'))} aria-haspopup="dialog" onClick={() => exerciseDetailSheet(ex)}><Thumb ex={ex} /></button>}
       <button type="button" className="grow item-open tap-main" aria-haspopup="dialog" onClick={() => exerciseHistorySheet(e.id)}><span className={`tt ${exerciseNameClass(ex)}`} style={{ fontWeight: 600 }}>{nameOf(e)} {w.prs && w.prs.includes(e.id) && <span className="pr"><Icon name="trophy" />PR</span>}</span>
         {/* An exercise in a unit of its own (#657) reads in it, and says which. */}
-        <span className="ss">{detailSets(e)}{exUnitTag(st, e.id, w)}</span>
+        <span className="ss">{detailSets(e)}{exUnitTag(st, e.id, weightView)}</span>
+        {e.sets.flatMap((row, i) => {
+          if (!hasCompletedWork(row)) return []
+          const parts = row.sides ? [row.sides.L, row.sides.R] : [row]
+          return parts.flatMap(part => [part, ...(part?.drops || [])]).map((part, j) => {
+            if (part?.w == null) return null
+            const input = originalLoad(part, st.unit)
+            const unit = exUnitOf(st, e.id, weightView)
+            const entered = input && `${input.value.toLocaleString(dateLocale(), { maximumFractionDigits: 20 })} ${input.unit}`
+            const equivalent = input && unit !== input.unit && `${fmtPlate(convertLoad(input.value, input.unit, unit))} ${unit}`
+            return input ? <span className="small dim" key={i + ':' + j}>{t('Original load: {0}', entered)}{equivalent ? ` · ${equivalent}` : ''}</span>
+              : part.loadUnitUnknown || !isLoadUnit(st.unit) ? <span className="small dim" key={i + ':' + j}>{t('Unknown weight unit')}</span> : null
+          })
+        })}
         {times[i] > 0 && <span className="small dim" style={{ marginTop: 3 }}>
           <Icon name="timer" style={{ fontSize: 'var(--fs-caption)', marginInlineEnd: 4, verticalAlign: '-1px' }} />{fmtDur(Math.max(times[i], 60000))}
         </span>}
@@ -3869,6 +3885,11 @@ function WorkoutDetail({ w, close }) {
   const grouped = groups.length > 1 || (groups[0] && groups[0].rid && (w.routineIds || []).length > 1)
   return <>
     <h3>{w.name}</h3>
+    {w.entries?.some(e => e.sets?.some(row => row?.w != null || row?.sides)) && <button type="button" className="hd-swap"
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+      onClick={() => setDisplayUnit((displayUnit || profileUnit(st)) === 'kg' ? 'lb' : 'kg')}>
+      {t('Weight ({0})', displayUnit || profileUnit(st))}<Icon name="swap" />
+    </button>}
     <div className="muted small" style={{ marginBottom: 12 }}>{[fmtDate(w.d, true), ...(!watch ? durPart(w.end - w.start) : []), fmtVol(sessionVolume(w, st), st.unit), ...(w.bw ? [fmtWeight(w.bw, st.unit)] : [])].join(' · ')}</div>
     {watch && <section aria-label={t('From Apple Health')} style={{ marginBottom: 12 }}>
       <h4>{t('From Apple Health')}{watch.sourceName ? ' · ' + watch.sourceName : ''}</h4>

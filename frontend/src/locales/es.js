@@ -852,6 +852,8 @@ export default {
   'Sets': 'Series',
   'Reps': 'Reps',
   'Weight ({0})': 'Peso ({0})',
+  'Original load: {0}': 'Carga original: {0}',
+  'Unknown weight unit': 'Unidad de peso desconocida',
   'Add to routine': 'Añadir a la rutina',
   'Remove exercise': 'Quitar ejercicio',
   'Swap exercise': 'Cambiar ejercicio',
