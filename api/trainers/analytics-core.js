@@ -44,14 +44,14 @@ function loadConvention(entry, row) {
   return row.layout === 'bilateral' ? 'total' : 'per-limb';
 }
 
-function loadInKg(dose, entry, row, unit, allowUnknown = false) {
-  if (dose.load === null || !unit || (!allowUnknown && loadConvention(entry, row) === 'unknown')) return null;
-  return externalLoadKg(dose.load, unit, entry.convention, row.layout);
+function loadInKg(dose, entry, row, allowUnknown = false) {
+  if (!allowUnknown && loadConvention(entry, row) === 'unknown') return null;
+  return externalLoadKg(dose.loadKg, 'kg', entry.convention, row.layout);
 }
 
-function exercisePoint(groups, entry, row, dose, workout, unit) {
+function exercisePoint(groups, entry, row, dose, workout) {
   if (entry.excludedFromProgression || row.legacySide || (entry.machine && !entry.machineVariant) || dose.reps == null || dose.reps < 1) return;
-  const load = loadInKg(dose, entry, row, unit, true);
+  const load = loadInKg(dose, entry, row, true);
   if (load === null) return;
   const convention = loadConvention(entry, row);
   const side = dose.side || row.layout;
@@ -127,13 +127,13 @@ function aggregate(rows, range, source, { today, weekStart, includeSeries = true
           const recordedReps = Number.isInteger(performed.reps) ? performed.reps : null;
           observe(reps, recordedReps);
           if (entry.assisted) continue;
-          const kg = loadInKg(performed, entry, row, source.recordedUnit);
+          const kg = loadInKg(performed, entry, row);
           const volume = kg !== null && recordedReps !== null ? kg * recordedReps : null;
           observe(totals.volume, volume);
           observe(weekly.volume, volume);
         }
         if (includeSeries && !entry.assisted && Number.isInteger(dose.reps)) {
-          exercisePoint(exercises, entry, row, dose, workout, source.recordedUnit);
+          exercisePoint(exercises, entry, row, dose, workout);
         }
       }
     }

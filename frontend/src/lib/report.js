@@ -76,7 +76,6 @@ export function totalsOf(workouts, bodyweight = [], S) {
     days.add(workoutDay(w))
   }
   t.days = days.size
-  t.volume = Math.round(t.volume * 10) / 10
   const bw = bodyweight.filter(b => b && b.w > 0)
   t.bwStart = bw.length ? bw[0].w : null
   t.bwEnd = bw.length ? bw[bw.length - 1].w : null
@@ -107,7 +106,6 @@ export function bucketsOf(workouts, { from, to, days }, ws, S) {
     if (!b) continue
     b.volume += sessionVolume(w, S); b.sets += workSetsOf(w); b.workouts++
   }
-  buckets.forEach(b => { b.volume = Math.round(b.volume * 10) / 10 })
   return { unit, buckets }
 }
 
@@ -126,7 +124,7 @@ export function calendarOf(workouts, { from, to }, S) {
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const a = agg[d]
     const level = !a ? 0 : !a.volume ? 1 : a.volume >= t3 ? 4 : a.volume >= t2 ? 3 : a.volume >= t1 ? 2 : 1
-    out.push({ d, n: a ? a.n : 0, volume: a ? Math.round(a.volume * 10) / 10 : 0, level })
+    out.push({ d, n: a ? a.n : 0, volume: a ? a.volume : 0, level })
   }
   return out
 }

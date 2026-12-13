@@ -1514,6 +1514,7 @@ export function bestWeightForEntry(entry = {}) {
       ? [set.sides.L, set.sides.R].filter(side => side?.done === true)
       : [set]
     completedSets.forEach(completedSet => {
+      if (completedSet?.loadUnitUnknown || completedSet?.w == null) return
       const weight = Number(completedSet?.w)
       if (!Number.isFinite(weight)) return
       // A 0 on an assistance machine is a row with no load entered, not a set done with no help
@@ -1536,7 +1537,8 @@ export function bestWeightForEntry(entry = {}) {
   const topWeight = Number(entry.topW)
   // topW predates phase-tagged warm-ups. It remains a fallback for legacy all-work records,
   // but cannot override resolved work rows once any warm-up marker exists.
-  if (parentMode === 'reps' && !hasNonRepsWorkRow && !hasWarmupRow && Number.isFinite(topWeight)
+  const unknown = completedRows.some(row => row.loadUnitUnknown || row.sides?.L?.loadUnitUnknown || row.sides?.R?.loadUnitUnknown)
+  if (parentMode === 'reps' && !unknown && !hasNonRepsWorkRow && !hasWarmupRow && Number.isFinite(topWeight)
     && (best <= 0 || (assisted ? topWeight > 0 && topWeight < best : topWeight > best))) best = topWeight
   return best
 }

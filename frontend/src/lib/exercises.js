@@ -317,7 +317,7 @@ export const betterWeight = (idOrEx, a, b) => (isAssisted(idOrEx) ? Math.min(a, 
 
 /** Is `w` a better load than `prev`? `prev` of 0 means nothing logged yet. */
 export const beatsWeight = (idOrEx, w, prev) =>
-  w > 0 && (prev <= 0 || (isAssisted(idOrEx) ? w < prev : w > prev))
+  w > 0 && (prev <= 0 || (isAssisted(idOrEx) ? prev - w : w - prev) > 0.00012)
 
 // An id that resolves to nothing — a plan file built against a different exercise dataset,
 // a custom exercise deleted on another device before the sync arrived — still has to

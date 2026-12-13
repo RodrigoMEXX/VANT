@@ -184,5 +184,5 @@ test('converts spreadsheet kilograms to the athlete’s native pounds on publish
   save(S, [{ id: 'sunday', date: '2026-12-13', exercises: [{
     id: 'lift', exerciseId: '0027', name: 'Lift', kind: 'strength', load: 20, sets: 2, reps: 5,
   }] }]);
-  assert.equal(S.routines.find(row => row.id === 'sunday').ex[0].weight, 44.0925);
+  assert.ok(Math.abs(S.routines.find(row => row.id === 'sunday').ex[0].weight - 44.092452437) < 1e-9);
 });

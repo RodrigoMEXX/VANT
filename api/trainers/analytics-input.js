@@ -1,4 +1,4 @@
-import { LB_KG } from './metric-rules.js';
+import { convertLoad, recordedLoadKg } from './metric-rules.js';
 import { LIB_BY_ID } from '../coach/core/library.js';
 
 const list = value => Array.isArray(value) ? value : [];
@@ -24,15 +24,15 @@ function rowMode(row, target, equipment) {
   return null;
 }
 
-function dose(row) {
+function dose(row, unit) {
   return { done: typeof row.done === 'boolean' ? row.done : null,
-    load: number(row.w), reps: number(row.r), rir: number(row.rir),
+    load: number(row.w), loadKg: recordedLoadKg(row, unit), reps: number(row.r), rir: number(row.rir),
     special: row.type === 'dropset' || row.type === 'restpause',
-    drops: row.type === 'dropset' ? list(row.drops).filter(Boolean).map(drop => ({ load: number(drop.w), reps: number(drop.r) })) : [] };
+    drops: row.type === 'dropset' ? list(row.drops).filter(Boolean).map(drop => ({ load: number(drop.w), loadKg: recordedLoadKg(drop, unit), reps: number(drop.r) })) : [] };
 }
 
 // Internal, workout-category input. No notes, private plan objects or raw gym labels transit the API.
-export function storedWorkoutAnalytics(workout, customById) {
+export function storedWorkoutAnalytics(workout, customById, unit) {
   return list(workout.entries).filter(entry => entry && typeof entry === 'object' && entry.id != null).map(entry => {
     const id = String(entry.id);
     const catalogue = LIB_BY_ID.get(id);
@@ -58,7 +58,7 @@ export function storedWorkoutAnalytics(workout, customById) {
         return { mode: rowMode(row, target, equipment), phase: row.phase, warmup: row.warmup,
           layout: sides ? 'sides' : singleArm ? 'single' : 'bilateral',
           doses: sides ? ['L', 'R'].flatMap(side => row.sides[side] && typeof row.sides[side] === 'object'
-            ? [{ side, ...dose(row.sides[side]) }] : []) : [{ side: null, ...dose(row) }],
+            ? [{ side, ...dose(row.sides[side], unit) }] : []) : [{ side: null, ...dose(row, unit) }],
           legacySide: !sides && !!target.side };
       }) };
   });
@@ -67,5 +67,5 @@ export function storedWorkoutAnalytics(workout, customById) {
 export function externalLoadKg(load, unit, convention, layout) {
   if (load == null || !['kg', 'lb'].includes(unit)) return null;
   const factor = convention === 'each' && layout === 'bilateral' ? 2 : 1;
-  return load * factor * (unit === 'lb' ? LB_KG : 1);
+  return convertLoad(load, unit, 'kg') * factor;
 }

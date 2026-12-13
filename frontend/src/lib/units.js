@@ -1,4 +1,4 @@
-import { LB_KG } from '../../../api/trainers/metric-rules.js'
+import { LB_KG, convertLoad, isLoadUnit, originalLoad } from '../../../api/trainers/metric-rules.js'
 // Converting a profile between kg and lb. Until now the unit switch only relabelled the numbers
 // (60 kg became "60 lb", issue #22); this walks every stored weight once. Rounded to what a gym
 // can load: lb to the nearest 0.5, kg to the nearest 0.25 — enough that a value converted there
@@ -8,7 +8,7 @@ import { workoutVolume } from './history.js'
 import { EXIDX } from './exercises.js'
 import { defaultBarWeight, barTypeWeight } from './bar.js'
 
-const LB_PER_KG = 2.2046226218
+const LB_PER_KG = 1 / LB_KG
 
 export function convertWeight(value, from, to) {
   if (from === to || value == null || value === '' || !Number.isFinite(Number(value))) return value
@@ -28,7 +28,7 @@ export function convertExact(value, from, to, places = EXACT_STORE) {
   if (from === to || value == null || value === '' || !Number.isFinite(Number(value))) return value
   const v = Number(value)
   const p = 10 ** places
-  return Math.round((to === 'lb' ? v / LB_KG : v * LB_KG) * p) / p
+  return Math.round(convertLoad(v, from, to) * p) / p
 }
 // The usual load steps of each unit, pair by pair: a 2.5 kg step is a 5 lb one, not 5.51 lb. A step
 // off this list converts exactly. Both columns are distinct, so the pairing works both ways.
@@ -69,8 +69,12 @@ export const mapSetWeights = (set, c, prev) => {
   if (isSideSet(set)) return syncSideAggregate({ ...set, sides: {
     L: mapSetWeights(set.sides.L, c, p?.sides?.L), R: mapSetWeights(set.sides.R, c, p?.sides?.R),
   } })
-  if (out.w != null) out.w = c(out.w, p?.w)
-  if (Array.isArray(out.drops)) out.drops = out.drops.map((d, i) => ({ ...d, w: c(d.w, p?.drops?.[i]?.w) }))
+  if (out.w != null) out.w = c(out.w, p?.w, out)
+  if (Array.isArray(out.drops)) out.drops = out.drops.map((d, i) => {
+    const drop = { ...d }
+    if (drop.w != null) drop.w = c(drop.w, p?.drops?.[i]?.w, drop)
+    return drop
+  })
   return out
 }
 export const mapTargetWeights = (cfg, c, prev, cInc = c) => {
@@ -85,8 +89,7 @@ export const mapTargetWeights = (cfg, c, prev, cInc = c) => {
   if (Array.isArray(out.warmup)) out.warmup = out.warmup.map((w, i) => (w && w.weight != null ? { ...w, weight: c(w.weight, p.warmup?.[i]?.weight) } : w))
   // A pyramid's own weight per set; 0 ("no plan for this set") stays 0.
   if (Array.isArray(out.pyramidWeight)) out.pyramidWeight = out.pyramidWeight.map((w, i) => (w > 0 ? c(w, p.pyramidWeight?.[i]) : w))
-  if (Array.isArray(out.prescribedSets)) out.prescribedSets = out.prescribedSets.map((set, i) =>
-    set?.w == null ? set : { ...set, w: c(set.w, p.prescribedSets?.[i]?.w) })
+  if (Array.isArray(out.prescribedSets)) out.prescribedSets = out.prescribedSets.map((set, i) => mapSetWeights(set, c, p.prescribedSets?.[i]))
   return out
 }
 export const mapEntryWeights = (e, c, prev, cInc = c) => {
@@ -125,7 +128,7 @@ const convBarWeights = (bw, from, to, own, convOf = () => v => convertWeight(v, 
 /** A new state object with every weight expressed in `to`, and `unit` set to it. */
 export function convertStateUnit(S, to) {
   const from = S.unit || 'kg'
-  if (from === to) return S
+  if (S.unit === to) return S
   const grid = v => convertWeight(v, from, to)
   // A pinned exercise (#657) converts exactly, so its own unit still reads the numbers it showed:
   // a 35 kg dumbbell on a profile switched to lb is 77.1618, not 77 (which reads 34.9 kg). One
@@ -141,8 +144,19 @@ export function convertStateUnit(S, to) {
     const own = session?.exUnit?.[id]
     return (own === 'kg' || own === 'lb' || exUnitPin(S, id)) ? v => convertStep(v, from, to) : v => convertStep(v, from, to, 2)
   }
-  const convEntry = (e, session = null) => mapEntryWeights(e, convOf(e?.id, session), null, incOf(e?.id, session))
-  const convTarget = cfg => mapTargetWeights(cfg, convOf(cfg?.id), null, incOf(cfg?.id))
+  const exact = (v, _prev, row) => {
+    const input = originalLoad(row, S.unit)
+    if (input) return convertLoad(input.value, input.unit, to)
+    if (row?.loadInput) delete row.loadInput
+    if (row?.loadUnitUnknown) return v
+    if (!isLoadUnit(S.unit)) {
+      if (row && typeof v === 'number' && Number.isFinite(v)) row.loadUnitUnknown = true
+      return v
+    }
+    return typeof v === 'number' && Number.isFinite(v) ? convertLoad(v, from, to) : v
+  }
+  const convEntry = (e, session = null) => mapEntryWeights(e, exact, null, incOf(e?.id, session))
+  const convTarget = cfg => mapTargetWeights(cfg, exact, null, incOf(cfg?.id))
   const bw = v => convertBodyWeight(v, from, to)
   // A session carries its body weight of the day and a cached total volume; History rows, the
   // detail header, the month calendar and the heatmap tooltips read those rather than summing

@@ -51,7 +51,7 @@ const tapIn = (unit, label) => act(() => container.querySelectorAll('.wl-unit')[
 const LB = { exUnit: withExUnit({}, BENCH, 'lb', 1) }
 
 describe('a weight unit chosen from the current workout', () => {
-  it('switches one exercise to lb, converts its visible rows and stores new input in canonical kg', () => {
+  it('switches all session exercises to lb, converts the rows and records the original input', () => {
     mount([entry(BENCH, [work(20.4117)]), entry(SQUAT, [work(100)])])
     const switches = () => [...container.querySelectorAll('button[aria-label^="Weight unit:"]')]
 
@@ -59,10 +59,10 @@ describe('a weight unit chosen from the current workout', () => {
     expect(switches()).toHaveLength(2)
     act(() => switches()[0].click())
 
-    expect(heads()).toEqual(['Weight (lb)', 'Weight (kg)'])
-    expect(weights()).toEqual([['45'], ['100']])
+    expect(heads()).toEqual(['Weight (lb)', 'Weight (lb)'])
+    expect(weights()).toEqual([['45'], ['220.46']])
     expect(stored()).toBe(20.4117)
-    expect(useStore.getState().S.active.exUnit).toEqual({ [BENCH]: 'lb' })
+    expect(useStore.getState().S.active.weightInputUnit).toBe('lb')
 
     const input = container.querySelector('.wl-unit .stp input')
     act(() => {
@@ -71,8 +71,12 @@ describe('a weight unit chosen from the current workout', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })
 
-    expect(stored()).toBe(22.6796)
-    expect(weights()).toEqual([['50'], ['100']])
+    expect(stored()).toBeCloseTo(22.6796185, 9)
+    expect(weights()).toEqual([['50'], ['220.46']])
+    expect(useStore.getState().S.active.entries[0].sets[0].loadInput).toEqual({ value: 50, unit: 'lb' })
+    expect(useStore.getState().S.unit).toBe('kg')
+    act(() => switches()[1].click())
+    expect(weights()).toEqual([['22.68'], ['100']])
   })
 
   it('can override a permanent lb exercise with kg for this session only', () => {
@@ -86,7 +90,7 @@ describe('a weight unit chosen from the current workout', () => {
     const S = useStore.getState().S
     expect(heads()).toEqual(['Weight (kg)'])
     expect(weights()).toEqual([['61.24']])
-    expect(S.active.exUnit).toEqual({ [BENCH]: 'kg' })
+    expect(S.active.weightInputUnit).toBe('kg')
     expect(S.exUnit[BENCH]).toEqual({ unit: 'lb', _ts: 1 })
     expect(stored()).toBe(61.235)
   })
@@ -112,12 +116,12 @@ describe('a pinned exercise in a running session', () => {
   it('steps by 5 lb and stores the exact kg', () => {
     mount([entry(BENCH, [work(61.235)])], LB)
     tapIn(0, 'Increase')
-    expect(stored()).toBe(63.5029)
+    expect(stored()).toBeCloseTo(63.5029318, 9)
     expect(weights()).toEqual([['140']])
     for (let i = 0; i < 20; i++) tapIn(0, 'Increase')
     for (let i = 0; i < 20; i++) tapIn(0, 'Decrease')
     expect(weights()).toEqual([['140']])
-    expect(stored()).toBe(63.5029)
+    expect(stored()).toBeCloseTo(63.5029318, 9)
   })
 
   it('a weight typed in lb is stored in kg and cascades to the rows after it', () => {
@@ -129,7 +133,7 @@ describe('a pinned exercise in a running session', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })
     const S = useStore.getState().S
-    expect(S.active.entries[0].sets.map(s => s.w)).toEqual([102.0583, 102.0583, 102.0583])
+    expect(S.active.entries[0].sets.map(s => s.w)).toEqual([102.05828325, 102.05828325, 102.05828325])
     expect(S.active.entries[0].sets.map(s => shownWeight(S, BENCH, s.w))).toEqual([225, 225, 225])
   })
 

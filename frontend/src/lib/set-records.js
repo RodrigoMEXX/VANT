@@ -25,7 +25,8 @@ import { t, tn } from './i18n.js'
 
 export const RECORD_KINDS = ['weight', 'reps', 'e1rm', 'volume']
 
-const EPS = 1e-9
+// Legacy alternate-unit entry rounded the stored weight to four decimal places.
+const EPS = 0.00012
 const num = v => Number(v) || 0
 const sidesOf = s => (isSideSet(s) ? [s.sides.L, s.sides.R] : [s])
 
@@ -101,7 +102,7 @@ export function repsRecordAt(base, w) {
  * `formula` is the profile's (onerm.js formulaOf).
  */
 export function recordKindsOf(set, base, formula = DEFAULT_FORMULA) {
-  if (!base?.any || !set) return []
+  if (!base?.any || !set || set.loadUnitUnknown) return []
   const w = num(set.w), r = Math.round(num(set.r))
   if (!(r > 0)) return []
   const kinds = []
@@ -112,14 +113,15 @@ export function recordKindsOf(set, base, formula = DEFAULT_FORMULA) {
   if (rec != null && r > rec) kinds.push('reps')
   if (!base.assisted && w > 0) {
     const est = estimate1RM(w, r, formula, set.rir ?? null)
-    if (est != null && base.e1rm > 0 && est > base.e1rm + EPS) kinds.push('e1rm')
-    if (base.volume > 0 && w * r > base.volume + EPS) kinds.push('volume')
+    if (est != null && base.e1rm > 0 && est > base.e1rm + 0.001) kinds.push('e1rm')
+    if (base.volume > 0 && w * r > base.volume + EPS * r) kinds.push('volume')
   }
   return kinds
 }
 
 // The baseline with one more done set folded in, for the sets after it in the same session.
 function fold(base, set, formula) {
+  if (set.loadUnitUnknown) return base
   const w = num(set.w), r = Math.round(num(set.r))
   if (!(r > 0)) return base
   const est = !base.assisted && w > 0 ? estimate1RM(w, r, formula, set.rir ?? null) : null

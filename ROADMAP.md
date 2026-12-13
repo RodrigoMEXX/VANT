@@ -18,6 +18,14 @@ new exercise database (v1.4.0).
 
 ---
 
+## VANT · Smart Weight Units (revisión)
+
+- Selector temporal kg/lb para registrar cargas dentro de una sesión sin cambiar la preferencia del perfil.
+- Procedencia de las nuevas cargas, equivalencias en el historial y normalización en Analytics Core.
+- Validar la sincronización con clientes instalados y los informes antes de autorizar una publicación.
+
+---
+
 ## v1.3.2 and v1.3.3: Cleaner workout  (released 2026-09-05)
 
 **Theme: the workout screen gets out of the way.** Fewer things to tap, the things you tap every set

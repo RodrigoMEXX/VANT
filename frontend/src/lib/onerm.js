@@ -148,7 +148,7 @@ export function bestSetOf(entry, formula = DEFAULT_FORMULA) {
       ? [s.sides.L, s.sides.R].filter(side => side?.done === true)
       : [s]
     sets.forEach(set => {
-      const est = estimate1RM(set.w, set.r, formula, set.rir ?? null)
+      const est = set.loadUnitUnknown ? null : estimate1RM(set.w, set.r, formula, set.rir ?? null)
       if (est !== null && (!best || est > best.est)) best = { est, w: Number(set.w), r: Math.round(Number(set.r)) }
     })
   })
@@ -193,7 +193,7 @@ export function is1RMRecord(S, exId, entry, formula = formulaOf(S)) {
   if (!now) return null
   // Held against history read the way this session logged its weight (lib/dumbbells.js).
   const prev = best1RM(S, exId, formula, entryDbLoad(entry))
-  return !prev || now.est > prev.est ? { ...now, prev: prev ? prev.est : 0 } : null
+  return !prev || now.est - prev.est > 0.001 ? { ...now, prev: prev ? prev.est : 0 } : null
 }
 
 // Confidence index (0–1) of a 1RM estimate. Accounts for rep-count decay, RIR

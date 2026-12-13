@@ -15,6 +15,15 @@ const range = (from = day, to = day) => ({ from, to, today });
 const query = (workouts, opts = range(), unit = 'kg') => workoutAnalytics({ unit, workouts }, opts);
 const valueOf = (result, key) => result.summary[key].value;
 
+test('uses original lifts for volume and e1RM across profiles while excluding unknown loads', () => {
+  const row = { loadInput: { value: 135, unit: 'lb' } };
+  const kg = query([workout('lift', [entry('bench', [set(61.235, 10, row), set(50, 10, { loadUnitUnknown: true })])])]);
+  const lb = query([workout('lift', [entry('bench', [set(135, 10, row)])])], range(), 'lb');
+  assert.equal(valueOf(kg, 'strengthVolume'), 612.35);
+  assert.equal(valueOf(lb, 'strengthVolume'), 612.35);
+  assert.deepEqual(kg.exercises, lb.exercises);
+});
+
 test('aggregates an entire authorized 121-session range deterministically, including same-day doubles', () => {
   const workouts = Array.from({ length: 121 }, (_, index) => workout('w' + index, [entry('press', [set(25, 8)])],
     index === 120 ? { d: nextDay, start: start + 86400000, end: start + 86460000 } : {}));
