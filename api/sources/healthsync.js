@@ -1,3 +1,5 @@
+import { appleHealthCandidates } from '../readiness/apple-health.js';
+import { shiftDate } from '../readiness/calendar.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -218,8 +220,24 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
     return handler(req, res, user);
   };
 
+  function readinessSamples(owner, { zone, now, from, through }) {
+    if (!authorized) return [];
+    const user = findUser(owner);
+    if (!user || user.disabled) return [];
+    const link = connection(owner);
+    if (!link?.hash || link.version !== sessionVersion(user) ||
+      !JSON.parse(link.consent).scopes.includes('recovery')) return [];
+    const rows = all(`SELECT * FROM records WHERE owner=? AND metric IN (${RECOVERY})
+      AND date BETWEEN ? AND ? AND payload IS NOT NULL ORDER BY date DESC,started DESC,id LIMIT ?`,
+    owner, shiftDate(from, -2), shiftDate(through, 2), SAMPLE_LIMIT + 1);
+    if (rows.length > SAMPLE_LIMIT) return [];
+    return appleHealthCandidates(rows.map(row => ({
+      ...decode(owner, row), device: row.device, ingestedAt: row.imported,
+    })), { athleteId: owner, zone, now });
+  }
+
   return {
-    enabled: authorized, removeUser, pruneExpired,
+    enabled: authorized, removeUser, pruneExpired, readinessSamples,
     routes: {
       ['GET ' + ROOT]: session((req, res, user) => {
         const p = new URL(req.url, origin).searchParams;

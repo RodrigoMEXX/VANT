@@ -2,7 +2,7 @@ import { atHour, clockAt, shiftDate } from './calendar.js';
 import { normalizePhysiology } from './fusion.js';
 import { median } from './training.js';
 
-const protocols = new Set(['overnight', 'waking']);
+const protocols = new Set(['overnight', 'waking', 'apple-health-morning']);
 
 // The source is server-side and must return only candidates still permitted for this athlete.
 // No client-supplied physiology or proprietary recovery score enters the snapshot.
@@ -24,8 +24,10 @@ export function morningPhysiology(candidates, { athleteId, date, zone, now, firs
     if (clock.date < oldest || clock.date > date || clock.time >= '12:00:00') continue;
     if (time >= firstSession(clock.date)) continue;
     if (row.metric === 'sleep') {
-      if (clock.date !== date || row.kind !== 'vant-sleep-score' || row.protocol !== 'main-sleep' ||
-          !['manual', 'direct'].includes(row.source) || !['low', 'medium', 'high'].includes(row.coverage) ||
+      const validSource = row.kind === 'vant-sleep-score' && ['manual', 'direct'].includes(row.source) ||
+        row.kind === 'sleep-duration-estimate' && row.source === 'estimated';
+      if (clock.date !== date || !validSource || row.protocol !== 'main-sleep' ||
+          !['low', 'medium', 'high'].includes(row.coverage) ||
           !Number.isFinite(row.value) || row.value < 0 || row.value > 100) continue;
       if (!sleep || time > sleep.time || (time === sleep.time && String(row.id) < String(sleep.id))) sleep = { ...row, time };
       continue;
@@ -50,7 +52,8 @@ export function morningPhysiology(candidates, { athleteId, date, zone, now, firs
       return { ...s, history };
     });
     available.sort((a, b) => (a.key === preferred[metric] ? -1 : b.key === preferred[metric] ? 1 : 0)
-      || Number(b.history.length >= 7) - Number(a.history.length >= 7) || a.key.localeCompare(b.key));
+      || Number(b.history.length >= 7) - Number(a.history.length >= 7)
+      || Number(b.protocol === 'overnight') - Number(a.protocol === 'overnight') || a.key.localeCompare(b.key));
     const series = available[0];
     if (!series || series.history.length < 7) {
       missing[metric] = series ? 'calibrating' : 'unavailable';

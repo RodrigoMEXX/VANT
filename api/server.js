@@ -2689,7 +2689,7 @@ const MANAGED_ENTRY = new Set([
   'GET /api/sharing/export', 'GET /api/sharing/log'
 ]);
 
-const readiness = readinessStore({ dir: DATA, write: atomicWrite });
+const readiness = readinessStore({ dir: DATA, write: atomicWrite, readPhysiology: healthsync.readinessSamples });
 const routes = {
   ...readinessRoutes({
     json, readBody, readSession, store: readiness,

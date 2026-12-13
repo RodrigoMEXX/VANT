@@ -214,7 +214,35 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
   assert.equal(lastPage.workouts.length, 1);
   assert.equal(lastPage.next, null);
   assert.equal(new Set([...page.workouts, ...lastPage.workouts].map(row => row.id)).size, 251);
+  // Import nine real-shaped nights and timed SDNN readings for the Readiness source.
+  const through = '2026-11-24';
+  const readinessPath = '/api/readiness/history?timezone=UTC&days=1&end=' + through;
+  const [, beforeReadiness] = await call('GET', readinessPath, { uid: 'u_one' });
+  assert.equal(beforeReadiness.snapshots[0].final_readiness, null);
+  const recovery = Array.from({ length: 9 }, (_, i) => {
+    const day = 16 + i;
+    return [
+      { ...sample('sleep_analysis', 28800, 'seconds', { sleep_stage: 'asleep_core' }),
+        start_at: `2026-11-${day - 1}T23:00:00Z`, end_at: `2026-11-${day}T07:00:00Z` },
+      { ...sample('hrv_sdnn', 55, 'ms'), start_at: `2026-11-${day}T03:00:00Z`, end_at: `2026-11-${day}T03:01:00Z` },
+    ];
+  }).flat();
+  assert.equal((await upload({ ...later, export_id: randomUUID(), timezone: 'UTC', metrics: recovery,
+    date_range: { start: '2026-11-15T00:00:00Z', end: '2026-11-26T00:00:00Z' } }))[1].received, 18);
+  const [, withReadiness] = await call('GET', readinessPath, { uid: 'u_one' });
+  const readiness = withReadiness.snapshots[0];
+  assert.equal(readiness.mode, 'physiological');
+  assert.equal(readiness.components.hrv, 85);
+  assert.equal(readiness.components.sleep, 100);
+  assert.equal(readiness.final_readiness, 91);
+  assert.equal(readiness.sources.hrv.protocol, 'overnight');
+  assert.equal(readiness.sources.sleep.source, 'estimated');
+  const [, otherReadiness] = await call('GET', readinessPath, { uid: 'u_two' });
+  assert.equal(otherReadiness.snapshots[0].final_readiness, null);
   assert.equal((await call('POST', root + '/disconnect', { uid: 'u_one' }))[0], 200);
+  const [, disconnectedReadiness] = await call('GET', readinessPath, { uid: 'u_one' });
+  assert.equal(disconnectedReadiness.snapshots[0].final_readiness, null);
+
   assert.equal((await upload(batch))[0], 401);
   const [, reconnected] = await connect('u_one');
   const [, pending] = await call('GET', query, { uid: 'u_one' });

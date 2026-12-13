@@ -166,7 +166,7 @@ function summarizeSleepEpisode(rows) {
   return { sleep: seconds, phases, sleepStart: points[0][0], sleepEnd: wake.end, wakeDay: wake.d };
 }
 
-export function dailyRecovery(rows) {
+export function sleepEpisodes(rows) {
   // Cluster in absolute time, even if two sources reported a different local day.
   const nights = [];
   const stages = rows.filter(row => row.type === 'sleep_analysis' && row.stage.startsWith('asleep_'));
@@ -178,10 +178,13 @@ export function dailyRecovery(rows) {
     end = Math.max(end, row.end);
   }
   if (cluster.length) nights.push(cluster);
+  return nights.map(summarizeSleepEpisode);
+}
+
+export function dailyRecovery(rows) {
   const measured = Map.groupBy(rows.filter(row => row.type !== 'sleep_analysis'), row => row.d);
   const sleepDays = new Map();
-  for (const night of nights) {
-    const { wakeDay, ...episode } = summarizeSleepEpisode(night);
+  for (const { wakeDay, ...episode } of sleepEpisodes(rows)) {
     const daySleep = sleepDays.get(wakeDay);
     if (!daySleep) {
       sleepDays.set(wakeDay, episode);

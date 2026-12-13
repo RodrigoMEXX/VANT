@@ -10,6 +10,7 @@ const es = {
   'Estimated from training': 'Estimado · entrenamiento',
   'Training + wearable': 'Entrenamiento + wearable',
   'Training + logged sleep': 'Entrenamiento + sueño registrado',
+  'Estimate from sleep duration': 'Estimación por duración del sueño',
   'Based on physiological data': 'Basado en datos fisiológicos',
   'Estimated recovery is high.': 'Tu recuperación estimada es alta.',
   'Estimated recovery is favorable.': 'Tu recuperación estimada es favorable.',

@@ -74,6 +74,7 @@ export function readinessStore({ dir, write, readPhysiology = () => [] }) {
     const training = new Map();
     let dirty = false;
     let candidates;
+    const candidatesByZone = new Map();
 
     function evaluate(date) {
       const old = doc.days[date];
@@ -100,7 +101,14 @@ export function readinessStore({ dir, write, readPhysiology = () => [] }) {
       }
       const reference = doc.weeks[week];
       const lite = input.evaluate(date, cutoff, reference);
-      candidates ??= readPhysiology(athleteId);
+      const through = date < shiftDate(eligibleDate, -30) ? date : eligibleDate;
+      const window = timezone + '|' + through;
+      if (!candidatesByZone.has(window)) {
+        candidatesByZone.set(window, readPhysiology(athleteId, {
+          zone: timezone, now, from: shiftDate(through, -59), through,
+        }));
+      }
+      candidates = candidatesByZone.get(window);
       const { selected, provenance, missing } = morningPhysiology(candidates, {
         athleteId, date, zone: timezone, now, firstSession: input.firstSession,
       });
