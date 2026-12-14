@@ -252,6 +252,49 @@ function workoutStats(row, profile) {
   ]
 }
 
+export function SmartMergeControls({ row, reload, close }) {
+  const match = row.smartMerge
+  const suggestions = match?.candidates || []
+  const [chosen, setChosen] = useState(suggestions.length === 1 ? suggestions[0].occurrenceId : '')
+  const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const selected = suggestions.find(option => option.occurrenceId === chosen)
+  const linked = match?.status === 'linked' || match?.status === 'review'
+  async function decide(action, option) {
+    setPending(true)
+    setFailed(false)
+    try {
+      await api('/api/healthsync/smart-merge', { method: 'POST', body: JSON.stringify({
+        id: row.id, action, occurrenceId: option?.occurrenceId, revisionId: option?.revisionId,
+      }) })
+      reload?.()
+      refreshHealthWorkouts()
+      close?.()
+    } catch { setFailed(true) }
+    finally { setPending(false) }
+  }
+  if (!match || (!suggestions.length && !linked)) return null
+  return <>
+    {linked && <p>{match.status === 'review' ? t('Review watch link') : t('Watch statistics linked')}{match.name && ' · ' + match.name}</p>}
+    {!!suggestions.length && <>
+      {suggestions.length === 1
+        ? <p>{suggestions[0].name} · {fmtDate(suggestions[0].date, true)}{(suggestions[0].localTime || suggestions[0].slot) && ' · ' + (suggestions[0].localTime || suggestions[0].slot)}</p>
+        : <label>{t('Choose the scheduled session')}
+          <select className="input" value={chosen} onChange={event => setChosen(event.target.value)}>
+            <option value="">{t('Choose the workout')}</option>
+            {suggestions.map(option => <option key={option.occurrenceId} value={option.occurrenceId}>
+              {option.name} · {fmtDate(option.date, true)} {option.localTime || option.slot || ''}
+            </option>)}
+          </select>
+        </label>}
+      <Button disabled={!selected || pending} onClick={() => decide('confirm', selected)}>{t('Link session')}</Button>
+      {!linked && <Button disabled={!selected || pending} onClick={() => decide('reject', selected)}>{t('This is another activity')}</Button>}
+    </>}
+    {linked && <Button disabled={pending} onClick={() => decide('unlink')}>{t('Unlink session')}</Button>}
+    {failed && <p role="alert">{t('Could not complete the request. Try again.')}</p>}
+  </>
+}
+
 function ImportedWorkout({ row, reload, close, candidates }) {
   const profile = useStore(s => s.S)
   const [choice, setChoice] = useState(row.routineId || '')
@@ -259,7 +302,9 @@ function ImportedWorkout({ row, reload, close, candidates }) {
   const [error, setError] = useState(false)
   const [busy, setBusy] = useState(false)
   const routines = effectiveRoutines(profile, row.d)
-  const stats = workoutStats(row, profile)
+  const stats = workoutStats(row.pace == null && row.elapsedPaceSecondsPerKm != null
+    ? { ...row, pace: row.elapsedPaceSecondsPerKm } : row, profile)
+  const source = row.provider === 'health-connect' ? 'Health Connect' : t('From Apple Health')
   const save = async () => {
     setBusy(true)
     setError(false)
@@ -278,9 +323,11 @@ function ImportedWorkout({ row, reload, close, candidates }) {
     importedModel={{ title: workoutTitle(row), date: fmtDate(row.d, true), stats, lifts: [], records: [], streak: 0, levels: null }} />)
   return <>
     <h3>{workoutTitle(row)}</h3>
-    <p>{when(row.start)} · {t('From Apple Health')}{row.sourceName ? ' · ' + row.sourceName : ''}</p>
+    <p>{when(row.start)} · {source}{row.sourceName ? ' · ' + row.sourceName : ''}</p>
     <dl>{stats.map(item => <div key={item.id}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
-    {candidates ? <>
+    <SmartMergeControls row={row} reload={reload} close={close} />
+    {(!row.smartMerge || (row.smartMerge.status === 'independent' && (candidates || row.routineId || row.completedWorkoutId))) &&
+      (candidates ? <>
       <p>{t('More than one match. Choose the VANT workout that goes with this watch session.')}</p>
       <label>{t('Workout recorded in VANT')}
         <select className="input" value={completed} onChange={event => setCompleted(event.target.value)}>
@@ -298,14 +345,15 @@ function ImportedWorkout({ row, reload, close, candidates }) {
         </select>
       </label>
       <Button disabled={busy || choice === (row.routineId || '')} onClick={save}>{t('Save')}</Button>
-    </>}
+    </>)}
     {error && <p role="alert">{t('Could not complete the request. Try again.')}</p>}
     <Button onClick={share}>{t('Share as image')}</Button>
   </>
 }
 
 export function HealthSyncWorkoutRow({ row, reload, candidates }) {
-  return <Row icon={SPORT_ICON[row.sport] || 'heart'} title={workoutTitle(row)}
-    subtitle={[fmtDate(row.d), fmtSec(Math.round(row.seconds)), t('From Apple Health'), ...(candidates ? [t('Choose matching workout')] : [])].join(' · ')}
+  return <Row icon={SPORT_ICON[row.sport] || 'heart'} title={row.smartMerge?.status === 'linked' ? row.smartMerge.name || workoutTitle(row) : workoutTitle(row)}
+    subtitle={[fmtDate(row.d), fmtSec(Math.round(row.seconds)), row.provider === 'health-connect' ? 'Health Connect' : t('From Apple Health'),
+      ...(row.smartMerge?.status === 'linked' ? [t('Watch statistics linked')] : []), ...(candidates ? [t('Choose matching workout')] : [])].join(' · ')}
     onClick={() => launch(close => <ImportedWorkout row={row} reload={reload} close={close} candidates={candidates} />)} accessory="chevron" />
 }

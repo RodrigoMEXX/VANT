@@ -74,7 +74,7 @@ test('compileTrainerProgram creates stable native routines, independent week sch
   assert.deepEqual(first.routines.slice(0, 3).map(item => item.origin.sessionId), ['am', 'pm', 'mid']);
   assert.deepEqual(first.routines[0].origin, {
     kind: 'trainer-program', trainerId: 'trainer-7', trainerName: 'Roy', programId: 'block-1', version: 3,
-    weekId: 'week-a', sessionId: 'am', origin: 'https://gym.example',
+    weekId: 'week-a', sessionId: 'am', slot: 'AM', origin: 'https://gym.example',
   });
   assert.equal(first.run.id, first.programme.id);
   assert.equal(first.run.startedOn, '2026-11-02');

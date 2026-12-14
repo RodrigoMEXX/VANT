@@ -20,9 +20,10 @@ export function dayOffset(day, offset) {
 
 export function useHealthWorkouts({ from, through, enabled = true } = {}) {
   const owner = useStore(s => enabled && s.config?.healthsync ? s.user?.id : null)
+  const smartMerge = useStore(s => s.config?.smartMerge === true)
   const [result, setResult] = useState(null)
   const [refresh, setRefresh] = useState(0)
-  const key = owner ? JSON.stringify([owner, from, through]) : null
+  const key = owner ? JSON.stringify([owner, from, through, smartMerge]) : null
 
   useEffect(() => {
     if (!key) return
@@ -42,7 +43,8 @@ export function useHealthWorkouts({ from, through, enabled = true } = {}) {
     if (from) query.set('from', from)
     if (through) query.set('through', through)
     async function load() {
-      const workouts = []
+      let workouts = []
+      let partial = false
       const cursors = new Set()
       do {
         const page = await api('/api/healthsync/workouts?' + query, { signal: controller.signal })
@@ -53,14 +55,38 @@ export function useHealthWorkouts({ from, through, enabled = true } = {}) {
         cursors.add(page.next)
         query.set('after', page.next)
       } while (!controller.signal.aborted)
+      if (smartMerge) {
+        const finish = through || isoOf(new Date())
+        const begin = from || dayOffset(finish, -30)
+        const days = Math.round((Date.parse(finish) - Date.parse(begin)) / 86400e3)
+        if (days >= 0 && days <= 370) {
+          const canonical = new Map()
+          const handled = new Set()
+          for (let start = begin; start <= finish; start = dayOffset(start, 35)) {
+            const last = dayOffset(start, 34)
+            const range = new URLSearchParams({ from: start, through: last < finish ? last : finish })
+            const merged = await api('/api/healthsync/smart-merge?' + range, { signal: controller.signal }).catch(() => null)
+            if (controller.signal.aborted) return
+            if (!merged) { partial = true; continue }
+            for (const row of merged.workouts) {
+              for (const alias of row.canonicalCopies) handled.add(alias)
+              handled.add(row.id)
+              if ((row.d >= begin && row.d <= finish) || (row.smartMerge?.date >= begin && row.smartMerge.date <= finish)) {
+                canonical.set(row.id, row)
+              }
+            }
+          }
+          workouts = [...workouts.filter(row => !handled.has(row.id)), ...[...canonical.values()]]
+        } else partial = true
+      }
       workouts.sort((a, b) => b.start - a.start)
-      if (!controller.signal.aborted) setResult({ key, workouts })
+      if (!controller.signal.aborted) setResult({ key, workouts, error: partial })
     }
     load().catch(() => {
       if (!controller.signal.aborted) setResult(previous => ({ key, workouts: previous?.key === key ? previous.workouts : EMPTY, error: true }))
     })
     return () => controller.abort()
-  }, [key, from, through, refresh])
+  }, [key, from, through, refresh, smartMerge])
 
   return key && result?.key === key ? result : null
 }

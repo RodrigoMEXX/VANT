@@ -26,6 +26,14 @@ export default function SessionCard({ session, expanded, catalogue, onToggle, on
           <label>Turno<select data-field="slot" value={session.slot} onChange={event => edit({ slot: event.target.value })}>
             <option value="AM">AM</option><option value="PM">PM</option><option value="custom">Personalizado</option>
           </select></label>
+          <label>Hora local opcional<input type="time" value={session.localTime || ''}
+            onChange={event => edit({ localTime: event.target.value })} /></label>
+          <label>Duración total estimada (min)<input type="number" min="1" max="1440"
+            value={session.totalSeconds ? session.totalSeconds / 60 : ''}
+            onChange={event => edit({ totalSeconds: event.target.value ? Math.round(Number(event.target.value) * 60) : null })} /></label>
+          <label>Distancia total estimada (m)<input type="number" min="1" max="1000000"
+            value={session.totalMeters || ''}
+            onChange={event => edit({ totalMeters: event.target.value ? Number(event.target.value) : null })} /></label>
           {session.slot === 'custom' && <label>Nombre del turno<DraftLabel value={session.slotLabel || ''} maxLength={40}
             onSave={slotLabel => edit({ slotLabel })} /></label>}
           </>}

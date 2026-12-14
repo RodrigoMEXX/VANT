@@ -21,7 +21,7 @@ export function healthActivitySources(state, rows = []) {
   for (const row of rows) {
     if (ids.has(row.id)) continue
     ids.add(row.id)
-    const identity = [row.sport, row.activity, row.start, row.end, row.seconds].join('|')
+    const identity = row.smartMerge ? row.id : [row.sport, row.activity, row.start, row.end, row.seconds].join('|')
     const previous = copies.get(identity)
     const linked = Boolean(row.completedWorkoutId)
     const previouslyLinked = Boolean(previous?.completedWorkoutId)
@@ -32,8 +32,8 @@ export function healthActivitySources(state, rows = []) {
   }
   for (const row of copies.values()) {
     // Distinct strength sessions can compete for the same logged session. Keep both for review.
-    if (row.sport !== 'strength' && health.some(existing => matchesActivity(existing, row))) continue
-    if (manual.some(item => matchesActivity(item, row))) continue
+    if (!row.smartMerge && row.sport !== 'strength' && health.some(existing => matchesActivity(existing, row))) continue
+    if (manual.some(item => matchesActivity(item, row)) && row.smartMerge?.status !== 'suggested') continue
     health.push(row)
   }
   return {
@@ -68,6 +68,13 @@ export function matchStrengthWorkouts(workouts = [], rows = []) {
   const byWorkout = new Map()
   const used = new Set()
   for (const row of rows) {
+    const native = row.smartMerge?.workoutId
+    if (native && ['linked', 'review'].includes(row.smartMerge.status) &&
+        workouts.some(workout => workout.id === native) && !byWorkout.has(native)) {
+      byWorkout.set(native, row)
+      used.add(row.id)
+      continue
+    }
     if (row.sport !== 'strength' || !locals.has(row.completedWorkoutId) || byWorkout.has(row.completedWorkoutId)) continue
     byWorkout.set(row.completedWorkoutId, row)
     used.add(row.id)
@@ -80,7 +87,7 @@ export function matchStrengthWorkouts(workouts = [], rows = []) {
     const day = Math.floor(row.start / DAY)
     const nearby = [day - 1, day, day + 1].flatMap(key => starts.get(key) || [])
     const options = nearby.filter(({ workout, start, end }) =>
-      !byWorkout.has(workout.id) && Math.abs(start - row.start) <= START_TOLERANCE &&
+      !byWorkout.has(workout.id) && !(row.smartMerge && workout.occurrence) && Math.abs(start - row.start) <= START_TOLERANCE &&
       Math.min(end, row.end) - Math.max(start, row.start) >= Math.max(end - start, row.end - row.start) / 2
     ).map(({ workout }) => workout)
     if (!options.length) continue

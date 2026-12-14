@@ -202,6 +202,17 @@ function cleanSession(raw) {
     name: text(raw.name, 80) || `Day ${weekday}`,
     exercises: unique(exercises.map(cleanExercise), 'exercise row'),
   };
+  if (raw.localTime != null && raw.localTime !== '') {
+    if (typeof raw.localTime !== 'string' || !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(raw.localTime)) throw bad('invalid session local time');
+    out.localTime = raw.localTime;
+  }
+  for (const key of ['totalSeconds', 'totalMeters']) {
+    if (raw[key] != null) {
+      const value = integer(raw[key], 1, key === 'totalSeconds' ? 86400 : 1000000);
+      if (value == null) throw bad('invalid comparable session total');
+      out[key] = value;
+    }
+  }
   if (raw.allowReadinessAdaptation === true) out.allowReadinessAdaptation = true;
   if (slot === 'custom') out.slotLabel = text(raw.slotLabel, 40) || 'Session';
   return out;

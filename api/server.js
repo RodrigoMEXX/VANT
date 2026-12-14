@@ -584,6 +584,7 @@ function writeStateAs(uid, fn, { skipIf = null, create = false } = {}) {
   atomicWrite(stateFile(uid), JSON.stringify(next));
   stateCache.delete(uid);
   if (MEDIA_ON) { try { MEDIA.noteState(uid, next); } catch (e) { console.error('media noteState', e); } }
+  healthsync.reconcileSmart(uid, next);
   try { integrations.onStateWrite(uid, cur, next); } catch (e) { console.error('integrations onStateWrite', e); }
   return result;
 }
@@ -653,6 +654,7 @@ function commitState(uid, cur, state, { overRead = false, stamped = false, train
   }
   // A finished workout, a record or a weigh-in the profile's integrations asked to hear about:
   // queued for delivery (integrations/outbox.js), never sent from inside this request.
+  healthsync.reconcileSmart(uid, state);
   try { integrations.onStateWrite(uid, cur, state); } catch (e) { console.error('integrations onStateWrite', e); }
   return { status: 200, body: { ok: true, ts: state._ts || null, rev: curRev + 1, wid: state._wid,
     ...(trainerCleanup ? { archived: recovered } : {}) } };
@@ -2521,7 +2523,7 @@ const APP_BASE = String(process.env.BASE_PATH || '').replace(/\/+$/, '');
 const OAUTH_ORIGIN = ORIGIN.replace(/\/+$/, '') + APP_BASE;
 const healthsync = createHealthSync({
   dataDir: DATA, key: process.env.VANT_HEALTHSYNC_KEY, origin: OAUTH_ORIGIN,
-  requested: process.env.VANT_HEALTHSYNC === '1', androidRequested: process.env.VANT_HEALTH_CONNECT === '1', json, readBody, readSession, sessionVersion,
+  requested: process.env.VANT_HEALTHSYNC === '1', smartMergeRequested: process.env.VANT_SMART_MERGE === '1', smartMergeOwners: process.env.VANT_SMART_MERGE_OWNERS, androidRequested: process.env.VANT_HEALTH_CONNECT === '1', json, readBody, readSession, sessionVersion,
   findUser: id => db.users.find(user => user.id === id && !user.disabled && canUseManagedAccount(user)), limitAddress, readState,
 });
 if (healthsync.enabled) {
@@ -2747,7 +2749,7 @@ const routes = {
       // `false` here the app does not ask. /api/me itself answers 401 as it always did: paired
       // phones, older apps and scripts read that status.
       signed_in: !!readSession(req),
-      ...(healthsync.enabled && readSession(req) ? { healthsync: true } : {}),
+      ...(healthsync.enabled && readSession(req) ? { healthsync: true, ...(healthsync.smartMerge(readSession(req).id) ? { smartMerge: true } : {}) } : {}),
       // Only when on, so an instance without passwords answers exactly as it did before (#118).
       ...(PASSWORD_LOGIN ? { password_login: true } : {}),
       // Scoped tokens (Settings → API tokens), and whether /mcp is served beside the app: for a

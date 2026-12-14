@@ -19,7 +19,9 @@ function snapshotFor(S, day, routine) {
   const version = routine.origin.version ?? day.program.src.version;
   const snapshot = { version, program: day.program.name, week: day.number,
     unit: ['kg', 'lb'].includes(S.unit) ? S.unit : null,
-    routine: { id: routine.id, name: routine.name, ex: routine.ex } };
+    routine: { id: routine.id, name: routine.name, ex: routine.ex,
+      ...Object.fromEntries(['slot','localTime','totalSeconds','totalMeters']
+        .filter(field => routine.origin[field] != null).map(field => [field, routine.origin[field]])) } };
   return { key: 'ps_' + occurrenceHash(snapshot), snapshot };
 }
 

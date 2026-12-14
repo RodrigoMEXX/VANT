@@ -43,3 +43,12 @@ it('counts exact imported copies once and preserves the confirmed link', async (
   expect(reconciled.byWorkout.get('gym').id).toBe('copy')
   expect(reconciled.separate.map(row => row.id)).toEqual(['later'])
 })
+
+it('counts a persisted running link with a native log only once', () => {
+  const run = { id: 'native-run', start, end: start + 20 * 60000, entries: [] }
+  const linked = { ...watch('watch-run'), sport: 'run', smartMerge: { status: 'linked', workoutId: run.id } }
+  const other = { ...watch('other-run', 80), sport: 'run', smartMerge: { status: 'independent' } }
+  const result = matchStrengthWorkouts([run], [linked, other])
+  expect(result.byWorkout.get(run.id)).toBe(linked)
+  expect(result.separate).toEqual([other])
+})

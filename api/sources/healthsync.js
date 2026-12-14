@@ -10,6 +10,7 @@ import { countDiscard, dailyRecovery, metricSpecs, normalizeBatch, recoveryBasel
 
 import { ANDROID_DEVICE_PREFIX, ANDROID_HISTORY_RETENTION, ANDROID_RAW_RETENTION, ANDROID_SCOPES, healthConnectMetrics, normalizeHealthConnectBatch } from './health-connect-model.js';
 
+import { smartMergeSchema, smartMergeStore } from './smart-merge-store.js';
 import { healthConnectSeries, seriesRevision, seriesSchema, summarizeInline } from './health-connect-series.js';
 
 const require = createRequire(import.meta.url);
@@ -39,11 +40,14 @@ const isoDay = value => {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
 };
 
-export function createHealthSync({ dataDir, key, origin, requested, androidRequested, json, readBody, readSession, sessionVersion, findUser, limitAddress, readState }) {
+export function createHealthSync({ dataDir, key, origin, requested, androidRequested, smartMergeRequested, smartMergeOwners, json, readBody, readSession, sessionVersion, findUser, limitAddress, readState }) {
   const authorized = requested && /^https:\/\//i.test(origin) && /^[a-f0-9]{64}$/i.test(key || '');
   if (requested && !authorized) console.warn('HealthSync disabled: requires HTTPS origin and a 32-byte storage key.');
   const storageKey = authorized ? Buffer.from(key, 'hex') : null;
   const androidEnabled = authorized && androidRequested === true;
+  const smartEnabled = authorized && smartMergeRequested === true;
+  const rolloutOwners = new Set((smartMergeOwners || '').split(',').map(id => id.trim()).filter(Boolean));
+  const smartAllowed = owner => smartEnabled && (!rolloutOwners.size || rolloutOwners.has(owner));
   const file = path.join(dataDir, 'healthsync.sqlite');
   let db;
   const ipBudget = createWindow({ max: 1200, windowMs: 60000 });
@@ -101,6 +105,7 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
         candidate.exec("UPDATE connections SET verified_at=last_sync WHERE hash IS NOT NULL AND last_data IS NOT NULL AND last_sync>=json_extract(consent, '$.at')");
       }
       candidate.exec(seriesSchema);
+      if (smartEnabled) candidate.exec(smartMergeSchema);
       // Move Android data from development builds that used the Apple tables.
       if (candidate.prepare('PRAGMA table_info(records)').all().some(column => column.name === 'hc_resolution')) {
         candidate.exec(`
@@ -144,6 +149,60 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
   const present = (owner, record) => ({
     ...decode(owner, record), integrationProvider: 'healthysync', platform: 'apple_health', receivedAt: record.imported,
   });
+  function workoutConsent(owner, android) {
+    const user = findUser(owner);
+    if (!user || user.disabled) return false;
+    const link = android ? androidConnection(owner) : connection(owner);
+    return !!link?.hash && link.version === sessionVersion(user) && JSON.parse(link.consent).scopes.includes('workouts');
+  }
+
+  function smartRecords(owner, from, to) {
+    const rows = [];
+    if (workoutConsent(owner, false)) rows.push(...all(`SELECT r.*, c.workout FROM records r
+      LEFT JOIN completed_workout_links c ON c.owner=r.owner AND c.id=r.id
+      WHERE r.owner=? AND kind='workout' AND payload IS NOT NULL AND started BETWEEN ? AND ?
+      ORDER BY started DESC,id LIMIT 1001`, owner, from, to));
+    if (androidEnabled && workoutConsent(owner, true)) rows.push(...all(`SELECT * FROM health_connect_records
+      WHERE owner=? AND kind='hc_workout' AND payload IS NOT NULL AND started BETWEEN ? AND ?
+      ORDER BY started DESC,id LIMIT 1001`, owner, from, to));
+    if (rows.length > 1000) return null;
+    return rows.map(row => smartRecord(owner, row));
+  }
+
+  const smartRecord = (owner, row) => ({
+    ...(row.kind === 'workout' ? present(owner, row) : { ...decode(owner, row),
+      provider: 'health-connect', integrationProvider: 'health_connect', platform: 'android', receivedAt: row.imported }),
+    digest: row.id, completedWorkoutId: row.workout ?? undefined,
+  });
+  const smart = smartMergeStore({ all, get, run, transaction, records: smartRecords, enabled: smartEnabled });
+
+  function reconcileSmart(owner, state = undefined, batch = null) {
+    if (!smartAllowed(owner)) return;
+    try {
+      const now = Date.now();
+      const current = state ?? readState(owner);
+      if (!current?.trainingOccurrences) return;
+      const days = batch ? [...new Set(batch.rows.filter(row => row.kind === 'workout')
+        .map(row => Math.floor(row.start / DAY) * DAY))] : [];
+      if (days.length) {
+        for (const day of days.slice(0, 31)) smart.reconcile(owner, current, day - DAY, day + 2 * DAY);
+      } else if (!batch) smart.reconcile(owner, current, now - 7 * DAY, now);
+    } catch { console.error('Smart Merge reconciliation failed'); }
+  }
+
+  function cleanSmart(owner, digest = null) {
+    if (!get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='occurrence_activity_links'")) return;
+    if (digest) run('DELETE FROM occurrence_activity_links WHERE owner=? AND activity=?', owner, digest);
+    else run('DELETE FROM occurrence_activity_links WHERE owner=?', owner);
+  }
+
+  function cleanSmartProvider(owner, android) {
+    if (!get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='occurrence_activity_links'")) return;
+    const source = android ? "SELECT id FROM health_connect_records WHERE owner=? AND kind='hc_workout'"
+      : "SELECT id FROM records WHERE owner=? AND kind='workout'";
+    run(`DELETE FROM occurrence_activity_links WHERE owner=? AND activity IN (${source})`, owner, owner);
+  }
+
   function authenticate(header) {
     const match = /^Bearer ([\w-]{1,80})\.(vhs2_[\w-]{43})$/.exec(header || '');
     if (!match) return null;
@@ -302,6 +361,7 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
           run('DELETE FROM workout_links WHERE owner=? AND id=?', owner, id);
           run('DELETE FROM completed_workout_links WHERE owner=? AND id=?', owner, id);
         }
+        if (row.kind === 'workout') cleanSmart(owner, id);
         if (android && row.kind === 'metric') series.purgeFor(owner, id);
         store.run(owner, kind, id, batch.device, android ? current?.metric || row.type || '' : '', '',
           android ? now : 0, batch.updated, now, null, ...(android ? [null] : []));
@@ -340,6 +400,13 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
           encrypt(row.owner, row.kind, row.id, summarizeInline(value)), row.owner, row.kind, row.id);
       }
       series.prune(now);
+      if (get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='occurrence_activity_links'")) {
+        run(`DELETE FROM occurrence_activity_links AS link WHERE NOT EXISTS (
+          SELECT 1 FROM records WHERE owner=link.owner AND id=link.activity AND kind='workout' AND payload IS NOT NULL
+        ) AND NOT EXISTS (
+          SELECT 1 FROM health_connect_records WHERE owner=link.owner AND id=link.activity AND kind='hc_workout' AND payload IS NOT NULL
+        )`);
+      }
       run('DELETE FROM health_connect_records WHERE kind IN (' + androidKinds + ') AND started<?', now - ANDROID_HISTORY_RETENTION);
       if (removed.changes) {
         run(`UPDATE connections SET last_data=(
@@ -353,6 +420,10 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
     if (!db && !fs.existsSync(file)) return;
     transaction(() => {
       for (const table of ['connections', 'workout_links', 'completed_workout_links']) run('DELETE FROM ' + table + ' WHERE owner=?', owner);
+      if (get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='occurrence_activity_links'")) {
+        if (appleOnly) run("DELETE FROM occurrence_activity_links WHERE owner=? AND activity IN (SELECT id FROM records WHERE owner=? AND kind='workout')", owner, owner);
+        else cleanSmart(owner);
+      }
       if (!appleOnly) {
         series.removeOwner(owner);
         run('DELETE FROM health_connect_records WHERE owner=?', owner);
@@ -388,7 +459,7 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
   }
 
   return {
-    enabled: authorized, removeUser, pruneExpired, readinessSamples,
+    enabled: authorized, smartMerge: smartAllowed, reconcileSmart, removeUser, pruneExpired, readinessSamples,
     routes: {
       ['POST ' + ANDROID_ROOT + '/connect']: session(async (req, res, user) => {
         if (!androidEnabled) return json(res, 404, { error: 'health-connect-disabled' });
@@ -405,6 +476,7 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
             ON CONFLICT(owner) DO UPDATE SET device=excluded.device,hash=excluded.hash,version=excluded.version,
             consent=excluded.consent,verified_at=NULL,last_sync=NULL`,
             user.id, body.deviceId.toLowerCase(), hash(token), sessionVersion(user), consent);
+          if (!body.scopes.includes('workouts')) cleanSmartProvider(user.id, true);
         });
         return json(res, 201, { token: user.id + '.' + token, url: origin });
       }),
@@ -412,12 +484,14 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
         transaction(() => {
           series.removePending(user.id);
           run('UPDATE health_connect_connections SET hash=NULL WHERE owner=?', user.id);
+          cleanSmartProvider(user.id, true);
         });
         return json(res, 200, { ok: true });
       }),
       ['DELETE ' + ANDROID_ROOT]: session((_req, res, user) => {
         transaction(() => {
           series.removeOwner(user.id);
+          cleanSmartProvider(user.id, true);
           run('DELETE FROM health_connect_connections WHERE owner=?', user.id);
           run('DELETE FROM health_connect_records WHERE owner=? AND kind IN (' + androidKinds + ')', user.id);
           run('DELETE FROM health_connect_batches WHERE owner=? AND device LIKE ?', user.id, ANDROID_DEVICE_PREFIX + '%');
@@ -494,6 +568,7 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
         const batch = normalizeHealthConnectBatch(body, scopes, current.link.device);
         if (!batch) return json(res, 422, { error: 'invalid-batch' });
         const result = ingest(current.user.id, batch, scopes);
+        if (result?.ok) reconcileSmart(current.user.id, undefined, batch);
         if (!result) return json(res, 429, { error: 'receipt-quota-exceeded' });
         if (result.conflict) return json(res, 409, { error: 'export-id-conflict' });
         return json(res, 200, result);
@@ -580,6 +655,51 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
           })),
         });
       }),
+      ['GET ' + ROOT + '/smart-merge']: session((req, res, user) => {
+        if (!smartAllowed(user.id)) return json(res, 404, { error: 'smart-merge-disabled' });
+        const params = new URL(req.url, origin).searchParams;
+        const from = params.get('from'), through = params.get('through');
+        if (!isoDay(from) || !isoDay(through) || from > through || Date.parse(through) - Date.parse(from) > 35 * DAY) {
+          return json(res, 400, { error: 'invalid-range' });
+        }
+        const rows = smart.reconcile(user.id, readState(user.id), Date.parse(from) - DAY, Date.parse(through) + 2 * DAY,
+          { write: false });
+        if (!rows) return json(res, 422, { error: 'smart-merge-range-too-dense' });
+        const counts = {};
+        for (const row of rows) {
+          const key = row.smartMerge.status === 'linked' ? row.smartMerge.method : row.smartMerge.status;
+          counts[key] = (counts[key] || 0) + 1;
+        }
+        const workouts = rows.map(row => {
+          const { id, kind, date, d, start, end, sport, activity, subtype, title, seconds, elapsedSeconds,
+            meters, kcal, avgHr, maxHr, pace, elapsedPaceSecondsPerKm, sourceBundle, sourceName,
+            provider, integrationProvider, platform, receivedAt, completedWorkoutId, smartMerge, copies } = row;
+          return { id, kind, date, d, start, end, sport, activity, subtype, title, seconds, elapsedSeconds,
+            meters, kcal, avgHr, maxHr, pace, elapsedPaceSecondsPerKm, sourceBundle, sourceName,
+            provider, integrationProvider, platform, receivedAt, completedWorkoutId, smartMerge,
+            canonicalCopies: copies.map(copy => copy.id) };
+        });
+        return json(res, 200, { counts, workouts });
+      }),
+      ['POST ' + ROOT + '/smart-merge']: session(async (req, res, user) => {
+        if (!smartAllowed(user.id)) return json(res, 404, { error: 'smart-merge-disabled' });
+        const change = await readBody(req, 4096);
+        if (readSession(req) !== user) return json(res, 401, { error: 'unauthorized' });
+        if (!change || typeof change.id !== 'string' || change.id.length > 100 ||
+            !['confirm','reject','unlink'].includes(change.action) ||
+            (change.action !== 'unlink' && (!/^oc_[\w-]{32}$/.test(change.occurrenceId) || !/^or_[\w-]{32}$/.test(change.revisionId)))) {
+          return json(res, 400, { error: 'invalid-smart-merge-decision' });
+        }
+        const android = change.id.startsWith('healthconnect:');
+        if ((android && !androidEnabled) || !workoutConsent(user.id, android)) return json(res, 403, { error: 'workout-consent-required' });
+        const digest = hash(change.id);
+        const row = android
+          ? get("SELECT * FROM health_connect_records WHERE owner=? AND id=? AND kind='hc_workout' AND payload IS NOT NULL", user.id, digest)
+          : get("SELECT r.*,c.workout FROM records r LEFT JOIN completed_workout_links c ON c.owner=r.owner AND c.id=r.id WHERE r.owner=? AND r.id=? AND r.kind='workout' AND payload IS NOT NULL", user.id, digest);
+        if (!row) return json(res, 404, { error: 'workout-missing' });
+        const status = smart.decide(user.id, readState(user.id), smartRecord(user.id, row), change);
+        return json(res, status, status === 200 ? { ok: true } : { error: status === 409 ? 'occurrence-occupied' : 'occurrence-missing' });
+      }),
       ['GET ' + ROOT + '/workouts']: session((req, res, user) => {
         const params = new URL(req.url, origin).searchParams;
         const from = params.get('from') ?? '0001-01-01';
@@ -616,6 +736,7 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
         if (existing && existing.id !== digest) return json(res, 409, { error: 'workout-already-linked' });
         run('INSERT INTO completed_workout_links VALUES (?,?,?) ON CONFLICT(owner,id) DO UPDATE SET workout=excluded.workout',
           user.id, digest, workoutId);
+        if (smartAllowed(user.id)) reconcileSmart(user.id, undefined, { rows: [decode(user.id, row)] });
         return json(res, 200, { ok: true });
       }),
       ['GET ' + ROOT + '/samples']: session((req, res, user) => {
@@ -654,13 +775,19 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
         }
         const token = 'vhs2_' + randomBytes(32).toString('base64url');
         const consent = JSON.stringify({ version: 1, at: Date.now(), scopes: [...new Set(body.scopes)] });
-        run(`INSERT INTO connections(owner,hash,version,consent) VALUES (?,?,?,?)
-          ON CONFLICT(owner) DO UPDATE SET hash=excluded.hash,version=excluded.version,consent=excluded.consent,verified_at=NULL`,
-        user.id, hash(token), sessionVersion(user), consent);
+        transaction(() => {
+          run(`INSERT INTO connections(owner,hash,version,consent) VALUES (?,?,?,?)
+            ON CONFLICT(owner) DO UPDATE SET hash=excluded.hash,version=excluded.version,consent=excluded.consent,verified_at=NULL`,
+          user.id, hash(token), sessionVersion(user), consent);
+          if (!body.scopes.includes('workouts')) cleanSmartProvider(user.id, false);
+        });
         return json(res, 201, { token: user.id + '.' + token, url: origin });
       }),
       ['POST ' + ROOT + '/disconnect']: session((_req, res, user) => {
-        run('UPDATE connections SET hash=NULL WHERE owner=?', user.id);
+        transaction(() => {
+          run('UPDATE connections SET hash=NULL WHERE owner=?', user.id);
+          cleanSmartProvider(user.id, false);
+        });
         return json(res, 200, { ok: true });
       }),
       ['DELETE ' + ROOT]: session((_req, res, user) => {
@@ -683,7 +810,9 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
         if (!batch || String(req.headers['x-device-id'] || '').toLowerCase() !== batch.device) {
           return json(res, 422, { error: 'invalid-batch' });
         }
-        return json(res, 200, ingest(current.user.id, batch));
+        const result = ingest(current.user.id, batch);
+        if (result?.ok) reconcileSmart(current.user.id, undefined, batch);
+        return json(res, 200, result);
       },
     },
   };

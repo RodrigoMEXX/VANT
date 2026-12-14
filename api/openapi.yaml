@@ -6546,6 +6546,50 @@ paths:
         '403': { description: Managed access policy requires activation. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
+  /api/healthsync/smart-merge:
+    get:
+      tags: [integrations]
+      operationId: smartMergeWorkouts
+      summary: List the athlete's consented workout evidence and occurrence links for a bounded date range.
+      parameters:
+        - in: query
+          name: from
+          required: true
+          schema: { type: string, format: date }
+        - in: query
+          name: through
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        '200': { description: Canonical workouts with occurrence evidence and up to three suggestions. }
+        '400': { description: Invalid date range or more than 36 days. }
+        '401': { description: Athlete session required. }
+        '404': { description: Smart Merge is disabled. }
+        '422': { description: Start a shorter search window to read more than 1000 activities. }
+    post:
+      tags: [integrations]
+      operationId: decideSmartMergeWorkout
+      summary: Confirm, reject, correct or unlink the athlete's occurrence association.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, action]
+              properties:
+                id: { type: string, maxLength: 100 }
+                action: { type: string, enum: [confirm, reject, unlink] }
+                occurrenceId: { type: string }
+                revisionId: { type: string }
+      responses:
+        '200': { description: Decision saved. }
+        '400': { description: Invalid action or identifiers. }
+        '401': { description: Athlete session required. }
+        '403': { description: Workout consent required. }
+        '404': { description: Missing activity or occurrence, or feature disabled. }
+        '409': { description: Occurrence already occupied or activity already linked. }
+
   /api/healthsync/workouts:
     get:
       tags: [integrations]

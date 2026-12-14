@@ -1,5 +1,12 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Watch statistics linked": "Estadísticas vinculadas",
+  "Review watch link": "Revisar vínculo con el reloj",
+  "Choose the scheduled session": "Elige la sesión del calendario",
+  "Link session": "Vincular sesión",
+  "This is another activity": "Es otra actividad",
+  "Unlink session": "Desvincular sesión",
+  "View day plan": "Ver el plan del día",
   "Health Connect sharing": "Compartir con Health Connect",
   "Server receipt": "Recepción en el servidor",
   "No health data received yet": "Todavía no se han recibido datos de salud",

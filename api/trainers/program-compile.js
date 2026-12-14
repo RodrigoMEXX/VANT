@@ -137,6 +137,8 @@ export function compileTrainerProgram(raw, { trainer, startDate, initialWeek = 1
       }
       const routineOrigin = {
         kind: 'trainer-program', trainerId, trainerName, programId: program.id, version: program.version,
+        slot: session.slot,
+        ...Object.fromEntries(['localTime','totalSeconds','totalMeters'].filter(key => session[key] != null).map(key => [key, session[key]])),
         weekId: week.id, sessionId: session.id, origin: String(origin || ''),
         ...(session.allowReadinessAdaptation ? { allowReadinessAdaptation: true } : {}),
       };

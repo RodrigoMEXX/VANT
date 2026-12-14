@@ -131,7 +131,8 @@ import { weeklyWeights } from './lib/bodyweight.js'
 import { workoutText } from './lib/workout-text.js'
 import WorkoutStickers from './components/WorkoutStickers.jsx'
 import { watchVitals } from './lib/share-card.js'
-import { useWorkoutWatch } from './lib/use-healthsync-workouts.js'
+import { HealthSyncWorkoutRow, SmartMergeControls } from './components/HealthSync.jsx'
+import { refreshHealthWorkouts, useHealthWorkouts, useWorkoutWatch } from './lib/use-healthsync-workouts.js'
 import { streakInfo } from './lib/streak.js'
 import { streakWeeks } from './lib/streak-explain.js'
 import { gymNoteText, withGymNote } from './lib/journal.js'
@@ -3865,12 +3866,13 @@ function WorkoutDetail({ w, close }) {
       {t('Share on social media')}
     </Button>}
     <div className="muted small" style={{ marginBottom: 12 }}>{[fmtDate(w.d, true), ...(!watch ? durPart(workoutDuration(w)) : []), fmtVol(sessionVolume(w, st), st.unit), ...(w.bw ? [fmtWeight(w.bw, st.unit)] : [])].join(' · ')}</div>
-    {watch && <section aria-label={t('From Apple Health')} style={{ marginBottom: 12 }}>
-      <h4>{t('From Apple Health')}{watch.sourceName ? ' · ' + watch.sourceName : ''}</h4>
+    {watch && <section aria-label={t('Watch statistics linked')} style={{ marginBottom: 12 }}>
+      <h4>{watch.provider === 'health-connect' ? 'Health Connect' : t('From Apple Health')}{watch.sourceName ? ' · ' + watch.sourceName : ''}</h4>
       <dl>
         <div><dt>{t('Duration')}</dt><dd>{fmtSec(Math.round(watch.seconds))}</dd></div>
         {watchVitals(watch).map(item => <div key={item.id}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
       </dl>
+      <SmartMergeControls row={watch} reload={refreshHealthWorkouts} />
     </section>}
     {w.partial && <div className="muted small">{t('Partial workout')}</div>}
     {/* Ended by itself (lib/forgotten-workout.js): said so, with Reopen for 24 hours. */}
@@ -3983,6 +3985,17 @@ function Calendar({ start, close, help = false }) {
   const ws = weekStartOf(st)
   const startOffset = weekDayOffset(new Date(y, mo, 1).getDay(), ws)
   const daysIn = new Date(y, mo + 1, 0).getDate()
+  const monthHealth = useHealthWorkouts({
+    enabled: useStore(s => s.config?.smartMerge === true),
+    from: isoOf(new Date(y, mo, 1)), through: isoOf(new Date(y, mo, daysIn)),
+  })
+  const byOccurrenceDay = new Map()
+  for (const row of monthHealth?.workouts || []) {
+    if (row.smartMerge?.status !== 'linked') continue
+    const { date } = row.smartMerge
+    if (!byOccurrenceDay.has(date)) byOccurrenceDay.set(date, [])
+    byOccurrenceDay.get(date).push(row)
+  }
   const monthWs = st.workouts.filter(w => workoutDay(w)?.startsWith(y + '-' + String(mo + 1).padStart(2, '0')))
   const monthVol = monthWs.reduce((a, w) => a + sessionVolume(w, st), 0)
   const monthMs = monthWs.reduce((a, w) => a + Math.max(0, (w.end || w.start) - w.start), 0)
@@ -3997,12 +4010,13 @@ function Calendar({ start, close, help = false }) {
     const note = !ws && dayNoteOf(st, iso)
     // A planned day gone by without a workout is missed, not still planned (Discord 11-04: it
     // looked like a day still to come). Only the week counts for the streak; the day says so.
-    const missed = !ws && !note && planned && iso < today
+    const linked = byOccurrenceDay.get(iso)
+    const missed = !ws && !linked && !note && planned && iso < today
     // A trained day that was moved keeps a hint of the orange (index.css .cal-d i.moved).
     const moved = !!ws && ovr && st.dayPlan[iso] !== 'rest'
     const rec = !ws && recDays.has(iso)
     const act = !ws && actDays.has(iso)
-    const dotCls = ws ? (moved ? 'done moved' : 'done') : note ? 'noted' : act ? 'sport' : rec ? 'recov' : missed ? 'miss' : ovr && planned ? 'ovr' : planned ? 'plan' : ''
+    const dotCls = ws ? (moved ? 'done moved' : 'done') : note ? 'noted' : (act || linked) ? 'sport' : rec ? 'recov' : missed ? 'miss' : ovr && planned ? 'ovr' : planned ? 'plan' : ''
     const wkOf = weeks ? weekKey(iso, weekStartOf(st)) : null
     const frozenDay = !!wkOf && weeks.log.get(wkOf)?.s === 'frozen'
     const excusedDay = !!wkOf && weeks.log.get(wkOf)?.s === 'excused'
@@ -4011,6 +4025,16 @@ function Calendar({ start, close, help = false }) {
       aria-label={missed ? fmtDate(iso, true) + ': ' + t('Missed plan') : undefined} onClick={() => {
       // With the streak shown, a missed planned day first says what it meant; its line has the way in.
       if (missed && weeks) { setSelWkRaw(null); setSelDay(selDay === iso ? null : iso); return }
+      if (linked) {
+        close()
+        ui().openSheet(c2 => <><h3>{fmtDate(iso, true)}</h3><div className="list">
+          {(ws || []).map(w => <WorkoutRow key={w.id} w={w} onClick={() => { c2(); workoutDetailSheet(w) }} />)}
+          {linked.filter(row => !ws?.some(w => w.id === row.smartMerge.workoutId))
+            .map(row => <HealthSyncWorkoutRow key={row.id} row={row} reload={refreshHealthWorkouts} />)}
+          <Button onClick={() => { c2(); dayOverrideSheet(iso) }}>{t('View day plan')}</Button>
+        </div></>)
+        return
+      }
       if (!ws) { close(); dayOverrideSheet(iso); return }
       if (ws.length === 1) { close(); workoutDetailSheet(ws[0]); return }
       close(); ui().openSheet(c2 => <><h3>{fmtDate(iso, true)}</h3><div className="list">{ws.map(w => <WorkoutRow key={w.id} w={w} onClick={() => { c2(); workoutDetailSheet(w) }} />)}</div></>)
