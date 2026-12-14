@@ -1,5 +1,5 @@
 const DAY = 86400e3;
-const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+export const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 const dayFormatters = new Map();
 
@@ -22,13 +22,13 @@ export const metricSpecs = {
   oxygen_saturation: ['advanced', 'percent', 100],
 };
 
-function time(value) {
+export function time(value) {
   if (typeof value !== 'string' || !TIMESTAMP.test(value)) return NaN;
   const day = new Date(value.slice(0, 10) + 'T00:00:00Z');
   if (!Number.isFinite(+day) || day.toISOString().slice(0, 10) !== value.slice(0, 10)) return NaN;
   return Date.parse(value);
 }
-function timezone(zone) {
+export function timezone(zone) {
   if (typeof zone !== 'string' || zone.length > 64) return false;
   if (!dayFormatters.has(zone)) {
     try {
@@ -39,10 +39,10 @@ function timezone(zone) {
   }
   return true;
 }
-const dateKey = (ts, zone) => dayFormatters.get(zone).format(ts);
-const amount = (value, min, max) => typeof value === 'number' && value >= min && value <= max ? value : undefined;
+export const dateKey = (ts, zone) => dayFormatters.get(zone).format(ts);
+export const amount = (value, min, max) => typeof value === 'number' && value >= min && value <= max ? value : undefined;
 const detail = (value, min, max) => amount(typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : value, min, max);
-const shortText = (value, max) => typeof value === 'string' && value.length <= max && value.trim() && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : undefined;
+export const shortText = (value, max) => typeof value === 'string' && value.length <= max && value.trim() && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : undefined;
 function externalId(value) {
   if (typeof value !== 'string' || value.length > 100 || !value.startsWith('healthkit:')) return null;
   if (UUID.test(value.slice(10))) return value.toLowerCase();

@@ -1,5 +1,7 @@
 # Estado de VANT Connect con HealthySync — 2026-12-02
 
+La [entrega de VANT Connect 2.0](VANT_CONNECT_2_0.md) documenta la rama basada en el pilot posterior, el contrato Android de la fase A y las verificaciones pendientes.
+
 ## Rama y alcance
 
 `codex/vant-connect-stabilization` parte de `pilot` en `8d73f62e` (VANT 1.3.2) y conserva el asistente guiado ya preparado para revisión. VANT sigue siendo una PWA. HealthySync 1.0.6 es el contrato verificado para enviar registros de Apple Health al backend de VANT. Otro reloj puede aportar lo que su aplicación efectivamente escriba en Apple Health.
