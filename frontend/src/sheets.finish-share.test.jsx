@@ -73,6 +73,22 @@ describe('finish summary: Share', () => {
   })
 })
 
+it('opens the sticker gallery from the action below the workout title in history', async () => {
+  act(() => finishWorkoutNow())
+  submitWorkoutMetrics({ minutes: '120' })
+  const [workout] = useStore.getState().S.workouts
+  expect(workout.reportedDurationMin).toBe(120)
+  act(() => workoutDetailSheet(workout))
+  renderTopSheet()
+  const title = host.querySelector('h3')
+  const share = title.nextElementSibling
+  expect(share.textContent.trim()).toBe('Share on social media')
+  act(() => share.click())
+  renderTopSheet()
+  await settle()
+  expect(host.querySelectorAll('[data-sticker]')).toHaveLength(15)
+})
+
 
 it('keeps the required effort editable on the same record from history', async () => {
   act(() => finishWorkoutNow())

@@ -3795,7 +3795,7 @@ function WorkoutDetail({ w, close }) {
     const rec = { ...(st.workouts.find(x => sameWorkout(x, w)) || w), note: note.trim() }
     printWorkout(st, rec, { owner: useStore.getState().user?.name || '' })
   }
-  const shareAsImage = () => shareWorkoutSheet(st.workouts.find(x => sameWorkout(x, w)) || w)
+  const shareAsImage = () => shareWorkoutSheet(S().workouts.find(x => sameWorkout(x, w)) || w)
   // A combined session's entries carry a `rid`; group them into per-routine sections in merge
   // order, with each section's supersets paired inside it (sessionSections, which "Copy as text"
   // reads the workout through too). A legacy single-routine workout (one routineIds, or no rid
@@ -3860,6 +3860,10 @@ function WorkoutDetail({ w, close }) {
   const grouped = groups.length > 1 || (groups[0] && groups[0].rid && (w.routineIds || []).length > 1)
   return <>
     <h3>{w.name}</h3>
+    {isOn(st, 'motivation') && <Button type="button" variant="tinted" size="sm" icon="share"
+      style={{ marginBottom: 10 }} onClick={() => { flushNote(); shareAsImage() }}>
+      {t('Share on social media')}
+    </Button>}
     <div className="muted small" style={{ marginBottom: 12 }}>{[fmtDate(w.d, true), ...(!watch ? durPart(workoutDuration(w)) : []), fmtVol(sessionVolume(w, st), st.unit), ...(w.bw ? [fmtWeight(w.bw, st.unit)] : [])].join(' · ')}</div>
     {watch && <section aria-label={t('From Apple Health')} style={{ marginBottom: 12 }}>
       <h4>{t('From Apple Health')}{watch.sourceName ? ' · ' + watch.sourceName : ''}</h4>

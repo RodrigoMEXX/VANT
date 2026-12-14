@@ -213,7 +213,7 @@ describe('changing the duration of a saved workout', () => {
     ])
     const edit = render(() => controls[0].click())
     expect(edit.querySelector('h3').textContent).toBe('Change duration')
-    expect(edit.querySelector('[role=spinbutton]').getAttribute('aria-valuetext')).toBe('300 min')
+    expect(edit.querySelector('[role=spinbutton]').getAttribute('aria-valuetext')).toBe('5h')
   })
 
   it('corrects the session duration and leaves everything else as it was', () => {
@@ -237,15 +237,17 @@ describe('changing the duration of a saved workout', () => {
   it('uses five-minute increments through 300 and requires a selection', () => {
     const before = history()[1]
     const host = render(() => workoutDurationSheet(before))
-    expect([...host.querySelectorAll('.dw-it')].map(row => row.textContent))
-      .toEqual(['—', ...Array.from({ length: 60 }, (_, i) => String((i + 1) * 5))])
+    const labels = [...host.querySelectorAll('.dw-it')].map(row => row.textContent)
+    expect(labels).toHaveLength(61)
+    expect(labels.slice(11, 14)).toEqual(['55 min', '1h', '1h 5min'])
+    expect(labels.at(-1)).toBe('5h')
     pickWorkoutMinutes(host, '—')
     act(() => { button(host, 'Save').click() })
     expect(history()[1]).toEqual(before)
     expect(useUI.getState().toast).toHaveBeenLastCalledWith('Choose duration')
-    pickWorkoutMinutes(host, 75)
+    pickWorkoutMinutes(host, 120)
     act(() => { button(host, 'Save').click() })
-    expect(history()[1].reportedDurationMin).toBe(75)
+    expect(history()[1].reportedDurationMin).toBe(120)
   })
 
   it('saving the same length closes and touches nothing', () => {

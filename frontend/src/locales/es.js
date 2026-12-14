@@ -2325,6 +2325,8 @@ export default {
   'Image saved': 'Imagen guardada',
   'New personal records': 'Nuevos récords personales',
   'and {0} more': 'y {0} más',
+  'Share on social media': 'Compartir en redes',
+  '{0}h {1}min': '{0}h {1}min',
   'Share workout': 'Compartir entrenamiento',
   'Share': 'Compartir',
   'Muscle map': 'Mapa muscular',
