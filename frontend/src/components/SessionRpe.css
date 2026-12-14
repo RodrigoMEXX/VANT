@@ -14,3 +14,26 @@
 @media (prefers-reduced-motion: no-preference) {
   .session-rpe-picker :is(.quick-rir__thumb, .quick-rir__badge) { transition: background-color 120ms ease; }
 }
+
+.session-metric-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.session-metric {
+  display: grid;
+  gap: 6px;
+  align-content: center;
+  min-height: 82px;
+  padding: 12px 14px;
+  text-align: start;
+  border: 1px solid var(--sep);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--acc-ink);
+  cursor: pointer;
+}
+.session-metric > span { font-size: var(--fs-footnote); font-weight: 600; }
+.session-metric > strong { color: var(--label); font-size: var(--fs-title2); font-variant-numeric: tabular-nums; }
+.session-metric:focus-visible, .session-metric[aria-expanded="true"] { outline: 2px solid var(--acc); outline-offset: 2px; }
+.session-rpe-editor { margin-top: 12px; }

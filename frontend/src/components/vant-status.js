@@ -31,7 +31,7 @@ function normalize(key, raw = {}) {
 }
 function formatMetric(m, lang) {
   if (m.value === null) return '—';
-  const number = new Intl.NumberFormat(lang === 'es' ? 'es-MX' : 'en-US', {maximumFractionDigits: m.key === 'demand' ? 1 : 0, minimumFractionDigits:0}).format(m.value);
+  const number = new Intl.NumberFormat(lang === 'es' ? 'es-MX' : 'en-US', {maximumFractionDigits: m.key === 'demand' ? 2 : 0, minimumFractionDigits:0}).format(m.key === 'demand' ? m.value / 10 : m.value);
   return number + m.unit;
 }
 function el(tag, cls, text) {

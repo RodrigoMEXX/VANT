@@ -7,6 +7,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
+import { pickWorkoutMinutes } from './test/finish-workout-metrics.jsx'
 import { workoutDateSheet, workoutDetailSheet, workoutDurationSheet } from './sheets.jsx'
 import { backfillStart } from './lib/backfill.js'
 import { startTimeOf } from './lib/workout-date.js'
@@ -206,18 +207,19 @@ describe('changing the duration of a saved workout', () => {
 
   it('is offered from the workout detail sheet and opens at the length it has', () => {
     const host = render(() => workoutDetailSheet(history()[1]))
-    const open = workoutOption(host, 'Change duration')
-    expect(open).toBeTruthy()
-    const edit = render(() => open.click())
+    const controls = [...host.querySelectorAll('.session-metric-row button')]
+    expect(controls.map(control => control.getAttribute('aria-label'))).toEqual([
+      'Edit duration (minutes)', 'Rate session effort',
+    ])
+    const edit = render(() => controls[0].click())
     expect(edit.querySelector('h3').textContent).toBe('Change duration')
-    expect(edit.querySelector('input.num').value).toBe('300')
+    expect(edit.querySelector('[role=spinbutton]').getAttribute('aria-valuetext')).toBe('300 min')
   })
 
   it('corrects the session duration and leaves everything else as it was', () => {
     const before = history()[1]
     const host = render(() => workoutDurationSheet(before))
-    act(() => { type(host.querySelector('input.num'), '50') })
-    act(() => { host.querySelector('button[aria-label*=": Decrease"]').click() })
+    pickWorkoutMinutes(host, 45)
     act(() => { button(host, 'Save').click() })
 
     const after = history()[1]
@@ -232,56 +234,18 @@ describe('changing the duration of a saved workout', () => {
     expect(useUI.getState().toast).toHaveBeenCalledWith('Duration changed')
   })
 
-  // The minimum of a minute used to apply on every keystroke: emptying the field put a 1 back
-  // at once, and the 75 typed after it read 175 — saved as 2h 55m without a word.
-  it('lets the field be emptied to type a new length, and saves what was typed', () => {
-    const host = render(() => workoutDurationSheet(history()[1]))
-    const field = host.querySelector('input.num')
-    act(() => { type(field, '3') })
-    act(() => { type(field, '') })
-    expect(field.value).toBe('')
-    act(() => { type(field, '75') })
-    expect(field.value).toBe('75')
-    act(() => { button(host, 'Save').click() })
-    const after = history()[1]
-    expect(after.reportedDurationMin).toBe(75)
-  })
-
-  // QA 1.3.9: a cleared field was put back to 1 as it lost focus to Save, and the session saved as
-  // one minute long without a word. It is refused now, with the reason, and the length is kept.
-  it('refuses a field left empty or at 0, says why, and keeps the saved length', () => {
+  it('uses five-minute increments through 300 and requires a selection', () => {
     const before = history()[1]
     const host = render(() => workoutDurationSheet(before))
-    const field = host.querySelector('input.num')
-    for (const typed of ['', '0']) {
-      act(() => { type(field, typed) })
-      act(() => { field.dispatchEvent(new FocusEvent('focusout', { bubbles: true })) })
-      expect(field.value === '' || field.value === '0', typed).toBe(true)
-      expect(host.textContent).toContain('Enter how long it took (at least 1 minute).')
-      act(() => { button(host, 'Save').click() })
-      expect(history()[1]).toEqual(before)
-      expect(useUI.getState().toast).toHaveBeenLastCalledWith('Enter how long it took (at least 1 minute).')
-    }
-    act(() => { type(field, '40') })
-    expect(host.textContent).not.toContain('at least 1 minute')
-    act(() => { button(host, 'Save').click() })
-    expect(history()[1].reportedDurationMin).toBe(40)
-  })
-
-  // 99999 minutes saved as '1666h 39m', ending weeks from now.
-  it('refuses more than a day, says why under the field, and keeps the saved length', () => {
-    const before = history()[1]
-    const host = render(() => workoutDurationSheet(before))
-    const field = host.querySelector('input.num')
-    act(() => { type(field, '99999') })
-    expect(host.textContent).toContain('That’s more than a day. Keep it to 24 hours or less.')
+    expect([...host.querySelectorAll('.dw-it')].map(row => row.textContent))
+      .toEqual(['—', ...Array.from({ length: 60 }, (_, i) => String((i + 1) * 5))])
+    pickWorkoutMinutes(host, '—')
     act(() => { button(host, 'Save').click() })
     expect(history()[1]).toEqual(before)
-    expect(useUI.getState().toast).toHaveBeenLastCalledWith('That’s more than a day. Keep it to 24 hours or less.')
-    act(() => { type(field, '1440') })
-    expect(host.textContent).not.toContain('more than a day')
+    expect(useUI.getState().toast).toHaveBeenLastCalledWith('Choose duration')
+    pickWorkoutMinutes(host, 75)
     act(() => { button(host, 'Save').click() })
-    expect(history()[1].reportedDurationMin).toBe(1440)
+    expect(history()[1].reportedDurationMin).toBe(75)
   })
 
   it('saving the same length closes and touches nothing', () => {
@@ -297,7 +261,7 @@ describe('changing the duration of a saved workout', () => {
     const host = render(() => workoutDetailSheet(history()[1]))
     act(() => { type(host.querySelector('textarea'), 'forgot to stop') })
     const edit = render(() => workoutOption(host, 'Change duration').click())
-    act(() => { type(edit.querySelector('input.num'), '60') })
+    pickWorkoutMinutes(edit, 60)
     act(() => { button(edit, 'Save').click() })
     unmountAll()
     const saved = history().find(w => w.id === 'forgot')

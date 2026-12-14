@@ -148,15 +148,16 @@ it('shows a valid zero, calculates hour boundaries in the athlete zone, and uses
 
 it('renders Sleep and numeric Demand and updates only the Readiness score after feedback', async () => {
   snapshot = { ...snapshot, components: { sleep: 64 } }
-  api.mockImplementationOnce(async () => ({ ...response(), demand: { value: 180, max: 600, unit: 'UA' } }))
+  api.mockImplementationOnce(async () => ({ ...response(), demand: { value: 360, max: 600, unit: 'UA' } }))
   await mount({ renderStatus: metrics => <VantStatus metrics={metrics} /> })
   const status = host.querySelector('[aria-label="VANT STATUS"]')
   const value = label => status.querySelector(`[aria-label^="${label},"] .vs-value`).textContent
   expect(value('Readiness')).toBe('82%')
   expect(value('Sleep')).toBe('64%')
-  expect(value('Demand')).toBe('180')
+  expect(value('Demand')).toBe('36')
+  expect(status.querySelector('[aria-label^="Demand,"] .vs-arc').getAttribute('stroke-dasharray')).toBe('60 100')
   await click(button('I feel better'))
   expect(value('Readiness')).toBe('92%')
   expect(value('Sleep')).toBe('64%')
-  expect(value('Demand')).toBe('180')
+  expect(value('Demand')).toBe('36')
 })

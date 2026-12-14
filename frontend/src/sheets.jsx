@@ -121,6 +121,7 @@ import { workoutsOn, backfillStart, backfillEnd, completeBackfill, historyAsOf, 
 import { moveWorkout, sameWorkout, startTimeOf, durationMinOf, setWorkoutDuration, rebuildPrHistory, MAX_DURATION_MIN, endsInFuture } from './lib/workout-date.js'
 import SessionRpe from './components/SessionRpe.jsx'
 import { stopAt } from './lib/workout-pause.js'
+import WorkoutMinutesWheel from './components/WorkoutMinutesWheel.jsx'
 import WorkoutFinishMetrics, { workoutMetricsMessage } from './components/WorkoutFinishMetrics.jsx'
 import { reportSessionRpe } from './lib/session-rpe.js'
 import { editCompletedSession, editLeftEmpty, editedRecord, editChangesNothing } from './lib/session-edit.js'
@@ -3644,14 +3645,10 @@ function WorkoutDateEdit({ w, onDone, close }) {
 export const workoutDateSheet = (w, onDone) => !supervised(w) && ui().openSheet(close => <WorkoutDateEdit w={w} onDone={onDone} close={close} />)
 
 function WorkoutDurationEdit({ w, onDone, close }) {
-  const [dur, setDur] = useState(durationMinOf(w))
-  // A cleared field reads as 0, and saving that made the session one minute long without a word
-  // (QA 1.3.9): it is refused with the reason under the field, and the saved length stays.
-  const durInvalid = !(dur >= 1)
-  const durTooLong = dur > MAX_DURATION_MIN
+  const readMinutes = useRef(null)
   const save = () => {
-    if (durInvalid) { toast(t('Enter how long it took (at least 1 minute).')); return }
-    if (durTooLong) { toast(t('That’s more than a day. Keep it to 24 hours or less.')); return }
+    const dur = readMinutes.current?.()
+    if (!dur) { toast(t('Choose duration')); return }
     let changed = false
     update(s => {
       const next = setWorkoutDuration(s.workouts, w, dur)
@@ -3665,12 +3662,7 @@ function WorkoutDurationEdit({ w, onDone, close }) {
   return <>
     <h3>{t('Change duration')}</h3>
     <div className="muted small" style={{ marginBottom: 12 }}>{workoutMetricsMessage()}</div>
-    {/* min 0, not 1: the stepper would put a cleared field back to 1 as it lost focus to Save. */}
-    {/* No max either: one would cut a typo down to a day on blur and save that without a word. */}
-    <Stepper label={t('Duration')} unit={t('min')} value={dur} step={5} min={0} decimal={false} invalid={durInvalid || durTooLong} onChange={v => setDur(Math.round(v))} />
-    {durInvalid && <div className="small" style={{ color: 'var(--red)', marginTop: 6 }}>{t('Enter how long it took (at least 1 minute).')}</div>}
-    {durTooLong && <div className="small" style={{ color: 'var(--red)', marginTop: 6 }}>{t('That’s more than a day. Keep it to 24 hours or less.')}</div>}
-    <div style={{ height: 18 }} />
+    <WorkoutMinutesWheel initialMinutes={durationMinOf(w)} readRef={readMinutes} />
     <Button variant="primary" onClick={save}>{t('Save')}</Button>
   </>
 }
@@ -3879,12 +3871,14 @@ function WorkoutDetail({ w, close }) {
     {w.partial && <div className="muted small">{t('Partial workout')}</div>}
     {/* Ended by itself (lib/forgotten-workout.js): said so, with Reopen for 24 hours. */}
     <AutoEndedNote w={w} close={close} />
-    {st.workouts.filter(row => sameWorkout(row, w)).length === 1 && <>
-      <SessionRpe rating={st.workouts.find(row => sameWorkout(row, w))?.sessionRpe}
-        onSave={value => recordWorkoutEffort(w, value)} />
-      <Button size="sm" variant="ghost" icon="stopwatch"
-        onClick={() => { flushNote(); workoutDurationSheet(w, close) }}>{t('Edit duration (minutes)')}</Button>
-    </>}
+    {st.workouts.filter(row => sameWorkout(row, w)).length === 1 && <SessionRpe
+      rating={st.workouts.find(row => sameWorkout(row, w))?.sessionRpe}
+      onSave={value => recordWorkoutEffort(w, value)}
+      durationAction={<button type="button" className="session-metric" aria-label={t('Edit duration (minutes)')}
+        onClick={() => { flushNote(); workoutDurationSheet(w, close) }}>
+        <span><Icon name="stopwatch" /> {t('Duration')}</span>
+        <strong>{workoutDuration(w) > 0 ? t('{0} min', durationMinOf(w)) : '—'}</strong>
+      </button>} />}
     {/* Circuits, AMRAPs, EMOMs and intervals: the score and the round times (lib/circuit.js). */}
     <CircuitResults w={w} />
     {grouped ? groups.map(g => {

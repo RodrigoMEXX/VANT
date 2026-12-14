@@ -84,7 +84,7 @@ it('keeps the required effort editable on the same record from history', async (
     const slider = host.querySelector('.session-rpe [role=slider]')
     for (const key of [...keys, 'Enter']) slider.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
   })
-  const tap = name => act(() => [...host.querySelectorAll('button')].find(node => node.textContent === name).click())
+  const tap = name => act(() => [...host.querySelectorAll('button')].find(node => node.textContent === name || node.getAttribute('aria-label') === name).click())
   act(() => workoutDetailSheet(initial))
   renderTopSheet()
   await settle()

@@ -2053,6 +2053,8 @@ export default {
   'Edit duration (minutes)': 'Editar duración (minutos)',
   'Back to workout': 'Volver al entrenamiento',
   'Save workout': 'Guardar entrenamiento',
+  'Choose duration': 'Elige la duración',
+  'Select an RPE and a duration to save the workout.': 'Selecciona el RPE y la duración para guardar el entrenamiento.',
   'Log your session': 'Registra tu sesión',
   'Logging your effort and duration is part of training. Record both every time so you can measure your load, adjust your training, and get better results.': 'Registrar tu esfuerzo y tu duración es parte de entrenar. Registra ambos en cada sesión para medir tu carga, ajustar tu entrenamiento y obtener mejores resultados.',
   'Session RPE (0–10)': 'RPE de la sesión (0–10)',
