@@ -40,16 +40,17 @@ En staging, comprobar primero `DATA_DIR`, HTTPS y `VANT_HEALTHSYNC_KEY` siguiend
 | D · Importación y vistas | La lectura nueva se limita al propietario y conserva sesiones breves y simultáneas para una futura conciliación. | Dedupe entre transportes, revisión e importación con un toque, vínculo con ocurrencias de plan, permisos de coach y proyección en Readiness/Demand. |
 | E · Pruebas y liberación | Pruebas de contrato y regresión, carga sintética y restauración local. | Matriz de dispositivos, permisos revocados y parciales reales, sincronización sin PWA, staging y revisión del propietario. |
 
-La verificación dirigida pasó 15 de 15 pruebas con Node 22.23.1. La compilación de la PWA pasó con avisos de Vite sobre tamaño de chunks e importaciones dinámicas. La documentación OpenAPI generada coincide con la especificación.
+La suite general de la API pasó 1 192 de 1 192 pruebas con Node 22.23.1. Una pasada dirigida posterior incorporó los nuevos fixtures de series, carga y coexistencia de los dos proveedores en una misma cuenta y pasó 15 de 15 pruebas. Pasaron también las 23 pruebas de PWA para Actividad, detección de entrenamientos HealthySync y estado de recepción. La compilación de la PWA pasó con avisos de Vite sobre tamaño de chunks e importaciones dinámicas. La documentación OpenAPI generada coincide con la especificación.
 
-La corrida dirigida almacenó 1 500 registros de 30 atletas en 2,05 s y 5 000 registros de 100 atletas en 5,84 s, con 1,61 MB y 5,24 MB de SQLite, respectivamente. La segunda pasada incluyó reenvíos de las 30 cuentas de la primera. La prueba usa un proceso y el almacenamiento local, sin carga de red concurrente. El respaldo restaurado pasó `PRAGMA quick_check` y se pudo consultar con la clave original.
+La corrida dirigida almacenó 1 500 registros de 30 atletas en 1,87 s y 5 000 registros de 100 atletas en 4,18 s, con 1,61 MB y 5,24 MB de SQLite, respectivamente. La segunda pasada incluyó reenvíos de las 30 cuentas de la primera. La prueba usa un proceso y el almacenamiento local, sin carga de red concurrente. El respaldo restaurado pasó `PRAGMA quick_check` y se pudo consultar con la clave original.
 
-El comando Android `./gradlew --no-daemon testSideloadDebugUnitTest assembleSideloadDebug` se detuvo antes de ejecutar Gradle porque no encontró un runtime Java. Tampoco se realizaron ensayos físicos de iOS o Android en esta revisión.
+El comando Android `./gradlew --no-daemon testSideloadDebugUnitTest assembleSideloadDebug` se detuvo antes de ejecutar Gradle porque no encontró un runtime Java. La configuración de CI usa Java 21 y Android SDK 36. Tampoco se realizaron ensayos físicos de iOS o Android en esta revisión.
 
 Para reproducir la verificación dirigida desde el repo, con Node y dependencias instaladas:
 
 ```sh
 node --test api/test/health-connect.test.js api/test/healthsync.test.js api/test/openapi-routes.test.js api/test/server-readiness.test.js
 node scripts/build-api-docs.mjs --check
+(cd frontend && ./node_modules/.bin/vitest run src/lib/activities.test.js src/lib/healthsync-workouts.test.js src/lib/healthsync-freshness.test.js)
 npm run build --prefix frontend
 ```

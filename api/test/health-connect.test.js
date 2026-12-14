@@ -152,6 +152,20 @@ test('Android HTTP ingestion binds the token and keeps Apple data, scopes and ac
   assert.equal((await request('/api/healthsync', { uid: 'athlete' })).body.workoutCount, 0);
   assert.equal((await request('/api/healthsync/batches', { uid: 'athlete' })).body.batches.length, 0);
   assert.ok((await list('workout')).body.verifiedAt);
+  const appleConnection = await request('/api/healthsync/connect', {
+    uid: 'athlete', method: 'POST', body: { consent: true, scopes: ['workouts'] },
+  });
+  assert.equal(appleConnection.status, 201);
+  const appleBatch = { ...envelope(device, now), source: 'ios-healthkit', schema_version: 2, workouts: [{
+    id: 'healthkit:' + randomUUID(), start_at: workout.start_at, end_at: workout.end_at,
+    activity_type: 'walking', duration_seconds: 30,
+  }] };
+  const appleUpload = () => request('/api/apple-health/sync', {
+    method: 'POST', token: appleConnection.body.token, body: appleBatch,
+  });
+  assert.equal((await appleUpload()).body.received, 1);
+  assert.equal((await request('/api/healthsync/workouts', { uid: 'athlete' })).body.workouts.length, 1);
+  assert.equal((await list('workout')).body.records.length, 1);
 
   const correction = { ...workout, title: 'Corrected', modified_at: iso(now + 500) };
   assert.equal((await upload({ ...envelope(device, now + 1000), workouts: [correction] })).body.received, 1);
@@ -176,12 +190,15 @@ test('Android HTTP ingestion binds the token and keeps Apple data, scopes and ac
   assert.equal((await list('metric')).body.records.length, 1);
   assert.equal((await upload({ ...envelope(device, now + 1600), workouts: [correction] }, narrowed.body.token))
     .body.reconciliation.workouts.reasons.record_deleted, 1);
-  await request('/api/healthsync', { method: 'DELETE', uid: 'athlete' });
   assert.equal((await list('metric')).body.records.length, 1);
   await request(root + '/disconnect', { method: 'POST', uid: 'athlete' });
   assert.equal((await upload(batch, narrowed.body.token)).status, 401);
   await request(root, { method: 'DELETE', uid: 'athlete' });
   assert.equal((await list('metric')).body.records.length, 0);
+  assert.equal((await request('/api/healthsync/workouts', { uid: 'athlete' })).body.workouts.length, 1);
+  assert.equal((await appleUpload()).body.duplicates, 1);
+  await request('/api/healthsync', { method: 'DELETE', uid: 'athlete' });
+  assert.equal((await appleUpload()).status, 401);
   assert.ok(!log.includes(token));
   assert.ok(!log.includes('Synthetic title'));
 });
