@@ -94,10 +94,10 @@ test('complete series publishes atomically, preserves nanoseconds, archives and 
   app.pruneExpired(now + 100 * DAY);
   const db = new DatabaseSync(path.join(dir, 'healthsync.sqlite'), { readOnly: true });
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM health_connect_series').get().n, 0);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM batches').get().n, 0);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM records WHERE payload IS NOT NULL').get().n, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM health_connect_batches').get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM health_connect_records WHERE payload IS NOT NULL').get().n, 1);
   const hashed = createHash('sha256').update(history.id).digest('hex');
-  assert.ok(db.prepare('SELECT payload FROM records WHERE id=?').get(hashed).payload.startsWith('v1.'));
+  assert.ok(db.prepare('SELECT payload FROM health_connect_records WHERE id=?').get(hashed).payload.startsWith('v1.'));
   db.close();
   await app.routes['DELETE ' + root]({ uid: 'athlete' }, res);
   assert.deepEqual(await rows(), []);

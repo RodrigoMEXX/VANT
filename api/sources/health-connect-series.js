@@ -6,6 +6,23 @@ export const ANDROID_CHUNKS_PER_OWNER = 30000;
 
 // Series metadata, part boundaries and payloads are all subject to the same owner/storage key.
 export const seriesSchema = `
+  CREATE TABLE IF NOT EXISTS health_connect_records (
+    owner TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, device TEXT NOT NULL,
+    metric TEXT NOT NULL, date TEXT NOT NULL, started INTEGER NOT NULL, updated INTEGER NOT NULL,
+    imported INTEGER NOT NULL, payload TEXT, hc_resolution TEXT,
+    PRIMARY KEY(owner,kind,id)
+  );
+  CREATE TABLE IF NOT EXISTS health_connect_batches (
+    owner TEXT NOT NULL, device TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL,
+    accepted INTEGER NOT NULL, duplicates INTEGER NOT NULL,
+    PRIMARY KEY(owner,device,id)
+  );
+  CREATE TABLE IF NOT EXISTS health_connect_receipts (
+    owner TEXT NOT NULL, device TEXT NOT NULL, id TEXT NOT NULL, counts TEXT NOT NULL,
+    PRIMARY KEY(owner,device,id)
+  );
+  CREATE TRIGGER IF NOT EXISTS health_connect_remove_receipt AFTER DELETE ON health_connect_batches
+    BEGIN DELETE FROM health_connect_receipts WHERE owner=OLD.owner AND device=OLD.device AND id=OLD.id; END;
   CREATE TABLE IF NOT EXISTS health_connect_series (
     owner TEXT NOT NULL, id TEXT NOT NULL, revision TEXT NOT NULL, part INTEGER NOT NULL,
     signature TEXT NOT NULL, expires INTEGER NOT NULL, published INTEGER NOT NULL, raw_until INTEGER, payload TEXT NOT NULL,
@@ -13,8 +30,8 @@ export const seriesSchema = `
   );
   CREATE INDEX IF NOT EXISTS health_connect_series_expiry ON health_connect_series(expires);
   CREATE INDEX IF NOT EXISTS health_connect_pending_expiry ON health_connect_series(raw_until) WHERE published=0;
-  CREATE INDEX IF NOT EXISTS health_connect_retention ON records(kind,started);
-  CREATE INDEX IF NOT EXISTS health_connect_owner_records ON records(owner,kind,started DESC,id);
+  CREATE INDEX IF NOT EXISTS health_connect_records_retention ON health_connect_records(kind,started);
+  CREATE INDEX IF NOT EXISTS health_connect_records_owner ON health_connect_records(owner,kind,started DESC,id);
 `;
 
 export const seriesRevision = row => String(row.modified) + '.' + String(row.modifiedNanos ?? 0).padStart(6, '0');

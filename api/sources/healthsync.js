@@ -100,10 +100,18 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
         candidate.exec('ALTER TABLE connections ADD COLUMN verified_at INTEGER');
         candidate.exec("UPDATE connections SET verified_at=last_sync WHERE hash IS NOT NULL AND last_data IS NOT NULL AND last_sync>=json_extract(consent, '$.at')");
       }
-      if (!candidate.prepare('PRAGMA table_info(records)').all().some(column => column.name === 'hc_resolution')) {
-        candidate.exec('ALTER TABLE records ADD COLUMN hc_resolution TEXT');
-      }
       candidate.exec(seriesSchema);
+      // Move Android data from development builds that used the Apple tables.
+      if (candidate.prepare('PRAGMA table_info(records)').all().some(column => column.name === 'hc_resolution')) {
+        candidate.exec(`
+          INSERT OR IGNORE INTO health_connect_records SELECT * FROM records WHERE kind IN ('hc_metric','hc_workout');
+          INSERT OR IGNORE INTO health_connect_batches SELECT * FROM batches WHERE device LIKE 'hc:%';
+          INSERT OR IGNORE INTO health_connect_receipts SELECT * FROM batch_reconciliation WHERE device LIKE 'hc:%';
+          DELETE FROM records WHERE kind IN ('hc_metric','hc_workout');
+          DELETE FROM batches WHERE device LIKE 'hc:%';
+          ALTER TABLE records DROP COLUMN hc_resolution;
+        `);
+      }
       candidate.exec('COMMIT');
     } catch (error) { candidate.close(); throw error; }
     db = candidate;
@@ -161,16 +169,19 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
 
   function ingest(owner, batch, scopes) {
     const android = scopes !== undefined;
+    const records = android ? 'health_connect_records' : 'records';
+    const batches = android ? 'health_connect_batches' : 'batches';
+    const receipts = android ? 'health_connect_receipts' : 'batch_reconciliation';
     const storageKind = kind => android ? 'hc_' + kind : kind;
     const fingerprint = android ? hash(JSON.stringify(batch)) : null;
     if (batch.empty) return { ok: true, received: 0, duplicates: 0, deleted: 0 };
     return transaction(() => {
       const now = Date.now();
-      const prior = get('SELECT accepted,duplicates FROM batches WHERE owner=? AND device=? AND id=?', owner, batch.device, batch.exportId);
+      const prior = get(`SELECT accepted,duplicates FROM ${batches} WHERE owner=? AND device=? AND id=?`, owner, batch.device, batch.exportId);
       if (prior) {
         const replay = { ok: true, received: 0, duplicates: prior.accepted + prior.duplicates, deleted: 0 };
         if (android) {
-          const stored = get('SELECT counts FROM batch_reconciliation WHERE owner=? AND device=? AND id=?', owner, batch.device, batch.exportId);
+          const stored = get(`SELECT counts FROM ${receipts} WHERE owner=? AND device=? AND id=?`, owner, batch.device, batch.exportId);
           const receipt = stored && JSON.parse(stored.counts);
           if (receipt?.fingerprint !== fingerprint) return { conflict: true };
           replay.reconciliation = receipt.reconciliation;
@@ -180,19 +191,19 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
       }
       let available = Infinity;
       if (android) {
-        run('DELETE FROM batches WHERE owner=? AND device LIKE ? AND at<?', owner, ANDROID_DEVICE_PREFIX + '%', now - RECEIPT_RETENTION);
-        if (get('SELECT COUNT(*) AS n FROM batches WHERE owner=? AND device LIKE ?', owner, ANDROID_DEVICE_PREFIX + '%').n >= ANDROID_RECEIPTS_PER_OWNER) return null;
-        run('DELETE FROM records WHERE owner=? AND kind IN (' + androidKinds + ') AND started<?', owner, now - ANDROID_HISTORY_RETENTION);
-        available = ANDROID_ROWS_PER_OWNER - get('SELECT COUNT(*) AS n FROM records WHERE owner=? AND kind IN (' + androidKinds + ')', owner).n;
+        run('DELETE FROM health_connect_batches WHERE owner=? AND device LIKE ? AND at<?', owner, ANDROID_DEVICE_PREFIX + '%', now - RECEIPT_RETENTION);
+        if (get('SELECT COUNT(*) AS n FROM health_connect_batches WHERE owner=? AND device LIKE ?', owner, ANDROID_DEVICE_PREFIX + '%').n >= ANDROID_RECEIPTS_PER_OWNER) return null;
+        run('DELETE FROM health_connect_records WHERE owner=? AND kind IN (' + androidKinds + ') AND started<?', owner, now - ANDROID_HISTORY_RETENTION);
+        available = ANDROID_ROWS_PER_OWNER - get('SELECT COUNT(*) AS n FROM health_connect_records WHERE owner=? AND kind IN (' + androidKinds + ')', owner).n;
       }
       let received = 0, duplicates = 0, deleted = 0, partsAccepted = 0;
       const { reconciliation } = batch;
       const usable = new Set();
-      const lookup = database().prepare('SELECT * FROM records WHERE owner=? AND kind=? AND id=?');
-      const store = database().prepare(`INSERT INTO records(owner,kind,id,device,metric,date,started,updated,imported,payload,hc_resolution)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?)
+      const lookup = database().prepare(`SELECT * FROM ${records} WHERE owner=? AND kind=? AND id=?`);
+      const store = database().prepare(`INSERT INTO ${records}(owner,kind,id,device,metric,date,started,updated,imported,payload${android ? ',hc_resolution' : ''})
+        VALUES (?,?,?,?,?,?,?,?,?,?${android ? ',?' : ''})
         ON CONFLICT(owner,kind,id) DO UPDATE SET metric=excluded.metric,date=excluded.date,started=excluded.started,
-        updated=excluded.updated,imported=excluded.imported,payload=excluded.payload,hc_resolution=excluded.hc_resolution`);
+        updated=excluded.updated,imported=excluded.imported,payload=excluded.payload${android ? ',hc_resolution=excluded.hc_resolution' : ''}`);
       for (let row of batch.rows) {
         const id = hash(row.id);
         const counts = row.kind === 'workout' ? reconciliation.workouts : reconciliation.metrics;
@@ -251,14 +262,14 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
         usable.add(kind + id);
         if (previous && JSON.stringify(previous) === JSON.stringify(row)) {
           if (batch.updated > existing.updated) {
-            run('UPDATE records SET updated=? WHERE owner=? AND kind=? AND id=?', batch.updated, owner, kind, id);
+            run(`UPDATE ${records} SET updated=? WHERE owner=? AND kind=? AND id=?`, batch.updated, owner, kind, id);
           }
           counts.duplicates++;
           duplicates++;
           continue;
         }
         store.run(owner, kind, id, existing?.device ?? batch.device, row.type ?? row.activity, row.d, row.start,
-          batch.updated, now, encrypt(owner, kind, id, row), row.resolution ?? null);
+          batch.updated, now, encrypt(owner, kind, id, row), ...(android ? [row.resolution ?? null] : []));
         if (!existing) available--;
         counts.accepted++;
         received++;
@@ -293,13 +304,13 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
         }
         if (android && row.kind === 'metric') series.purgeFor(owner, id);
         store.run(owner, kind, id, batch.device, android ? current?.metric || row.type || '' : '', '',
-          android ? now : 0, batch.updated, now, null, null);
+          android ? now : 0, batch.updated, now, null, ...(android ? [null] : []));
         if (!current) available--;
       }
-      run('DELETE FROM batches WHERE owner=? AND at<?', owner, now - RECEIPT_RETENTION);
-      run(`DELETE FROM records WHERE owner=? AND ${EXPIRED_RECORD}`, owner, ...expiryArgs(now));
-      run('INSERT INTO batches VALUES (?,?,?,?,?,?)', owner, batch.device, batch.exportId, now, received, duplicates);
-      run('INSERT INTO batch_reconciliation VALUES (?,?,?,?)', owner, batch.device, batch.exportId, JSON.stringify(android ? { fingerprint, reconciliation, partsAccepted } : reconciliation));
+      run(`DELETE FROM ${batches} WHERE owner=? AND at<?`, owner, now - RECEIPT_RETENTION);
+      if (!android) run(`DELETE FROM records WHERE owner=? AND ${EXPIRED_RECORD}`, owner, ...expiryArgs(now));
+      run(`INSERT INTO ${batches} VALUES (?,?,?,?,?,?)`, owner, batch.device, batch.exportId, now, received, duplicates);
+      run(`INSERT INTO ${receipts} VALUES (?,?,?,?)`, owner, batch.device, batch.exportId, JSON.stringify(android ? { fingerprint, reconciliation, partsAccepted } : reconciliation));
       if (android) {
         run('UPDATE health_connect_connections SET last_sync=?,verified_at=COALESCE(?,verified_at) WHERE owner=?',
           now, usable.size ? now : null, owner);
@@ -316,19 +327,20 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
     if (!authorized || (!db && !fs.existsSync(file))) return;
     transaction(() => {
       run('DELETE FROM batches WHERE at<?', now - RECEIPT_RETENTION);
+      run('DELETE FROM health_connect_batches WHERE at<?', now - RECEIPT_RETENTION);
       const removed = run(`DELETE FROM records WHERE ${EXPIRED_RECORD}`, ...expiryArgs(now));
       // Compact Phase A inline series once. Newly fragmented series already have their statistics.
-      const oldInline = all(`SELECT * FROM records WHERE kind='hc_metric' AND hc_resolution IS NULL
+      const oldInline = all(`SELECT * FROM health_connect_records WHERE kind='hc_metric' AND hc_resolution IS NULL
         AND payload IS NOT NULL AND started<? AND metric IN (${ANDROID_SERIES_TYPES.map(() => '?').join(',')}) LIMIT 500`,
       now - ANDROID_RAW_RETENTION, ...ANDROID_SERIES_TYPES);
       for (const row of oldInline) {
         const value = decode(row.owner, row);
         if (value.end + ANDROID_RAW_RETENTION > now || !value.samples) continue;
-        run("UPDATE records SET payload=?,hc_resolution='summary' WHERE owner=? AND kind=? AND id=?",
+        run("UPDATE health_connect_records SET payload=?,hc_resolution='summary' WHERE owner=? AND kind=? AND id=?",
           encrypt(row.owner, row.kind, row.id, summarizeInline(value)), row.owner, row.kind, row.id);
       }
       series.prune(now);
-      run('DELETE FROM records WHERE kind IN (' + androidKinds + ') AND started<?', now - ANDROID_HISTORY_RETENTION);
+      run('DELETE FROM health_connect_records WHERE kind IN (' + androidKinds + ') AND started<?', now - ANDROID_HISTORY_RETENTION);
       if (removed.changes) {
         run(`UPDATE connections SET last_data=(
           SELECT MAX(started) FROM records WHERE owner=connections.owner AND kind IN ('metric','workout') AND payload IS NOT NULL
@@ -343,6 +355,8 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
       for (const table of ['connections', 'workout_links', 'completed_workout_links']) run('DELETE FROM ' + table + ' WHERE owner=?', owner);
       if (!appleOnly) {
         series.removeOwner(owner);
+        run('DELETE FROM health_connect_records WHERE owner=?', owner);
+        run('DELETE FROM health_connect_batches WHERE owner=?', owner);
         run('DELETE FROM health_connect_connections WHERE owner=?', owner);
       }
       run("DELETE FROM records WHERE owner=? " + (appleOnly ? "AND kind IN ('metric','workout')" : ''), owner);
@@ -405,8 +419,8 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
         transaction(() => {
           series.removeOwner(user.id);
           run('DELETE FROM health_connect_connections WHERE owner=?', user.id);
-          run('DELETE FROM records WHERE owner=? AND kind IN (' + androidKinds + ')', user.id);
-          run('DELETE FROM batches WHERE owner=? AND device LIKE ?', user.id, ANDROID_DEVICE_PREFIX + '%');
+          run('DELETE FROM health_connect_records WHERE owner=? AND kind IN (' + androidKinds + ')', user.id);
+          run('DELETE FROM health_connect_batches WHERE owner=? AND device LIKE ?', user.id, ANDROID_DEVICE_PREFIX + '%');
         });
         return json(res, 200, { ok: true });
       }),
@@ -420,7 +434,7 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
           return json(res, 400, { error: 'invalid-series-page' });
         }
         const digest = hash(id);
-        const stored = get("SELECT * FROM records WHERE owner=? AND kind='hc_metric' AND id=? AND payload IS NOT NULL", user.id, digest);
+        const stored = get("SELECT * FROM health_connect_records WHERE owner=? AND kind='hc_metric' AND id=? AND payload IS NOT NULL", user.id, digest);
         if (!stored) return json(res, 404, { error: 'series-missing' });
         const record = decode(user.id, stored);
         if (seriesRevision(record) !== revision) return json(res, 409, { error: 'series-revised' });
@@ -443,10 +457,10 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
           return json(res, 400, { error: 'unknown-metric' });
         }
         const page = Math.min(999, Math.max(1, Math.trunc(Number(params.get('page'))) || 1));
-        const items = kind ? all(`SELECT * FROM records WHERE owner=? AND kind=? AND payload IS NOT NULL
+        const items = kind ? all(`SELECT * FROM health_connect_records WHERE owner=? AND kind=? AND payload IS NOT NULL
           ${type ? 'AND metric=?' : ''} ORDER BY started DESC,id LIMIT 51 OFFSET ?`,
           user.id, 'hc_' + kind, ...(type ? [type] : []), (page - 1) * 50) : [];
-        const metrics = all(`SELECT metric AS type,COUNT(*) AS count,MAX(started) AS latest FROM records
+        const metrics = all(`SELECT metric AS type,COUNT(*) AS count,MAX(started) AS latest FROM health_connect_records
           WHERE owner=? AND kind='hc_metric' AND payload IS NOT NULL GROUP BY metric ORDER BY metric`, user.id);
         return json(res, 200, {
           enabled: androidEnabled, connected: androidEnabled && !!link?.hash && link.version === sessionVersion(user),

@@ -173,7 +173,7 @@ test('Android HTTP ingestion binds the token and keeps Apple data, scopes and ac
   assert.equal((await list('workout')).body.records[0].title, 'Corrected');
 
   const db = new DatabaseSync(path.join(dir, 'healthsync.sqlite'), { readOnly: true });
-  const saved = db.prepare("SELECT * FROM records WHERE kind='hc_workout'").get();
+  const saved = db.prepare("SELECT * FROM health_connect_records WHERE kind='hc_workout'").get();
   assert.ok(!saved.payload.includes('Corrected'));
   assert.ok(!saved.payload.includes(workout.id));
   assert.equal(db.prepare('SELECT hash FROM health_connect_connections').get().hash,
@@ -236,7 +236,7 @@ test('synthetic ingestion for 30 and 100 athletes, flag rollback and SQLite rest
       { ...req, body: { ...req.body, export_id: randomUUID() } }, res)));
     assert.ok(uploads.every(result => result.status === 200 && result.body.received + result.body.duplicates === 50));
     const source = new DatabaseSync(table, { readOnly: true });
-    assert.equal(source.prepare('SELECT COUNT(*) AS n FROM records').get().n, size * 50);
+    assert.equal(source.prepare('SELECT COUNT(*) AS n FROM health_connect_records').get().n, size * 50);
     source.close();
     elapsed.push({ athletes: size, milliseconds: Math.round(performance.now() - start), bytes: fs.statSync(table).size });
   }
