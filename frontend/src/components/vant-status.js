@@ -27,12 +27,12 @@ function normalize(key, raw = {}) {
   const fraction = hasValue && valid(max) && max > 0 ? clamp(raw.value / max) : null;
   const band = ['high','moderate','low'].includes(raw.band) ? raw.band : 'unknown';
   const color = key === 'readiness' ? (COLORS[band] || COLORS.neutral) : key === 'demand' ? demandColor(fraction) : COLORS.sleep;
-  return { key, value: hasValue ? raw.value : null, fraction, band, color, status: !hasValue && (status === 'ready' || status === 'stale') ? 'missing' : status, unit: key === 'demand' ? (typeof raw.unit === 'string' ? raw.unit : '') : '%' };
+  return { key, value: hasValue ? raw.value : null, fraction, band, color, status: !hasValue && (status === 'ready' || status === 'stale') ? 'missing' : status, unit: key === 'demand' ? '' : '%' };
 }
 function formatMetric(m, lang) {
   if (m.value === null) return '—';
   const number = new Intl.NumberFormat(lang === 'es' ? 'es-MX' : 'en-US', {maximumFractionDigits: m.key === 'demand' ? 1 : 0, minimumFractionDigits:0}).format(m.value);
-  return number + (m.unit === '%' ? '%' : m.unit ? ' ' + m.unit : '');
+  return number + m.unit;
 }
 function el(tag, cls, text) {
   const e = document.createElement(tag);

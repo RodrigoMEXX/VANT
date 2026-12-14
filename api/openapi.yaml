@@ -2286,7 +2286,7 @@ paths:
       tags: [data]
       operationId: readinessToday
       summary: Read today's adaptive Readiness
-      description: Returns the caller's morning snapshot, previous dated estimate if needed, and presentation eligibility. Before 06:00 it returns the prior date. Scores can be null.
+      description: Returns the caller's morning snapshot, previous dated estimate if needed, presentation eligibility, and seven-day session load in arbitrary units. Before 06:00 the morning snapshot is from the prior date. Scores and load can be null.
       parameters:
         - { in: query, name: timezone, schema: { type: string }, description: IANA device zone used in the absence of a profile preference. }
       responses:

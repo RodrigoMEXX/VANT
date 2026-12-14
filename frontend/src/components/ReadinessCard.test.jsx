@@ -22,7 +22,7 @@ const response = () => ({ current: snapshot, local_date: day, timezone: 'UTC', c
 const mount = (props = {}) => act(async () => root.render(<ReadinessCard {...props} />))
 const button = text => [...host.querySelectorAll('button')].find(node => node.textContent === text)
 const click = node => act(async () => node.click())
-const auto = () => host.querySelector('[role="group"]')
+const auto = () => host.querySelector('dialog[open]')
 
 beforeEach(async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -62,25 +62,26 @@ afterEach(() => {
 
 it('automatically offers the same feedback buttons on the fused base; persists and replaces feedback', async () => {
   await mount()
-  expect(auto().textContent).toContain('Your readiness today is 82.')
+  expect(auto().textContent).toContain('Your readiness today is 82%.')
   await click(button('I feel better'))
   expect(auto()).toBeNull()
   expect(host.textContent).toContain('92 / 100')
   expect(host.textContent).toContain('Adjusted to how you feel')
-  await click(button('Readiness details'))
+  await click(button('Edit response'))
   await click(button('I feel worse'))
+  await click(button('Edit response'))
   expect(host.textContent).toContain('72 / 100')
   await click(button('Matches how I feel'))
   expect(host.textContent).toContain('82 / 100')
-  expect(host.textContent).toContain('Matches how you feel')
+  expect(host.textContent).toContain('Response saved')
 })
 
 it('dismisses with Escape, restores focus, and stays dismissed across a fresh mount', async () => {
   await mount()
   button('Not now').focus()
-  await act(async () => button('Not now').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  await act(async () => auto().dispatchEvent(new Event('cancel', { cancelable: true })))
   expect(auto()).toBeNull()
-  expect(document.activeElement).toBe(button('Readiness details'))
+  expect(document.activeElement).toBe(button('Give feedback'))
   expect(api.mock.calls.filter(([path]) => path.includes('/feedback'))).toHaveLength(0)
   await act(async () => { root.unmount(); root = createRoot(host); root.render(<ReadinessCard />) })
   expect(auto()).toBeNull()
@@ -100,7 +101,7 @@ it('waits for the sheet, workout and deep link guards and offers manual feedback
     window.dispatchEvent(new Event('focus'))
   })
   expect(auto()).toBeNull()
-  await click(button('Readiness details'))
+  await click(button('Give feedback'))
   expect(button('I feel better')).toBeDefined()
   expect(api.mock.calls.filter(([path]) => path.includes('/claim'))).toHaveLength(0)
 })
@@ -145,15 +146,17 @@ it('shows a valid zero, calculates hour boundaries in the athlete zone, and uses
   expect(readinessPeriod(new Date(day + 'T12:00Z'), 'UTC')).toMatch(/late$/)
 })
 
-it('updates the existing VANT Status ring after feedback while preserving Sleep and Demand', async () => {
-  await mount({ renderStatus: readiness => <VantStatus metrics={{
-    sleep: { status: 'missing' }, demand: { value: 60, unit: 'min' }, readiness,
-  }} /> })
+it('renders Sleep and numeric Demand and updates only the Readiness score after feedback', async () => {
+  snapshot = { ...snapshot, components: { sleep: 64 } }
+  api.mockImplementationOnce(async () => ({ ...response(), demand: { value: 180, max: 600, unit: 'UA' } }))
+  await mount({ renderStatus: metrics => <VantStatus metrics={metrics} /> })
   const status = host.querySelector('[aria-label="VANT STATUS"]')
-  expect(status.textContent).toContain('82%')
-  expect(status.textContent).toContain('60 min')
-  expect(status.querySelector('[aria-label*="Sleep"]').textContent).toContain('—')
+  const value = label => status.querySelector(`[aria-label^="${label},"] .vs-value`).textContent
+  expect(value('Readiness')).toBe('82%')
+  expect(value('Sleep')).toBe('64%')
+  expect(value('Demand')).toBe('180')
   await click(button('I feel better'))
-  expect(status.textContent).toContain('92%')
-  expect(status.textContent).toContain('60 min')
+  expect(value('Readiness')).toBe('92%')
+  expect(value('Sleep')).toBe('64%')
+  expect(value('Demand')).toBe('180')
 })

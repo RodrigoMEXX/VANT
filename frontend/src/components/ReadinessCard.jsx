@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtDate, fmtNum } from '../lib/format.js'
 import { readinessText as t } from '../lib/readiness-copy.js'
@@ -7,6 +7,7 @@ import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import Icon from './Icon.jsx'
 import { Button } from './ui.jsx'
+import './ReadinessCard.css'
 
 const replies = { better: 'I feel better', same: 'Matches how I feel', worse: 'I feel worse' }
 const sourceLabels = {
@@ -61,7 +62,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const [refresh, setRefresh] = useState(0)
   const [period, setPeriod] = useState('')
   const [presented, setPresented] = useState(null)
-  const [detail, setDetail] = useState(false)
+  const [manualDate, setManualDate] = useState(null)
   const [history, setHistory] = useState(null)
   const [historyError, setHistoryError] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -69,7 +70,8 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const mounted = useRef(false)
   const attempted = useRef(null)
   const prompt = useRef(null)
-  const detailsButton = useRef(null)
+  const feedbackButton = useRef(null)
+  const titleId = useId()
   const snapshot = data?.current
   const today = !!snapshot && snapshot.local_date === data?.local_date && snapshot.local_date === period.slice(0, 10)
   const score = snapshot?.final_readiness
@@ -77,6 +79,21 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const zone = data?.timezone || preferredZone || localZone
   const auto = !blocked && !active && !sheetsOpen && today && hasScore && !snapshot?.feedback &&
     presented === snapshot?.local_date && period.endsWith('-morning')
+  const open = auto || (!blocked && !active && !sheetsOpen && today && hasScore && manualDate === snapshot.local_date)
+
+  useEffect(() => {
+    const dialog = prompt.current
+    if (!open || !dialog) return
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.open = true
+    dialog.querySelector('h2')?.focus()
+    return () => {
+      const returnFocus = dialog.contains(document.activeElement)
+      if (typeof dialog.close === 'function') dialog.close()
+      if (returnFocus) feedbackButton.current?.focus()
+    }
+  }, [open])
+
 
   useEffect(() => {
     mounted.current = true
@@ -141,8 +158,11 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   }, [data?.can_claim, data?.local_date, blocked, active, sheetsOpen, localZone, period])
 
   function dismiss() {
-    if (prompt.current?.contains(document.activeElement)) detailsButton.current?.focus()
+    if (prompt.current?.open) prompt.current.close?.()
+    feedbackButton.current?.focus()
     setPresented(null)
+    setManualDate(null)
+    setError(null)
   }
 
   async function respond(feedback) {
@@ -183,49 +203,62 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const metric = today && hasScore
     ? { value: score, band: { optimal: 'high', favorable: 'high', moderate: 'moderate', low: 'low' }[snapshot.classification], unit: '%' }
     : { status: error ? 'error' : !data ? 'loading' : 'missing' };
-  const status = renderStatus?.(metric)
+  const unavailable = { status: error && !data ? 'error' : data ? 'missing' : 'loading' }
+  const sleepScore = today ? snapshot.components?.sleep : null
+  const demand = data?.local_date === period.slice(0, 10) ? data?.demand : null
+  const status = renderStatus?.({
+    readiness: metric,
+    sleep: Number.isFinite(sleepScore) ? { value: sleepScore } : unavailable,
+    demand: Number.isFinite(demand?.value) ? demand : unavailable,
+  })
   if (!data && !error) return status ?? null
   const last = data?.previous || (!today && hasScore ? snapshot : null)
-  const replyButtons = <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-    {Object.entries(replies).map(([key, label]) =>
-      <Button type="button" key={key} size="sm" disabled={busy} aria-pressed={snapshot?.feedback === key}
-        onClick={() => respond(key)}>{t(label)}</Button>)}
-  </div>
 
   return <>
     {status}
-    <section className="card" aria-label={t('Readiness')}>
-    <div className="row between">
-      <h2 className="tt">{t('Readiness')}</h2>
-      {today && hasScore && !renderStatus && <strong aria-live="polite">{fmtNum(score)} / 100</strong>}
+    <div className="readiness-actions">
+      {demand?.incomplete && <span className="small muted">{t('Some sessions are missing duration or effort.')}</span>}
+      {today && hasScore && <button type="button" ref={feedbackButton} className="btn plain sm"
+        aria-haspopup="dialog" disabled={blocked || active || sheetsOpen}
+        onClick={() => { setError(null); setManualDate(snapshot.local_date) }}>
+        {t(snapshot.feedback ? 'Edit response' : 'Give feedback')}
+      </button>}
+      {today && snapshot?.feedback && <span className="readiness-announcement" role="status">
+        {t(snapshot.feedback === 'same' ? 'Response saved' : 'Adjusted to how you feel')}
+      </span>}
     </div>
-    {today && hasScore ? <>
-      <p className="small">{t(sourceOf(snapshot))}
-        {snapshot.confidence === 'low' || (snapshot.mode === 'predictive' && snapshot.training_estimated) ? ' · ' + t('Limited data') : ''}</p>
-      <p className="small">{t(levels[snapshot.classification])}</p>
-    </> : data && <p className="small">{t(period.endsWith('-early')
-      ? 'Today’s estimate is available from 06:00.'
-      : snapshot?.status === 'stale' ? 'Recent records are insufficient to estimate readiness.' : 'Building your readiness estimate.')}</p>}
-    {last && <p className="small dim">{t('Last estimate: {0} / 100 on {1}', fmtNum(last.final_readiness), fmtDate(last.local_date, true))}</p>}
-    {today && snapshot?.flags.map(flag => flags[flag] && <p className="small" key={flag}>{t(flags[flag])}</p>)}
-    {today && snapshot.feedback && <p className="small" role="status">{t(snapshot.feedback === 'same'
-      ? 'Matches how you feel' : 'Adjusted to how you feel')}</p>}
-    {today && snapshot.feedback && snapshot.feedback_seen_base !== snapshot.fused_readiness && snapshot.fused_readiness !== null &&
-      <p className="small">{t('Updated with synced data')}</p>}
-    {auto && <div ref={prompt} role="group" aria-label={t('Does this match how you feel?')} style={{ marginBlock: 12 }}
-      onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); dismiss() } }}>
-      <div className="row between">
-        <p className="tt" role="status">{t('Your readiness today is {0}.', fmtNum(snapshot.fused_readiness))} {t('Does this match how you feel?')}</p>
-        <button type="button" className="iconbtn" aria-label={t('Close')} onClick={dismiss}><Icon name="xmark" /></button>
-      </div>
-      {replyButtons}
-      <Button type="button" variant="ghost" size="sm" onClick={dismiss}>{t('Not now')}</Button>
-    </div>}
-    {error && <p className="small" role="status">{t(error)}{' '}
+    {!renderStatus && <section className="card" aria-label={t('Readiness')}>
+      <h2 className="tt">{t('Readiness')}</h2>
+      {today && hasScore ? <strong aria-live="polite">{fmtNum(score)} / 100</strong>
+        : data && <p className="small">{t(period.endsWith('-early')
+          ? 'Today’s estimate is available from 06:00.'
+          : snapshot?.status === 'stale' ? 'Recent records are insufficient to estimate readiness.' : 'Building your readiness estimate.')}</p>}
+      {last && <p className="small dim">{t('Last estimate: {0} / 100 on {1}', fmtNum(last.final_readiness), fmtDate(last.local_date, true))}</p>}
+    </section>}
+    {!open && error && <p className="small" role="status">{t(error)}{' '}
       <Button type="button" size="sm" onClick={() => setRefresh(n => n + 1)}>{t('Refresh')}</Button></p>}
-    <button type="button" ref={detailsButton} className="btn plain sm" aria-expanded={detail}
-      onClick={() => setDetail(v => !v)}>{t('Readiness details')}</button>
-    {detail && <>
+    {open && <dialog ref={prompt} className="readiness-dialog" aria-modal="true" aria-labelledby={titleId}
+      onCancel={event => { event.preventDefault(); dismiss() }}>
+      <header className="row between">
+        <span className="small muted">VANT STATUS</span>
+        <button type="button" className="iconbtn" aria-label={t('Close')} onClick={dismiss}><Icon name="xmark" /></button>
+      </header>
+      <p className="small muted">{t('Your readiness today is {0}.', fmtNum(snapshot.fused_readiness) + '%')}</p>
+      <h2 id={titleId} tabIndex={-1}>{t('Does this match how you feel?')}</h2>
+      <div className="readiness-replies">
+        {Object.entries(replies).map(([key, label]) =>
+          <Button type="button" key={key} variant={snapshot.feedback === key ? 'tinted' : 'plain'}
+            disabled={busy} aria-pressed={snapshot.feedback === key} onClick={() => respond(key)}>{t(label)}</Button>)}
+      </div>
+      {error && <p className="small" role="alert">{t(error)}</p>}
+      <Button type="button" variant="ghost" size="sm" onClick={dismiss}>{t('Not now')}</Button>
+      <details className="readiness-details">
+        <summary className="small muted">{t('Readiness details')}</summary>
+        <p className="small">{t(sourceOf(snapshot))}
+          {snapshot.confidence === 'low' || (snapshot.mode === 'predictive' && snapshot.training_estimated) ? ' · ' + t('Limited data') : ''}</p>
+        <p className="small">{t(levels[snapshot.classification])}</p>
+        {snapshot.flags.map(flag => flags[flag] && <p className="small" key={flag}>{t(flags[flag])}</p>)}
+        {snapshot.feedback && snapshot.feedback_seen_base !== snapshot.fused_readiness && <p className="small">{t('Updated with synced data')}</p>}
       {snapshot && <p className="small dim">{fmtDate(snapshot.local_date, true)} · {t('{0} of 7 training days resolved', fmtNum(snapshot.resolved_days_7))}</p>}
       {snapshot?.computed_at && <p className="small dim">{t('Updated {0}', new Intl.DateTimeFormat(dateLocale(), {
         dateStyle: 'short', timeStyle: 'short', timeZone: snapshot.timezone,
@@ -237,10 +270,6 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
       </p>)}
       {snapshot?.missing.filter(metric => metric !== 'predictive').length > 0 && <p className="small dim">{t('Unavailable for this estimate: {0}',
         snapshot.missing.filter(metric => metric !== 'predictive').map(metric => t({ hrv: 'HRV', rhr: 'Resting heart rate', sleep: 'Sleep' }[metric])).join(', '))}</p>}
-      {today && hasScore && !auto && <div style={{ marginBlock: 8 }}>
-        <p className="small">{t('Does this match how you feel?')} · {fmtNum(snapshot.fused_readiness)} / 100</p>
-        {replyButtons}
-      </div>}
       <Button type="button" size="sm" onClick={loadHistory}>{t('Last 7 days')}</Button>
       {historyError && <p className="small" role="status">{t('Readiness history is temporarily unavailable.')}</p>}
       {history && <>
@@ -252,7 +281,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
           </li>)}
         </ul>
       </>}
-    </>}
-    </section>
+      </details>
+    </dialog>}
   </>
 }

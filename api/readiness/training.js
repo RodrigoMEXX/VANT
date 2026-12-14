@@ -175,6 +175,27 @@ export function trainingFrom(state, zone) {
     const fatigue = status === 'estimated' ? residualFatigue(valid, cutoff, reference.k) : null;
     return { status, confidence, resolvedDays, fatigue, score: fatigue === null ? null : scoreFromFatigue(fatigue).base, loads: relevant };
   }
+  function recentDemand(date, now, reference) {
+    let total = 0;
+    let activeDays = 0;
+    let incomplete = false;
+    for (let i = 0; i < 7; i++) {
+      let measured = false;
+      for (const session of days.get(shiftDate(date, -i)) || []) {
+        if (session.end !== null && session.end > now) continue;
+        const load = sessionLoad(session.minutes, session.reportedRpe);
+        if (load === null) {
+          incomplete = true;
+          continue;
+        }
+        total += load;
+        measured = true;
+      }
+      if (measured) activeDays++;
+    }
+    return { value: activeDays ? total : null, max: activeDays ? reference.k * activeDays : null, incomplete };
+  }
+
   function firstSession(date) {
     // An untimed session prevents confirming that a measurement was taken before training.
     const activeStart = state.active?.start;
@@ -182,5 +203,5 @@ export function trainingFrom(state, zone) {
       clockAt(activeStart, zone).date === date;
     return Math.min(firstByDay.get(date) ?? Infinity, activeToday ? activeStart : Infinity);
   }
-  return { weekly, recoverReference, evaluate, firstSession };
+  return { weekly, recoverReference, evaluate, recentDemand, firstSession };
 }

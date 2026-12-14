@@ -63,6 +63,22 @@ test('real and prescribed fields, similar-session median, absent time and undedu
   assert.equal(r.resolvedDays, 6);
 });
 
+test('VANT Status Demand includes measured session loads in the athlete’s last seven days', t => {
+  const { open } = setup(t);
+  const measured = workout(date, 30, 6, '07:00');
+  const state = {
+    workouts: [measured, measured, workout(date, 55, 8, '16:00'), workout('2026-12-10', 30, 9),
+      { ...workout('2026-12-16', 40, null), prescribedSessionRpe: 9 },
+      { d: '2026-12-15', id: 'legacy', durationMin: 20, sessionRpe: 0 }],
+    activities: { duplicate: { d: date, sport: 'run', at: measured.start, min: 30, sessionRpe: 6 } },
+  };
+  assert.deepEqual(open('07:30', state).today().demand, { value: 180, max: 1200, incomplete: true });
+  assert.deepEqual(open('07:30', { workouts: [state.workouts.at(-1)] }).today().demand,
+    { value: 0, max: 600, incomplete: false });
+  assert.deepEqual(open('07:30', { workouts: [state.workouts.at(-2)] }).today().demand,
+    { value: null, max: null, incomplete: true });
+});
+
 test('planned sessions without completion leave gaps; explicit rest with prior history can resolve them', () => {
   const workouts = [workout('2026-12-12', 60, 8)];
   const evaluate = state => trainingFrom(state, zone).evaluate(date, atHour(date, 6, zone), calibrated);

@@ -7,7 +7,7 @@ import { canStartSupervisedWorkout } from '../lib/supervised.js'
 import Icon from './Icon.jsx'
 import { formOf, isRough } from '../lib/daily-form.js'
 import { assignedToday } from '../lib/assigned-today.js'
-import { modeOf, workoutDuration } from '../lib/history.js'
+import { modeOf } from '../lib/history.js'
 import { dayOffset } from '../lib/use-healthsync-workouts.js'
 import { fmtDate, fmtDur, fmtNum, todayISO } from '../lib/format.js'
 import { t, tn } from '../lib/i18n.js'
@@ -81,20 +81,7 @@ function Recovery({ state, today, readinessBlocked }) {
   const daily = health?.data?.daily || []
   const sleep = daily.findLast(row => Number.isFinite(row.sleep))
   const hrv = daily.findLast(row => Number.isFinite(row.hrv))
-  const from = dayOffset(today, -6)
-  const logged = state.workouts.filter(w => w.d >= from && w.d <= today)
-    .map(workoutDuration).filter(ms => ms > 0)
-  const trainingMs = logged.reduce((sum, ms) => sum + ms, 0)
   const missing = enabled && !health ? t('Loading…') : t('No data available')
-  const sleepStatus = enabled && !health ? 'loading' : health?.error ? 'error' : 'missing'
-  // HealthSync supplies sleep duration, and the check-in supplies a qualitative
-  // assessment. Neither supplies a percentage score. Keep their readings below.
-  const metrics = {
-    sleep: { status: sleepStatus },
-    readiness: { status: 'missing' },
-    // Preserve the existing seven-day duration calculation. It has no defined maximum.
-    demand: logged.length ? { value: trainingMs / 60000, unit: 'min' } : { status: 'missing' },
-  }
   const values = [
     ['sleep', 'moon', 'Sleep', sleep ? fmtDur(sleep.sleep * 1000) : '—', sleep ? fmtDate(sleep.d) : missing],
     ['hrv', 'heart', 'HRV (SDNN)', hrv ? fmtNum(hrv.hrv) + ' ms' : '—', hrv ? fmtDate(hrv.d) : missing],
@@ -102,9 +89,8 @@ function Recovery({ state, today, readinessBlocked }) {
   return <>
     {user && (!user.managedAccess || user.managedAccess.role === 'athlete')
       ? <ReadinessCard blocked={readinessBlocked} key={(server || '') + '|' + user.id}
-          renderStatus={readiness => <VantStatus metrics={{ ...metrics, readiness }} />} />
-      : <VantStatus metrics={metrics} />}
-    {logged.length > 0 && <p className="vs-demand-context small muted">{t('Time logged in VANT · 7 days')}</p>}
+          renderStatus={metrics => <VantStatus metrics={metrics} />} />
+      : <VantStatus />}
     <section className="card assigned-today-recovery">
     <div className="assigned-readiness-summary">
       <h3>{t('Daily assessment')}</h3>

@@ -1,0 +1,40 @@
+.readiness-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.readiness-actions:empty { display: none; }
+
+.readiness-dialog {
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(420px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid var(--sep);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--label);
+  box-shadow: 0 20px 64px #0006;
+}
+
+.readiness-dialog::backdrop { background: #0009; }
+.readiness-dialog h2 { margin: 4px 0 16px; font-size: 1.25rem; }
+.readiness-dialog h2:focus { outline: none; }
+.readiness-dialog header + p { margin: 4px 0; }
+.readiness-replies { display: grid; gap: 8px; margin-bottom: 8px; }
+.readiness-details { margin-top: 8px; border-top: 1px solid var(--sep); padding-top: 10px; }
+.readiness-details summary { cursor: pointer; }
+
+.readiness-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

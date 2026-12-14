@@ -76,6 +76,11 @@ export function readinessStore({ dir, write, readPhysiology = () => [] }) {
     let candidates;
     const candidatesByZone = new Map();
 
+    function trainingFor(timezone) {
+      if (!training.has(timezone)) training.set(timezone, trainingFrom(state, timezone));
+      return training.get(timezone);
+    }
+
     function evaluate(date) {
       const old = doc.days[date];
       if (date > eligibleDate) return null;
@@ -83,8 +88,7 @@ export function readinessStore({ dir, write, readPhysiology = () => [] }) {
       const timezone = old?.timezone || zone;
       const cutoff = old ? Date.parse(old.evaluation_at) : atHour(date, 6, timezone);
       if (cutoff > now) return null;
-      if (!training.has(timezone)) training.set(timezone, trainingFrom(state, timezone));
-      const input = training.get(timezone);
+      const input = trainingFor(timezone);
       const week = weekOf(date);
       if (!doc.weeks[week]) {
         const past = Object.keys(doc.weeks).filter(key => key < week && !doc.weeks[key].provisional).sort().at(-1);
@@ -163,8 +167,11 @@ export function readinessStore({ dir, write, readPhysiology = () => [] }) {
           }
         }
       }
+      const input = trainingFor(todayZone);
+      const week = weekOf(local.date);
+      const demand = input.recentDemand(local.date, now, doc.weeks[week] ?? input.weekly(week));
       save();
-      return { current: publicSnapshot(current), previous: publicSnapshot(previous), local_date: local.date, timezone: todayZone,
+      return { demand, current: publicSnapshot(current), previous: publicSnapshot(previous), local_date: local.date, timezone: todayZone,
         can_claim: inWindow && !state.active && current?.fused_readiness != null && !current.feedback && !current.prompt_presented_at };
     }
 
