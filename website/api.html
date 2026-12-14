@@ -328,7 +328,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <p class="api-facts">
     <span>OpenAPI 3.1.0</span>
     <span>openGym v1.4.5</span>
-    <span>214 endpoints</span>
+    <span>215 endpoints</span>
     <span>AGPL-3.0-or-later</span>
   </p>
 
@@ -4385,6 +4385,21 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-desc">Optional metric key when kind is metric.</span>
   </div>
   <div class="prow">
+    <span class="p-name">from</span>
+    <span class="p-type">string <span class="p-hint">(date)</span></span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">through</span>
+    <span class="p-type">string <span class="p-hint">(date)</span></span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">after</span>
+    <span class="p-type">string</span>
+    <span class="p-desc">Opaque next cursor from a prior page of the same query.</span>
+  </div>
+  <div class="prow">
     <span class="p-name">page</span>
     <span class="p-type">integer <span class="p-hint">(1&ndash;999)</span></span>
     <span class="p-desc"></span>
@@ -4438,6 +4453,60 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="prow rrow">
     <span class="r-code s4">404</span>
     <span class="p-desc">Health ingestion storage is disabled.</span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-getHealthConnectSeriesPart">
+  <summary>
+    <span class="m get">GET</span>
+    <span class="ep-path"><code>/api/health-connect/series</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Read a bounded page of an athlete's original samples from a published series revision.</span>
+  </summary>
+  <div class="ep-body">
+
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+<p class="ep-h">Query parameters</p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">id<em class="p-req" title="required">required</em></span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">revision<em class="p-req" title="required">required</em></span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">part</span>
+    <span class="p-type">integer <span class="p-hint">(0&ndash;1023)</span></span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Original ordered samples and the number of the next part</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">400</span>
+    <span class="p-desc">Invalid series page.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">Sign-in required.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">404</span>
+    <span class="p-desc">Series does not belong to the athlete or raw retention has expired.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">409</span>
+    <span class="p-desc">A newer series revision is available. Reload the record metadata.</span>
   </div>
     </div>
   </div>
@@ -4528,7 +4597,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="m post">POST</span>
     <span class="ep-path"><code>/api/health-connect/sync</code></span>
     <span class="ep-chev" aria-hidden="true"></span>
-    <span class="ep-sum">Receive a v1 Android Health Connect batch and reconcile its records.</span>
+    <span class="ep-sum">Receive a v1 Android Health Connect batch and reconcile records and series fragments.</span>
   </summary>
   <div class="ep-body">
 

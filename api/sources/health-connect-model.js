@@ -5,7 +5,10 @@ export const ANDROID_SOURCE = 'android-health-connect';
 export const ANDROID_SCOPES = ['workouts', 'recovery', 'activity', 'body', 'advanced'];
 export const ANDROID_DEVICE_PREFIX = 'hc:';
 const MAX_WINDOW = 30 * DAY;
-export const ANDROID_RETENTION = 90 * DAY;
+export const ANDROID_RAW_RETENTION = 90 * DAY;
+export const ANDROID_HISTORY_RETENTION = 760 * DAY;
+export const ANDROID_MAX_SAMPLE_PARTS = 1024;
+export const ANDROID_POINTS_PER_PART = 256;
 
 function metricSpec(scope, unit, bounds, shape, record, label, aggregation) {
   return { scope, unit, bounds, shape, record, label, aggregation, visibility: 'owner' };
@@ -17,6 +20,8 @@ export const healthConnectMetrics = {
   resting_heart_rate: metricSpec('recovery', 'bpm', [1, 300], 'point', 'RestingHeartRateRecord', 'Resting heart rate', 'mean-by-origin'),
   respiratory_rate: metricSpec('recovery', 'count/min', [1, 120], 'point', 'RespiratoryRateRecord', 'Respiratory rate', 'mean-by-origin'),
   oxygen_saturation: metricSpec('recovery', 'percent', [0, 100], 'point', 'OxygenSaturationRecord', 'Oxygen saturation', 'mean-by-origin'),
+  basal_body_temperature: metricSpec('recovery', 'degC', [20, 50], 'point', 'BasalBodyTemperatureRecord', 'Basal body temperature', 'none'),
+  skin_temperature_delta: metricSpec('recovery', 'degC', [-30, 30], 'series', 'SkinTemperatureRecord', 'Skin temperature deviation', 'none'),
   body_temperature: metricSpec('recovery', 'degC', [20, 50], 'point', 'BodyTemperatureRecord', 'Body temperature', 'none'),
   sleep_analysis: metricSpec('recovery', 's', [1, 36 * 3600], 'interval', 'SleepSessionRecord', 'Sleep episode and stages', 'elapsed-by-origin'),
   step_count: metricSpec('activity', 'count', [0, 300000], 'interval', 'StepsRecord', 'Steps', 'platform-deduplicated'),
@@ -24,6 +29,7 @@ export const healthConnectMetrics = {
   active_energy: metricSpec('activity', 'kcal', [0, 30000], 'interval', 'ActiveCaloriesBurnedRecord', 'Active energy', 'platform-deduplicated'),
   total_energy: metricSpec('activity', 'kcal', [0, 30000], 'interval', 'TotalCaloriesBurnedRecord', 'Total energy', 'platform-deduplicated'),
   elevation_gain: metricSpec('activity', 'm', [0, 20000], 'interval', 'ElevationGainedRecord', 'Elevation gain', 'platform-deduplicated'),
+  wheelchair_pushes: metricSpec('activity', 'count', [0, 300000], 'interval', 'WheelchairPushesRecord', 'Wheelchair pushes', 'platform-deduplicated'),
   floors_climbed: metricSpec('activity', 'count', [0, 10000], 'interval', 'FloorsClimbedRecord', 'Floors climbed', 'platform-deduplicated'),
   body_mass: metricSpec('body', 'kg', [1, 1000], 'point', 'WeightRecord', 'Body mass', 'latest-by-origin'),
   height: metricSpec('body', 'm', [0.2, 3], 'point', 'HeightRecord', 'Height', 'latest-by-origin'),
@@ -55,7 +61,9 @@ function androidId(item, device) {
 function identity(item, { device, zone, from, to, updated }) {
   const id = androidId(item, device);
   const origin = shortText(item?.data_origin, 150);
-  const start = time(item?.start_at), end = time(item?.end_at), modified = time(item?.modified_at);
+  const { millis: start, subMillis: startNanos } = androidInstant(item?.start_at);
+  const { millis: end, subMillis: endNanos } = androidInstant(item?.end_at);
+  const { millis: modified, subMillis: modifiedNanos } = androidInstant(item?.modified_at);
   if (!id || !origin || !originPattern.test(origin) || !(start >= from && end <= to && end >= start) ||
       !Number.isFinite(modified) || modified > updated + DAY) return 'invalid_record_identity_or_interval';
   if (origin === ownOrigin || origin.startsWith(ownOrigin + '.')) return 'own_origin';
@@ -63,7 +71,8 @@ function identity(item, { device, zone, from, to, updated }) {
   const offsetStart = offset(item.start_offset_minutes), offsetEnd = offset(item.end_offset_minutes);
   return {
     id, externalId: 'healthconnect:' + id.split(':').at(-1), sourceBundle: origin, sourceName: origin,
-    start, end, modified, timezone: zone, startOffsetMinutes: offsetStart, endOffsetMinutes: offsetEnd,
+    start, end, modified, ...(startNanos ? { startNanos } : {}), ...(endNanos ? { endNanos } : {}),
+    ...(modifiedNanos ? { modifiedNanos } : {}), timezone: zone, startOffsetMinutes: offsetStart, endOffsetMinutes: offsetEnd,
     d: offsetStart === undefined ? dateKey(start, zone) : new Date(start + offsetStart * 60000).toISOString().slice(0, 10),
     manufacturer: shortText(item.device?.manufacturer, 80), deviceModel: shortText(item.device?.model, 80),
     recordingMethod: ['unknown', 'active', 'automatic', 'manual'].includes(item.recording_method)
@@ -85,15 +94,31 @@ function sleepDetails(item, base) {
   return result;
 }
 
+// Date.parse keeps milliseconds. Preserve Android Instant's remaining fractional digits.
+function androidInstant(value) {
+  const fraction = typeof value === 'string' && /\.(\d{7,9})(?=Z|[+-]\d{2}:\d{2}$)/.exec(value);
+  if (!fraction) return { millis: time(value), subMillis: 0 };
+  return {
+    millis: time(value.replace(fraction[0], '.' + fraction[1].slice(0, 3))),
+    subMillis: Number(fraction[1].padEnd(9, '0').slice(3)),
+  };
+}
+
+export function compareSeriesPoints(a, b) {
+  return a.at - b.at || (a.subMillisecondNanos ?? 0) - (b.subMillisecondNanos ?? 0);
+}
+
 function series(points, base, bounds) {
-  if (!Array.isArray(points) || !points.length || points.length > 256) return null;
+  if (!Array.isArray(points) || !points.length || points.length > ANDROID_POINTS_PER_PART) return null;
   const result = [];
-  let previous = -Infinity;
   for (const entry of points) {
-    const at = time(entry?.at), value = amount(entry?.value, ...bounds);
-    if (!(at > previous && at >= base.start && at <= base.end) || value === undefined) return null;
-    result.push({ at, value });
-    previous = at;
+    const { millis: at, subMillis } = androidInstant(entry?.at);
+    const value = amount(entry?.value, ...bounds);
+    const point = subMillis ? { at, value, subMillisecondNanos: subMillis } : { at, value };
+    if (!(compareSeriesPoints(point, { at: base.start, subMillisecondNanos: base.startNanos }) >= 0 &&
+        compareSeriesPoints(point, { at: base.end, subMillisecondNanos: base.endNanos }) <= 0) || value === undefined ||
+        (result.length && compareSeriesPoints(point, result.at(-1)) < 0)) return null;
+    result.push(point);
   }
   return result;
 }
@@ -106,17 +131,30 @@ function metric(item, base, scopes) {
   if ((spec.shape === 'point') !== (base.start === base.end)) return 'invalid_shape';
   if (spec.shape === 'series') {
     const samples = series(item.samples, base, spec.bounds);
-    return samples ? { ...base, kind: 'metric', type: item.type, unit: spec.unit, shape: spec.shape, samples } : 'invalid_series';
+    if (!samples) return 'invalid_series';
+    const part = item.part;
+    if (part !== undefined && (!part || !Number.isInteger(part.index) || !Number.isInteger(part.count) ||
+        part.index < 0 || part.index >= part.count || part.count > ANDROID_MAX_SAMPLE_PARTS ||
+        (part.index < part.count - 1 && samples.length !== ANDROID_POINTS_PER_PART))) return 'invalid_series_part';
+    const temperature = item.type === 'skin_temperature_delta' ? {
+      baselineCelsius: amount(item.baseline_celsius, 0, 100),
+      measurementLocation: Number.isInteger(item.measurement_location) ? amount(item.measurement_location, 0, 50) : undefined,
+    } : {};
+    return { ...base, ...temperature, kind: 'metric', type: item.type, unit: spec.unit, shape: spec.shape, samples,
+      ...(part === undefined ? {} : { part: { index: part.index, count: part.count } }) };
   }
   const value = amount(item.value, ...spec.bounds);
-  if (value === undefined || (item.type === 'step_count' && !Number.isInteger(value))) return 'invalid_value';
+  if (value === undefined || (['step_count', 'wheelchair_pushes'].includes(item.type) && !Number.isInteger(value))) return 'invalid_value';
   const row = { ...base, kind: 'metric', type: item.type, unit: spec.unit, value, shape: spec.shape };
+  if (['body_temperature', 'basal_body_temperature'].includes(row.type) && Number.isInteger(item.measurement_location)) {
+    row.measurementLocation = amount(item.measurement_location, 0, 50);
+  }
   if (row.type === 'hrv_rmssd') row.method = 'RMSSD';
   if (row.type === 'vo2_max' && Number.isInteger(item.measurement_method)) {
     row.method = amount(item.measurement_method, 0, 5);
   }
   if (row.type === 'sleep_analysis') {
-    if (value !== (base.end - base.start) / 1000) return 'invalid_sleep';
+    if (Math.abs(value - elapsedSeconds(base)) > 1e-7) return 'invalid_sleep';
     const stages = sleepDetails(item, base);
     if (!stages) return 'invalid_sleep';
     row.stages = stages;
@@ -145,10 +183,14 @@ function workoutDetails(entries, base, segment) {
   return details;
 }
 
+function elapsedSeconds(base) {
+  return (base.end - base.start) / 1000 + ((base.endNanos ?? 0) - (base.startNanos ?? 0)) / 1e9;
+}
+
 function workout(item, base, scopes) {
   if (!scopes.includes('workouts')) return 'scope_disabled';
   const activity = Number.isInteger(item.exercise_type) ? amount(item.exercise_type, 0, 10000) : undefined;
-  const seconds = (base.end - base.start) / 1000;
+  const seconds = elapsedSeconds(base);
   if (activity === undefined || seconds < 1 || seconds > 7 * 86400) return 'invalid_workout';
   const summary = {
     activeSeconds: [item.active_seconds, 0, seconds],
@@ -186,8 +228,8 @@ export function normalizeHealthConnectBatch(body, scopes, device, now = Date.now
       typeof body.timezone !== 'string' || !/^[A-Za-z]/.test(body.timezone) || !timezone(body.timezone)) return null;
   const zone = body.timezone;
   const updated = time(body.generated_at), from = time(body.date_range?.start), to = time(body.date_range?.end);
-  if (!(updated >= now - ANDROID_RETENTION && updated <= now + DAY &&
-    from >= now - ANDROID_RETENTION && to >= from && to <= updated && to - from <= MAX_WINDOW)) return null;
+  if (!(updated >= now - ANDROID_RAW_RETENTION && updated <= now + DAY &&
+    from >= now - ANDROID_HISTORY_RETENTION && to >= from && to <= updated && to - from <= MAX_WINDOW)) return null;
   const { metrics = [], workouts = [], deletions = [] } = body;
   if (![metrics, workouts, deletions].every(Array.isArray) || metrics.length + workouts.length + deletions.length > 500) return null;
   const inputs = { metrics, workouts, deletions };

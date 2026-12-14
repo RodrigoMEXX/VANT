@@ -365,7 +365,7 @@ test('scheduled maintenance purges expired data for inactive athletes and keeps 
       { url: '/api/healthsync?setup=1' }, { setHeader() {} })).status, 200);
     const db = new DatabaseSync(file);
     try {
-      const add = db.prepare('INSERT INTO records VALUES (?,?,?,?,?,?,?,?,?,?)');
+      const add = db.prepare('INSERT INTO records(owner,kind,id,device,metric,date,started,updated,imported,payload) VALUES (?,?,?,?,?,?,?,?,?,?)');
       const old = now - 100 * day;
       add.run('inactive', 'metric', 'old-pulse', 'device', 'heart_rate', '2026-01-01', old, old, old, 'dummy');
       add.run('inactive', 'workout', 'workout', 'device', 'running', '2026-01-01', old - day, old, old, 'dummy');

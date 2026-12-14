@@ -6651,6 +6651,16 @@ paths:
           schema: { type: string }
           description: Optional metric key when kind is metric.
         - in: query
+          name: from
+          schema: { type: string, format: date }
+        - in: query
+          name: through
+          schema: { type: string, format: date }
+        - in: query
+          name: after
+          schema: { type: string }
+          description: Opaque next cursor from a prior page of the same query.
+        - in: query
           name: page
           schema: { type: integer, minimum: 1, maximum: 999 }
       responses:
@@ -6666,6 +6676,30 @@ paths:
         '200': { description: Android data deleted. }
         '401': { description: Sign-in required. }
         '404': { description: Health ingestion storage is disabled. }
+
+  /api/health-connect/series:
+    get:
+      tags: [integrations]
+      operationId: getHealthConnectSeriesPart
+      summary: Read a bounded page of an athlete's original samples from a published series revision.
+      parameters:
+        - in: query
+          name: id
+          required: true
+          schema: { type: string }
+        - in: query
+          name: revision
+          required: true
+          schema: { type: string }
+        - in: query
+          name: part
+          schema: { type: integer, minimum: 0, maximum: 1023 }
+      responses:
+        '200': { description: Original ordered samples and the number of the next part, if any. }
+        '400': { description: Invalid series page. }
+        '401': { description: Sign-in required. }
+        '404': { description: Series does not belong to the athlete or raw retention has expired. }
+        '409': { description: A newer series revision is available. Reload the record metadata. }
 
   /api/health-connect/connect:
     post:
@@ -6707,7 +6741,7 @@ paths:
     post:
       tags: [integrations]
       operationId: uploadHealthConnectBatch
-      summary: Receive a v1 Android Health Connect batch and reconcile its records.
+      summary: Receive a v1 Android Health Connect batch and reconcile records and series fragments.
       security:
         - healthConnectBearer: []
       parameters:

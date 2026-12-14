@@ -8,7 +8,9 @@ import { seal, open } from '../integrations/crypto.js';
 import { createWindow } from '../rate-limit.js';
 import { countDiscard, dailyRecovery, metricSpecs, normalizeBatch, recoveryBaseline, SCOPES, UUID } from './healthsync-model.js';
 
-import { ANDROID_DEVICE_PREFIX, ANDROID_RETENTION, ANDROID_SCOPES, healthConnectMetrics, normalizeHealthConnectBatch } from './health-connect-model.js';
+import { ANDROID_DEVICE_PREFIX, ANDROID_HISTORY_RETENTION, ANDROID_RAW_RETENTION, ANDROID_SCOPES, healthConnectMetrics, normalizeHealthConnectBatch } from './health-connect-model.js';
+
+import { healthConnectSeries, seriesRevision, seriesSchema, summarizeInline } from './health-connect-series.js';
 
 const require = createRequire(import.meta.url);
 const DAY = 86400e3;
@@ -19,12 +21,13 @@ const SAMPLE_RETENTION = 90 * DAY;
 const TOMBSTONE_RETENTION = 180 * DAY;
 const RECEIPT_PAGE_SIZE = 100;
 const FREQUENT = new Set(['heart_rate', 'running_power', 'running_speed', 'cycling_power', 'cycling_cadence']);
-const EXPIRED_RECORD = `((payload IS NULL AND imported<?) OR
-  (metric IN (${[...FREQUENT].map(() => '?').join(',')}) AND started<?))`;
+const EXPIRED_RECORD = `(kind IN ('metric','workout') AND ((payload IS NULL AND imported<?) OR
+  (metric IN (${[...FREQUENT].map(() => '?').join(',')}) AND started<?)))`;
 const expiryArgs = now => [now - TOMBSTONE_RETENTION, ...FREQUENT, now - SAMPLE_RETENTION];
 const ANDROID_ROOT = '/api/health-connect';
 const ANDROID_UPLOAD = 'POST ' + ANDROID_ROOT + '/sync';
-const ANDROID_ROWS_PER_OWNER = 20000;
+export const ANDROID_ROWS_PER_OWNER = 200000;
+const ANDROID_SERIES_TYPES = Object.keys(healthConnectMetrics).filter(type => healthConnectMetrics[type].shape === 'series');
 const ANDROID_RECEIPTS_PER_OWNER = 10000;
 const androidKinds = "'hc_metric','hc_workout'";
 const UPLOAD = 'POST /api/apple-health/sync';
@@ -97,6 +100,10 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
         candidate.exec('ALTER TABLE connections ADD COLUMN verified_at INTEGER');
         candidate.exec("UPDATE connections SET verified_at=last_sync WHERE hash IS NOT NULL AND last_data IS NOT NULL AND last_sync>=json_extract(consent, '$.at')");
       }
+      if (!candidate.prepare('PRAGMA table_info(records)').all().some(column => column.name === 'hc_resolution')) {
+        candidate.exec('ALTER TABLE records ADD COLUMN hc_resolution TEXT');
+      }
+      candidate.exec(seriesSchema);
       candidate.exec('COMMIT');
     } catch (error) { candidate.close(); throw error; }
     db = candidate;
@@ -118,11 +125,14 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
   const connection = id => get('SELECT * FROM connections WHERE owner=?', id);
   const androidConnection = id => get('SELECT * FROM health_connect_connections WHERE owner=?', id);
   const aad = (owner, kind, id) => JSON.stringify(['vant-healthsync', owner, kind, id]);
-  const decode = (owner, record) => {
-    const data = open(storageKey, record.payload, aad(owner, record.kind, record.id));
+  const encrypt = (owner, kind, id, payload) => seal(storageKey, JSON.stringify(payload), aad(owner, kind, id));
+  const decrypt = (owner, kind, id, payload) => {
+    const data = open(storageKey, payload, aad(owner, kind, id));
     if (data === null) throw new Error('HealthSync unavailable: storage key does not decrypt a record.');
     return JSON.parse(data);
   };
+  const decode = (owner, record) => decrypt(owner, record.kind, record.id, record.payload);
+  const series = healthConnectSeries({ get, all, run, encrypt, decrypt, hash });
   const present = (owner, record) => ({
     ...decode(owner, record), integrationProvider: 'healthysync', platform: 'apple_health', receivedAt: record.imported,
   });
@@ -164,6 +174,7 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
           const receipt = stored && JSON.parse(stored.counts);
           if (receipt?.fingerprint !== fingerprint) return { conflict: true };
           replay.reconciliation = receipt.reconciliation;
+          if (receipt.partsAccepted) replay.partsAccepted = receipt.partsAccepted;
         }
         return replay;
       }
@@ -171,20 +182,21 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
       if (android) {
         run('DELETE FROM batches WHERE owner=? AND device LIKE ? AND at<?', owner, ANDROID_DEVICE_PREFIX + '%', now - RECEIPT_RETENTION);
         if (get('SELECT COUNT(*) AS n FROM batches WHERE owner=? AND device LIKE ?', owner, ANDROID_DEVICE_PREFIX + '%').n >= ANDROID_RECEIPTS_PER_OWNER) return null;
-        run('DELETE FROM records WHERE owner=? AND kind IN (' + androidKinds + ') AND started<?', owner, now - ANDROID_RETENTION);
+        run('DELETE FROM records WHERE owner=? AND kind IN (' + androidKinds + ') AND started<?', owner, now - ANDROID_HISTORY_RETENTION);
         available = ANDROID_ROWS_PER_OWNER - get('SELECT COUNT(*) AS n FROM records WHERE owner=? AND kind IN (' + androidKinds + ')', owner).n;
       }
-      let received = 0, duplicates = 0, deleted = 0;
+      let received = 0, duplicates = 0, deleted = 0, partsAccepted = 0;
       const { reconciliation } = batch;
       const usable = new Set();
       const lookup = database().prepare('SELECT * FROM records WHERE owner=? AND kind=? AND id=?');
-      const store = database().prepare(`INSERT INTO records VALUES (?,?,?,?,?,?,?,?,?,?)
+      const store = database().prepare(`INSERT INTO records(owner,kind,id,device,metric,date,started,updated,imported,payload,hc_resolution)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(owner,kind,id) DO UPDATE SET metric=excluded.metric,date=excluded.date,started=excluded.started,
-        updated=excluded.updated,imported=excluded.imported,payload=excluded.payload`);
-      for (const row of batch.rows) {
+        updated=excluded.updated,imported=excluded.imported,payload=excluded.payload,hc_resolution=excluded.hc_resolution`);
+      for (let row of batch.rows) {
         const id = hash(row.id);
         const counts = row.kind === 'workout' ? reconciliation.workouts : reconciliation.metrics;
-        if (FREQUENT.has(row.type) && row.start < now - SAMPLE_RETENTION) {
+        if (!android && FREQUENT.has(row.type) && row.start < now - SAMPLE_RETENTION) {
           countDiscard(counts, 'outside_retention');
           continue;
         }
@@ -194,16 +206,47 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
           countDiscard(counts, 'quota_exceeded');
           continue;
         }
-        if (existing && (existing.updated > batch.updated || existing.payload === null)) {
+        if (existing && ((!android && existing.updated > batch.updated) || existing.payload === null)) {
           countDiscard(counts, existing.payload === null ? 'record_deleted' : 'stale_record');
           duplicates++;
           continue;
         }
         const previous = existing && decode(owner, existing);
         if (android && previous && (previous.sourceBundle !== row.sourceBundle ||
-          previous.type !== row.type || previous.modified > row.modified)) {
+          previous.type !== row.type || previous.modified > row.modified ||
+          (previous.modified === row.modified && (previous.modifiedNanos ?? 0) > (row.modifiedNanos ?? 0)))) {
           countDiscard(counts, 'record_identity_conflict_or_stale');
           continue;
+        }
+        if (android && row.part) {
+          if (previous?.resolution === 'summary' && seriesRevision(previous) === seriesRevision(row)) {
+            counts.duplicates++;
+            duplicates++;
+            continue;
+          }
+          const outcome = series.put(owner, id, row, now);
+          if (outcome.reason) {
+            countDiscard(counts, outcome.reason);
+            continue;
+          }
+          if (outcome.duplicate) {
+            counts.duplicates++;
+            duplicates++;
+            continue;
+          }
+          partsAccepted++;
+          if (!outcome.record) {
+            counts.accepted++;
+            continue;
+          }
+          row = outcome.record;
+        } else if (android && row.samples) {
+          if (previous?.resolution && seriesRevision(previous) === seriesRevision(row)) {
+            countDiscard(counts, 'series_revision_conflict');
+            continue;
+          }
+          series.purgeFor(owner, id);
+          if (row.end + ANDROID_RAW_RETENTION <= now) row = summarizeInline(row);
         }
         usable.add(kind + id);
         if (previous && JSON.stringify(previous) === JSON.stringify(row)) {
@@ -215,7 +258,7 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
           continue;
         }
         store.run(owner, kind, id, existing?.device ?? batch.device, row.type ?? row.activity, row.d, row.start,
-          batch.updated, now, seal(storageKey, JSON.stringify(row), aad(owner, kind, id)));
+          batch.updated, now, encrypt(owner, kind, id, row), row.resolution ?? null);
         if (!existing) available--;
         counts.accepted++;
         received++;
@@ -248,18 +291,19 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
           run('DELETE FROM workout_links WHERE owner=? AND id=?', owner, id);
           run('DELETE FROM completed_workout_links WHERE owner=? AND id=?', owner, id);
         }
+        if (android && row.kind === 'metric') series.purgeFor(owner, id);
         store.run(owner, kind, id, batch.device, android ? current?.metric || row.type || '' : '', '',
-          android ? now : 0, batch.updated, now, null);
+          android ? now : 0, batch.updated, now, null, null);
         if (!current) available--;
       }
       run('DELETE FROM batches WHERE owner=? AND at<?', owner, now - RECEIPT_RETENTION);
       run(`DELETE FROM records WHERE owner=? AND ${EXPIRED_RECORD}`, owner, ...expiryArgs(now));
       run('INSERT INTO batches VALUES (?,?,?,?,?,?)', owner, batch.device, batch.exportId, now, received, duplicates);
-      run('INSERT INTO batch_reconciliation VALUES (?,?,?,?)', owner, batch.device, batch.exportId, JSON.stringify(android ? { fingerprint, reconciliation } : reconciliation));
+      run('INSERT INTO batch_reconciliation VALUES (?,?,?,?)', owner, batch.device, batch.exportId, JSON.stringify(android ? { fingerprint, reconciliation, partsAccepted } : reconciliation));
       if (android) {
         run('UPDATE health_connect_connections SET last_sync=?,verified_at=COALESCE(?,verified_at) WHERE owner=?',
           now, usable.size ? now : null, owner);
-        return { ok: true, received, duplicates, deleted, reconciliation };
+        return { ok: true, received, duplicates, deleted, reconciliation, ...(partsAccepted ? { partsAccepted } : {}) };
       }
       const lastData = get("SELECT MAX(started) AS at FROM records WHERE owner=? AND kind IN ('metric','workout') AND payload IS NOT NULL", owner).at;
       run('UPDATE connections SET last_sync=COALESCE(?,last_sync),last_data=?,verified_at=COALESCE(?,verified_at) WHERE owner=?',
@@ -273,7 +317,18 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
     transaction(() => {
       run('DELETE FROM batches WHERE at<?', now - RECEIPT_RETENTION);
       const removed = run(`DELETE FROM records WHERE ${EXPIRED_RECORD}`, ...expiryArgs(now));
-      run('DELETE FROM records WHERE kind IN (' + androidKinds + ') AND started<?', now - ANDROID_RETENTION);
+      // Compact Phase A inline series once. Newly fragmented series already have their statistics.
+      const oldInline = all(`SELECT * FROM records WHERE kind='hc_metric' AND hc_resolution IS NULL
+        AND payload IS NOT NULL AND started<? AND metric IN (${ANDROID_SERIES_TYPES.map(() => '?').join(',')}) LIMIT 500`,
+      now - ANDROID_RAW_RETENTION, ...ANDROID_SERIES_TYPES);
+      for (const row of oldInline) {
+        const value = decode(row.owner, row);
+        if (value.end + ANDROID_RAW_RETENTION > now || !value.samples) continue;
+        run("UPDATE records SET payload=?,hc_resolution='summary' WHERE owner=? AND kind=? AND id=?",
+          encrypt(row.owner, row.kind, row.id, summarizeInline(value)), row.owner, row.kind, row.id);
+      }
+      series.prune(now);
+      run('DELETE FROM records WHERE kind IN (' + androidKinds + ') AND started<?', now - ANDROID_HISTORY_RETENTION);
       if (removed.changes) {
         run(`UPDATE connections SET last_data=(
           SELECT MAX(started) FROM records WHERE owner=connections.owner AND kind IN ('metric','workout') AND payload IS NOT NULL
@@ -286,7 +341,10 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
     if (!db && !fs.existsSync(file)) return;
     transaction(() => {
       for (const table of ['connections', 'workout_links', 'completed_workout_links']) run('DELETE FROM ' + table + ' WHERE owner=?', owner);
-      if (!appleOnly) run('DELETE FROM health_connect_connections WHERE owner=?', owner);
+      if (!appleOnly) {
+        series.removeOwner(owner);
+        run('DELETE FROM health_connect_connections WHERE owner=?', owner);
+      }
       run("DELETE FROM records WHERE owner=? " + (appleOnly ? "AND kind IN ('metric','workout')" : ''), owner);
       run("DELETE FROM batches WHERE owner=? " + (appleOnly ? "AND device NOT LIKE 'hc:%'" : ''), owner);
     });
@@ -327,23 +385,53 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
             !body.scopes.every(scope => ANDROID_SCOPES.includes(scope))) return json(res, 400, { error: 'consent-required' });
         const token = 'vhc1_' + randomBytes(32).toString('base64url');
         const consent = JSON.stringify({ version: 1, at: Date.now(), scopes: [...new Set(body.scopes)] });
-        run(`INSERT INTO health_connect_connections(owner,device,hash,version,consent) VALUES (?,?,?,?,?)
-          ON CONFLICT(owner) DO UPDATE SET device=excluded.device,hash=excluded.hash,version=excluded.version,
-          consent=excluded.consent,verified_at=NULL,last_sync=NULL`,
-          user.id, body.deviceId.toLowerCase(), hash(token), sessionVersion(user), consent);
+        transaction(() => {
+          series.removePending(user.id);
+          run(`INSERT INTO health_connect_connections(owner,device,hash,version,consent) VALUES (?,?,?,?,?)
+            ON CONFLICT(owner) DO UPDATE SET device=excluded.device,hash=excluded.hash,version=excluded.version,
+            consent=excluded.consent,verified_at=NULL,last_sync=NULL`,
+            user.id, body.deviceId.toLowerCase(), hash(token), sessionVersion(user), consent);
+        });
         return json(res, 201, { token: user.id + '.' + token, url: origin });
       }),
       ['POST ' + ANDROID_ROOT + '/disconnect']: session((_req, res, user) => {
-        run('UPDATE health_connect_connections SET hash=NULL WHERE owner=?', user.id);
+        transaction(() => {
+          series.removePending(user.id);
+          run('UPDATE health_connect_connections SET hash=NULL WHERE owner=?', user.id);
+        });
         return json(res, 200, { ok: true });
       }),
       ['DELETE ' + ANDROID_ROOT]: session((_req, res, user) => {
         transaction(() => {
+          series.removeOwner(user.id);
           run('DELETE FROM health_connect_connections WHERE owner=?', user.id);
           run('DELETE FROM records WHERE owner=? AND kind IN (' + androidKinds + ')', user.id);
           run('DELETE FROM batches WHERE owner=? AND device LIKE ?', user.id, ANDROID_DEVICE_PREFIX + '%');
         });
         return json(res, 200, { ok: true });
+      }),
+      ['GET ' + ANDROID_ROOT + '/series']: session((req, res, user) => {
+        const params = new URL(req.url, origin).searchParams;
+        const id = params.get('id');
+        const revision = params.get('revision');
+        const partString = params.get('part') ?? '0';
+        if (!/^healthconnect:[0-9a-f-]{36}:[0-9a-f-]{36}$/.test(id ?? '') ||
+            !/^\d{1,16}\.\d{6}$/.test(revision ?? '') || !/^\d{1,4}$/.test(partString)) {
+          return json(res, 400, { error: 'invalid-series-page' });
+        }
+        const digest = hash(id);
+        const stored = get("SELECT * FROM records WHERE owner=? AND kind='hc_metric' AND id=? AND payload IS NOT NULL", user.id, digest);
+        if (!stored) return json(res, 404, { error: 'series-missing' });
+        const record = decode(user.id, stored);
+        if (seriesRevision(record) !== revision) return json(res, 409, { error: 'series-revised' });
+        const part = Number(partString);
+        const now = Date.now();
+        if (part >= (record.seriesParts ?? 0) || record.end + ANDROID_RAW_RETENTION <= now) {
+          return json(res, 404, { error: 'series-page-unavailable' });
+        }
+        const samples = series.getPart(user.id, digest, revision, part, now);
+        if (!samples) return json(res, 404, { error: 'series-page-unavailable' });
+        return json(res, 200, { samples, nextPart: part + 1 < record.seriesParts ? part + 1 : null });
       }),
       ['GET ' + ANDROID_ROOT]: session((req, res, user) => {
         const link = androidConnection(user.id);
@@ -364,8 +452,16 @@ export function createHealthSync({ dataDir, key, origin, requested, androidReque
           enabled: androidEnabled, connected: androidEnabled && !!link?.hash && link.version === sessionVersion(user),
           scopes: link ? JSON.parse(link.consent).scopes : [], lastSync: link?.last_sync ?? null,
           verifiedAt: link?.verified_at ?? null, metrics, more: items.length > 50,
-          records: items.slice(0, 50).map(row => ({ ...decode(user.id, row), integrationProvider: 'health_connect',
-            platform: 'android', receivedAt: row.imported })),
+          next: items.length > 50 ? items[49].started + '.' + items[49].id : null,
+          records: items.slice(0, 50).map(row => {
+            let record = decode(user.id, row);
+            if (record.end + ANDROID_RAW_RETENTION <= Date.now()) {
+              if (record.samples) record = summarizeInline(record);
+              if (record.resolution === 'paged') record.resolution = 'summary';
+            }
+            return { ...record, revision: seriesRevision(record), integrationProvider: 'health_connect',
+              platform: 'android', receivedAt: row.imported };
+          }),
         });
       }),
       [ANDROID_UPLOAD]: async (req, res) => {
