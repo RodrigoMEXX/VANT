@@ -1023,8 +1023,11 @@ export function workoutDay(w) {
   return null
 }
 
-// Duration is derived from the completed session timestamps rather than a cached display value.
+// A confirmed duration takes priority over the session timestamps.
 export function workoutDuration(w) {
+  if (Number.isInteger(w?.reportedDurationMin) && w.reportedDurationMin >= 1 && w.reportedDurationMin <= 1440) {
+    return w.reportedDurationMin * 60_000
+  }
   const start = timestampOf(w?.start)
   const end = timestampOf(w?.end)
   return start !== null && end !== null ? Math.max(0, end - start) : 0

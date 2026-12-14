@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { t, dateLocale } from '../lib/i18n.js'
 import { sessionRpeOf } from '../lib/session-rpe.js'
+import { workoutMetricsMessage } from './WorkoutFinishMetrics.jsx'
 import { Button } from './ui.jsx'
 import QuickEffortSlider from './QuickEffortSlider.jsx'
 import './SessionRpe.css'
@@ -33,7 +34,7 @@ export default function SessionRpe({ rating, onSave, initialOpen = false }) {
     </time></p>}
     {!open ? <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>{t(saved ? 'Edit session RPE' : 'Rate session effort')}</Button>
       : <>
-        <p>{t('How hard was this whole session? This optional rating is separate from set RPE and RIR.')}</p>
+        <p>{t('How hard was the whole session?')} {workoutMetricsMessage()}</p>
         <QuickEffortSlider className="session-rpe-picker" levels={scores} initialPosition={null} keyboardStart={5}
           question={t('Effort from 0 to 10')} describedBy={name + '-help'}
           ends={[t('No effort'), t('Maximal effort')]} label={value => value} description={value => t(descriptor(value))}

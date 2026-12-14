@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // #592: an exercise added during a routine's session is offered to that routine on the finish
 // summary. One tap adds it; closing the summary without the tap leaves the routine as it was.
+import { submitWorkoutMetrics } from './test/finish-workout-metrics.jsx'
 import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createRoot } from 'react-dom/client'
@@ -51,6 +52,7 @@ describe('finish summary: keep an added exercise in the routine', () => {
   it('offers it, and one tap adds it with the setup of the session', async () => {
     install([clone(bench), clone(raise)])
     act(() => finishWorkoutNow())
+    submitWorkoutMetrics()
     renderTopSheet()
     await settle()
     expect(host.querySelector('[data-keep-in-routine]')).toBeTruthy()
@@ -67,6 +69,7 @@ describe('finish summary: keep an added exercise in the routine', () => {
   it('says nothing when the session added nothing', async () => {
     install([clone(bench)])
     act(() => finishWorkoutNow())
+    submitWorkoutMetrics()
     renderTopSheet()
     await settle()
     expect(host.querySelector('[data-keep-in-routine]')).toBeNull()

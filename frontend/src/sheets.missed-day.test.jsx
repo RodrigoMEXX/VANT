@@ -2,6 +2,7 @@
 // #284: "I forgot to check in, so it appears later in the history as a missed day." A planned day
 // in the past with nothing logged offers to log it, from the week strip and the calendar (both
 // open the day sheet), and what gets logged is built like any session of that plan.
+import { submitWorkoutMetrics } from './test/finish-workout-metrics.jsx'
 import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
@@ -109,6 +110,7 @@ describe('logging a missed planned day', () => {
     tapInTopSheet('Continue')
     act(() => { useStore.getState().update(s => { s.active.entries = markAllSetsDone(s.active.entries) }) })
     act(() => finishWorkout())
+    submitWorkoutMetrics()
     expect(S().active).toBeNull()
     const [w] = S().workouts
     expect(w).toMatchObject({ d: '2026-09-14', routineIds: ['A', 'B'] })
@@ -176,6 +178,7 @@ describe('badges on a workout logged into the past', () => {
         : e)
     }) })
     act(() => finishWorkout())
+    submitWorkoutMetrics()
     const byDay = Object.fromEntries(S().workouts.map(w => [w.d, w.prs]))
     expect(byDay['2026-09-14']).toContain(BENCH)
     expect(byDay['2026-09-15']).not.toContain(BENCH)   // 52.5 no longer leads what came before it

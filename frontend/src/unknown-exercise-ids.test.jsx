@@ -5,6 +5,7 @@
 // the history, favourites, PRs and per-exercise settings can all name one. Every view has to draw
 // such an entry (exOr's "Unknown exercise" placeholder, or the bare id) instead of throwing, and
 // nothing may drop or rewrite it: once the app updates, the same id is a real exercise again.
+import { submitWorkoutMetrics } from './test/finish-workout-metrics.jsx'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -165,6 +166,7 @@ describe('exercise ids this build does not know', () => {
     render(<Workout />)
     act(() => useStore.getState().update(s => { s.active.entries.forEach(e => e.sets.forEach(set => { set.done = true })) }))
     act(() => finishWorkout())
+    submitWorkoutMetrics()
     const S = useStore.getState().S
     expect(S.active).toBeNull()
     expect(S.workouts.find(w => w.id === A.id).entries.map(e => e.id)).toEqual([UNK, SQUAT])

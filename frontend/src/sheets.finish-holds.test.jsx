@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // P2 (1.4.5 UX round): "Last time and next time" listed lifts, cardio had its own block, and a
 // plank appeared nowhere. Holds now read like the rep lines: "Front Plank: 0:45, 0:45, 0:45".
+import { submitWorkoutMetrics } from './test/finish-workout-metrics.jsx'
 import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
@@ -61,6 +62,7 @@ describe('timed holds in the finish summary', () => {
       entries: [{ id: HOLD, rid: 'r1', target: { ...cfg }, sets: [hold(45), hold(40), hold(30)] }] }
     install([{ id: HOLD, rid: 'r1', target: { ...cfg }, sets: [hold(45), hold(45), hold(45)] }], { routines: [routine], workouts: [before] })
     act(() => finishWorkout())
+    submitWorkoutMetrics()
     const host = topSheet()
     const box = block(host)
     expect(box, 'the block is there for a holds-only session').toBeTruthy()
@@ -74,6 +76,7 @@ describe('timed holds in the finish summary', () => {
   it('a first plank without a routine: today only, marked First time', () => {
     install([{ id: HOLD, target: { ...cfg }, sets: [hold(45), hold(45)] }])
     act(() => finishWorkout())
+    submitWorkoutMetrics()
     const box = block(topSheet())
     expect([...box.querySelectorAll('.item .small')].map(n => n.textContent)).toEqual(['Today: 0:45, 0:45'])
     expect(box.textContent).toContain('First time')
@@ -85,6 +88,7 @@ describe('timed holds in the finish summary', () => {
       { id: LIFT, target: { id: LIFT, sets: 3, reps: 5, weight: 60, mode: 'reps' }, sets: [{ w: 60, r: 5, done: true }, { w: 60, r: 5, done: true }, hold(20, { w: 60 })] },
     ])
     act(() => finishWorkout())
+    submitWorkoutMetrics()
     const rows = [...block(topSheet()).querySelectorAll('.item')].map(n => n.querySelector('.small').textContent)
     expect(rows).toEqual(['Today: L 0:30  ·  R 0:25', 'Today: 60 kg × 5, 5  ·  60 kg × 0:20'])
   })

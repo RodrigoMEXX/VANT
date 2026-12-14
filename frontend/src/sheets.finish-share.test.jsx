@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The finish summary's Share (v1.4.5): right next to the way out, which stays right under the
 // numbers, and it opens the same picture sheet as History's "Share as image".
+import { submitWorkoutMetrics } from './test/finish-workout-metrics.jsx'
 import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createRoot } from 'react-dom/client'
@@ -39,6 +40,7 @@ afterEach(() => {
 describe('finish summary: Share', () => {
   it('sits beside the way out, which still comes right after the numbers', async () => {
     act(() => finishWorkoutNow())
+    submitWorkoutMetrics()
     renderTopSheet()
     await settle()
     const row = host.querySelector('.fin-actions')
@@ -54,6 +56,7 @@ describe('finish summary: Share', () => {
 
   it('opens the sticker gallery for the saved workout and preserves classic sharing', async () => {
     act(() => finishWorkoutNow())
+    submitWorkoutMetrics()
     renderTopSheet()
     await settle()
     const before = useUI.getState().sheets.length
@@ -71,19 +74,17 @@ describe('finish summary: Share', () => {
 })
 
 
-it('saves the workout before asking for effort, and corrects the same record from history', async () => {
+it('keeps the required effort editable on the same record from history', async () => {
   act(() => finishWorkoutNow())
+  submitWorkoutMetrics({ rpe: '0' })
   const initial = useStore.getState().S.workouts[0]
-  expect(initial.sessionRpe).toBeUndefined()
+  expect(initial.sessionRpe).toMatchObject({ value: 0, source: 'athlete' })
   expect(useStore.getState().S.active).toBeNull()
-  renderTopSheet()
   const rate = (...keys) => act(() => {
     const slider = host.querySelector('.session-rpe [role=slider]')
     for (const key of [...keys, 'Enter']) slider.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
   })
   const tap = name => act(() => [...host.querySelectorAll('button')].find(node => node.textContent === name).click())
-  rate('Home')
-  expect(useStore.getState().S.workouts[0].sessionRpe).toMatchObject({ value: 0, source: 'athlete' })
   act(() => workoutDetailSheet(initial))
   renderTopSheet()
   await settle()

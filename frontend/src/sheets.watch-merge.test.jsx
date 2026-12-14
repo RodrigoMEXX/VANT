@@ -3,6 +3,7 @@
 // store, the real Start (beginWorkout) and Finish (finishWorkoutNow), and the app's own watch
 // actions as App.jsx binds them. It ends when Finish was tapped on the watch, and a set the watch
 // logged for an exercise or a row the phone's routine no longer has is still in what is saved.
+import { submitWorkoutMetrics } from './test/finish-workout-metrics.jsx'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEF, useStore } from './store/useStore.js'
@@ -80,6 +81,7 @@ describe('a workout from the watch, merged later', () => {
     // heard of 12 minutes after the finish: inside the "still the same session" gap of a late Finish
     vi.setSystemTime(T0 + 21 * MIN)
     act(() => { applyEvents(events, () => useStore.getState()) })
+    submitWorkoutMetrics()
     expect(S().active).toBeNull()
     const w = S().workouts.at(-1)
     expect(w.id).toBe('watch-A')
@@ -96,6 +98,7 @@ describe('a workout from the watch, merged later', () => {
     ]
     vi.setSystemTime(T0 + 181 * MIN)
     act(() => { applyEvents(events, () => useStore.getState()) })
+    submitWorkoutMetrics()
     expect(S().workouts.at(-1).end).toBe(T0 + 2 * MIN)
   })
 
@@ -111,6 +114,7 @@ describe('a workout from the watch, merged later', () => {
     vi.setSystemTime(T0 + 3 * 3600_000)
     let done = []
     act(() => { done = applyEvents(events, () => useStore.getState()) })
+    submitWorkoutMetrics()
     expect(done).toHaveLength(5)
     const w = S().workouts.at(-1)
     expect(w.end).toBe(T0 + 10 * MIN)
@@ -132,6 +136,7 @@ describe('a workout from the watch, merged later', () => {
     ]
     vi.setSystemTime(T0 + 3600_000)
     act(() => { applyEvents(events, () => useStore.getState()) })
+    submitWorkoutMetrics()
     const w = S().workouts.at(-1)
     expect(w.id).toBe('watch-A')
     expect(w.entries).toHaveLength(1)
@@ -148,6 +153,7 @@ describe('a workout from the watch, merged later', () => {
     vi.setSystemTime(T0 + 3600_000)
     let done = []
     act(() => { done = applyEvents(events, () => useStore.getState()) })
+    submitWorkoutMetrics()
     expect(done).toHaveLength(4)
     const w = S().workouts.at(-1)
     expect(w.entries.map(e => e.id)).toEqual(['0025'])

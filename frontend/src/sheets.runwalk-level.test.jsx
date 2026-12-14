@@ -2,6 +2,7 @@
 // The run/walk ladder (lib/circuit.js): a finished session that earns the next level used to move
 // the routine the moment the run ended, before the workout was saved, so a run that was then
 // discarded still counted. The step is now taken with the save, and the end screen says it.
+import { submitWorkoutMetrics } from './test/finish-workout-metrics.jsx'
 import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
@@ -68,6 +69,7 @@ describe('run/walk: the next level comes with the save', () => {
     expect(level()).toMatchObject({ level: 1, n: 2 })
     expect(S().active.circuits[0].advance).toMatchObject({ rid: 'rw', sg: 'g', to: { level: 2, n: 0 } })
     act(() => finishWorkoutNow())
+    submitWorkoutMetrics()
     expect(level()).toMatchObject({ level: 2, n: 0 })
     // the saved workout keeps its result without the step
     const saved = S().workouts.at(-1)
@@ -93,6 +95,7 @@ describe('run/walk: the next level comes with the save', () => {
     if (useCircuit.getState().ask) useCircuit.getState().finish(0)
     expect(S().active.circuits[0].advance).toBeUndefined()
     act(() => finishWorkoutNow())
+    submitWorkoutMetrics()
     expect(level()).toMatchObject({ level: 1, n: 2 })
   })
 
@@ -126,6 +129,7 @@ describe('run/walk: the next level comes with the save', () => {
     // the session still counts on the level once saved: 2 of 3
     expect(level()).toMatchObject({ level: 1, n: 1 })
     act(() => finishWorkoutNow())
+    submitWorkoutMetrics()
     expect(level()).toMatchObject({ level: 1, n: 2 })
   })
 })

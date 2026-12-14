@@ -76,6 +76,7 @@ export function readWorkoutRange(profile, { from, to }, { notes = false, analyti
     const historyKey = JSON.stringify([raw.d, start, id, tie]);
     if (analytics) return { d: raw.d, start, end, partial: raw.partial === true, historyKey, id,
       name: typeof raw.name === 'string' ? raw.name.slice(0, 80) : '',
+      reportedDurationMin: reportedWorkoutDuration(raw),
       sessionRpe: sessionRpeOf(raw.sessionRpe), durationUnverified: raw.durationUnverified === true,
       analyticsEntries: storedWorkoutAnalytics(raw, customById) };
     const workout = cleanWorkout(raw, { notes });
@@ -147,4 +148,10 @@ export function createWorkoutHistory(secret) {
   }
 
   return { continuation, page };
+}
+
+
+export function reportedWorkoutDuration(workout) {
+  const minutes = workout?.reportedDurationMin;
+  return Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440 ? minutes : null;
 }

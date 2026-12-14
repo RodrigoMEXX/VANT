@@ -2,6 +2,7 @@
 // Finishing a workout while a timed hold counts down. Discard has stopped the hold since GL!59;
 // Finish stopped only the rest timer, so the hold bar (app-wide, App.jsx) went on counting over
 // the summary and Home, chimed at zero, and its callback then wrote into a workout that was gone.
+import { submitWorkoutMetrics } from './test/finish-workout-metrics.jsx'
 import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
@@ -61,6 +62,7 @@ describe('finishing while a timed hold runs', () => {
     useUI.getState().startWork(45, 'Plank', held)
 
     act(() => finishWorkout())
+    submitWorkoutMetrics()
 
     expect(S().active).toBeNull()
     expect(S().workouts).toHaveLength(1)
@@ -76,6 +78,7 @@ describe('finishing while a timed hold runs', () => {
 
     act(() => finishWorkout())
     tapInTopSheet('Finish workout')
+    submitWorkoutMetrics()
 
     expect(S().active).toBeNull()
     expect(useUI.getState().work).toBeNull()
@@ -98,7 +101,7 @@ describe('the Finish sheet', () => {
   }
   const tapItem = (host, text) => act(() => { [...host.querySelectorAll('.menu-item')].find(el => el.textContent.includes(text)).click() })
 
-  it('all sets done: Finish workout? and a save that needs no confirm', () => {
+  it('requires both measurements and saves the confirmed minutes with the session', () => {
     install([{ w: 40, r: 5, done: true }])
     act(() => finishWorkoutSheet({ onDiscard: vi.fn() }))
     const host = sheetText()
@@ -106,8 +109,16 @@ describe('the Finish sheet', () => {
     expect([...host.querySelectorAll('.menu-item .tt')].map(e => e.textContent)).toEqual(['Finish and save', 'Discard workout'])
     expect(host.querySelector('.menu-item.danger').textContent).toContain('Discard workout')
     tapItem(host, 'Finish and save')
+    submitWorkoutMetrics({ minutes: '55', rpe: '0', verify: form => {
+      act(() => form.requestSubmit())
+      expect(form.querySelector('[role="alert"]')).toBeTruthy()
+      expect(S().active).not.toBeNull()
+      expect(S().workouts).toHaveLength(0)
+    } })
     expect(S().active).toBeNull()
     expect(S().workouts).toHaveLength(1)
+    expect(S().workouts[0]).toMatchObject({ reportedDurationMin: 55, sessionRpe: { value: 0 } })
+    expect(S().workouts[0].end - S().workouts[0].start).toBe(20 * 60_000)
   })
 
   it('keeps the early-finish wording as its message, and Discard calls the screen\'s own discard', () => {

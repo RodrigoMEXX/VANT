@@ -1,3 +1,4 @@
+import { reportedWorkoutDuration } from '../trainers/workout-history.js';
 import { sessionRpeOf } from '../trainers/session-rpe.js';
 import { clockAt, shiftDate, validDate, weekday, weekOf } from './calendar.js';
 import { CONFIG, coverageState, referenceLoad, residualFatigue, scoreFromFatigue, sessionLoad } from './lite.js';
@@ -25,12 +26,13 @@ function completedSessions(state) {
     const ids = routineIds(w);
     const start = timestamp(w.start) ? w.start : null;
     const realEnd = timestamp(w.end) ? w.end : null;
+    const reportedMinutes = reportedWorkoutDuration(w);
     const timedEnd = start !== null && duration(w.durationMin) && timestamp(start + w.durationMin * MINUTE)
       ? start + w.durationMin * MINUTE : null;
     const end = realEnd ?? timedEnd;
     return {
       id, ids, day: w.d, start, end, endSource: realEnd === null || w.completionTimeEstimated ? 'estimated' : 'reported',
-      minutes: start !== null && realEnd !== null && realEnd > start ? (realEnd - start) / MINUTE : w.durationMin,
+      minutes: reportedMinutes ?? (start !== null && realEnd !== null && realEnd > start ? (realEnd - start) / MINUTE : w.durationMin),
       prescribedMinutes: w.prescribedDurationMin,
       reportedRpe: sessionRpeOf(w.sessionRpe)?.value ?? w.sessionRpe, prescribedRpe: w.prescribedSessionRpe,
       group: ids.length ? JSON.stringify([...new Set(ids)].sort()) : null,

@@ -15,7 +15,7 @@ import { autoGymHere } from './lib/gym-auto.js'
 import { withDayApart } from './lib/day-sessions.js'
 import { isoRun } from './lib/bidi.js'
 import { fmtDate, fmtClock, fmtDateRange, fmtNum, fmtPlate, exerciseNameText, fmtVol, fmtWeight, fmtDur, durPart, todayISO, isoOf, uid, exCount, routineCount, setsWorkCount, DAYN, DAYS, weekOrder, weekStartOf, weekKey, weekDayOffset, MONTHS_LONG, ACCENTS } from './lib/format.js'
-import { fmtSec, lastEntryFor, bestWeightFor, bestWeightForEntry, buildSets, effectiveRoutineIds, workoutDay, workoutVolume, sessionVolume, countsWarmups, setsDone, setsDoneActive, setUnitsTotal, lastBW, sessionSections, setLabel, defaultConfig, pickedExerciseConfig, cleanupSg, modeOf, effortOf, EFFORT, capEffort, stepEffort, isBw, isPerSide, sideReps, workSetsDone, applyIntensifierPlan, MAX_PLANNED_WARMUPS, NOTE_MAX, exLine } from './lib/history.js'
+import { fmtSec, lastEntryFor, bestWeightFor, bestWeightForEntry, buildSets, effectiveRoutineIds, workoutDay, workoutDuration, workoutVolume, sessionVolume, countsWarmups, setsDone, setsDoneActive, setUnitsTotal, lastBW, sessionSections, setLabel, defaultConfig, pickedExerciseConfig, cleanupSg, modeOf, effortOf, EFFORT, capEffort, stepEffort, isBw, isPerSide, sideReps, workSetsDone, applyIntensifierPlan, MAX_PLANNED_WARMUPS, NOTE_MAX, exLine } from './lib/history.js'
 import { usesBar, hasBarOverride, isNoBar, barTypeWeight, ownBarDefault, barPicks, withBarDefault, withStandardBars, defaultBarWeight, BAR_TYPES } from './lib/bar.js'
 import { plateSizesFor, isPlateSize, isStandardPlate, withoutPlateSize, DEFAULT_PAIRS, pairsOf, ownsPlates, withPlatePairs, withStandardPlates, withLoadKind, loadKindFor, baseWeightFor, dropGrid } from './lib/plates.js'
 import { toScale, rirOf, EFFORT_PRESETS, effortColor } from './lib/effort.js'
@@ -120,6 +120,8 @@ import { leadEntries } from './lib/leftovers.js'
 import { workoutsOn, backfillStart, backfillEnd, completeBackfill, historyAsOf, sessionHistory } from './lib/backfill.js'
 import { moveWorkout, sameWorkout, startTimeOf, durationMinOf, setWorkoutDuration, rebuildPrHistory, MAX_DURATION_MIN, endsInFuture } from './lib/workout-date.js'
 import SessionRpe from './components/SessionRpe.jsx'
+import { stopAt } from './lib/workout-pause.js'
+import WorkoutFinishMetrics, { workoutMetricsMessage } from './components/WorkoutFinishMetrics.jsx'
 import { reportSessionRpe } from './lib/session-rpe.js'
 import { editCompletedSession, editLeftEmpty, editedRecord, editChangesNothing } from './lib/session-edit.js'
 import { stampWorkout } from './lib/sync-merge.js'
@@ -3641,9 +3643,6 @@ function WorkoutDateEdit({ w, onDone, close }) {
 }
 export const workoutDateSheet = (w, onDone) => !supervised(w) && ui().openSheet(close => <WorkoutDateEdit w={w} onDone={onDone} close={close} />)
 
-// Correcting how long a saved session ran — mostly the workout nobody ended until they got home
-// (Discord). The start stays, the end follows it; the sets, the order of history and the badges
-// do not depend on the length and are left alone.
 function WorkoutDurationEdit({ w, onDone, close }) {
   const [dur, setDur] = useState(durationMinOf(w))
   // A cleared field reads as 0, and saving that made the session one minute long without a word
@@ -3655,7 +3654,7 @@ function WorkoutDurationEdit({ w, onDone, close }) {
     if (durTooLong) { toast(t('That’s more than a day. Keep it to 24 hours or less.')); return }
     let changed = false
     update(s => {
-      const next = setWorkoutDuration(s.workouts, w, dur)   // at least a minute, however the field was left
+      const next = setWorkoutDuration(s.workouts, w, dur)
       if (next) { s.workouts = next; changed = true }
     })
     close()
@@ -3665,7 +3664,7 @@ function WorkoutDurationEdit({ w, onDone, close }) {
   }
   return <>
     <h3>{t('Change duration')}</h3>
-    <div className="muted small" style={{ marginBottom: 12 }}>{t('Forgot to finish on time? Set how long the session really took. It keeps its start time and its sets.')}</div>
+    <div className="muted small" style={{ marginBottom: 12 }}>{workoutMetricsMessage()}</div>
     {/* min 0, not 1: the stepper would put a cleared field back to 1 as it lost focus to Save. */}
     {/* No max either: one would cut a typo down to a day on blur and save that without a word. */}
     <Stepper label={t('Duration')} unit={t('min')} value={dur} step={5} min={0} decimal={false} invalid={durInvalid || durTooLong} onChange={v => setDur(Math.round(v))} />
@@ -3675,7 +3674,7 @@ function WorkoutDurationEdit({ w, onDone, close }) {
     <Button variant="primary" onClick={save}>{t('Save')}</Button>
   </>
 }
-export const workoutDurationSheet = (w, onDone) => !supervised(w) && ui().openSheet(close => <WorkoutDurationEdit w={w} onDone={onDone} close={close} />)
+export const workoutDurationSheet = (w, onDone) => ui().openSheet(close => <WorkoutDurationEdit w={w} onDone={onDone} close={close} />)
 
 function recordWorkoutEffort(workout, value) {
   update(state => {
@@ -3869,7 +3868,7 @@ function WorkoutDetail({ w, close }) {
   const grouped = groups.length > 1 || (groups[0] && groups[0].rid && (w.routineIds || []).length > 1)
   return <>
     <h3>{w.name}</h3>
-    <div className="muted small" style={{ marginBottom: 12 }}>{[fmtDate(w.d, true), ...(!watch ? durPart(w.end - w.start) : []), fmtVol(sessionVolume(w, st), st.unit), ...(w.bw ? [fmtWeight(w.bw, st.unit)] : [])].join(' · ')}</div>
+    <div className="muted small" style={{ marginBottom: 12 }}>{[fmtDate(w.d, true), ...(!watch ? durPart(workoutDuration(w)) : []), fmtVol(sessionVolume(w, st), st.unit), ...(w.bw ? [fmtWeight(w.bw, st.unit)] : [])].join(' · ')}</div>
     {watch && <section aria-label={t('From Apple Health')} style={{ marginBottom: 12 }}>
       <h4>{t('From Apple Health')}{watch.sourceName ? ' · ' + watch.sourceName : ''}</h4>
       <dl>
@@ -3880,9 +3879,12 @@ function WorkoutDetail({ w, close }) {
     {w.partial && <div className="muted small">{t('Partial workout')}</div>}
     {/* Ended by itself (lib/forgotten-workout.js): said so, with Reopen for 24 hours. */}
     <AutoEndedNote w={w} close={close} />
-    {st.workouts.filter(row => sameWorkout(row, w)).length === 1 && <SessionRpe
-      rating={st.workouts.find(row => sameWorkout(row, w))?.sessionRpe}
-      onSave={value => recordWorkoutEffort(w, value)} />}
+    {st.workouts.filter(row => sameWorkout(row, w)).length === 1 && <>
+      <SessionRpe rating={st.workouts.find(row => sameWorkout(row, w))?.sessionRpe}
+        onSave={value => recordWorkoutEffort(w, value)} />
+      <Button size="sm" variant="ghost" icon="stopwatch"
+        onClick={() => { flushNote(); workoutDurationSheet(w, close) }}>{t('Edit duration (minutes)')}</Button>
+    </>}
     {/* Circuits, AMRAPs, EMOMs and intervals: the score and the round times (lib/circuit.js). */}
     <CircuitResults w={w} />
     {grouped ? groups.map(g => {
@@ -4058,7 +4060,7 @@ export function WorkoutRow({ w, onClick, tour, watch }) {
   return <div className="item" data-tour={tour} {...tappable(onClick)}>
     <span className="lrow-i" style={{ width: 34, height: 34, borderRadius: 8, fontSize: 19 }}><Icon name={glyph} /></span>
     <div className="grow"><div className="tt">{w.name}</div>
-      <div className="ss">{[fmtDate(w.d, true), ...(watch ? [fmtSec(Math.round(watch.seconds)), t('From Apple Health')] : durPart(w.end - w.start)), tn('{0} set', '{0} sets', setsDone(w)), fmtVol(sessionVolume(w, st), st.unit)].join(' · ')}</div></div>
+      <div className="ss">{[fmtDate(w.d, true), ...(watch ? [fmtSec(Math.round(watch.seconds)), t('From Apple Health')] : durPart(workoutDuration(w))), tn('{0} set', '{0} sets', setsDone(w)), fmtVol(sessionVolume(w, st), st.unit)].join(' · ')}</div></div>
     {mediaN > 0 && <span className="wrow-media" title={tn('{0} photo or video', '{0} photos or videos', mediaN)} aria-label={tn('{0} photo or video', '{0} photos or videos', mediaN)}><Icon name="image" />{mediaN}</span>}
     {w.prs && w.prs.length > 0 && <span className="pr"><Icon name="trophy" />{w.prs.length} PR</span>}
     <Icon name="chevronRight" className="chev" />
@@ -4795,7 +4797,7 @@ function FinishSummary({ w, prs, e1prs = [], additions = [], close }) {
     <h3 style={{ margin: '8px 0' }}>{t('Workout complete!')}</h3>
     <AutoEndedNote w={w} />
     <div className="tiles fin" style={{ textAlign: 'start' }}>
-      <div className="tile"><div className="l">{t('Duration')}</div><div className="v v-sm">{fmtDur(w.end - w.start)}</div></div>
+      <div className="tile"><div className="l">{t('Duration')}</div><div className="v v-sm">{fmtDur(workoutDuration(w))}</div></div>
       <div className="tile"><div className="l">{t('Volume')}</div><div className="v v-sm">{fmtVol(sessionVolume(w, st), st.unit)}</div></div>
       <div className="tile wide"><div className="l">{t('Sets')}</div><div className="v v-sm">{setsWorkCount(setsDone(w), workSetsDone(w))}</div></div>
       <div className="tile narrow"><div className="l">{t('PRs')}</div><div className="v v-sm">{prs.length || '–'}</div></div>
@@ -4805,8 +4807,8 @@ function FinishSummary({ w, prs, e1prs = [], additions = [], close }) {
       {e1prs.map(p => <div key={p.id} className="small accent row" style={{ gap: 6, alignItems: 'flex-start' }}><Icon name="chartLine" style={{ fontSize: 'var(--fs-footnote)', marginTop: 2, flex: 'none' }} /><span>{t('Best estimated 1RM:')} <span className={exerciseNameClass(EXIDX[p.id])}>{EXIDX[p.id] ? exerciseNameFor(EXIDX[p.id]) : p.id}</span> · {fmtNum(p.est)} {st.unit}</span></div>)}
     </div>}
     <CircuitResults w={w} />
-    <SessionRpe initialOpen rating={st.workouts.find(row => sameWorkout(row, w))?.sessionRpe}
-      onSave={value => recordWorkoutEffort(w, value)} />
+    {w.autoEnded && <SessionRpe rating={st.workouts.find(row => sameWorkout(row, w))?.sessionRpe}
+      onSave={value => recordWorkoutEffort(w, value)} />}
     {/* The body map, next session and photos remain below the primary actions. */}
     <div className="fin-actions">
       <Button variant="primary" onClick={() => closeThenNav(close, '/home')}>{t('Nice!')}</Button>
@@ -4862,8 +4864,40 @@ export function finishWorkoutSheet({ onDiscard } = {}) {
 // `end` and `auto` (lib/forgotten-workout.js): a workout that ended by itself is saved ending at
 // its last set plus the usual rest, marked as such, and can be reopened for 24 hours.
 export const finishWorkoutNow = (opts) => doFinishWorkout(opts && typeof opts === 'object' && !opts.nativeEvent ? opts : undefined)
+let finishMetricsSheet
 function doFinishWorkout({ end: endAt, auto } = {}) {
-  // A circuit's clock still running (store/useCircuit.js) stops first, so its result is saved too.
+  if (finishMetricsSheet && ui().sheets.some(sheet => sheet.id === finishMetricsSheet.id)) return
+  const active = S().active
+  if (!active || active.editingWorkoutId) return
+  if (auto) {
+    saveFinishedWorkout({ endAt, auto })
+    return
+  }
+  const now = Date.now()
+  const end = finishTime(active, endAt, now)
+  const elapsed = workoutDuration({ start: active.start, end: stopAt(active, end) })
+  const duration = elapsed >= 60_000 && !uncertainManualDuration(active, end) ? Math.round(elapsed / 60_000) : 0
+  finishMetricsSheet = ui().openSheet(close => <WorkoutFinishMetrics duration={duration}
+    onCancel={close} onSave={(rpe, minutes) => {
+      if (!ui().sheets.some(sheet => sheet.id === finishMetricsSheet.id)) return
+      close()
+      const current = S().active
+      if (current?.id === active.id && current?.start === active.start) {
+        saveFinishedWorkout({ endAt, now, rpe, minutes })
+      }
+    }} />, { kind: 'center', locked: true })
+}
+
+function finishTime(active, endAt, now, auto) {
+  if (active.backfill) return backfillEnd(active)
+  if (!(Number(endAt) > 0)) return sessionEnd(active, now)
+  if (auto) return Math.max(Number(active.start) || 0, Math.min(now, Number(endAt)))
+  const lastTick = Math.max(0, ...(active.entries || []).flatMap(e => e.sets || [])
+    .map(set => set?.done && Number.isFinite(set.at) ? set.at : 0))
+  return sessionEnd(active, Math.max(Number(active.start) || 0, lastTick, Math.min(now, Number(endAt))))
+}
+
+function saveFinishedWorkout({ endAt, auto, now = Date.now(), rpe, minutes }) {
   useCircuit.getState().wrapUp()
   const st = S()
   const A = st.active
@@ -4875,24 +4909,25 @@ function doFinishWorkout({ end: endAt, auto } = {}) {
   // (QA 1.3.9). The confirmed weights are left alone either way.
   // The decision itself is lib/finish-workout.js sessionPrs, shared with the live trophy.
   const { prs, e1prs } = past ? { prs: [], e1prs: [] } : sessionPrs(st, A.entries)
-  const autoEnd = !past && auto && Number(endAt) > 0 ? Math.max(Number(A.start) || 0, Math.min(Date.now(), Number(endAt))) : null
-  // Finish tapped on a watch at `endAt` and heard of later (no `auto`): the workout ended as if
-  // Finish had been tapped here at that moment, never before its last set.
-  const lastTick = Math.max(0, ...(A.entries || []).flatMap(e => e.sets || []).map(x => (x && x.done && Number.isFinite(x.at) ? x.at : 0)))
-  const tappedAt = !past && !auto && Number(endAt) > 0 ? Math.max(Number(A.start) || 0, lastTick, Math.min(Date.now(), Number(endAt))) : null
+  const autoEnded = !past && auto && Number(endAt) > 0
   const w = buildCompletedWorkout(A, {
-    end: past ? backfillEnd(A) : autoEnd || (tappedAt ? sessionEnd(A, tappedAt) : sessionEnd(A)),
+    end: finishTime(A, endAt, now, auto),
     prs,
     snapshotFor: e => isCustomEx(EXIDX[e.id]) ? exerciseMuscleSnapshot(EXIDX[e.id]) : null,
     brandFor: id => (isGymSplit(st, id) ? brandAt(st, id, A.gym?.id) : ''),
   })
-  if (!past && !autoEnd && !tappedAt && uncertainManualDuration(A, w.end)) w.durationUnverified = true
+  if (minutes !== undefined) {
+    w.reportedDurationMin = minutes
+    reportSessionRpe(w, rpe)
+  } else if (!past && !autoEnded && !endAt && uncertainManualDuration(A, w.end)) {
+    w.durationUnverified = true
+  }
   w.vol = workoutVolume(w)
   // A run/walk session's step up its ladder was only noted when the run ended (store/useCircuit.js);
   // it is taken below, with the save, and the saved workout does not carry it.
   if (Array.isArray(w.circuits)) w.circuits = withoutAdvances(w.circuits)
   // Ended by itself: said on the summary and in History, and Reopen kept here for 24 hours.
-  if (autoEnd) { w.autoEnded = auto === 'left' ? 'left' : 'idle'; saveReopen(reopenRecord(st, A, w, { reason: w.autoEnded })) }
+  if (autoEnded) { w.autoEnded = auto === 'left' ? 'left' : 'idle'; saveReopen(reopenRecord(st, A, w, { reason: w.autoEnded })) }
   // Read before the session is gone: the summary offers these to their routines (#592).
   const additions = past || supervised(A) ? [] : routineAdditions(A, st.routines)
   let shown = w

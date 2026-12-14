@@ -246,17 +246,17 @@ describe('setWorkoutDuration', () => {
     expect(durationMinOf({ start: 1000, end: 1000 })).toBe(1)
     expect(durationMinOf({ start: 1000 })).toBe(1)
   })
-  it('moves the end, keeps the start, the day, the order and the badges, and stamps the edit', () => {
+  it('keeps the timestamps, the day, the order and the badges, and stamps the edit', () => {
     const list = [w('a', '2026-01-01', '18:00', 300, [entry('bench', 100)], ['bench']), w('b', '2026-01-05', '18:00', 60)]
     const out = setWorkoutDuration(list, list[0], 75, 4242)
     expect(out.map(x => x.id)).toEqual(['a', 'b'])
-    expect(out[0]).toEqual({ ...list[0], end: list[0].start + 75 * 60000, _ts: 4242 })
+    expect(out[0]).toEqual({ ...list[0], reportedDurationMin: 75, _ts: 4242 })
     expect(out[1]).toBe(list[1])
     expect(list[0].end - list[0].start).toBe(300 * 60000)   // the input is left alone
   })
   it('never makes a session shorter than a minute', () => {
     const list = [w('a', '2026-01-01', '18:00', 30)]
-    expect(setWorkoutDuration(list, list[0], 0)[0].end - list[0].start).toBe(60000)
+    expect(setWorkoutDuration(list, list[0], 0)).toBeNull()
   })
   it('returns null for no change, and for a workout that is gone', () => {
     const list = [w('a', '2026-01-01', '18:00', 30)]
@@ -268,6 +268,7 @@ describe('setWorkoutDuration', () => {
     const out = setWorkoutDuration([legacy], legacy, 20)
     expect(out[0]).not.toHaveProperty('id')
     expect(legacySyncKey(out[0])).toBe(legacySyncKey(legacy))
-    expect(out[0].end).toBe(5000 + 20 * 60000)
+    expect(out[0].end).toBe(legacy.end)
+    expect(out[0].reportedDurationMin).toBe(20)
   })
 })

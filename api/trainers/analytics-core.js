@@ -28,8 +28,10 @@ function median(values) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-const duration = row => row.start && row.end && row.end > row.start && row.end - row.start <= MAX_DURATION_MS
-  ? (row.end - row.start) / 1000 : null;
+const duration = row => row.reportedDurationMin !== null && row.reportedDurationMin !== undefined
+  ? row.reportedDurationMin * 60
+  : row.start && row.end && row.end > row.start && row.end - row.start <= MAX_DURATION_MS
+    ? (row.end - row.start) / 1000 : null;
 
 const bucket = () => ({ sessions: 0, duration: count(), volume: count() });
 const valuesOf = (b, available) => ({

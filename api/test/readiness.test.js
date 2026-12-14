@@ -73,6 +73,8 @@ test('VANT Status Demand includes measured session loads in the athlete’s last
     activities: { duplicate: { d: date, sport: 'run', at: measured.start, min: 30, sessionRpe: 6 } },
   };
   assert.deepEqual(open('07:30', state).today().demand, { value: 180, max: 1200, incomplete: true });
+  assert.deepEqual(open('07:30', { workouts: [{ ...measured, reportedDurationMin: 50 }] }).today().demand,
+    { value: 300, max: 600, incomplete: false });
   assert.deepEqual(open('07:30', { workouts: [state.workouts.at(-1)] }).today().demand,
     { value: 0, max: 600, incomplete: false });
   assert.deepEqual(open('07:30', { workouts: [state.workouts.at(-2)] }).today().demand,

@@ -3,6 +3,7 @@
 // real store: beginWorkout → tick the rows → finishWorkout → edit the routine the way the routine
 // editor saves it → beginWorkout again. Nothing here calls the prescription directly: the rows are
 // what the workout screen would render.
+import { submitWorkoutMetrics } from './test/finish-workout-metrics.jsx'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { beginWorkout, finishWorkout } from './sheets.jsx'
@@ -37,6 +38,7 @@ function trainActive(day, typedReps) {
     x.done = true
   })))
   act(() => finishWorkout())
+  submitWorkoutMetrics()
   useUI.setState({ sheets: [] })
 }
 

@@ -8,7 +8,7 @@
 // Kept pure and separate from backfill.js (which is about logging a session that never
 // existed) so the date arithmetic and the badge surgery are testable without the UI.
 import { insertChronological, backfillStart } from './backfill.js'
-import { bestWeightForEntry } from './history.js'
+import { bestWeightForEntry, workoutDuration } from './history.js'
 import { beatsWeight } from './exercises.js'
 import { stampWorkout } from './sync-merge.js'
 
@@ -111,20 +111,15 @@ export const endsInFuture = (iso, time, minutes, now = Date.now()) =>
 
 // How long a saved session ran, in whole minutes — what the duration row starts from. At least a
 // minute, the way a logged past session is at least one (backfillEnd).
-export const durationMinOf = w => Math.max(1, Math.round(Math.max(0, (w?.end ?? w?.start ?? 0) - (w?.start ?? 0)) / 60000))
+export const durationMinOf = w => Math.max(1, Math.round(workoutDuration(w) / 60_000))
 
-// The history after a session's length is corrected — the workout nobody ended until they got
-// home, and that now reads three hours. The start stays where it was and the end follows it;
-// nothing else changes, since neither the order of history nor any badge depends on the length.
-// Stamped like every edit of a saved workout (stampWorkout), for a conflict to keep it. Returns
-// the new array, or `null` when the workout is not there or already runs that long.
+// Keep the original timestamps and identity when the athlete corrects the elapsed time.
 export function setWorkoutDuration(workouts, ref, minutes, now = Date.now()) {
   const list = Array.isArray(workouts) ? workouts : []
   const current = list.find(w => sameWorkout(w, ref))
-  const min = Math.min(MAX_DURATION_MIN, Math.max(1, Math.round(Number(minutes) || 0)))
-  if (!current || !Number.isFinite(current.start) || (current.durationUnverified !== true && current.end != null && min === durationMinOf(current))) return null
-  // A record from before ids is keyed by its day and start, and neither moves here.
-  const edited = stampWorkout({ ...current, end: current.start + min * 60000 }, now)
+  if (!current || !Number.isInteger(minutes) || minutes < 1 || minutes > MAX_DURATION_MIN) return null
+  if (current.durationUnverified !== true && workoutDuration(current) === minutes * 60_000) return null
+  const edited = stampWorkout({ ...current, reportedDurationMin: minutes }, now)
   if (current.durationUnverified === true) edited.durationUnverified = false
   return list.map(w => (w === current ? edited : w))
 }

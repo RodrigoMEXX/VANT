@@ -213,7 +213,7 @@ describe('changing the duration of a saved workout', () => {
     expect(edit.querySelector('input.num').value).toBe('300')
   })
 
-  it('shortens the session from its start and leaves everything else as it was', () => {
+  it('corrects the session duration and leaves everything else as it was', () => {
     const before = history()[1]
     const host = render(() => workoutDurationSheet(before))
     act(() => { type(host.querySelector('input.num'), '50') })
@@ -221,7 +221,8 @@ describe('changing the duration of a saved workout', () => {
     act(() => { button(host, 'Save').click() })
 
     const after = history()[1]
-    expect(after.end - after.start).toBe(45 * 60000)
+    expect(after.reportedDurationMin).toBe(45)
+    expect(after.end).toBe(before.end)
     expect(after.start).toBe(before.start)
     expect(after.d).toBe(before.d)
     expect(after.entries).toEqual(before.entries)
@@ -243,7 +244,7 @@ describe('changing the duration of a saved workout', () => {
     expect(field.value).toBe('75')
     act(() => { button(host, 'Save').click() })
     const after = history()[1]
-    expect(after.end - after.start).toBe(75 * 60000)
+    expect(after.reportedDurationMin).toBe(75)
   })
 
   // QA 1.3.9: a cleared field was put back to 1 as it lost focus to Save, and the session saved as
@@ -264,7 +265,7 @@ describe('changing the duration of a saved workout', () => {
     act(() => { type(field, '40') })
     expect(host.textContent).not.toContain('at least 1 minute')
     act(() => { button(host, 'Save').click() })
-    expect(history()[1].end - history()[1].start).toBe(40 * 60000)
+    expect(history()[1].reportedDurationMin).toBe(40)
   })
 
   // 99999 minutes saved as '1666h 39m', ending weeks from now.
@@ -280,7 +281,7 @@ describe('changing the duration of a saved workout', () => {
     act(() => { type(field, '1440') })
     expect(host.textContent).not.toContain('more than a day')
     act(() => { button(host, 'Save').click() })
-    expect(history()[1].end - history()[1].start).toBe(1440 * 60000)
+    expect(history()[1].reportedDurationMin).toBe(1440)
   })
 
   it('saving the same length closes and touches nothing', () => {
@@ -301,6 +302,6 @@ describe('changing the duration of a saved workout', () => {
     unmountAll()
     const saved = history().find(w => w.id === 'forgot')
     expect(saved.note).toBe('forgot to stop')
-    expect(saved.end - saved.start).toBe(60 * 60000)
+    expect(saved.reportedDurationMin).toBe(60)
   })
 })
