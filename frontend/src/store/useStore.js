@@ -10,7 +10,7 @@ import { DEMO, DEMO_SEEDED } from '../lib/demo.js'
 import { rememberDefaultLang } from '../lib/default-lang.js'
 import { guestAllowed } from '../lib/guest.js'
 import { stateJson } from '../lib/state-json.js'
-import { MOBILE, initReminderSync, nativeLoad, nativeSave, onAppActive, readJsonFile, syncReminder, writeAutoBackup, writeJsonFile } from '../lib/mobile.js'
+import { MOBILE, initReminderSync, nativeLoad, nativePlatform, nativeSave, onAppActive, readJsonFile, syncReminder, writeAutoBackup, writeJsonFile } from '../lib/mobile.js'
 import { initHealthSync, syncHealth, readHealth } from '../lib/health-sync.js'
 import { refillIfComplete } from '../lib/rotation.js'
 import { liftLegacy } from '../lib/sync-legacy.js'
@@ -62,6 +62,12 @@ const STASH_FILE = 'opengym-stash.json'
 // only the server's answer to /api/logout takes it out of the browser; until that answer comes,
 // boot sends the logout again instead of asking /api/me, which would sign the browser straight
 // back in with no passkey or password. Any sign-in replaces the cookie and clears the mark.
+async function stopHealthExport(owner, revoke = true) {
+  if (!owner || (await nativePlatform()) !== 'android') return
+  const { stopHealthSharing } = await import('../lib/health-connect-sharing.js')
+  await stopHealthSharing({ owner, revoke }).catch(() => stopHealthSharing({ owner, revoke: false }).catch(() => {}))
+}
+
 const LOGOUT_OWED_KEY = 'gym_logout_owed'
 // A sign-in (or a phone's pairing) whose question about this device's own entries has not been
 // answered yet (adoptProfile): { uid, rejoined, alwaysAsk }. Until it is, nothing syncs — the copy
@@ -2097,6 +2103,7 @@ export const useStore = create((set, get) => {
       if (!left.owed && !(await stashActive())) return { owed: true, count: 0, stashed: false }
       // The device is signed out either way. A request that did not get through leaves the cookie
       // behind, still valid, so the logout is owed until the server answers it (see boot).
+      if (MOBILE) await stopHealthExport(get().user?.id)
       let out = null
       try { out = await api('/api/logout', { method: 'POST', body: '{}' }) } catch (e) { if (!MOBILE) logoutOwed(true) }
       await clearLocalSession()
@@ -2165,6 +2172,7 @@ export const useStore = create((set, get) => {
       if (left.owed && !force) return owedResult(left)
       await stopTimers()
       await api('/api/logout/all', { method: 'POST', body: '{}' })
+      if (MOBILE) await stopHealthExport(get().user?.id, false)
       if (left.owed && !(await stashOwed())) return owedResult(left, { stashed: false })
       if (!left.owed && !(await stashActive())) return { owed: true, count: 0, stashed: false }
       await clearLocalSession()

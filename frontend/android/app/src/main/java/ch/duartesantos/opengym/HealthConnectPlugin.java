@@ -549,6 +549,86 @@ public class HealthConnectPlugin extends Plugin {
         });
     }
 
+    @PluginMethod
+    public void requestExportPermissions(PluginCall call) {
+        if (!"available".equals(sdkStatus())) {
+            call.reject("Health Connect is not available", "unavailable");
+            return;
+        }
+        try {
+            Set<String> scopes = new HashSet<>(call.getArray("scopes", new JSArray()).toList());
+            Set<String> permissions = new HashSet<>();
+            HealthConnectExport.permissions(client(), permissions, scopes);
+            if (Boolean.TRUE.equals(call.getBoolean("history")) && historyAvailable()) permissions.add(READ_HISTORY);
+            if (permissions.isEmpty()) {
+                call.reject("No supported Health Connect permissions selected", "permission");
+                return;
+            }
+            ActivityResultContract<Set<String>, Set<String>> contract =
+                    PermissionController.createRequestPermissionResultContract(PROVIDER);
+            startActivityForResult(call, contract.createIntent(getContext(), permissions), "exportPermissionsResult");
+        } catch (Exception e) {
+            call.reject("Health Connect permission request failed", "permission");
+        }
+    }
+
+    @ActivityCallback
+    private void exportPermissionsResult(PluginCall call, ActivityResult result) {
+        if (call != null) exportStatus(call);
+    }
+
+    @PluginMethod
+    public void exportStatus(PluginCall call) {
+        exportCall(call, (hc, got) -> HealthConnectExport.catalog(hc, got, got.contains(READ_HISTORY)));
+    }
+
+    @PluginMethod
+    public void exportChangeToken(PluginCall call) {
+        exportCall(call, (hc, got) -> HealthConnectExport.start(hc, got, call.getString("type", "")));
+    }
+
+    @PluginMethod
+    public void exportReadPage(PluginCall call) {
+        Long from = millis(call, "from"), to = millis(call, "to");
+        if (from == null || to == null || from >= to || to - from > Duration.ofDays(14).toMillis()) {
+            call.reject("Invalid Health Connect read window", "invalid-range");
+            return;
+        }
+        exportCall(call, (hc, got) -> HealthConnectExport.page(hc, got, call.getString("type", ""),
+                Instant.ofEpochMilli(from), Instant.ofEpochMilli(to), call.getString("cursor"), getContext().getPackageName()));
+    }
+
+    @PluginMethod
+    public void exportChanges(PluginCall call) {
+        String cursor = call.getString("cursor");
+        if (cursor == null || cursor.isEmpty()) {
+            call.reject("Missing Health Connect changes cursor", "invalid-cursor");
+            return;
+        }
+        exportCall(call, (hc, got) -> HealthConnectExport.changes(hc, got, call.getString("type", ""),
+                cursor, getContext().getPackageName()));
+    }
+
+    private interface ExportAction {
+        JSObject run(HealthConnectClient client, Set<String> grants) throws Exception;
+    }
+
+    private void exportCall(PluginCall call, ExportAction action) {
+        if (!"available".equals(sdkStatus())) {
+            call.reject("Health Connect is not available", "unavailable");
+            return;
+        }
+        worker.execute(() -> {
+            try {
+                call.resolve(action.run(client(), granted()));
+            } catch (SecurityException e) {
+                call.reject("Health Connect access is unavailable", "permission");
+            } catch (Exception e) {
+                call.reject("Health Connect could not read the requested data", "failed");
+            }
+        });
+    }
+
     private static JSObject span(Instant s, Instant e, int awake) {
         JSObject o = new JSObject();
         o.put("s", s.toEpochMilli());

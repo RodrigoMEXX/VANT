@@ -98,6 +98,7 @@ import WatchSettingsPage from './WatchSettings.jsx'
 import GarminSettingsPage from './GarminSettings.jsx'
 import WearSettingsPage from './WearSettings.jsx'
 import IntegrationsPage from './Integrations.jsx'
+import HealthConnectSharing from '../components/HealthConnectSharing.jsx'
 import { HealthSyncIntegration } from '../components/HealthSync.jsx'
 import ApiTokensPage from './ApiTokens.jsx'
 import MyTrainerPage from './MyTrainer.jsx'
@@ -597,7 +598,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     watches: () => <Section>{WATCH_PAGES.filter(id => pageVisible(id, ctx)).map(id => <Row key={id} icon={PAGES[id].icon} iconTint={PAGES[id].tint}
       title={t(PAGES[id].title)} accessory="chevron" onClick={() => open(id)} />)}</Section>,
     watch: () => <WatchSettingsPage />,
-    integrations: () => supervised ? <HealthSyncIntegration /> : <IntegrationsPage android={android} ios={ios} />,
+    integrations: () => supervised ? <><HealthSyncIntegration />{android && user?.id && <HealthConnectSharing key={user.id} userId={user.id} />}</> : <IntegrationsPage android={android} ios={ios} />,
     'api-tokens': () => <ApiTokensPage />,
     trainer: () => <MyTrainerPage />,
     // The phone's health store (#200, #544): its switches, moved here from Data & backup in 1.4.4.
