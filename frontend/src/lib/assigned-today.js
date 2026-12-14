@@ -15,7 +15,8 @@ export function assignedToday(S, today, { ready, sync }) {
   const completed = (S.workouts || []).filter(workout => workout.d === today &&
     (workout.supervised === true || sessions.some(({ ids }) => includesRoutine(workout, ids[0]))))
   const active = S.active
-  if (active && !active.editingWorkoutId && !active.backfill) return { kind: 'active', active, pending, completed }
+  if (active?.editingWorkoutId || active?.backfill) return { kind: 'draft', draft: active, pending, completed }
+  if (active) return { kind: 'active', active, pending, completed }
   const next = pending.find(({ ids }) => canStartSupervisedWorkout(S, ids, today, today))
   if (next) return { kind: 'pending', next, pending, completed }
   const result = completed.at(-1)

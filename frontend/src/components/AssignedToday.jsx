@@ -11,7 +11,7 @@ import { modeOf } from '../lib/history.js'
 import { dayOffset } from '../lib/use-healthsync-workouts.js'
 import { fmtDate, fmtDur, fmtNum, todayISO } from '../lib/format.js'
 import { t, tn } from '../lib/i18n.js'
-import { startFlow, workoutDetailSheet } from '../sheets.jsx'
+import { exitWorkoutEdit, startFlow, workoutDetailSheet } from '../sheets.jsx'
 import { Button } from './ui.jsx'
 import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
 import VantStatus from './VantStatus.jsx'
@@ -125,10 +125,18 @@ export default function AssignedToday({ readinessBlocked = false }) {
   }, [today])
   const view = assignedToday(S, today, { ready, sync })
   const routine = view.next?.routines[0]
-  const record = view.active || view.result
+  const record = view.active || view.draft || view.result
+  const pendingEdit = Boolean(view.draft?.editingWorkoutId)
+  const startState = pendingEdit ? { ...S, active: null } : S
+  const start = ids => {
+    const begin = () => startFlow(ids, { scheduledDate: today })
+    if (pendingEdit) exitWorkoutEdit(begin)
+    else begin()
+  }
   const primary = {
-    pending: ['Start session', 'play', () => startFlow(view.next.ids)],
+    pending: ['Start session', 'play', () => start(view.next.ids)],
     active: ['Continue session', 'play', () => nav('/workout')],
+    draft: [pendingEdit ? 'Continue editing' : 'Continue session', 'play', () => nav('/workout')],
     completed: ['View result', 'checkCircle', () => workoutDetailSheet(view.result)],
   }[view.kind]
   const other = view.pending.filter(session => session !== view.next &&
@@ -147,9 +155,12 @@ export default function AssignedToday({ readinessBlocked = false }) {
       </>}
       {cardCount > 0 && <ul className={'assigned-session-track' + (cardCount === 1 ? ' single' : '')} aria-label={t('Today’s sessions')}>
         {primary && <li className="assigned-session-card">
-          <div className="assigned-today-status">{t({ pending: 'Session pending', active: 'In progress', completed: 'Completed' }[view.kind])}</div>
+          <div className="assigned-today-status">{t({ pending: 'Session pending', active: 'In progress', draft: 'Workout draft', completed: 'Completed' }[view.kind])}</div>
           <h3>{routine?.name || record?.name || t('Workout')}</h3>
           <p className="muted small">{prescription(routine?.ex || record?.entries)}</p>
+          {view.kind === 'draft' && other.length > 0 && <p className="small muted" role="status">{t(pendingEdit
+            ? 'Save or discard your edits before starting an assigned session.'
+            : 'Finish or discard this workout before starting an assigned session.')}</p>}
           {view.kind === 'completed' && sync?.status && sync.status !== 'ok' &&
             <p className="small muted" role="status">{t('Recorded on this device. Sync is pending.')}</p>}
           <Button type="button" variant="primary" icon={primary[1]} onClick={primary[2]}>{t(primary[0])}</Button>
@@ -158,8 +169,8 @@ export default function AssignedToday({ readinessBlocked = false }) {
           <div className="assigned-today-status">{t('Session pending')}</div>
           <h3>{routines[0].name}</h3>
           <p className="small muted">{prescription(routines[0].ex)}</p>
-          {canStartSupervisedWorkout(S, ids, today) && <Button type="button" variant="tinted" icon="play"
-            aria-label={t('Start session') + ' · ' + routines[0].name} onClick={() => startFlow(ids)}>{t('Start')}</Button>}
+          {canStartSupervisedWorkout(startState, ids, today) && <Button type="button" variant="tinted" icon="play"
+            aria-label={t('Start session') + ' · ' + routines[0].name} onClick={() => start(ids)}>{t('Start')}</Button>}
         </li>)}
         {earlierResults.map(workout => <li key={workout.id} className="assigned-session-card">
           <div className="assigned-today-status">{t('Completed')}</div>

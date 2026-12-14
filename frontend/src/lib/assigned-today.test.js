@@ -23,4 +23,14 @@ describe('Today for an assigned athlete', () => {
     expect(assignedToday({}, day, { ...fresh, sync: { status: 'offline' } }).kind).toBe('offline')
     expect(assignedToday({}, day, { ...fresh, sync: { status: 'error' } }).kind).toBe('error')
   })
+
+  it.each([{ editingWorkoutId: 'old' }, { backfill: true }])('surfaces a saved draft that blocks today’s session (%j)', (draft) => {
+    const active = { ...draft, routineId: 'A', entries: [{ id: '0025' }] }
+    const withDraft = { ...state, active }
+    const view = assignedToday(withDraft, day, fresh)
+    expect(view.kind).toBe('draft')
+    expect(view.draft).toBe(active)
+    expect(view.pending.map(({ ids }) => ids)).toEqual([['A'], ['B']])
+    expect(assignedToday({ ...withDraft, active: null }, day, fresh)).toMatchObject({ kind: 'pending', next: { ids: ['A'] } })
+  })
 })
