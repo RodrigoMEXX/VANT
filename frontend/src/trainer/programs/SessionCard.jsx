@@ -3,7 +3,7 @@ import DraftLabel from './DraftLabel.jsx'
 
 const DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 
-export default function SessionCard({ session, expanded, catalogue, onToggle, onChange, onDelete, onCreateReusable, onOpenExercise, onDuplicate, onMove, canMoveUp, canMoveDown, scheduleFields }) {
+export default function SessionCard({ session, expanded, catalogue, onToggle, onChange, onDelete, onCreateReusable, onOpenExercise, onDuplicate, onMove, canMoveUp, canMoveDown, scheduleFields, focusExerciseOnMount }) {
   const edit = fields => onChange({ ...session, ...fields })
   return (
     <article className={'tr-session-card' + (expanded ? ' expanded' : '')} data-session-id={session.id}>
@@ -39,7 +39,7 @@ export default function SessionCard({ session, expanded, catalogue, onToggle, on
           </div>
         </div>
         <ExerciseGrid exercises={session.exercises || []} catalogue={catalogue} onChange={rows => edit({ exercises: rows })}
-          onCreateReusable={onCreateReusable} onOpenExercise={onOpenExercise} />
+          onCreateReusable={onCreateReusable} onOpenExercise={onOpenExercise} focusOnMount={focusExerciseOnMount} />
       </>}
     </article>
   )

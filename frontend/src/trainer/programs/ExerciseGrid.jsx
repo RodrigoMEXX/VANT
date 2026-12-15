@@ -86,12 +86,12 @@ export function copyExerciseRows(rows, selectedIds, makeId = () => uid()) {
   return [...rows.slice(0, insertAt), ...copies, ...rows.slice(insertAt)]
 }
 
-export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateReusable, onOpenExercise }) {
+export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateReusable, onOpenExercise, focusOnMount = false }) {
   const [layout, setLayout] = useState('fields')
   const [query, setQuery] = useState('')
   const [closed, setClosed] = useState(false)
   const [activeMatch, setActiveMatch] = useState(-1)
-  const [focusBlank, setFocusBlank] = useState(false)
+  const [focusBlank, setFocusBlank] = useState(focusOnMount)
   const [selected, setSelected] = useState(() => new Set())
   const [variableRowId, setVariableRowId] = useState(null)
   const [openCircuit, setOpenCircuit] = useState(null)

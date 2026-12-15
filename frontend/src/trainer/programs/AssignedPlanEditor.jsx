@@ -67,6 +67,7 @@ function SessionEditor({ routine, date, plan, catalogue, today, change, onChange
       if (Object.keys(fields).length) onChange(fields)
     }}
     onCreateReusable={onCreateReusable}
+    focusExerciseOnMount={!!change?.add && !rows.length}
     onOpenExercise={exerciseDetailSheet}
     scheduleFields={<>
       <label>Fecha de destino<input type="date" value={target} min={today} max={maxDate}
@@ -185,8 +186,11 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
   const lastDate = weeks.length ? shift(weeks.at(-1).id, 6) : ''
   const startsOn = original?.programme.startsOn || original?.programme.startedOn
   const minimumDate = startsOn && current.today < startsOn ? startsOn : current?.today
-  const addSession = () => {
-    const date = dates.find(day => day >= minimumDate) || minimumDate
+  const canAddSessions = current?.editable && !preview && !clientView &&
+    !!lastDate && minimumDate <= lastDate && !original.programme.pausedOn
+  const canAddOn = date => canAddSessions && date >= minimumDate && date <= lastDate
+  const addSession = date => {
+    if (busy || !canAddOn(date)) return
     const routine = { id: uid() }
     setWeek(firstOfWeek(date, original))
     setExpanded(routine.id)
@@ -219,9 +223,17 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
     } : undefined} />
   const renderDate = date => {
     const sessions = assignedSessionsOn(plan, date)
-    return <section key={date} className="card">
-      <h3>{fmtDate(date, true)}</h3>
-      {!sessions.length && <p className="muted small">Sin sesiones programadas.</p>}
+    const newSessions = current.editable && !preview && !clientView
+      ? draft.filter(change => change.add && change.date === date) : []
+    const addHere = !sessions.length && !newSessions.length && canAddOn(date)
+    const label = fmtDate(date, true)
+    return <section key={date} className={'card' + (addHere ? ' tr-assigned-empty-day' : '')}>
+      <h3>{label}</h3>
+      {!sessions.length && !newSessions.length && <>
+        <p className="muted small">Sin sesiones programadas.</p>
+        {addHere && <button type="button" className="tr-assigned-empty-action"
+          aria-label={`${label} · Agregar ejercicios`} disabled={busy} onClick={() => addSession(date)}>+ Agregar ejercicios</button>}
+      </>}
       {sessions.map(({ ids, routines: [routine], done: completed }) => <div key={routine.id}>
         {(completed || preview || clientView || !current.editable) &&
           <SessionReadout key={preview ? 'draft' : 'published'} ids={ids} routine={routine} date={date} completed={completed}
@@ -234,6 +246,9 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
             <button type="button" onClick={() => discardChange(routine.id)}>Deshacer</button></div>}
         {current.editable && !preview && !clientView && !changes[routine.id]?.remove &&
           (!completed || changes[routine.id]?.restart) && renderEditor(routine, date, completed)}
+      </div>)}
+      {newSessions.map(change => <div key={change.id} className="tr-assigned-new-session">
+        {renderEditor({ id: change.id, name: change.name, ex: [] }, date)}
       </div>)}
     </section>
   }
@@ -270,12 +285,8 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
       <div className="tr-program-workspace"><section className="tr-session-stack" aria-label="Sesiones de la semana">
         {(preview ? affected : dates).map(renderDate)}
         {current.editable && !preview && !clientView && <>
-          {draft.filter(change => change.add && dates.includes(change.date)).map(change =>
-            <article key={change.id} className="tr-assigned-new-session">
-              {renderEditor({ id: change.id, name: change.name, ex: [] }, change.date)}
-            </article>)}
-          <button className="tr-add-session" type="button" onClick={addSession}
-            disabled={!lastDate || minimumDate > lastDate || !!original.programme.pausedOn}
+          <button className="tr-add-session" type="button" onClick={() => addSession(dates.find(canAddOn) || minimumDate)}
+            disabled={busy || !canAddSessions}
             title={original.programme.pausedOn ? 'El programa está pausado' : minimumDate > lastDate ? 'El programa ya terminó' : undefined}>Agregar sesión</button>
           {minimumDate > lastDate && <p className="muted small">El programa terminó. Asigna un programa vigente para agregar sesiones.</p>}
           {original.programme.pausedOn && <p className="muted small">El programa está pausado.</p>}

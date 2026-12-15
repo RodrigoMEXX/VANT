@@ -107,3 +107,65 @@ it('reviews the moved session alongside an existing session before publishing', 
     })
   } finally { await act(() => root.unmount()) }
 }, 15000)
+
+it('opens a draft on the clicked empty day, focuses exercise entry and publishes it on that date', async () => {
+  editAssignedPlan.mockReset()
+  const src = { kind: 'trainer-program', trainerId: 'coach', programId: 'plan', version: 1 }
+  const plan = {
+    programme: { id: 'plan', startedOn: '2026-12-14', startsOn: '2026-12-14', startMode: 'calendar' },
+    programmes: { plan: { id: 'plan', name: 'Programa sintético', src, weeks: [{ id: 'w1', days: { 1: ['lift'] } }] } },
+    routines: [{ id: 'lift', name: 'Fuerza', origin: { ...src, weekId: 'w1' }, ex: [{ id: '0027', sets: 2, reps: 8 }] }],
+    workouts: [{ d: '2026-12-14', routineIds: ['lift'] }], customEx: [], unit: 'kg',
+  }
+  const base = { plan, token: 'initial', today: '2026-12-15', editable: true }
+  getAssignedPlan.mockResolvedValue(base)
+  const scheduled = '2026-12-16'
+  const updated = { ...base, token: 'saved', changed: true, plan: { ...plan,
+    routines: [...plan.routines, { id: 'added', name: 'Nueva sesión', origin: { ...src, weekId: 'w1' }, ex: [{ id: '0293', sets: 1, reps: 8 }] }],
+    supervisedSchedule: { [scheduled]: ['added'] },
+  } }
+  editAssignedPlan.mockResolvedValue(updated)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const day = number => host.querySelectorAll('.tr-session-stack > .card')[number]
+  const add = card => card.querySelector('.tr-assigned-empty-action')
+  const button = label => [...host.querySelectorAll('button')].find(node => node.textContent === label)
+  try {
+    await act(async () => root.render(<AssignedPlanEditor athlete={{ member: { id: 'synthetic' } }} />))
+    expect(add(day(0))).toBeNull()
+    expect(day(0).textContent).toContain('Completada · Bloqueada')
+    await act(async () => button('Vista del cliente').click())
+    expect(add(day(2))).toBeNull()
+    await act(async () => button('Vista del cliente').click())
+    expect(add(day(1))).not.toBeNull()
+    expect(add(day(2))).not.toBeNull()
+    await act(async () => add(day(2)).click())
+    expect(day(2).querySelector('input[type=date]').value).toBe(scheduled)
+    const search = day(2).querySelector('[data-smart-row] input')
+    expect(document.activeElement).toBe(search)
+    expect(add(day(2))).toBeNull()
+    expect(add(day(1))).not.toBeNull()
+    expect(editAssignedPlan).not.toHaveBeenCalled()
+    await act(async () => button('Revisar cambios').click())
+    expect(editAssignedPlan).not.toHaveBeenCalled()
+    await act(async () => {
+      search.value = 'dumbbell bent over row'
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
+    await act(async () => search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(day(2).querySelectorAll('[data-exercise-row]')).toHaveLength(1)
+    await act(async () => button('Revisar cambios').click())
+    expect(editAssignedPlan.mock.lastCall[0]).toMatchObject({ preview: true, changes: [
+      { add: true, date: scheduled, exercises: [{ exerciseId: '0293' }] },
+    ] })
+    await act(async () => button('Guardar cambios').click())
+    expect(editAssignedPlan.mock.lastCall[0]).toMatchObject({ preview: false, changes: [{ add: true, date: scheduled }] })
+    expect(day(2).textContent).toContain('Nueva sesión')
+    expect(day(0).textContent).toContain('Completada · Bloqueada')
+  } finally {
+    await act(() => root.unmount())
+    host.remove()
+  }
+}, 15000)

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dashboardRoutes } from '../trainers/dashboard-routes.js';
 import { applyRestores, OpError } from '../trainers/ops.js';
+import { assignedDay } from '../trainers/supervised.js';
 
 const clone = value => value == null ? value : JSON.parse(JSON.stringify(value));
 const publishedProgram = () => ({
@@ -109,6 +110,37 @@ test('preview leaves an assigned plan private until save and a live workout prev
   assert.equal(h.inbox[0].memberId, 'apply');
   assert.equal((await h.assigned('suggest', { ...draft, preview: false })).status, 403);
   assert.equal((await h.assigned('ghost')).status, 404);
+});
+
+test('publishes a session on the selected empty day only after confirmation', async () => {
+  const h = harness();
+  const monday = new Date(Date.now() + 7 * 86400000);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  const dateOf = offset => new Date(monday.getTime() + offset * 86400000).toISOString().slice(0, 10);
+  await h.call({ memberIds: ['apply'], programId: 'p1', version: 2, startDate: dateOf(0) });
+  const date = dateOf(2);
+  const stored = h.states.get('apply');
+  const before = clone(stored);
+  const initialNotifications = h.notifications.length;
+  const { body } = await h.assigned('apply');
+  const draft = { token: body.token, changes: [{
+    id: 'empty-day-draft', date, add: true, name: 'Sesión de prueba',
+    exercises: [{ id: 'row', exerciseId: '0027', sets: 2, reps: 8 }],
+  }] };
+  const preview = await h.assigned('apply', { ...draft, preview: true });
+  assert.equal(preview.status, 200);
+  assert.equal(assignedDay(preview.body.plan, date).ids.length, 1);
+  assert.deepEqual(stored, before);
+  assert.equal(h.notifications.length, initialNotifications);
+
+  const saved = await h.assigned('apply', { ...draft, preview: false });
+  assert.equal(saved.status, 200);
+  const [id] = assignedDay(stored, date).ids;
+  assert.equal(stored.routines.find(routine => routine.id === id).ex[0].id, '0027');
+  assert.deepEqual(assignedDay(stored, dateOf(0)).ids, assignedDay(before, dateOf(0)).ids);
+  assert.deepEqual(assignedDay(stored, dateOf(1)).ids, []);
+  assert.deepEqual(stored.workouts, before.workouts);
+  assert.equal(h.notifications.length, initialNotifications + 1);
 });
 
 test('programme assignment applies or suggests per member, hides strangers, survives failures, and records a manifest', async () => {

@@ -492,6 +492,25 @@
 .tr-assigned-plan .tr-session-stack > .card {
   margin-block: 10px;
 }
+.tr-assigned-empty-day {
+  position: relative;
+}
+.tr-assigned-empty-action {
+  margin-block-start: 8px;
+  color: var(--acc-ink);
+}
+.tr-assigned-empty-action::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.tr-assigned-empty-action:focus-visible::after,
+.tr-assigned-empty-action:not(:disabled):hover::after {
+  outline: 2px solid var(--acc-ink);
+  outline-offset: -2px;
+}
+
 .tr-assigned-locked { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; padding: 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--text) 9%, var(--card)); color: var(--label-2); }
 
 .tr-assigned-plan details {
