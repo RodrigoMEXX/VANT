@@ -2519,6 +2519,9 @@ if (TRAINERS) { const offerSweep = setInterval(() => { try { org.expireOffers();
 /* ---------- the MCP connector's OAuth (oauth.js) ---------- */
 const APP_BASE = String(process.env.BASE_PATH || '').replace(/\/+$/, '');
 const OAUTH_ORIGIN = ORIGIN.replace(/\/+$/, '') + APP_BASE;
+const smartSyncOwners = new Set(process.env.VANT_SMART_SYNC === '1'
+  ? (process.env.VANT_SMART_SYNC_OWNERS || '').split(',').map(owner => owner.trim()).filter(Boolean)
+  : []);
 const healthsync = createHealthSync({
   dataDir: DATA, key: process.env.VANT_HEALTHSYNC_KEY, origin: OAUTH_ORIGIN,
   requested: process.env.VANT_HEALTHSYNC === '1', json, readBody, readSession, sessionVersion,
@@ -2747,7 +2750,9 @@ const routes = {
       // `false` here the app does not ask. /api/me itself answers 401 as it always did: paired
       // phones, older apps and scripts read that status.
       signed_in: !!readSession(req),
-      ...(healthsync.enabled && readSession(req) ? { healthsync: true } : {}),
+      ...(healthsync.enabled && readSession(req) ? {
+        healthsync: true, ...(smartSyncOwners.has(readSession(req).id) ? { smartSync: true } : {}),
+      } : {}),
       // Only when on, so an instance without passwords answers exactly as it did before (#118).
       ...(PASSWORD_LOGIN ? { password_login: true } : {}),
       // Scoped tokens (Settings → API tokens), and whether /mcp is served beside the app: for a

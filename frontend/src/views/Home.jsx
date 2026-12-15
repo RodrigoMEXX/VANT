@@ -178,7 +178,7 @@ function PersonalHome({ readinessBlocked }) {
     <TrainerNotice />
     {user && (!user.managedAccess || user.managedAccess.role === 'athlete') &&
       <ReadinessCard blocked={readinessBlocked} key={(server || '') + '|' + user.id}
-        renderStatus={metrics => <VantStatus metrics={metrics} />} />}
+        renderStatus={(metrics, notice) => <VantStatus metrics={metrics}>{notice}</VantStatus>} />}
     <HealthSyncWelcome />
 
     <div className="card">

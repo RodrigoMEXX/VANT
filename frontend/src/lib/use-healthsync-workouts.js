@@ -18,6 +18,24 @@ export function dayOffset(day, offset) {
   return isoOf(date)
 }
 
+export async function readHealthWorkouts({ from, through, signal }) {
+  const query = new URLSearchParams()
+  if (from) query.set('from', from)
+  if (through) query.set('through', through)
+  const workouts = []
+  const cursors = new Set()
+  do {
+    const page = await api('/api/healthsync/workouts?' + query, { signal })
+    if (signal.aborted) return []
+    workouts.push(...page.workouts)
+    if (!page.next) break
+    if (cursors.has(page.next)) throw new Error('Repeated workout cursor')
+    cursors.add(page.next)
+    query.set('after', page.next)
+  } while (!signal.aborted)
+  return workouts.sort((a, b) => b.start - a.start)
+}
+
 export function useHealthWorkouts({ from, through, enabled = true } = {}) {
   const owner = useStore(s => enabled && s.config?.healthsync ? s.user?.id : null)
   const [result, setResult] = useState(null)
@@ -38,25 +56,9 @@ export function useHealthWorkouts({ from, through, enabled = true } = {}) {
   useEffect(() => {
     if (!key) return
     const controller = new AbortController()
-    const query = new URLSearchParams()
-    if (from) query.set('from', from)
-    if (through) query.set('through', through)
-    async function load() {
-      const workouts = []
-      const cursors = new Set()
-      do {
-        const page = await api('/api/healthsync/workouts?' + query, { signal: controller.signal })
-        if (controller.signal.aborted) return
-        workouts.push(...page.workouts)
-        if (!page.next) break
-        if (cursors.has(page.next)) throw new Error('Repeated workout cursor')
-        cursors.add(page.next)
-        query.set('after', page.next)
-      } while (!controller.signal.aborted)
-      workouts.sort((a, b) => b.start - a.start)
+    readHealthWorkouts({ from, through, signal: controller.signal }).then(workouts => {
       if (!controller.signal.aborted) setResult({ key, workouts })
-    }
-    load().catch(() => {
+    }).catch(() => {
       if (!controller.signal.aborted) setResult(previous => ({ key, workouts: previous?.key === key ? previous.workouts : EMPTY, error: true }))
     })
     return () => controller.abort()

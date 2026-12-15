@@ -1,0 +1,10 @@
+.smart-sync-notice {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 8px;
+  text-align: start;
+  font-size: var(--fs-footnote);
+}
+.smart-sync-notice p { margin: 0 0 4px; }
+.smart-sync-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.smart-sync-notice .btn { min-height: 44px; }

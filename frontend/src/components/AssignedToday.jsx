@@ -1,4 +1,5 @@
 import ReadinessCard from './ReadinessCard.jsx'
+import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
@@ -13,7 +14,6 @@ import { fmtDate, fmtDur, fmtNum, todayISO } from '../lib/format.js'
 import { t, tn } from '../lib/i18n.js'
 import { exitWorkoutEdit, startFlow, workoutDetailSheet } from '../sheets.jsx'
 import { Button } from './ui.jsx'
-import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
 import VantStatus from './VantStatus.jsx'
 import './AssignedToday.css'
 
@@ -76,6 +76,7 @@ function Recovery({ state, today, readinessBlocked }) {
   const user = useStore(s => s.user)
   const server = useStore(s => s.sync?.server)
   const enabled = useHealthSyncEnabled()
+  const contextualSync = useStore(s => s.config?.smartSync)
   const pending = usePendingHealthGuide()
   const health = useHealthSync(enabled, 7, 1, today)
   const daily = health?.data?.daily || []
@@ -89,7 +90,7 @@ function Recovery({ state, today, readinessBlocked }) {
   return <>
     {user && (!user.managedAccess || user.managedAccess.role === 'athlete')
       ? <ReadinessCard blocked={readinessBlocked} key={(server || '') + '|' + user.id}
-          renderStatus={metrics => <VantStatus metrics={metrics} />} />
+          renderStatus={(metrics, notice) => <VantStatus metrics={metrics}>{notice}</VantStatus>} />
       : <VantStatus />}
     <section className="card assigned-today-recovery">
     <div className="assigned-readiness-summary">
@@ -97,7 +98,7 @@ function Recovery({ state, today, readinessBlocked }) {
       <p role="status">{readinessSummary(state, today, health, enabled)}</p>
     </div>
     {enabled && (pending || !health?.data?.connected) && <Button variant="tinted" onClick={() => openConnection()}>{pending ? "Continuar con la conexión" : "Conecta tu reloj o dispositivo"}</Button>}
-    <HealthSyncFreshnessNotice health={health} />
+    {!contextualSync && <HealthSyncFreshnessNotice health={health} />}
     <SleepHistory daily={daily} today={today} canImport={health?.data?.connected && health.data.scopes?.includes('recovery')} />
     <dl>{values.map(([key, icon, label, value, note]) => <div key={key} className={'assigned-metric assigned-metric-' + key}>
       <dt><Icon name={icon} />{t(label)}</dt><dd>{value}<small>{note}</small></dd>

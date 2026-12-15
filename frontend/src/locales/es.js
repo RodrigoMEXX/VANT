@@ -1,5 +1,17 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  'Today’s sleep hasn’t arrived yet.': 'Aún no recibimos tu sueño de hoy.',
+  'Sync Apple Health': 'Sincronizar Apple Salud',
+  'Did you record this session on your watch?': '¿Registraste esta sesión con tu reloj?',
+  'Checking for new records…': 'Buscando nuevos registros…',
+  'Sleep received': 'Sueño recibido',
+  'Watch data received': 'Datos del reloj recibidos',
+  'We found activities that could match this workout.': 'Encontramos actividades que podrían corresponder a esta sesión.',
+  'Review activity': 'Revisar actividad',
+  'No matching data yet. You can continue.': 'Aún no encontramos los datos. Puedes continuar.',
+  'Couldn’t check received data.': 'No pudimos comprobar los datos.',
+  'Check again': 'Comprobar otra vez',
+  'Set up AutoSync': 'Instalar o configurar AutoSync',
   "Week": "Semana",
   "Status": "Estado",
   "Additional sessions": "Sesiones adicionales",

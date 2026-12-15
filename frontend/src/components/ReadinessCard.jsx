@@ -8,6 +8,8 @@ import { useUI } from '../store/useUI.js'
 import Icon from './Icon.jsx'
 import { Button } from './ui.jsx'
 import './ReadinessCard.css'
+import { SmartSleepNotice } from './SmartSyncNotice.jsx'
+import { HEALTHSYNC_UPDATED } from '../lib/use-healthsync-workouts.js'
 
 const replies = { better: 'I feel better', same: 'Matches how I feel', worse: 'I feel worse' }
 const sourceLabels = {
@@ -115,11 +117,15 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
     document.addEventListener('visibilitychange', foreground)
     window.addEventListener('focus', foreground)
     window.addEventListener('online', foreground)
+    window.addEventListener('pageshow', foreground)
+    window.addEventListener(HEALTHSYNC_UPDATED, foreground)
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', foreground)
       window.removeEventListener('focus', foreground)
       window.removeEventListener('online', foreground)
+      window.removeEventListener('pageshow', foreground)
+      window.removeEventListener(HEALTHSYNC_UPDATED, foreground)
     }
   }, [zone, localZone])
 
@@ -210,7 +216,9 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
     readiness: metric,
     sleep: Number.isFinite(sleepScore) ? { value: sleepScore } : unavailable,
     demand: Number.isFinite(demand?.value) ? demand : unavailable,
-  })
+  }, <SmartSleepNotice day={data?.local_date === period.slice(0, 10) ? data.local_date : null}
+    zone={data?.timezone} manual={today && snapshot?.physiology?.sleep?.source === 'manual'}
+    blocked={blocked || active || sheetsOpen || open || !!error} />)
   if (!data && !error) return status ?? null
   const last = data?.previous || (!today && hasScore ? snapshot : null)
 
