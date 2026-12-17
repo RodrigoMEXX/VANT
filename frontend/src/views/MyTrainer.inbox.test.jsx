@@ -84,7 +84,7 @@ describe('the inbox in Trainer & gym', () => {
     expect(text).toContain('Sara left FitBox')
     expect(text).toContain('Marco on Push A')
     expect(text).toContain('Marco is now your trainer')
-    expect(text).toContain('See what Marco sees')
+    expect(text).not.toContain('See what Marco sees')
     expect(mocks.posts).toContainEqual(['/api/sharing/inbox/seen', {}])
     await click(button(page, 'Take it'))
     expect(mocks.posts).toContainEqual(['/api/sharing/inbox/answer', { id: 'i1', accept: true }])

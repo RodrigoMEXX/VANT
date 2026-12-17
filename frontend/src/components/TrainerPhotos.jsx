@@ -1,7 +1,6 @@
 // A member's progress photos in the trainer dashboard (components/TrainerMember.jsx). The trainer
 // fetches each file through GET /api/trainer/member/photo, which checks the photos grant every
 // time; the bytes live in an object URL for as long as the card is on screen and nowhere else.
-// In "See what Marco sees" the member looks at their own files, from this device first.
 import { useEffect, useState } from 'react'
 import { t } from '../lib/i18n.js'
 import { fmtDate } from '../lib/format.js'

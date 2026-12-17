@@ -1,4 +1,4 @@
-import { cachedSupervised, isSupervised, rememberSupervised } from '../lib/supervised.js'
+import { advancedOf, cachedSupervised, isSupervised, rememberSupervised } from '../lib/supervised.js'
 import { create } from 'zustand'
 import { unlink as unlinkNutrition } from '../lib/sister-nutrition.js'
 import { api, setRemoteAuth } from '../lib/api.js'
@@ -624,7 +624,7 @@ export const useStore = create((set, get) => {
   // A phone with its own Coach key runs its automatic reviews itself, while the app is open.
   initCoachSchedule(() => get())
   // What it reads back from the health hub (heart rate, weigh-ins) goes in as any change does.
-  initHealthSync(() => get().S, fn => get().update(fn))
+  initHealthSync(() => get().S, fn => { if (advancedOf(get())) get().update(fn) }, () => advancedOf(get()))
 
   // Mobile build: the file mirror, and beside it whose copy it is and which one (its `_ts`) —
   // restoreFromMirror takes the file back only for that account, and only while the two agree,
@@ -896,6 +896,7 @@ export const useStore = create((set, get) => {
       else writeSync(r.rev, S._ts, r.wid)
       if (legacy) clearLegacy()
       markOwed(false)
+      if (get().sync.workoutRecovery) setSync({ workoutRecovery: null })
       toldTooLarge = false
       confirmed(S)
       // Back from offline with changes that were waiting: say so once — the banner that promised
@@ -924,7 +925,9 @@ export const useStore = create((set, get) => {
       // error — the copy stays owed to the server and the next check retries it.
       markOwed(true)
       if (isNetworkError(e)) offlineChanges = true
-      failed(e, { pending: true })
+      failed(e, { pending: true, ...(e.code === 'workout-sync-rejected' ? {
+        workoutRecovery: { owner: tok.uid, ids: e.data?.recoverableIds || [] }
+      } : {}) })
       // A 413 comes from the proxy in front of the API (nginx: client_max_body_size), which
       // caps the request body. Every later push is at least as big, so nothing reaches the
       // server until the limit is raised — said once per refusal streak; the owed copy keeps
@@ -1987,6 +1990,25 @@ export const useStore = create((set, get) => {
 
     // "Sync now": what is waiting goes, the server's copy is checked, and the answer is the
     // `sync` every screen reads — status 'ok' when the two agree.
+    recoverComplementaryWorkouts() {
+      const repair = get().sync.workoutRecovery
+      if (!repair || repair.owner !== get().user?.id || !repair.ids.length) return null
+      const ids = new Set(repair.ids)
+      get().update(state => {
+        for (const workout of state.workouts) {
+          if (!ids.has(workout.id) || workout.supervised === true || workout.occurrence) continue
+          workout.executionKind = 'additional'
+          workout.routineIds = []
+          workout.routineId = null
+          delete workout.scheduledDate
+          delete workout.occurrence
+          delete workout.supervised
+          for (const entry of workout.entries || []) delete entry.rid
+        }
+      })
+      return get().pushState()
+    },
+
     async syncNow() {
       if (!get().user) { setSync({}); return get().sync }
       // Held for a sign-in's question: "Sync now" is asking it (again), and the sync follows.

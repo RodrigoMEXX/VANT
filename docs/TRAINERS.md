@@ -335,9 +335,6 @@ The member gets a notice and a push (`api/trainers/notify.js`, in their language
 changes (on a hijacked account this is how the owner finds out), when they join a gym, when a
 trainer changes or suggests something, leaves a comment, or leaves the gym.
 
-`GET /api/sharing/preview?grant=` is "See what Marco sees": the same projection the trainer of
-that grant gets, rendered by the same component, so it cannot drift from the truth.
-
 ## Nutrition
 
 `api/sources/nutrition.js` is the interface (`status(memberId)`, `getSummary(memberId, { from, to })`).

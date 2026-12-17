@@ -30,9 +30,10 @@ const isoDay = value => {
 };
 
 export function createHealthSync({ dataDir, key, origin, requested, json, readBody, readSession, sessionVersion, findUser, limitAddress, readState }) {
-  const authorized = requested && /^https:\/\//i.test(origin) && /^[a-f0-9]{64}$/i.test(key || '');
+  const keyAvailable = /^[a-f0-9]{64}$/i.test(key || '');
+  const authorized = requested && /^https:\/\//i.test(origin) && keyAvailable;
   if (requested && !authorized) console.warn('HealthSync disabled: requires HTTPS origin and a 32-byte storage key.');
-  const storageKey = authorized ? Buffer.from(key, 'hex') : null;
+  const storageKey = keyAvailable ? Buffer.from(key, 'hex') : null;
   const file = path.join(dataDir, 'healthsync.sqlite');
   let db;
   const ipBudget = createWindow({ max: 1200, windowMs: 60000 });
@@ -212,8 +213,9 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
       for (const table of ['connections', 'records', 'batches', 'workout_links', 'completed_workout_links']) run('DELETE FROM ' + table + ' WHERE owner=?', owner);
     });
   }
-  const session = handler => async (req, res) => {
-    if (!authorized) return json(res, 404, { error: 'healthsync-disabled' });
+  const historyAvailable = () => authorized || (!!storageKey && fs.existsSync(file));
+  const session = (handler, historyOnly = false) => async (req, res) => {
+    if (!(historyOnly ? historyAvailable() : authorized)) return json(res, 404, { error: 'healthsync-disabled' });
     res.setHeader('Cache-Control', 'no-store');
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'unauthorized' });
@@ -237,7 +239,30 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
   }
 
   return {
-    enabled: authorized, removeUser, pruneExpired, readinessSamples,
+    enabled: authorized, historyAvailable, removeUser, pruneExpired, readinessSamples,
+    trainingWorkouts(owner, { from = '0001-01-01', to = '9999-12-31' } = {}) {
+      if (!historyAvailable() || (!db && !fs.existsSync(file))) return [];
+      return all(`SELECT r.*, c.workout FROM records r
+        LEFT JOIN completed_workout_links c ON c.owner=r.owner AND c.id=r.id
+        WHERE r.owner=? AND r.kind='workout' AND r.payload IS NOT NULL AND r.date BETWEEN ? AND ?`, owner, from, to)
+        .map(row => {
+          const { id, sport, start, end } = decode(owner, row);
+          return { id, sport, start, end, date: row.date, completedWorkoutId: row.workout };
+        });
+    },
+    exportHistory(owner) {
+      if (!db && !fs.existsSync(file)) return null;
+      if (!storageKey) throw new Error('HealthSync storage key unavailable');
+      const records = all('SELECT * FROM records WHERE owner=? AND payload IS NOT NULL ORDER BY started,id', owner);
+      return {
+        records: records.map(record => present(owner, record)),
+        workoutLinks: all(`SELECT r.*, p.routine, c.workout FROM records r
+          LEFT JOIN workout_links p ON p.owner=r.owner AND p.id=r.id
+          LEFT JOIN completed_workout_links c ON c.owner=r.owner AND c.id=r.id
+          WHERE r.owner=? AND r.kind='workout' AND r.payload IS NOT NULL AND (p.routine IS NOT NULL OR c.workout IS NOT NULL)`, owner)
+          .map(record => ({ id: decode(owner, record).id, routineId: record.routine, completedWorkoutId: record.workout })),
+      };
+    },
     hasConnection(owner) {
       if (!authorized) return false;
       const user = findUser(owner);
@@ -327,7 +352,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
             reconciliation: row.counts ? JSON.parse(row.counts) : null,
           })),
         });
-      }),
+      }, true),
       ['GET ' + ROOT + '/workouts']: session((req, res, user) => {
         const params = new URL(req.url, origin).searchParams;
         const from = params.get('from') ?? '0001-01-01';
@@ -348,7 +373,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
             routineId: row.routine ?? undefined, completedWorkoutId: row.workout ?? undefined })),
           next: rows.length > 250 ? last.date + '.' + last.id : null,
         });
-      }),
+      }, true),
       ['POST ' + ROOT + '/completed-workout-link']: session(async (req, res, user) => {
         const { id, workoutId } = await readBody(req, 4096);
         if (readSession(req) !== user) return json(res, 401, { error: 'unauthorized' });
@@ -374,7 +399,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         const items = all(`SELECT * FROM records WHERE owner=? AND metric=? AND kind='metric' AND payload IS NOT NULL
           ORDER BY started DESC,id LIMIT 101 OFFSET ?`, user.id, type, (page - 1) * 100);
         return json(res, 200, { more: items.length > 100, samples: items.slice(0, 100).map(item => present(user.id, item)) });
-      }),
+      }, true),
       ['POST ' + ROOT + '/workout-link']: session(async (req, res, user) => {
         const { id, routineId } = await readBody(req, 4096);
         if (readSession(req) !== user) return json(res, 401, { error: 'unauthorized' });
@@ -410,11 +435,11 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
       ['POST ' + ROOT + '/disconnect']: session((_req, res, user) => {
         run('UPDATE connections SET hash=NULL WHERE owner=?', user.id);
         return json(res, 200, { ok: true });
-      }),
+      }, true),
       ['DELETE ' + ROOT]: session((_req, res, user) => {
         removeUser(user.id);
         return json(res, 200, { ok: true });
-      }),
+      }, true),
       [UPLOAD]: async (req, res) => {
         if (!authorized) return json(res, 404, { error: 'healthsync-disabled' });
         res.setHeader('Cache-Control', 'no-store');

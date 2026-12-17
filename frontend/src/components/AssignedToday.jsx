@@ -95,7 +95,7 @@ function Recovery({ state, today, readinessBlocked }) {
     {advanced && user && (!user.managedAccess || user.managedAccess.role === 'athlete')
       ? <ReadinessCard blocked={readinessBlocked} key={(server || '') + '|' + user.id}
           renderStatus={(metrics, notice) => <VantStatus metrics={metrics}>{notice}</VantStatus>} />
-      : <VantStatus />}
+      : null}
     <section className="card assigned-today-recovery">
     <div className="assigned-readiness-summary">
       <h3>{t('Daily assessment')}</h3>

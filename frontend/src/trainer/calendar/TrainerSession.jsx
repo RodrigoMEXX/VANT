@@ -7,6 +7,7 @@ import { fmtDate } from '../../lib/format.js'
 import { t } from '../../lib/i18n.js'
 import { getAgendaSession, trainerError } from '../../lib/trainer-api.js'
 import { useStore } from '../../store/useStore.js'
+import { useMemberAccess } from '../use-member-access.js'
 import TrainerPageHeader from '../TrainerPageHeader.jsx'
 import { agendaReturn, agendaStatus, validAgendaDate } from '../dashboard/agenda-context.js'
 
@@ -35,6 +36,11 @@ function Session({ id, query }) {
     })
     return () => controller.abort()
   }, [id, date, routine, revision, valid, attempt])
+
+  useMemberAccess(id, failure => {
+    setResult(null)
+    setError(failure)
+  }, { enabled: !!result && !error, category: 'plans' })
 
   const memberUrl = '/trainer/athletes/' + encodeURIComponent(id)
   const profile = new URLSearchParams(query)

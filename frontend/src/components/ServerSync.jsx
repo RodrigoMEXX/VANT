@@ -83,6 +83,9 @@ export function connectionView(sync, { mobile = MOBILE, online = isOnline(), off
         banner: sync.pending ? t('Offline. Your changes are saved on this device and sync when you’re back online.') : t('Offline. Showing the last copy synced with the server.'),
       }
     case 'error':
+      if (err.code === 'workout-sync-rejected') return { tone: 'bad', icon: 'warning', action: 'retry',
+        line: t('A workout needs attention before syncing.'),
+        banner: t('Your workout is still on this device. Open Server & sync to recover it.') }
       return err.code === 'bad-response'
         ? { tone: 'bad', icon: 'warning', action: 'retry', line: t('Not an openGym answer (HTTP {0})', err.status), banner: t('Your server’s address answered with something other than openGym (HTTP {0}). Your changes are kept here.', err.status) }
         : { tone: 'bad', icon: 'warning', action: 'retry', line: t('Server error (HTTP {0})', err.status), banner: t('Your server answered with an error (HTTP {0}). Your changes are kept here.', err.status) }
@@ -274,6 +277,14 @@ export function ServerSyncSection({ children }) {
       subtitle={t('Signed in as {0}', user.name)} />
     <Row icon={view.icon} iconTint={TINT[view.tone]} title={view.line} subtitle={sub} className="sync-status" />
     <Row icon="reset" iconTint="var(--acc)" title={busy ? t('Syncing…') : t('Sync now')} onClick={now} />
+    {sync.workoutRecovery?.owner === user.id && sync.workoutRecovery.ids.length > 0 &&
+      <Row icon="dumbbell" title={t('Recover complementary workouts')}
+        subtitle={t('Save the logged sets as personal workouts without links to a routine.')}
+        onClick={async () => {
+          if (busy) return
+          setBusy(true)
+          try { await useStore.getState().recoverComplementaryWorkouts() } finally { setBusy(false) }
+        }} />}
     {MOBILE && <Row icon="key" iconTint="var(--orange)" title={t('Cloudflare Access')} accessory="chevron"
       onClick={() => ui().openSheet(close => <CfAccessSheet close={close} server={sync.server || ''} />)} />}
     {sync.status === 'auth' && (MOBILE

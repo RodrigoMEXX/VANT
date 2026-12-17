@@ -2,6 +2,7 @@
 // (lib/report-print.js). Opened from Stats, History and Settings > Data.
 import { useEffect, useState } from 'react'
 import { useStore } from '../store/useStore.js'
+import { advancedOf } from '../lib/supervised.js'
 import { useUI } from '../store/useUI.js'
 import { t, tn } from '../lib/i18n.js'
 import { todayISO, fmtDate } from '../lib/format.js'
@@ -47,11 +48,14 @@ export function ReportSheet({ close }) {
   // fetched while the sheet is open (printing has to start from the tap, it cannot wait on the network).
   const food = useNutritionLink({ from: r.from, to: r.to })
   const withFood = !!food && food.show.report !== false
+  const advanced = useStore(advancedOf)
   const make = () => {
+    if (!advancedOf(useStore.getState())) return
     const owner = useStore.getState().user?.name || ''
     close()
     printReport(S, { range, from: r.from, to: r.to, owner, healthRows, healthStatus, recovery, nutrition: withFood ? daysIn(food, r.from, r.to) : null })
   }
+  if (!advanced) return <p role="status">{t('Premium access required')}</p>
   return <>
     <h3>{t('Performance report')}</h3>
     <div className="muted small" style={{ marginBottom: 12 }}>
@@ -88,4 +92,7 @@ export function ReportSheet({ close }) {
   </>
 }
 
-export const reportSheet = () => useUI.getState().openSheet(close => <ReportSheet close={close} />)
+export const reportSheet = () => {
+  if (!advancedOf(useStore.getState())) return
+  useUI.getState().openSheet(close => <ReportSheet close={close} />)
+}

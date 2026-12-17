@@ -203,3 +203,23 @@ describe('changes kept aside by a forced sign-out', () => {
     expect(localStorage.getItem('gym_stash')).toBeNull()
   })
 })
+
+it('keeps a rejected complementary workout and retries it as personal with its logged sets', async () => {
+  const S = withPlan()
+  const workout = train(S)
+  workout.executionKind = 'additional'
+  workout.routineIds = ['A', 'assigned']
+  signedIn(S)
+  api.mockRejectedValueOnce(Object.assign(new Error('workout rejected'), {
+    status: 422, code: 'workout-sync-rejected', data: { recoverableIds: [workout.id] }
+  }))
+  await useStore.getState().pushState()
+  expect(useStore.getState().S.workouts[0]).toEqual(workout)
+  expect(useStore.getState().sync.workoutRecovery).toEqual({ owner: USER.id, ids: [workout.id] })
+  api.mockResolvedValueOnce({ rev: 9 })
+  await useStore.getState().recoverComplementaryWorkouts()
+  const recovered = puts().at(-1).state.workouts[0]
+  expect(recovered).toMatchObject({ id: workout.id, routineIds: [], routineId: null, executionKind: 'additional' })
+  expect(recovered.entries[0].sets).toEqual(workout.entries[0].sets)
+  expect(useStore.getState().sync.workoutRecovery).toBeNull()
+})

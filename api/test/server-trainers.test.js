@@ -28,7 +28,7 @@ const USERS = [
   { id: 'u_tim', name: 'Tim' },
 ];
 
-async function start(t, env = {}, users = USERS) {
+async function start(t, env = {}, users = USERS, snapshots = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-trainers-'));
   fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 });
   fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: users.map(u => ({ ...u, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }));
@@ -36,6 +36,7 @@ async function start(t, env = {}, users = USERS) {
     unit: 'kg', _rev: 3, workouts: [{ id: 'w1', name: 'Push A', d: '2026-11-01', start: 1, end: 2, entries: [] }],
     bodyweight: [{ d: '2026-11-01', w: 68.4 }], routines: [{ id: 'r1', name: 'Push A', ex: [] }]
   }));
+  for (const [name, bytes] of Object.entries(snapshots)) fs.writeFileSync(path.join(dataDir, name), bytes);
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', TRAINERS: 'on', ...env }
@@ -45,9 +46,12 @@ async function start(t, env = {}, users = USERS) {
   child.stderr.on('data', d => h.log += d);
   t.after(() => { child.kill('SIGKILL'); fs.rmSync(dataDir, { recursive: true, force: true }); });
   const port = await boundPort(child, () => h.log);
-  h.call = async (who, method, p, body) => {
+  h.call = async (who, method, p, body, headers = {}) => {
+    const fixtureOrigin = env.ORIGIN || 'http://localhost:8080';
+    const cookie = fixtureOrigin.startsWith('https:') ? '__Host-gymsid' : 'gymsid';
     const r = await fetch(`http://127.0.0.1:${port}${p}`, {
-      method, headers: { 'Content-Type': 'application/json', ...(who ? { Cookie: `gymsid=${mint(who)}` } : {}) },
+      method, headers: { 'Content-Type': 'application/json', ...(who ? { Cookie: `${cookie}=${mint(who)}`,
+        Origin: fixtureOrigin } : {}), ...headers },
       ...(body ? { body: JSON.stringify(body) } : {})
     });
     return { status: r.status, body: await r.json().catch(() => null), headers: r.headers };
@@ -390,13 +394,15 @@ test('VANT-002 keeps independent access when new registrations are paused', asyn
   const { call } = await start(t, { VANT_MANAGED_ACCESS: '1', VANT_ACCOUNT_POLICY: '1', PASSWORD_LOGIN: '1' }, [
     USERS[0],
     { ...USERS[3], email: 'legacy@example.test', pw: password },
-    { ...USERS[4], email: 'independent@example.test', independentAt: new Date().toISOString(), pw: password },
+    { ...USERS[4], email: 'independent@example.test', independentAt: new Date().toISOString(), pw: password,
+      rights: [{ kind: 'premium', startsAt: 1, endsAt: 2 }] },
   ]);
   assert.equal((await call(null, 'GET', '/api/config')).body.registration_open, false);
   assert.equal((await call(null, 'POST', '/api/register/password', { name: 'New', email: 'new@example.test', password: current })).body.code, 'registration-closed');
   assert.equal((await call(null, 'POST', '/api/register/options', { name: 'New' })).body.code, 'registration-closed');
   assert.equal((await call(null, 'POST', '/api/login/password', { name: 'Tim', password: current })).status, 200);
   assert.equal((await call('u_tim', 'GET', '/api/data')).status, 200);
+  assert.equal((await call('u_tim', 'GET', '/api/readiness')).body.code, 'premium-required');
   assert.equal((await call('u_lea', 'GET', '/api/data')).body.code, 'onboarding-required');
   assert.equal((await call('u_lea', 'POST', '/api/managed/independent', {})).status, 403);
   const transition = await call('u_lea', 'POST', '/api/managed/independent', { current });
@@ -411,7 +417,8 @@ test('VANT-002 preserves a new athlete through EDA, extra training and withdrawa
   const owner = { ...USERS[0], pw: { h: await hashPassword(current) } };
   const secondCoach = { ...USERS[1], email: 'coach2@example.test' };
   const { call, dataDir } = await start(t, {
-    VANT_MANAGED_ACCESS: '1', VANT_ACCOUNT_POLICY: '1', VANT_PUBLIC_SIGNUP: '1', PASSWORD_LOGIN: '1'
+    VANT_MANAGED_ACCESS: '1', VANT_ACCOUNT_POLICY: '1', VANT_PUBLIC_SIGNUP: '1', PASSWORD_LOGIN: '1',
+    ORIGIN: 'https://vant.example.test', VANT_HEALTHSYNC: '1', VANT_HEALTHSYNC_KEY: 'a'.repeat(64)
   }, [owner, secondCoach]);
   await askAdminSocket({ cmd: 'bootstrap-owner', id: owner.id }, { env: { DATA_DIR: dataDir } });
   const post = (uid, endpoint, body) => call(uid, 'POST', endpoint, body);
@@ -421,6 +428,8 @@ test('VANT-002 preserves a new athlete through EDA, extra training and withdrawa
   const uid = created.body.user.id;
   assert.equal(created.body.user.managedAccess.state, 'independent');
   assert.equal((await get(uid, '/api/readiness')).body.code, 'premium-required');
+  assert.equal((await post(uid, '/api/watch/pair', {})).body.code, 'premium-required');
+  assert.equal((await post(uid, '/api/healthsync/connect', { consent: true, scopes: ['workouts'] })).body.code, 'premium-required');
   const privateRoutine = { id: 'my-routine', name: 'Personal', ex: [] };
   const now = Date.now();
   const day = new Date(now).toISOString().slice(0, 10);
@@ -450,16 +459,60 @@ test('VANT-002 preserves a new athlete through EDA, extra training and withdrawa
   const stateBefore = await get(uid, '/api/data');
   const assigned = stateBefore.body.state.routines.find(routine => routine.origin?.kind === 'trainer');
   assert.ok(assigned);
+  const watchCode = await post(uid, '/api/watch/pair', {});
+  assert.equal(watchCode.status, 200);
+  const watch = await post(null, '/api/watch/redeem', { code: watchCode.body.code });
+  assert.equal(watch.status, 200);
+  const pendingPair = await post(uid, '/api/watch/pair', {});
+  assert.equal(pendingPair.status, 200);
+  const other = await post(null, '/api/register/password', { name: 'Second athlete', email: 'second@example.test', password: current });
+  assert.equal(other.status, 200);
+  const secondId = other.body.user.id;
+  const secondCode = (await post(secondCoach.id, '/api/trainer/codes', {})).body.code;
+  assert.equal((await post(owner.id, '/api/admin/account-rights',
+    { ...grant, uid: secondId, coachId: secondCoach.id, current })).status, 200);
+  const secondConsent = (await post(secondId, '/api/sharing/code', { code: secondCode })).body.consent;
+  assert.equal((await post(secondId, '/api/sharing/connect', { code: secondCode, consent: secondConsent })).status, 200);
+  for (const [actor, target] of [[owner.id, secondId], [secondCoach.id, uid]]) {
+    assert.equal((await get(actor, '/api/trainer/member/access?id=' + target)).status, 404);
+    assert.equal((await post(actor, '/api/trainer/ops', { memberId: target, ops: [{ op: 'routine.remove', id: 'my-routine' }] })).status, 404);
+  }
   const deniedEdit = await post(owner.id, '/api/trainer/ops', {
     memberId: uid, ops: [{ op: 'routine.remove', id: 'my-routine' }]
   });
   assert.equal(deniedEdit.status, 403);
   const extra = { id: 'extra', name: 'Extra workout', d: day, start: now - 300000, end: now,
     routineIds: ['my-routine'], routineId: 'my-routine', entries: [], executionKind: 'additional' };
+  const invalid = { ...extra, routineIds: ['my-routine', assigned.id] };
+  const rejected = await call(uid, 'PUT', '/api/data', { baseRev: stateBefore.body.rev,
+    state: { ...stateBefore.body.state, workouts: [invalid] } });
+  assert.equal(rejected.status, 422);
+  assert.equal(rejected.body.code, 'workout-sync-rejected');
+  assert.deepEqual(rejected.body.recoverableIds, ['extra']);
+  assert.equal((await get(uid, '/api/data')).body.rev, stateBefore.body.rev);
+  const files = ['db.json', 'org.json', 'state-' + uid + '.json'];
+  const snapshot = () => Object.fromEntries(files.map(name => [name, fs.readFileSync(path.join(dataDir, name))]));
+  const backup = snapshot();
   const newRoutine = { id: 'eda-personal', name: 'Extra routine I have not used', ex: [] };
   const state = { ...stateBefore.body.state, routines: [privateRoutine, newRoutine, { ...assigned, name: 'Stale edit' }], workouts: [extra, extra],
     activities: { imported: { d: day, min: 20, sport: 'run', src: 'import', sleep: 8, note: 'private' } } };
   assert.equal((await call(uid, 'PUT', '/api/data', { baseRev: stateBefore.body.rev, state })).status, 200);
+  const body = { consent: true, scopes: ['workouts'] };
+  const health = await post(uid, '/api/healthsync/connect', body);
+  assert.equal(health.status, 201);
+  const device = crypto.randomUUID();
+  const tokenHeaders = { Authorization: 'Bearer ' + health.body.token, 'X-Device-Id': device };
+  const workout = (activity_type, start_at, end_at) => ({ id: 'healthkit:' + crypto.randomUUID(), activity_type,
+    start_at, end_at, duration_seconds: 1200, source_name: 'private hardware' });
+  const running = workout('running', day + 'T10:00:00Z', day + 'T10:20:00Z');
+  const lifting = workout('traditionalStrengthTraining', day + 'T12:00:00Z', day + 'T12:20:00Z');
+  const batch = { device_id: device, export_id: crypto.randomUUID(), generated_at: day + 'T20:00:00Z',
+    timezone: 'UTC', source: 'ios-healthkit', schema_version: 2,
+    date_range: { start: day + 'T00:00:00Z', end: day + 'T23:59:59Z' }, metrics: [], workouts: [running, lifting], deletions: [] };
+  const uploaded = await call(null, 'POST', '/api/apple-health/sync', batch, tokenHeaders);
+  assert.equal(uploaded.status, 200);
+  assert.equal(uploaded.body.received, 2);
+  assert.equal((await post(uid, '/api/healthsync/completed-workout-link', { id: lifting.id, workoutId: 'extra' })).status, 200);
   const memberPath = '/api/trainer/member?id=' + uid;
   const coached = await get(owner.id, memberPath);
   assert.equal(coached.status, 200);
@@ -468,7 +521,14 @@ test('VANT-002 preserves a new athlete through EDA, extra training and withdrawa
   assert.equal(coached.body.plans.routines.find(routine => routine.id === assigned.id).name, 'Coach prescription');
   assert.equal(coached.body.workouts.list.length, 1);
   assert.equal(coached.body.workouts.list[0].trainingOrigin, 'personal');
-  assert.deepEqual(coached.body.activities, [{ id: 'imported', date: day, minutes: 20, sport: 'run', origin: 'imported' }]);
+  assert.ok(coached.body.activities.some(row => row.id === 'imported'));
+  assert.ok(coached.body.activities.some(row => row.id === 'healthsync:' + running.id));
+  assert.ok(!coached.body.activities.some(row => row.id === 'healthsync:' + lifting.id));
+  assert.ok(coached.body.activities.every(row => !row.source_name && !row.note && !row.sleep));
+  assert.equal((await get(uid, '/api/sharing/preview')).status, 404);
+  const performance = await get(owner.id, '/api/trainer/member/performance?id=' + uid + '&from=' + day + '&to=' + day);
+  assert.equal(performance.body.trainingLoad.unmeasuredActivities, true);
+  assert.equal(performance.body.trainingLoad.load, null);
   assert.equal(coached.body.metrics.readiness, undefined);
   assert.equal((await get(secondCoach.id, memberPath)).status, 404);
 
@@ -486,4 +546,65 @@ test('VANT-002 preserves a new athlete through EDA, extra training and withdrawa
     uid, action: 'revoke', id: otherRight.body.id, reason: 'synthetic-end', current
   })).status, 200);
   assert.equal((await get(uid, '/api/readiness')).body.code, 'premium-required');
+  assert.equal((await get(owner.id, '/api/trainer/member/access?id=' + uid)).status, 403);
+  assert.equal((await get(uid, '/api/healthsync/workouts')).body.workouts.length, 2);
+  assert.equal((await get(uid, '/api/managed/export')).body.healthsync.records.length, 2);
+  assert.equal((await post(null, '/api/watch/redeem', { code: pendingPair.body.code })).body.code, 'premium-required');
+  const mailbox = await call(null, 'POST', '/api/watch/box', {
+    events: [{ id: 'finish', type: 'finish' }, { id: 'sensor', type: 'setHr' }]
+  }, { Authorization: 'Bearer ' + watch.body.token });
+  assert.equal(mailbox.status, 200);
+  assert.deepEqual(mailbox.body.rejectedSensorIds, ['sensor']);
+  assert.deepEqual((await get(uid, '/api/watch/events')).body.events.map(event => event.id), ['finish']);
+  assert.equal((await call(null, 'POST', '/api/apple-health/sync', { ...batch, export_id: crypto.randomUUID() }, tokenHeaders)).status, 401);
+
+  // Recover onto this compatible build, retaining the files written after the backup point.
+  const newest = snapshot();
+  assert.notDeepEqual(newest['org.json'], backup['org.json']);
+  const recovery = await start(t, { VANT_MANAGED_ACCESS: '1', VANT_ACCOUNT_POLICY: '1' }, [], { ...backup, ...newest });
+  assert.equal((await recovery.call(uid, 'GET', '/api/data')).body.state.workouts[0].id, 'extra');
+  assert.equal((await recovery.call(owner.id, 'GET', memberPath)).status, 403);
+  assert.equal((await recovery.call(null, 'GET', '/api/config')).body.registration_open, false);
+});
+
+test('VANT-002 historical transition is retryable if the profile store cannot commit', async t => {
+  const current = 'Synthetic-Transition-432';
+  const h = await hashPassword(current);
+  const member = { ...USERS[3], email: 'legacy@example.test', pw: { h } };
+  const coach = { ...USERS[1], email: 'coach@example.test' };
+  const seedOrg = status => JSON.stringify({
+    v: 1, gyms: [], staff: [], memberships: [], trainers: [], codes: [], consents: [],
+    grants: [{ id: 'legacy', memberId: member.id, kind: 'trainer', granteeId: coach.id,
+      managed: true, status, ...(status === 'ended' ? { endedBy: 'consent-withdrawn' } : {}) }]
+  });
+  const env = { VANT_MANAGED_ACCESS: '1', VANT_ACCOUNT_POLICY: '1', PASSWORD_LOGIN: '1' };
+  const active = await start(t, env, [USERS[0], member, coach], { 'org.json': seedOrg('active') });
+  assert.equal((await active.call(member.id, 'GET', '/api/me')).body.user.managedAccess.state, 'awaiting_reassignment');
+  const convert = h => h.call(member.id, 'POST', '/api/managed/independent', { current });
+  const org = path.join(active.dataDir, 'org.json');
+  fs.renameSync(org, org + '.saved');
+  fs.mkdirSync(org);
+  try {
+    assert.equal((await convert(active)).status, 500);
+    assert.equal((await active.call(member.id, 'GET', '/api/me')).body.user.managedAccess.state, 'awaiting_reassignment');
+  } finally {
+    fs.rmdirSync(org);
+    fs.renameSync(org + '.saved', org);
+  }
+  const db = path.join(active.dataDir, 'db.json');
+  fs.renameSync(db, db + '.saved');
+  fs.mkdirSync(db);
+  try {
+    assert.equal((await convert(active)).status, 500);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(active.dataDir, 'org.json'))).grants[0].status, 'ended');
+    assert.equal((await active.call(member.id, 'GET', '/api/data')).status, 403);
+  } finally {
+    fs.rmdirSync(db);
+    fs.renameSync(db + '.saved', db);
+  }
+  assert.equal((await convert(active)).body.user.managedAccess.state, 'independent');
+  assert.equal((await active.call(member.id, 'GET', '/api/data')).body.state.workouts[0].id, 'w1');
+  const withdrawn = await start(t, env, [USERS[0], member, coach], { 'org.json': seedOrg('ended') });
+  assert.equal((await withdrawn.call(member.id, 'GET', '/api/me')).body.user.managedAccess.state, 'consent_withdrawn');
+  assert.equal((await convert(withdrawn)).body.user.managedAccess.state, 'independent');
 });

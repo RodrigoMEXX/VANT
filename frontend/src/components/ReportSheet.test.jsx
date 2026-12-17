@@ -7,16 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const mocks = vi.hoisted(() => ({ S: null, printReport: vi.fn() }))
+const mocks = vi.hoisted(() => ({ S: null, advanced: true, printReport: vi.fn(), openSheet: vi.fn() }))
 vi.mock('../store/useStore.js', () => {
-  const snap = () => ({ S: mocks.S, user: { name: 'Ana' } })
+  const snap = () => ({ S: mocks.S, user: { name: 'Ana', accountBenefits: { advanced: mocks.advanced } } })
   const useStore = selector => (selector ? selector(snap()) : snap())
   useStore.getState = snap
   return { useStore }
 })
 vi.mock('../lib/report-print.js', () => ({ printReport: (...a) => mocks.printReport(...a) }))
 
-const { ReportSheet } = await import('./ReportSheet.jsx')
+vi.mock('../store/useUI.js', () => ({ useUI: { getState: () => ({ openSheet: mocks.openSheet }) } }))
+const { ReportSheet, reportSheet } = await import('./ReportSheet.jsx')
 const { todayISO } = await import('../lib/format.js')
 const { reportRange } = await import('../lib/report.js')
 
@@ -25,6 +26,8 @@ const iso = n => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() -
 
 beforeEach(() => {
   mocks.printReport.mockReset()
+  mocks.openSheet.mockReset()
+  mocks.advanced = true
   mocks.S = { unit: 'kg', workouts: [{ id: 'a', d: iso(2), entries: [] }, { id: 'b', d: iso(20), entries: [] }, { id: 'c', d: iso(60), entries: [] }], bodyweight: [] }
   close = vi.fn()
   host = document.createElement('div')
@@ -51,6 +54,18 @@ describe('ReportSheet', () => {
     const [S, opts] = mocks.printReport.mock.calls[0]
     expect(S).toBe(mocks.S)
     expect(opts).toMatchObject({ range: '7d', owner: 'Ana', from: reportRange('7d', { today: todayISO() }).from, to: todayISO() })
+  })
+
+  it('denies the shared entry point and a previously opened report after rights expire', () => {
+    reportSheet()
+    expect(mocks.openSheet).toHaveBeenCalledTimes(1)
+    mocks.advanced = false
+    reportSheet()
+    expect(mocks.openSheet).toHaveBeenCalledTimes(1)
+    act(() => button('Create PDF').click())
+    expect(mocks.printReport).not.toHaveBeenCalled()
+    act(() => root.render(<ReportSheet close={close} />))
+    expect(host.textContent).toContain('Premium access required')
   })
 
   it('custom shows two dates', () => {

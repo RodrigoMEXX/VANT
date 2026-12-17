@@ -7,6 +7,7 @@ import { Button } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import { dayNoteOf } from '../lib/day-notes.js'
+import { advancedOf } from '../lib/supervised.js'
 import { reportSheet } from '../components/ReportSheet.jsx'
 import { recoverySessionsOf } from '../lib/recovery-sessions.js'
 import { recoverySheet, RecoveryRow } from '../components/RecoverySheet.jsx'
@@ -44,6 +45,7 @@ export default function History() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const health = useHealthWorkouts()
+  const advanced = useStore(advancedOf)
   const contextual = useStore(s => s.config?.contextualSmartSync === true)
   const rows = useMemo(() => historyRows(S, health?.workouts, contextual), [S, health?.workouts, contextual])
   const count = S.workouts.length + rows.filter(row => row.health && !row.candidates).length
@@ -65,7 +67,7 @@ export default function History() {
       <div style={{ flex: 1, marginInlineStart: 12 }}><h1>{t('History')}</h1><div className="sub">{tn('{0} workout', '{0} workouts', count)}</div></div>
       {/* A sauna, an ice bath (components/RecoverySheet.jsx): logged from here, listed below with the workouts. */}
       {rows.length > 0 && <button className="iconbtn" onClick={() => recoverySheet()} aria-label={t('Log recovery')} title={t('Log recovery')} style={{ marginInlineEnd: 8 }}><Icon name="sparkles" /></button>}
-      {S.workouts.length > 0 && <button className="iconbtn" onClick={reportSheet} aria-label={t('Performance report')} title={t('Performance report')}><Icon name="note" /></button>}</div>
+      {advanced && S.workouts.length > 0 && <button className="iconbtn" onClick={reportSheet} aria-label={t('Performance report')} title={t('Performance report')}><Icon name="note" /></button>}</div>
     {rows.length > 0 && <Button icon="plus" data-tour="history-add" onClick={logPastWorkoutSheet} style={{ marginBottom: 12 }}>{t('Log a past workout')}</Button>}
     {rows.length ? <><div className="list">{(more ? rows.slice(0, shown) : rows).map((r, i) => r.w
       ? <WorkoutRow key={r.w.id} w={r.w} watch={r.watch} tour={i === 0 ? 'history-row' : undefined} onClick={() => workoutDetailSheet(r.w)} />

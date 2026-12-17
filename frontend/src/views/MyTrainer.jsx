@@ -19,9 +19,8 @@ import { Section, Row, SelectRow, Button, TextField } from '../components/ui.jsx
 import Icon from '../components/Icon.jsx'
 import { api } from '../lib/api.js'
 import { CoachCodeForm } from '../components/ManagedAccess.jsx'
-import { getInbox, answerItem, markSeen, undoChange, previewGrant, changeLines, trainerError } from '../lib/trainer-api.js'
+import { getInbox, answerItem, markSeen, undoChange, changeLines, trainerError } from '../lib/trainer-api.js'
 import { noticeText } from '../lib/trainer-notice-text.js'
-import TrainerMember from '../components/TrainerMember.jsx'
 
 const ICON = { metrics: 'gauge', workouts: 'dumbbell', plans: 'calendar', bodyweight: 'scale', measurements: 'ruler', photos: 'image', notes: 'pencil', nutrition: 'heart' }
 const TINT = { metrics: 'var(--blue)', workouts: 'var(--green)', plans: 'var(--orange)', bodyweight: 'var(--teal)', measurements: 'var(--indigo)', photos: 'var(--pink)', notes: 'var(--yellow)', nutrition: 'var(--red)' }
@@ -210,9 +209,6 @@ export default function MyTrainerPage() {
     if (e?.data?.code === 'changed-since') return confirmSheet({ title: t('Undo anyway?'), message: t('You changed it yourself since. Undo puts it back the way it was before {0}.', u.by?.name || t('your trainer')), confirmText: t('Undo'), onConfirm: () => undo(u, true) })
     toast(trainerError(e))
   })
-  const preview = c => previewGrant(c.id).then(p => openSheet(close => <><TrainerMember d={p} preview /><Button onClick={close}>{t('Close')}</Button></>, { wide: true }))
-    .catch(e => toast(sharingError(e)))
-
   const check = c => {
     const typed = (c ?? code).trim()
     if (!typed) return
@@ -300,7 +296,6 @@ export default function MyTrainerPage() {
             : <Row title={shareLine(c.lead.scopes)} />}
         </Section>}
         <Section>
-          {c.status === 'active' && <Row icon="magnifier" iconTint="var(--blue)" title={t('See what {0} sees', name)} accessory="chevron" onClick={() => preview(c)} />}
           {managed ? <Row icon="signOut" iconTint="var(--red)" title="Retirar consentimiento" danger onClick={() => confirmSheet({
             title: '¿Retirar el acceso del coach?',
             message: c.edaTraining

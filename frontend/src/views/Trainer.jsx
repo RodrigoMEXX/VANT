@@ -1,3 +1,4 @@
+import { useMemberAccess } from '../trainer/use-member-access.js'
 import TrainerPerformance from '../trainer/performance/TrainerPerformance.jsx'
 import { agendaReturn } from '../trainer/dashboard/agenda-context.js'
 // The trainer dashboard (docs/TRAINERS.md): the people who connected to me, what each of them
@@ -277,6 +278,16 @@ function Detail({ id, onBack, reloadList, initialTab, planDate, sessionChanged, 
       if (paging.current === controller) paging.current = null
     }
   }, [id, attempt, historyFrom, historyTo, timeZone])
+  useMemberAccess(id, error => {
+    request.current?.abort()
+    paging.current = null
+    useUI.setState({ sheets: [] })
+    setD(null)
+    setMore(false)
+    setPageError(null)
+    setErr(trainerError(error))
+    reloadList?.()
+  }, { enabled: !!d && !err })
   if (err) return <div className="tr-detail"><p className="tr-empty" role="alert">{err}</p>
     <Button onClick={load}>{t('Retry')}</Button>{onBack && <Button onClick={onBack}>{t('Back')}</Button>}</div>
   if (!d) return <div className="tr-detail"><p role="status" className="muted small tr-pad">{t('Loading…')}</p></div>

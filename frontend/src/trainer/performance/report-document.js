@@ -112,7 +112,7 @@ function charts(rows, specs) {
 function trainingLoad(model, compare, detailed) {
   if (!model) return p(t('No recorded value'))
   const rows = [
-    [t(model.status === 'subtotal' ? 'Observed load subtotal' : 'Accumulated internal load'), au(model.load),
+    [t(model.status === 'subtotal' || model.unmeasuredActivities ? 'Observed load subtotal' : 'Accumulated internal load'), au(model.load),
       t('{0} of {1} sessions with measurable load', n(model.observed), n(model.recorded))],
     [t('Average Session RPE (arithmetic mean)'), unit(model.averageRpe, '/ 10'),
       t('{0} of {1} sessions rated', n(model.evaluated), n(model.recorded))],

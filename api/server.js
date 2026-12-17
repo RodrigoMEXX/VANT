@@ -53,7 +53,7 @@ import { createOrgStore } from './trainers/org-store.js';
 import { trainerRoutes } from './trainers/routes.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
 import { activeRights, updateRights } from './account-rights.js';
-import { liveDirectGrant, protectSupervisedState } from './trainers/supervised.js';
+import { isAssignedRoutine, liveDirectGrant, protectSupervisedState } from './trainers/supervised.js';
 import { OCCURRENCE_FIELD, occurrenceReference, verifyOccurrenceExecutions } from './trainers/occurrence-log.js';
 import { reconcileSessionRpe } from './trainers/session-rpe.js';
 import { reconcileOccurrenceSchedule } from './trainers/occurrence-schedule.js';
@@ -645,7 +645,22 @@ function commitState(uid, cur, state, { overRead = false, stamped = false, train
     const complementary = !!(MANAGED_ACCESS && edaTrainingGrant(uid));
     const keepAssigned = !!(MANAGED_ACCESS && org.managedGrant(uid) &&
       (complementary || scopedAccount(db.users.find(user => user.id === uid))));
+    const submitted = Array.isArray(state.workouts) ? [...state.workouts] : [];
     report.changed = protectSupervisedState(cur, state, supervised, now, { complementary, keepAssigned });
+    if (supervised && (complementary || keepAssigned)) {
+      const saved = new Set((state.workouts || []).map(workout => workout?.id));
+      const rejected = submitted.filter(workout => (typeof workout?.id === 'string' || Number.isFinite(workout?.id)) && !saved.has(workout.id));
+      if (rejected.length) {
+        const assigned = new Set((cur?.routines || []).filter(isAssignedRoutine).map(routine => String(routine.id)));
+        const recoverable = workout => workout.supervised !== true && !workout.occurrence &&
+          (workout.executionKind === 'additional' ||
+            [].concat(workout.routineIds || workout.routineId || []).every(id => !assigned.has(String(id))));
+        return { status: 422, body: {
+          error: 'workout could not be saved under the assigned plan', code: 'workout-sync-rejected',
+          recoverableIds: complementary ? rejected.filter(recoverable).map(workout => workout.id) : []
+        } };
+      }
+    }
     if (verifyOccurrenceExecutions(cur, state, now, { allowAdditional: complementary })) report.changed = true;
     if (supervised && cur && !state[OCCURRENCE_FIELD] &&
         reconcileOccurrenceSchedule(cur, state, now, { enrol: true })) report.changed = true;
@@ -2718,10 +2733,14 @@ const MANAGED_DISABLED = new Set([
   'POST /api/trainer/requests/answer', 'POST /api/admin/owner', 'POST /api/admin/user/role',
   'POST /api/admin/audit/clear'
 ]);
-// Revocation and export remain available after a benefit expires.
+// Raw history, privacy controls and deletion stay available after a benefit ends.
+const HEALTHSYNC_OWN_DATA = new Set([
+  'GET /api/healthsync/workouts', 'GET /api/healthsync/samples', 'GET /api/healthsync/batches',
+  'POST /api/healthsync/disconnect', 'DELETE /api/healthsync'
+]);
 const premiumRoute = (path, key) => (
   path.startsWith('/api/readiness') ||
-  (path.startsWith('/api/healthsync') && key !== 'POST /api/healthsync/disconnect') ||
+  (path.startsWith('/api/healthsync') && !HEALTHSYNC_OWN_DATA.has(key)) ||
   (path.startsWith('/api/apple-health/') && !['POST /api/apple-health/disconnect', 'GET /api/apple-health/export'].includes(key)) ||
   (path.startsWith('/api/integrations') && key !== 'POST /api/integrations/disconnect')
 );
@@ -2835,6 +2854,7 @@ const routes = {
       ...(MANAGED_ACCESS && readSession(req) && (ACCOUNT_POLICY || scopedAccount(readSession(req))) ? {
         account_benefits: publicBenefits(readSession(req))
       } : {}),
+      ...(healthsync.historyAvailable() && readSession(req) ? { healthsync_history: true } : {}),
       ...(healthsync.enabled && readSession(req) && premiumAvailable(readSession(req)) ? {
         healthsync: true,
         ...(contextualSyncForAll && healthsync.hasConnection(readSession(req).id)
@@ -3164,6 +3184,7 @@ const routes = {
   'POST /api/watch/pair': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
+    if (!premiumAvailable(user)) return json(res, 403, { error: 'premium access required', code: 'premium-required' });
     const { code, exp } = createWatchCode(watchCodes, user.id);
     audit(req, 'auth.watch.pair', { user });
     json(res, 200, { code, exp });
@@ -3177,6 +3198,9 @@ const routes = {
       strikeAddress(req, 'watch');
       auditFail(req, 'auth.watch.fail', { ok: false, msg: 'code-invalid' });
       return json(res, 400, { error: 'invalid or expired code', code: 'pair-invalid' });
+    }
+    if (!canUseManagedAccount(user) || !premiumAvailable(user)) {
+      return json(res, 403, { error: 'watch pairing unavailable', code: 'premium-required' });
     }
     const { token, link } = createWatchLink(db, user.id, sessionVersion(user), text(body.name));
     saveDb();
@@ -3237,9 +3261,19 @@ const routes = {
     if (!link) return json(res, 401, { error: 'not paired', code: 'watch-unpaired' });
     const body = await readBody(req);
     const box = readBox(link.userId);
-    const accepted = pushEvents(box, body.events);
+    const current = watchLinkFor(req);
+    if (current !== link) return json(res, 401, { error: 'not paired', code: 'watch-unpaired' });
+    // The relay carries the athlete's own execution. Heart-rate samples are a separate import.
+    const user = db.users.find(candidate => candidate.id === link.userId);
+    const denied = !premiumAvailable(user) && Array.isArray(body.events)
+      ? body.events.filter(event => event?.type === 'setHr' && typeof event.id === 'string' && event.id.length <= 80)
+      : [];
+    const rejectedIds = new Set(denied.map(event => event.id));
+    const accepted = pushEvents(box, Array.isArray(body.events)
+      ? body.events.filter(event => event?.type !== 'setHr' || !rejectedIds.has(event.id)) : body.events);
     if (accepted.length) writeBox(link.userId, box);
-    json(res, 200, { accepted, json: box.snapshot, at: box.snapAt });
+    json(res, 200, { accepted: [...new Set([...accepted, ...rejectedIds])],
+      ...(rejectedIds.size ? { rejectedSensorIds: [...rejectedIds] } : {}), json: box.snapshot, at: box.snapAt });
   },
 
   /* ---------- scoped tokens (tokens.js, docs/API_TOKENS.md) ---------- */
@@ -3440,11 +3474,14 @@ const routes = {
       if (!user) return notSignedIn(res);
       const state = readStateStrict(user.id);
       if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
-      let snapshots;
-      try { snapshots = exportReadiness(DATA, user.id); }
-      catch { return json(res, 503, { error: 'readiness temporarily unavailable' }); }
+      let snapshots, health;
+      try {
+        snapshots = exportReadiness(DATA, user.id);
+        health = healthsync.exportHistory(user.id);
+      }
+      catch { return json(res, 503, { error: 'account history temporarily unavailable' }); }
       json(res, 200, { user: publicUser(user), email: user.email || null, state: forClient(state), sharing: org.memberRecord(user.id),
-        ...(snapshots.length ? { readiness: snapshots } : {}) },
+        ...(snapshots.length ? { readiness: snapshots } : {}), ...(health ? { healthsync: health } : {}) },
         { 'Content-Disposition': 'attachment; filename="vant-account.json"', 'Cache-Control': 'no-store' });
     }
   } : {}),
@@ -3539,6 +3576,8 @@ const routes = {
         (body.baseRev != null && typeof body.baseWid === 'string' && cur?._wid && body.baseWid !== cur._wid)) {
       return json(res, 409, { error: 'conflict', rev: curRev, state: forClient(cur) });
     }
+    if (readSession(req) !== user) return notSignedIn(res);
+    if (!canUseManagedAccount(user)) return onboardingRequired(res);
     const done = commitState(user.id, cur, body.state, { overRead: body.baseRev != null && body.baseRev === curRev, stamped: body.stamped === true, athleteWrite: true });
     json(res, done.status, done.body);
   },
@@ -3978,6 +4017,7 @@ const routes = {
   }),
   ...dashboardRoutes({
     readiness: (uid, date) => coachReadiness(DATA, uid, date),
+    importedWorkouts: healthsync.trainingWorkouts,
     json, readBody, audit, historySecret: SECRET, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,
     org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers, liveWorkout: livePresence, supervised: uid => trainerRolesOf(uid).supervised,
     state: { read: uid => readStateCached(uid), write: writeStateAs },

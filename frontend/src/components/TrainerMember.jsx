@@ -1,8 +1,5 @@
 import { readinessText } from '../lib/readiness-copy.js'
-// One member as a trainer or gym lead sees them (views/Trainer.jsx), and as the member sees
-// themselves in "See what Marco sees" (views/MyTrainer.jsx): the same component on the same
-// projection, so the preview cannot drift from the truth. Only the categories the member shared
-// arrive at all; everything below renders from what is there and says plainly what is not.
+// The trainer or gym lead receives a projection of the categories the member currently shares.
 import { useEffect, useMemo, useState } from 'react'
 import { t } from '../lib/i18n.js'
 import { fmtClock, fmtDate, fmtDaysAgo, fmtNum, todayISO, weekOrder } from '../lib/format.js'
@@ -177,11 +174,12 @@ function Workouts({ d, onComment, onEdit, onLog, onMore, more, levels, pageError
     {log}
     {list.map(w => <WorkoutCard key={w.historyKey ?? w.id} w={w} d={d} comments={d.comments || []}
       onComment={onComment} onEdit={onEdit} showTime={!!history} />)}
+    {d.activitiesUnavailable && <p role="status">{t('Some imported activities are temporarily unavailable.')}</p>}
     {d.activities?.length > 0 && <section className="tr-card">
       <h3>{t('Activities')}</h3>
       {d.activities.map(activity => <div className="tr-line" key={activity.id}>
         <span>{fmtDate(activity.date)} · {t(activity.sport)}</span>
-        <span>{t('{0} min', activity.minutes)} · {t(activity.origin === 'imported' ? 'Imported activity' : 'Personal activity')}</span>
+        <span>{activity.minutes == null ? t('Duration unavailable') : t('{0} min', activity.minutes)} · {t(activity.origin === 'imported' ? 'Imported activity' : 'Personal activity')}</span>
       </div>)}
     </section>}
     {pageError && <p className="tr-empty" role="alert">{pageError}</p>}
@@ -269,10 +267,10 @@ function Activity({ d, suggestionId }) {
 }
 
 /**
- * `d` is a projection (GET /api/trainer/member or /api/sharing/preview). The handlers are optional:
- * without them the view is read-only (the member's preview, a gym lead).
+ * `d` is a projection (GET /api/trainer/member). The handlers are optional:
+ * without them the view is read-only.
  */
-export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onAssign, onProgram, onWeigh, onMeasure, onRemoveRoutine, onDisconnect, onMore, more, pageError, onHistoryRange, onTabChange, renderPerformance, preview = false, initialTab, planDate, sessionChanged, suggestionId }) {
+export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onAssign, onProgram, onWeigh, onMeasure, onRemoveRoutine, onDisconnect, onMore, more, pageError, onHistoryRange, onTabChange, renderPerformance, initialTab, planDate, sessionChanged, suggestionId }) {
   const shared = useMemo(() => new Set(d.shared || []), [d])
   const tabs = useMemo(() => [
     { value: 'overview', label: t('Overview') },
@@ -281,9 +279,9 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
     shared.has('plans') && { value: 'plan', label: t('Plan') },
     (shared.has('bodyweight') || shared.has('measurements')) && { value: 'body', label: t('Body') },
     shared.has('notes') && { value: 'notes', label: t('Notes') },
-    !preview && { value: 'activity', label: t('You') },
-  ].filter(Boolean), [shared, preview, renderPerformance])
-  const [tab, setTab] = useState(() => !preview && tabs.some(item => item.value === initialTab) ? initialTab : 'overview')
+    { value: 'activity', label: t('You') },
+  ].filter(Boolean), [shared, renderPerformance])
+  const [tab, setTab] = useState(() => tabs.some(item => item.value === initialTab) ? initialTab : 'overview')
   useEffect(() => { if (!tabs.some(x => x.value === tab)) setTab('overview') }, [tabs])
   const notShared = CATEGORY_IDS.filter(c => !shared.has(c))
   const levels = d.levels || {}
@@ -294,7 +292,7 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
       <Avatar id={d.member?.id} name={d.member?.name} size={52} />
       <div className="tr-dh-t">
         <h2>{d.member?.name}</h2>
-        <div className="sub">{preview ? t('This is exactly what they see.') : gym ? t('At {0}', gym.name) : t('Private client')}</div>
+        <div className="sub">{gym ? t('At {0}', gym.name) : t('Private client')}</div>
       </div>
       {onProgram && <Button className="tr-profile-action" variant="tinted" size="sm" onClick={onProgram}>{t('Open program')}</Button>}
     </div>
@@ -311,7 +309,7 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
       {tab === 'activity' && <Activity d={d} suggestionId={suggestionId} />}
       {tab === 'overview' && shared.has('nutrition') && <div className="tr-card"><div className="tr-card-t">{t('Nutrition')}</div>
         <p className="tr-empty">{d.nutrition?.status === 'ok' ? t('Linked. Numbers arrive with the next version of openNutrition.') : t('Shared, but no nutrition app is linked yet.')}</p></div>}
-      {tab === 'overview' && shared.has('photos') && <TrainerPhotos photos={d.photos} memberId={preview ? null : d.member?.id} />}
+      {tab === 'overview' && shared.has('photos') && <TrainerPhotos photos={d.photos} memberId={d.member?.id} />}
     </div>
     {notShared.length > 0 && <p className="tr-foot">{t('Not shared: {0}. {1} decides.', notShared.map(categoryLabel).join(', '), d.member?.name || '')}</p>}
     {onDisconnect && <div className="tr-foot-a"><Button variant="plain" size="sm" icon="signOut" className="tr-danger" onClick={onDisconnect}>{t('Disconnect')}</Button></div>}

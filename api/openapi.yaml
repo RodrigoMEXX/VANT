@@ -342,6 +342,9 @@ paths:
                       advanced: { type: boolean }
                       complementary: { type: boolean }
                       preserve_assigned: { type: boolean }
+                  healthsync_history:
+                    type: boolean
+                    description: Previously stored wearable data is readable by its owner.
                   managed_support:
                     type: string
                     format: email
@@ -2488,6 +2491,19 @@ paths:
                   wid:
                     type: string
                     description: The write id (`_wid`) of the stored document.
+        '422':
+          description: A submitted workout could not be saved under the assigned plan. Keep the local copy.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: string, const: workout-sync-rejected }
+                  recoverableIds:
+                    type: array
+                    items:
+                      oneOf: [{ type: string }, { type: number }]
+                    description: Personal workouts that can be resubmitted without a routine link.
         '409':
           description: >-
             `baseRev` is not the current revision: another client wrote since this one
@@ -5514,6 +5530,19 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /api/trainer/member/access:
+    get:
+      tags: [trainers]
+      summary: Check whether a previously loaded athlete is still shared with the caller.
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string } }
+        - { name: category, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: The caller still has access. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Access ended. }
+        '404': { description: Athlete unavailable. }
+
   /api/trainer/member:
     get:
       tags: [trainers]
@@ -6232,33 +6261,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-        '404':
-          description: Not found, or `trainers-off`.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '429':
-          description: Over the account budget (`rate-limited`).
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-
-  /api/sharing/preview:
-    get:
-      tags: [trainers]
-      operationId: sharingPreview
-      summary: 'The member: see what a connection sees'
-      description: >-
-        The same projection the trainer or gym lead of that grant gets, so the preview cannot drift from the truth.
-      parameters:
-        - { name: grant, in: query, required: false, schema: { type: string }, description: 'Grant id' }
-      responses:
-        '200':
-          description: Done.
-          content:
-            application/json:
-              schema: { type: object }
-        '401': { $ref: '#/components/responses/Unauthorized' }
         '404':
           description: Not found, or `trainers-off`.
           content:

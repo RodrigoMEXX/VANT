@@ -2,6 +2,7 @@ import HealthSyncWizard from './HealthSyncWizard.jsx'
 import { readGuide } from '../lib/healthsync-guide-state.js'
 import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
 import { useEffect, useMemo, useState } from 'react'
+import { advancedOf } from '../lib/supervised.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { api } from '../lib/api.js'
@@ -48,7 +49,7 @@ const metricNames = {
 }
 
 export function useHealthSyncEnabled() {
-  return useStore(s => !!s.user && !!s.config?.healthsync)
+  return useStore(s => !!s.user && advancedOf(s) && !!s.config?.healthsync)
 }
 
 export function useHealthSync(enabled, days = 30, page = 1, refresh = 0, statusOnly = false) {

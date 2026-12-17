@@ -106,7 +106,9 @@ import ZeppSettingsPage from './ZeppSettings.jsx'
 import ModulesPage from './Modules.jsx'
 import { isOn, presetOf } from '../lib/modules.js'
 import { presetCopy } from '../lib/modules-copy.js'
+import { advancedOf } from '../lib/supervised.js'
 import { reportSheet } from '../components/ReportSheet.jsx'
+import { exportManagedAccount } from '../components/ManagedAccess.jsx'
 import { csvExportSheet } from '../components/CsvExportSheet.jsx'
 import GymReminderPage, { GymEditPage, GymFindPage } from './GymReminder.jsx'
 import { readGymConfig } from '../lib/gym-reminder.js'
@@ -177,6 +179,7 @@ const APPLE_UA = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Macintosh
 
 export default function Settings({ page = null, find = null, via = null, entryKey = null }) {
   const nav = useNavigate()
+  const advanced = useStore(advancedOf)
   const S = useStore(s => s.S)
   const supervised = useStore(supervisedOf)
   const user = useStore(s => s.user)
@@ -1243,9 +1246,12 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
     data: () => <>
       <Section title={t('Back up')}>
+        {user?.managedAccess && <Row icon="download" title={t('Export account history')}
+          subtitle={t('Includes saved training and available historical wearable records.')}
+          onClick={() => exportManagedAccount().catch(() => toast(t('Could not export account history.')))} />}
         <Row icon="share" iconTint="var(--blue)" title={t('Export backup (JSON)')} subtitle={hasMedia ? t('Without photos and videos') : undefined} accessory="chevron" onClick={doExport} tour="data-export" />
         {hasMedia && <Row icon="share" iconTint="var(--blue)" title={t('Export with photos & videos (.zip)')} accessory="chevron" onClick={doExportZip} />}
-        <Row icon="note" iconTint="var(--green)" title={t('Performance report (PDF)')} subtitle={t('Charts, totals and every workout of the last days or weeks.')} accessory="chevron" onClick={reportSheet} />
+        {advanced && <Row icon="note" iconTint="var(--green)" title={t('Performance report (PDF)')} subtitle={t('Charts, totals and every workout of the last days or weeks.')} accessory="chevron" onClick={reportSheet} />}
         {/* One row per set for spreadsheets and other apps (#647); our own importer reads it back. */}
         <Row icon="share" iconTint="var(--green)" title={t('Export as spreadsheet (CSV)')} subtitle={t('Workouts, body weight and measurements')} accessory="chevron" onClick={csvExportSheet} tour="data-csv" />
         {/* A daily copy in a WebDAV folder of your own (#582), the same sheet as Integrations'. */}

@@ -1,5 +1,17 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  'This athlete is no longer shared.': 'El atleta ya no comparte sus datos.',
+  'Some imported activities are temporarily unavailable.': 'Algunas actividades importadas están temporalmente fuera de servicio.',
+  'Export account history': 'Exportar historial de mi cuenta',
+  'Includes saved training and available historical wearable records.': 'Incluye el entrenamiento guardado y los registros históricos disponibles de dispositivos.',
+  'Could not export account history.': 'No se pudo exportar el historial de la cuenta.',
+  'Premium access required': 'Se requiere acceso Premium',
+  'A workout needs attention before syncing.': 'Revisa un entrenamiento antes de sincronizar.',
+  'Your workout is still on this device. Open Server & sync to recover it.': 'Tu entrenamiento sigue en este dispositivo. Abre Servidor y sincronización para recuperarlo.',
+  'Recover complementary workouts': 'Recuperar entrenamientos complementarios',
+  'Save the logged sets as personal workouts without links to a routine.': 'Guarda las series registradas como entrenamientos personales sin enlaces a rutinas.',
+  'Some activities have no comparable training load and are excluded.': 'Algunas actividades quedan fuera del subtotal porque carecen de una carga comparable.',
+  'Only comparable prescribed sessions with a linked execution are included.': 'Se incluyen las sesiones prescritas comparables con una ejecución vinculada.',
   'Complementary training': 'Entrenamiento complementario',
   'Imported activity': 'Actividad importada',
   'Personal activity': 'Actividad personal',

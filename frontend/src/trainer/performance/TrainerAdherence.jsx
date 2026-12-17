@@ -128,6 +128,7 @@ export default function TrainerAdherence({ athleteId, model, onChanged }) {
       {coverage.trackedFrom && <p className="muted small">{t('Tracking since {0}', fmtDate(coverage.trackedFrom, true))}</p>}
       {rows.length > 0 && <>
         <h4>{t('Prescribed and executed dose')}</h4>
+        <p className="small muted">{t('Only comparable prescribed sessions with a linked execution are included.')}</p>
         <Doses values={model.dose} />
         <details className="tr-performance-disclosure">
           <summary>{t('Tracked sessions')} · {rows.length}</summary>

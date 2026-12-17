@@ -4340,10 +4340,13 @@ function AddRoutineToSession({ close }) {
   const active = st.active
   if (!active) return null
   const inSession = new Set([].concat(active.routineIds || []))
+  const canAdd = (r, workout) => !(workout.executionKind === 'additional' &&
+    complementaryOf(useStore.getState()) && isAssignedRoutine(r))
   const add = r => {
+    if (!canAdd(r, S().active || active)) return
     const entries = buildSessionEntries(sessionHistory(st), r).map(e => ({ ...e, rid: r.id }))
     update(s => {
-      if (!s.active || supervised(s.active)) return
+      if (!s.active || supervised(s.active) || !canAdd(r, s.active)) return
       // A session kept out of progression as a whole (the header ⋮) keeps the routine's
       // exercises out too, the same as an exercise added on its own.
       s.active.entries.push(...entries.map(e => joinSessionNoProg(s.active, e)))
@@ -4358,7 +4361,7 @@ function AddRoutineToSession({ close }) {
   return <>
     <h3>{t('Add routine')}</h3>
     <div className="list">
-      {st.routines.map(r => {
+      {st.routines.filter(r => canAdd(r, active)).map(r => {
         const already = inSession.has(r.id)
         const empty = !(r.ex || []).length
         const disabled = already || empty
