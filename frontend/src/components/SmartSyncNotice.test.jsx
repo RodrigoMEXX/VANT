@@ -31,6 +31,8 @@ beforeEach(() => {
   daily = [previous]
   rows = []
   readError = false
+  mock.store.user = { id: 'synthetic', managedAccess: { role: 'athlete' } }
+  mock.store.config = { smartSync: true, healthsync: true }
   mock.store.S = { workouts: [workout] }
   mock.api.mockReset().mockImplementation(async url => {
     if (readError) throw new Error('offline')
@@ -58,7 +60,8 @@ it('uses actual sleep, the local hour, valid coverage, and manual sleep', () => 
 it('shows sleep CTA after a valid read and removes it when the intended data arrives', async () => {
   await paint(<SmartSleepNotice day={day} zone="UTC" />)
   expect(host.querySelector('a')?.getAttribute('href')).toBe(AUTOSYNC_RUN)
-  expect(AUTOSYNC_INSTALL).toBe('https://www.icloud.com/shortcuts/c948d26ae21348f494d39d1cb8ac9ac8')
+  expect(AUTOSYNC_INSTALL).toBe('https://www.icloud.com/shortcuts/463519d1db004a29a39aafa2fac70d9a')
+  expect(host.querySelector('a')?.getAttribute('href')).toBe('shortcuts://run-shortcut?name=VANT-AutoSync-wrapper-v21')
   daily = [{ ...previous, d: day }]
   await wait(4000)
   expect(host.querySelector('a')).toBeNull()
@@ -105,4 +108,22 @@ it('coalesces foreground events and keeps a steps-only receipt from confirming s
   await wait(30_000)
   expect(host.querySelector(`a[href="${AUTOSYNC_INSTALL}"]`)).not.toBeNull()
   expect(host.querySelector(`a[href="${AUTOSYNC_RUN}"]`)).not.toBeNull()
+})
+
+it('offers a one-tap sync on Today for a connected athlete without a VANT workout, but does not launch on open', async () => {
+  mock.store.S.workouts = []
+  const { SmartSyncNow } = await import('./SmartSyncNotice.jsx')
+  await paint(<SmartSyncNow />)
+  const link = host.querySelector('a')
+  expect(link?.getAttribute('href')).toBe('shortcuts://run-shortcut?name=VANT-AutoSync-wrapper-v21')
+  expect(host.textContent).not.toMatch(/Checking for new records/)
+  expect(mock.api).toHaveBeenCalledWith('/api/healthsync?status=1', expect.anything())
+})
+
+it('keeps the home action hidden when the pilot flag is absent', async () => {
+  mock.store.config.smartSync = false
+  const { SmartSyncNow } = await import('./SmartSyncNotice.jsx')
+  await paint(<SmartSyncNow />)
+  expect(host.querySelector('a')).toBeNull()
+  expect(mock.api).not.toHaveBeenCalled()
 })

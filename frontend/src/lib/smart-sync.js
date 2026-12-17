@@ -5,8 +5,9 @@ import { isHealthSyncIPhone } from './healthsync-freshness.js'
 import { refreshHealthWorkouts } from './use-healthsync-workouts.js'
 import { useStore } from '../store/useStore.js'
 
-export const AUTOSYNC_INSTALL = 'https://www.icloud.com/shortcuts/c948d26ae21348f494d39d1cb8ac9ac8'
-export const AUTOSYNC_RUN = 'shortcuts://run-shortcut?name=VANT%20AutoSync'
+export const AUTOSYNC_ENGINE_INSTALL = 'https://www.icloud.com/shortcuts/dfb6690f867d47e3ad858b0fa3ec245a'
+export const AUTOSYNC_INSTALL = 'https://www.icloud.com/shortcuts/463519d1db004a29a39aafa2fac70d9a'
+export const AUTOSYNC_RUN = 'shortcuts://run-shortcut?name=VANT-AutoSync-wrapper-v21'
 export const FINISH_GRACE_MS = 10_000
 
 export function sleepTarget(data, day, hour, manual) {

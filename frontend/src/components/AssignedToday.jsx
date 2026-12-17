@@ -1,3 +1,4 @@
+import { SmartSyncNow } from './SmartSyncNotice.jsx'
 import ReadinessCard from './ReadinessCard.jsx'
 import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
 import { useEffect, useState } from 'react'
@@ -98,7 +99,7 @@ function Recovery({ state, today, readinessBlocked }) {
       <p role="status">{readinessSummary(state, today, health, enabled)}</p>
     </div>
     {enabled && (pending || !health?.data?.connected) && <Button variant="tinted" onClick={() => openConnection()}>{pending ? "Continuar con la conexión" : "Conecta tu reloj o dispositivo"}</Button>}
-    {!contextualSync && <HealthSyncFreshnessNotice health={health} />}
+    {contextualSync ? <SmartSyncNow /> : <HealthSyncFreshnessNotice health={health} />}
     <SleepHistory daily={daily} today={today} canImport={health?.data?.connected && health.data.scopes?.includes('recovery')} />
     <dl>{values.map(([key, icon, label, value, note]) => <div key={key} className={'assigned-metric assigned-metric-' + key}>
       <dt><Icon name={icon} />{t(label)}</dt><dd>{value}<small>{note}</small></dd>

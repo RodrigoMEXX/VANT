@@ -12,6 +12,8 @@ export default {
   'Couldn’t check received data.': 'No pudimos comprobar los datos.',
   'Check again': 'Comprobar otra vez',
   'Set up AutoSync': 'Instalar o configurar AutoSync',
+  'Install AutoSync Engine': 'Instalar motor de AutoSync',
+  'Check your health history for new records.': 'Revisa tu historial de salud para ver si llegaron nuevos registros.',
   "Week": "Semana",
   "Status": "Estado",
   "Additional sessions": "Sesiones adicionales",

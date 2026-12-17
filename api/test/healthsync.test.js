@@ -34,7 +34,7 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
   const child = spawn(process.execPath, ['server.js'], {
     cwd: fileURLToPath(new URL('..', import.meta.url)),
     env: { ...process.env, PORT: '0', DATA_DIR: dir, ORIGIN: origin, RP_ID: 'vant.example.test',
-      VANT_HEALTHSYNC: '1', VANT_HEALTHSYNC_KEY: 'a'.repeat(64), ADMIN_DATA_VIEW: 'on' },
+      VANT_HEALTHSYNC: '1', VANT_HEALTHSYNC_KEY: 'a'.repeat(64), VANT_SMART_SYNC: '1', VANT_SMART_SYNC_OWNERS: ' u_one ', ADMIN_DATA_VIEW: 'on' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
@@ -56,6 +56,11 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
   }
   const config = await call('GET', '/api/config', { uid: 'u_one' });
   assert.equal(config[1].healthsync, true);
+  assert.equal(config[1].smartSync, true, 'the allowlisted non-admin gets Smart Sync');
+  assert.equal((await call('GET', '/api/config', { uid: 'u_two' }))[1].smartSync, undefined,
+    'admin role alone does not grant Smart Sync');
+  assert.equal((await call('GET', '/api/config'))[1].smartSync, undefined,
+    'no rollout flag is exposed without a session');
   const root = '/api/healthsync';
   assert.deepEqual(await call('GET', root + '?setup=1', { uid: 'u_one' }), [200, { connected: false }]);
   assert.equal((await call('POST', root + '/connect', { uid: 'u_one', body: {} }))[0], 400);

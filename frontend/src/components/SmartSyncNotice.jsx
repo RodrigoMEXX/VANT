@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AUTOSYNC_INSTALL, AUTOSYNC_RUN, FINISH_GRACE_MS, sleepTarget, useSmartSync } from '../lib/smart-sync.js'
+import { AUTOSYNC_ENGINE_INSTALL, AUTOSYNC_INSTALL, AUTOSYNC_RUN, FINISH_GRACE_MS, sleepTarget, useSmartSync } from '../lib/smart-sync.js'
 import { HEALTHYSYNC_STORE_URL } from '../lib/healthsync-freshness.js'
 import { healthActivitySources, matchStrengthWorkouts } from '../lib/healthsync-workouts.js'
 import { dayOffset, readHealthWorkouts } from '../lib/use-healthsync-workouts.js'
@@ -42,8 +42,21 @@ function Feedback({ sync, waiting }) {
   return <div role="status">
     <p>{t(waiting)}</p>
     <button type="button" className="btn plain sm" onClick={sync.check}>{t('Check again')}</button>
-    {' '}<a href={AUTOSYNC_INSTALL} target="_blank" rel="noreferrer">{t('Set up AutoSync')}</a>
+    {' '}<a href={AUTOSYNC_ENGINE_INSTALL} target="_blank" rel="noreferrer">{t('Install AutoSync Engine')}</a>
+    {' · '}<a href={AUTOSYNC_INSTALL} target="_blank" rel="noreferrer">{t('Set up AutoSync')}</a>
     {' · '}<a href={HEALTHYSYNC_STORE_URL} target="_blank" rel="noreferrer">HealthySync</a>
+  </div>
+}
+
+const manualTarget = () => 'missing'
+export function SmartSyncNow() {
+  const sync = useSmartSync({ enabled: true, lookup: manualTarget, targetKey: 'today-manual' })
+  if (!sync.scope || !sync.result || sync.result.state === 'ignore') return null
+  return <div className="smart-sync-notice">
+    {sync.pending
+      ? <span className="small muted" role="status">{t('Checking for new records…')}</span>
+      : <a className="btn plain sm" href={AUTOSYNC_RUN} onClick={sync.launch}>{t('Sync Apple Health')}</a>}
+    <Feedback sync={sync} waiting="Check your health history for new records." />
   </div>
 }
 

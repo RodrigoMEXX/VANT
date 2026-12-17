@@ -5,7 +5,7 @@ import { copyText } from '../lib/clipboard.js'
 import { todayISO, fmtDate } from '../lib/format.js'
 import { closeThenNav } from '../lib/nav.js'
 import { dayOffset, refreshHealthWorkouts } from '../lib/use-healthsync-workouts.js'
-import { AUTOSYNC_INSTALL, AUTOSYNC_RUN, useSmartSync } from '../lib/smart-sync.js'
+import { AUTOSYNC_ENGINE_INSTALL, AUTOSYNC_INSTALL, AUTOSYNC_RUN, useSmartSync } from '../lib/smart-sync.js'
 import { MOBILE } from '../lib/mobile.js'
 import { isHealthSyncIPhone } from '../lib/healthsync-freshness.js'
 import { Button } from './ui.jsx'
@@ -27,29 +27,13 @@ const es = () => /^es(?:-|$)/i.test(getLang())
 const L = (en, spanish) => es() ? spanish : en
 const STORE = 'https://apps.apple.com/mx/app/healthysync/id6776575569'
 const settingsTarget = () => 'missing'
-function AutoSyncSettings({ owner }) {
-  const server = useStore(s => s.sync?.server || '')
-  const key = 'vant.autosync.mode:' + JSON.stringify([server, owner])
-  const [choice, setChoice] = useState(() => {
-    try { return localStorage.getItem(key) || 'native' } catch { return 'native' }
-  })
+function AutoSyncSettings() {
   const sync = useSmartSync({ enabled: true, lookup: settingsTarget, targetKey: 'settings' })
   return <details>
     <summary>{t('Set up AutoSync')}</summary>
-    <label>{L('Synchronization mode', 'Modo de sincronización')}{' '}
-      <select value={choice} onChange={event => {
-        const mode = event.target.value
-        setChoice(mode)
-        try { localStorage.setItem(key, mode) } catch { /* storage unavailable */ }
-      }}>
-        <option value="native">HealthySync</option><option value="shortcut">VANT AutoSync</option>
-      </select>
-    </label>
-    {choice === 'shortcut' && <>
-      <p>{L('Keep the name VANT AutoSync. In Shortcuts, check Sync Now in Background, turn Show When Run off and Allow Running When Locked on. Return to VANT manually. iOS controls when Health is available.', 'Conserva el nombre VANT AutoSync. En Atajos, comprueba Sync Now in Background, desactiva Show When Run y activa Allow Running When Locked. Regresa a VANT manualmente. iOS controla cuándo Salud está disponible.')}</p>
-      <p>{L('In HealthySync, turn off Background Sync and Sync when I open the app when using AutoSync. If triggers were not imported, configure the ones you use in Shortcuts → Automation.', 'Si usas AutoSync, desactiva Background Sync y Sync when I open the app en HealthySync. Si no se importaron los disparadores, configura los que uses en Atajos → Automatización.')}</p>
-    </>}
-    <p><a href={AUTOSYNC_INSTALL} target="_blank" rel="noreferrer">{L('Install VANT AutoSync', 'Instalar VANT AutoSync')}</a>
+    <p>{L('First-time setup only: install the engine, then the wrapper. Run the wrapper once with your iPhone unlocked and accept any iOS permissions. You do not need personal automations.', 'Solo la primera vez: instala el motor y luego el wrapper. Ejecútalo una vez con el iPhone desbloqueado y acepta los permisos que pida iOS. No necesitas automatizaciones personales.')}</p>
+    <p><a href={AUTOSYNC_ENGINE_INSTALL} target="_blank" rel="noreferrer">{L('Install engine', 'Instalar motor')}</a>
+      {' · '}<a href={AUTOSYNC_INSTALL} target="_blank" rel="noreferrer">{L('Install wrapper', 'Instalar wrapper')}</a>
       {' · '}{sync.pending ? <span role="status">{t('Checking for new records…')}</span>
         : <a href={AUTOSYNC_RUN} onClick={sync.launch}>{L('Sync now', 'Sincronizar ahora')}</a>}
       {' · '}<a href={STORE} target="_blank" rel="noreferrer">HealthySync</a></p>
@@ -187,7 +171,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
   if(!step)return <section className="vhs"><header><p className="vhs-eyebrow">VANT CONNECT</p><h3>{L('Apple Health connection','Conexión con Apple Salud')}</h3><p role="status">{state?.error?L('Could not refresh the connection.','No se pudo actualizar la conexión.'):data?.connected?(data.verifiedAt&&data.lastData?L('Connected · data received','Conectado · datos recibidos'):L('Code created · waiting for HealthySync data','Código creado · esperando datos de HealthySync')):L('Disconnected','Desconectado')}</p></header>
     {data?.lastSync!=null&&<p className="vhs-muted">{L('Last upload with records','Última recepción de registros')}: {new Date(data.lastSync).toLocaleString()}</p>}
     {data?.lastData!=null&&<p className="vhs-muted">{L('Latest recorded measurement','Medición más reciente')}: {new Date(data.lastData).toLocaleString()}</p>}
-    {autoSync && data?.connected && <AutoSyncSettings owner={owner} />}
+    {autoSync && data?.connected && <AutoSyncSettings />}
     {data?.connected&&<p className="vhs-muted">{L('The list shows what you allowed in VANT. To check iPhone permissions, open Health → profile → Apps → HealthySync.', 'La lista muestra lo que autorizaste en VANT. Para revisar los permisos del iPhone, abre Salud → perfil → Apps → HealthySync.')}</p>}
     {data?.connected&&<><StatusRows data={data} scopes={data.scopes||scopes}/>{data.scopes?.includes('workouts') && !data.workoutCount && <p className="vhs-muted">
       {L('VANT history also includes sessions logged in the app. To send Apple Health workouts, check that Workouts is selected in HealthySync and import a date range that contains a workout.', 'El historial de VANT también incluye sesiones registradas en la app. Para enviar entrenamientos de Apple Salud, comprueba que Workouts esté activado en HealthySync e importa un periodo en el que hayas entrenado.')}
@@ -216,7 +200,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
     case 'fitness':content=<><p>{rich?L('Select Fitness, then Allow Health Access. Do not select Everything.','Selecciona Fitness y después Allow Health Access. No elijas Everything.'):L('Select Core, then Allow Health Access.','Selecciona Core y después Allow Health Access.')}</p>{rich?<Crop name="fitness" label="Fitness"/>:<img className="vhs-full" src={fitness} alt="Core / Fitness / Everything"/>}{recovery&&<p className="vhs-muted">{L('For breathing rate, also select Respiratory → Respiratory Rate.','Para frecuencia respiratoria, activa también Respiratory → Respiratory Rate.')}</p>}<Help>{L('Already configured? Open Settings → Health Data, select the categories you want, then Save selection.','¿Ya configuraste HealthySync? Abre Settings → Health Data, selecciona las categorías deseadas y pulsa Save selection.')}</Help></>;action=L('I selected the data','Ya seleccioné los datos');break
     case 'permissions':content=<><p>{L('Turn on only the permissions for the categories you chose. Then tap Continue.','Activa únicamente los permisos de las categorías que elegiste y pulsa Continue.')}</p><div className="vhs-panel vhs-permissions">{scopes.includes('workouts')&&<span>Workouts · Heart Rate · Active Energy · {L('Distance types you use','Tipos de distancia que uses')}</span>}{recovery&&<span>Sleep · Heart Rate Variability · Resting Heart Rate · Respiratory Rate</span>}{scopes.includes('activity')&&<span>Steps · Active Energy · Exercise Time</span>}{scopes.includes('body')&&<span>Weight</span>}{scopes.includes('advanced')&&<span>{L('Selected advanced metrics (if available)','Métricas avanzadas elegidas (si están disponibles)')}</span>}</div><Crop name="access" label="Continue"/><Help>{L('The list depends on your device and selection. You can change permissions in Apple Health → profile → Apps → HealthySync.','La lista depende de tu dispositivo y selección. Puedes cambiar los permisos en Apple Salud → perfil → Apps → HealthySync.')}</Help></>;action=L('I allowed access','Ya concedí los permisos');break
     case 'access-history':content=<><p>{L('If this screen appears, choose Past 30 Days and Future Data, then Allow. If it does not appear, continue.','Si aparece esta pantalla, elige Past 30 Days and Future Data y pulsa Allow. Si no aparece, continúa.')}</p><Crop name="historyPermission" label="Past 30 Days and Future Data / Allow"/><Help>{L('Choose All Recorded Data and Future Data only if you want to import older records.','Elige All Recorded Data and Future Data solo si deseas importar registros más antiguos.')}</Help></>;break
-    case 'sync':content=<><p>{L('In HealthySync, go to Settings → Health Data, turn Include workout GPS routes off and tap Save selection.', 'En HealthySync, abre Settings → Health Data, desactiva Include workout GPS routes y pulsa Save selection.')}</p><p>{L('In Dashboard → First Apple Health Sync, tap Keep Screen On & Sync. Wait for the initial card to disappear, then return to VANT.', 'En Dashboard → First Apple Health Sync, pulsa Keep Screen On & Sync. Espera a que desaparezca la tarjeta de sincronización inicial y vuelve a VANT.')}</p>{autoSync && <AutoSyncSettings owner={owner} />}<Help>{L('If the initial card has already disappeared, use Sync Last 24 Hours to send recent records.', 'Si la tarjeta inicial ya desapareció, usa Sync Last 24 Hours para enviar registros recientes.')}</Help></>;action=L('The sync finished','Terminó la sincronización');break
+    case 'sync':content=<><p>{L('In HealthySync, go to Settings → Health Data, turn Include workout GPS routes off and tap Save selection.', 'En HealthySync, abre Settings → Health Data, desactiva Include workout GPS routes y pulsa Save selection.')}</p><p>{L('In Dashboard → First Apple Health Sync, tap Keep Screen On & Sync. Wait for the initial card to disappear, then return to VANT.', 'En Dashboard → First Apple Health Sync, pulsa Keep Screen On & Sync. Espera a que desaparezca la tarjeta de sincronización inicial y vuelve a VANT.')}</p>{autoSync && <AutoSyncSettings />}<Help>{L('If the initial card has already disappeared, use Sync Last 24 Hours to send recent records.', 'Si la tarjeta inicial ya desapareció, usa Sync Last 24 Hours para enviar registros recientes.')}</Help></>;action=L('The sync finished','Terminó la sincronización');break
     case 'verify':content=<><p role="status" aria-live="polite">{state?.error?L('Could not contact VANT.','No se pudo contactar con VANT.'):L('Waiting for usable data from HealthySync.','Esperando datos utilizables de HealthySync.')}</p><div className="vhs-panel"><strong>{L('No new data yet','Aún no hay datos nuevos')}</strong><span>{L('We check automatically while this screen is open.','Comprobamos automáticamente mientras esta pantalla está abierta.')}</span></div><Help><p>{L('Open HealthySync and repeat Sync Last 24 Hours. If you have no recent data, try historical sync with a known date range. Check Health permissions.','Abre HealthySync y repite Sync Last 24 Hours. Si no tienes registros recientes, prueba el historial con fechas conocidas. Revisa los permisos de Salud.')}</p><Button onClick={()=>go('sync')}>{L('Review synchronization','Revisar sincronización')}</Button><Button onClick={()=>go('consent')}>{L('Reconnect with a new code','Reconectar con un código nuevo')}</Button></Help></>;action=L('Check again','Comprobar otra vez');onAction=()=>{reload();refreshHealthWorkouts()};break
     case 'success':content=<><div className="vhs-success-icon" aria-hidden="true">✓</div><p role="status">{L('VANT received usable Apple Health data. Missing metrics may arrive later if your device records them.','VANT recibió datos utilizables de Apple Salud. Las métricas pendientes pueden llegar después si tu dispositivo las registra.')}</p><StatusRows data={data} scopes={scopes}/><Button onClick={openHistory}>{L('Import history (optional)','Importar historial (opcional)')}</Button><Help>{L('HealthySync → Settings → Sync Controls → Background Sync → Hourly best-effort. iOS determines when background sync runs.','HealthySync → Settings → Sync Controls → Background Sync → Hourly best-effort. iOS decide cuándo se ejecuta la sincronización.')}</Help></>;action=L('Finish','Finalizar');onAction=finish;break
   }
