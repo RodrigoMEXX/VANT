@@ -20,7 +20,7 @@ const day = '2026-12-14'
 const start = Date.parse(day + 'T09:00:00Z')
 const workout = { id: 'test', start, end: start + 1800000, d: day, entries: [] }
 const previous = { d: '2026-12-13', sleep: 25200 }
-let root, host, daily, rows, readError
+let root, host, daily, rows, readError, lastReceipt
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(start + 3600000)
@@ -31,13 +31,14 @@ beforeEach(() => {
   daily = [previous]
   rows = []
   readError = false
+  lastReceipt = 25
   mock.store.user = { id: 'synthetic', managedAccess: { role: 'athlete' } }
   mock.store.config = { smartSync: true, healthsync: true }
   mock.store.S = { workouts: [workout] }
   mock.api.mockReset().mockImplementation(async url => {
     if (readError) throw new Error('offline')
     if (url.includes('/workouts?')) return { workouts: rows }
-    return { connected: true, verifiedAt: 1, scopes: ['recovery', 'workouts'], lastSync: 25, daily }
+    return { connected: true, verifiedAt: 1, scopes: ['recovery', 'workouts'], lastSync: lastReceipt, daily }
   })
 })
 afterEach(async () => {
@@ -126,4 +127,34 @@ it('keeps the home action hidden when the pilot flag is absent', async () => {
   await paint(<SmartSyncNow />)
   expect(host.querySelector('a')).toBeNull()
   expect(mock.api).not.toHaveBeenCalled()
+})
+
+it('prevents a second launch and rechecks the saved workout on iPhone foreground', async () => {
+  const onReceipt = vi.fn()
+  window.addEventListener('vant:healthsync-workouts', onReceipt)
+  try {
+    await paint(<SmartFinishNotice workout={workout} savedAt={Date.now()} />)
+    await wait(10_000)
+    const link = host.querySelector('a')
+    expect(link?.getAttribute('href')).toBe('shortcuts://run-shortcut?name=VANT-AutoSync-wrapper-v21')
+    const secondCancelled = []
+    const simulateNavigation = event => {
+      secondCancelled.push(event.defaultPrevented)
+      event.preventDefault()
+    }
+    document.addEventListener('click', simulateNavigation)
+    try { await act(async () => { link.click(); link.click() }) }
+    finally { document.removeEventListener('click', simulateNavigation) }
+    expect(secondCancelled).toEqual([false, true])
+    await wait(1100)
+    rows = [{ id: 'watch', completedWorkoutId: workout.id }]
+    lastReceipt = 26
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+      window.dispatchEvent(new Event('pageshow'))
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(host.textContent).toContain('Watch data received')
+    expect(onReceipt).toHaveBeenCalledTimes(1)
+  } finally { window.removeEventListener('vant:healthsync-workouts', onReceipt) }
 })
