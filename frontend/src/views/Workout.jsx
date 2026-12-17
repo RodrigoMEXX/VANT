@@ -1,4 +1,4 @@
-import { isAssignedActive, supervisedOf } from '../lib/supervised.js'
+import { complementaryOf, isAssignedActive, supervisedOf } from '../lib/supervised.js'
 import { workoutMediaSize } from '../lib/workout-media-size.js'
 import { approvedAlternatives, exerciseResolved, isSupervisedWorkout, updateSkipNote } from '../lib/supervised-workout.js'
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
@@ -3089,10 +3089,12 @@ export function _resetHintQuiet() { lastTouchAt = 0 }
 export default function Workout() {
   const active = useStore(s => s.S.active)
   const supervised = useStore(supervisedOf)
+  const complementary = useStore(complementaryOf)
   const assignedActive = useStore(st => isAssignedActive(st.S))
   const update = useStore(st => st.update)
   if (supervised && !active) return <Navigate to="/plan" replace />
-  if (supervised && active && !active.supervised && !assignedActive && !active.editingWorkoutId) {
+  if (supervised && active && !active.supervised && !assignedActive && !active.editingWorkoutId &&
+    !(complementary && active.executionKind === 'additional' && !active.occurrence)) {
     return <section className="card">
       <h1>{t('Previous workout')}</h1>
       <p>{t('Discard this unassigned session to start your coach’s workout.')}</p>

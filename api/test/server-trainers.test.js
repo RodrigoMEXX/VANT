@@ -383,3 +383,107 @@ test('private passkey signup binds email to its one-use challenge and rechecks u
   assert.deepEqual(db.users.map(u => u.email), ['first@example.test']);
   assert.equal(db.creds.length, 1);
 });
+
+test('VANT-002 keeps independent access when new registrations are paused', async t => {
+  const current = 'Independent-Owner-Secret-447';
+  const password = { h: await hashPassword(current) };
+  const { call } = await start(t, { VANT_MANAGED_ACCESS: '1', VANT_ACCOUNT_POLICY: '1', PASSWORD_LOGIN: '1' }, [
+    USERS[0],
+    { ...USERS[3], email: 'legacy@example.test', pw: password },
+    { ...USERS[4], email: 'independent@example.test', independentAt: new Date().toISOString(), pw: password },
+  ]);
+  assert.equal((await call(null, 'GET', '/api/config')).body.registration_open, false);
+  assert.equal((await call(null, 'POST', '/api/register/password', { name: 'New', email: 'new@example.test', password: current })).body.code, 'registration-closed');
+  assert.equal((await call(null, 'POST', '/api/register/options', { name: 'New' })).body.code, 'registration-closed');
+  assert.equal((await call(null, 'POST', '/api/login/password', { name: 'Tim', password: current })).status, 200);
+  assert.equal((await call('u_tim', 'GET', '/api/data')).status, 200);
+  assert.equal((await call('u_lea', 'GET', '/api/data')).body.code, 'onboarding-required');
+  assert.equal((await call('u_lea', 'POST', '/api/managed/independent', {})).status, 403);
+  const transition = await call('u_lea', 'POST', '/api/managed/independent', { current });
+  assert.equal(transition.body.user.id, 'u_lea');
+  assert.equal(transition.body.user.managedAccess.state, 'independent');
+  assert.equal((await call('u_lea', 'GET', '/api/data')).body.state.workouts[0].id, 'w1');
+  assert.equal((await call('u_lea', 'GET', '/api/readiness')).body.code, 'premium-required');
+});
+
+test('VANT-002 preserves a new athlete through EDA, extra training and withdrawal', async t => {
+  const current = 'Synthetic-Owner-Passphrase-832';
+  const owner = { ...USERS[0], pw: { h: await hashPassword(current) } };
+  const secondCoach = { ...USERS[1], email: 'coach2@example.test' };
+  const { call, dataDir } = await start(t, {
+    VANT_MANAGED_ACCESS: '1', VANT_ACCOUNT_POLICY: '1', VANT_PUBLIC_SIGNUP: '1', PASSWORD_LOGIN: '1'
+  }, [owner, secondCoach]);
+  await askAdminSocket({ cmd: 'bootstrap-owner', id: owner.id }, { env: { DATA_DIR: dataDir } });
+  const post = (uid, endpoint, body) => call(uid, 'POST', endpoint, body);
+  const get = (uid, endpoint) => call(uid, 'GET', endpoint);
+  const created = await post(null, '/api/register/password', { name: 'Independent athlete', email: 'athlete@example.test', password: current });
+  assert.equal(created.status, 200);
+  const uid = created.body.user.id;
+  assert.equal(created.body.user.managedAccess.state, 'independent');
+  assert.equal((await get(uid, '/api/readiness')).body.code, 'premium-required');
+  const privateRoutine = { id: 'my-routine', name: 'Personal', ex: [] };
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const initial = { unit: 'kg', routines: [privateRoutine], workouts: [], activities: {} };
+  assert.equal((await call(uid, 'PUT', '/api/data', { state: initial })).status, 200);
+  const grant = { uid, action: 'grant', reason: 'eda-active', kind: 'eda', coachId: owner.id };
+  assert.equal((await post(uid, '/api/admin/account-rights', { ...grant, current })).status, 403);
+  assert.equal((await post(owner.id, '/api/admin/account-rights', grant)).status, 403);
+  assert.equal((await post(owner.id, '/api/admin/user/trainer', { id: secondCoach.id, free: true, current })).status, 200);
+  const coachCode = (await post(owner.id, '/api/trainer/codes', {})).body.code;
+  assert.equal((await post(uid, '/api/sharing/code', { code: coachCode })).body.code, 'eda-accreditation-required');
+  const right = await post(owner.id, '/api/admin/account-rights', { ...grant, current });
+  assert.equal(right.status, 200);
+  assert.equal((await get(uid, '/api/config')).body.account_benefits.premium, false);
+  const preview = await post(uid, '/api/sharing/code', { code: coachCode });
+  assert.equal(preview.body.consent.kind, 'edaTraining');
+  assert.equal((await post(uid, '/api/sharing/connect', { code: coachCode })).status, 409);
+  assert.equal((await post(uid, '/api/sharing/connect', { code: coachCode, consent: preview.body.consent })).status, 200);
+  assert.equal((await get(uid, '/api/config')).body.account_benefits.premium, true);
+  assert.equal((await get(uid, '/api/me')).body.user.id, uid);
+
+  assert.equal((await call(owner.id, 'PUT', '/api/data', { state: { routines: [
+    { id: 'coach-routine', name: 'Coach prescription', ex: [{ id: 'bench-press', sets: 3, reps: 8 }] }
+  ] } })).status, 200);
+  const assign = await post(owner.id, '/api/trainer/assign', { memberIds: [uid], routineId: 'coach-routine' });
+  assert.equal(assign.body.results[0].outcome, 'applied');
+  const stateBefore = await get(uid, '/api/data');
+  const assigned = stateBefore.body.state.routines.find(routine => routine.origin?.kind === 'trainer');
+  assert.ok(assigned);
+  const deniedEdit = await post(owner.id, '/api/trainer/ops', {
+    memberId: uid, ops: [{ op: 'routine.remove', id: 'my-routine' }]
+  });
+  assert.equal(deniedEdit.status, 403);
+  const extra = { id: 'extra', name: 'Extra workout', d: day, start: now - 300000, end: now,
+    routineIds: ['my-routine'], routineId: 'my-routine', entries: [], executionKind: 'additional' };
+  const newRoutine = { id: 'eda-personal', name: 'Extra routine I have not used', ex: [] };
+  const state = { ...stateBefore.body.state, routines: [privateRoutine, newRoutine, { ...assigned, name: 'Stale edit' }], workouts: [extra, extra],
+    activities: { imported: { d: day, min: 20, sport: 'run', src: 'import', sleep: 8, note: 'private' } } };
+  assert.equal((await call(uid, 'PUT', '/api/data', { baseRev: stateBefore.body.rev, state })).status, 200);
+  const memberPath = '/api/trainer/member?id=' + uid;
+  const coached = await get(owner.id, memberPath);
+  assert.equal(coached.status, 200);
+  assert.equal(coached.body.plans.routines[0].id, 'my-routine');
+  assert.ok(coached.body.plans.routines.some(routine => routine.id === newRoutine.id));
+  assert.equal(coached.body.plans.routines.find(routine => routine.id === assigned.id).name, 'Coach prescription');
+  assert.equal(coached.body.workouts.list.length, 1);
+  assert.equal(coached.body.workouts.list[0].trainingOrigin, 'personal');
+  assert.deepEqual(coached.body.activities, [{ id: 'imported', date: day, minutes: 20, sport: 'run', origin: 'imported' }]);
+  assert.equal(coached.body.metrics.readiness, undefined);
+  assert.equal((await get(secondCoach.id, memberPath)).status, 404);
+
+  const otherRight = await post(owner.id, '/api/admin/account-rights', {
+    uid, action: 'grant', kind: 'premium', reason: 'synthetic-benefit', current, endsAt: now + 60_000
+  });
+  assert.equal(otherRight.status, 200);
+  assert.equal((await post(uid, '/api/managed/withdraw', {})).status, 200);
+  assert.equal((await get(uid, '/api/me')).body.user.managedAccess.state, 'independent');
+  assert.equal((await get(owner.id, memberPath)).status, 403);
+  assert.equal((await post(uid, '/api/sharing/connect', { code: coachCode, consent: preview.body.consent })).status, 404);
+  assert.equal((await get(uid, '/api/data')).body.state.workouts[0].id, 'extra');
+  assert.equal((await get(uid, '/api/config')).body.account_benefits.premium, true);
+  assert.equal((await post(owner.id, '/api/admin/account-rights', {
+    uid, action: 'revoke', id: otherRight.body.id, reason: 'synthetic-end', current
+  })).status, 200);
+  assert.equal((await get(uid, '/api/readiness')).body.code, 'premium-required');
+});

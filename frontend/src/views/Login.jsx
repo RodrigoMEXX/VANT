@@ -25,6 +25,7 @@ function RegisterSheet({ close }) {
   const [email, setEmail] = useState('')
   const managed = !!config?.managed_access
   const inviteOnly = !!config?.invite_only
+  const independent = config?.account_policy && config.registration_open && !inviteOnly
   // A password is offered only where the instance allows it (#118), and is the only choice in a
   // browser that cannot make a passkey. Where both work, the passkey stays the first one.
   const pwOn = passwordOn(config)
@@ -55,7 +56,7 @@ function RegisterSheet({ close }) {
   if (pwOn && how === 'password') return <section className="vant-auth-form">
     <h3>{t('Create your profile')}</h3>
     <div className="muted small" style={{ marginBottom: 14 }}>{t('Pick a name and a password. You sign in with both.')}</div>
-    {managed && !inviteOnly && <p className="dim small">Introduce el código de tu coach después de crear tu cuenta.</p>}
+    {managed && !inviteOnly && !independent && <p className="dim small">Introduce el código de tu coach después de crear tu cuenta.</p>}
     <PasswordRegisterForm close={close} inviteOnly={inviteOnly} name={name} setName={setName} code={code} setCode={setCode}
       managed={managed} {...(managed ? { emailValue: email, onEmail: setEmail } : {})} />
   </section>
@@ -73,7 +74,7 @@ function RegisterSheet({ close }) {
         onChange={e => setCode(e.target.value.toUpperCase())} style={{ letterSpacing: '.14em', fontWeight: 600, textAlign: 'center' }} />
       <div className="dim small" style={{ marginTop: 6 }}>{t('This app is invite-only. Enter the code you were given.')}</div>
     </>}
-    {managed && !inviteOnly && <p className="dim small">Introduce el código de tu coach después de crear tu cuenta.</p>}
+    {managed && !inviteOnly && !independent && <p className="dim small">Introduce el código de tu coach después de crear tu cuenta.</p>}
     <div style={{ height: 12 }} />
     <Button variant="primary" onClick={go}>{t('Create passkey')}</Button>
   </section>
@@ -158,7 +159,7 @@ export default function Login() {
         <Button variant={sso ? undefined : 'primary'} icon="fingerprint" onClick={signIn}>{t('Sign in with passkey')}</Button>
         <div style={{ height: 10 }} />
         {pwOn && <><Button icon="key" onClick={() => openPasswordSignIn()}>{t('Sign in with password')}</Button><div style={{ height: 10 }} /></>}
-        <Button icon="plusCircle" onClick={register}>{t('Create new profile')}</Button>
+        {config?.registration_open !== false && <Button icon="plusCircle" onClick={register}>{t('Create new profile')}</Button>}
         {/* Already signed in on another device: a code from there gives this one a passkey of
             its own (#95), instead of a new, empty profile. */}
         <div style={{ height: 10 }} />
@@ -173,7 +174,7 @@ export default function Login() {
         <div className="card small muted" style={{ textAlign: 'start', marginBottom: 14 }}>{t("This browser doesn't support passkeys. Sign in with your name and password instead.")}</div>
         <Button variant="primary" icon="key" onClick={() => openPasswordSignIn()}>{t('Sign in with password')}</Button>
         <div style={{ height: 10 }} />
-        <Button icon="plusCircle" onClick={register}>{t('Create new profile')}</Button>
+        {config?.registration_open !== false && <Button icon="plusCircle" onClick={register}>{t('Create new profile')}</Button>}
         <Button variant="ghost" className="dim" onClick={() => openLostAccess({ vant: true })}>{t('Lost access?')}</Button>
         {canGuest && <div style={{ height: 10 }} />}
       </> : sso ? null : <div className="card small muted" style={{ textAlign: 'start' }}>{canGuest

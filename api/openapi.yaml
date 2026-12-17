@@ -327,6 +327,21 @@ paths:
                   managed_access:
                     type: boolean
                     description: Present (true) when the server enforces private managed onboarding.
+                  account_policy:
+                    type: boolean
+                    description: The managed account policy offers explicit account transitions.
+                  registration_open:
+                    type: boolean
+                    description: The signup form is available. Existing login and recovery are independent of this flag.
+                  account_benefits:
+                    type: object
+                    description: Effective benefits and training access for the signed-in account.
+                    properties:
+                      eda: { type: boolean }
+                      premium: { type: boolean }
+                      advanced: { type: boolean }
+                      complementary: { type: boolean }
+                      preserve_assigned: { type: boolean }
                   managed_support:
                     type: string
                     format: email
@@ -6399,6 +6414,62 @@ paths:
         '200': { description: JSON attachment }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: Managed mode is disabled }
+  /api/managed/independent:
+    post:
+      tags: [trainers]
+      summary: Convert an eligible historical athlete to independent access.
+      description: Requires current account ownership proof. Retains the profile ID, workouts and personal routines.
+      responses:
+        "200":
+          description: The existing user with updated managed access.
+        "403":
+          description: Ownership proof refused.
+        "409":
+          description: Account is not eligible for this transition.
+  /api/admin/account-rights:
+    post:
+      tags: [admin]
+      summary: Grant or revoke a manual Premium right or EDA accreditation.
+      description: Requires the reauthenticated Owner and the managed account policy. The reason is a structured code.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uid, action, reason]
+              properties:
+                uid: { type: string }
+                action: { type: string, enum: [grant, revoke] }
+                reason: { type: string, pattern: '^[a-z][a-z0-9-]{0,63}$' }
+                kind: { type: string, enum: [eda, premium] }
+                coachId: { type: string }
+                startsAt: { type: integer, description: Unix milliseconds }
+                endsAt: { type: integer, nullable: true, description: Unix milliseconds }
+                id: { type: string, description: Right identifier to revoke }
+      responses:
+        "200":
+          description: Identifier of the grant or revocation.
+        "400":
+          description: Invalid right or operation.
+        "403":
+          description: Owner authorization or proof refused.
+  /api/managed/eda-consent:
+    get:
+      tags: [trainers]
+      summary: Read the EDA training consent offered for an existing accredited relationship.
+      responses:
+        "200":
+          description: Eligible consent and coach, or null consent.
+    post:
+      tags: [trainers]
+      summary: Accept the versioned EDA training consent for a specific grant and coach.
+      responses:
+        "200":
+          description: Consent accepted.
+        "409":
+          description: Relationship, accreditation or consent version changed.
+
   /api/managed/withdraw:
     post:
       tags: [trainers]

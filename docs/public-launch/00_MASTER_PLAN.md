@@ -18,13 +18,13 @@
 |---|---|
 | [01. Auditoría integral](01_FULL_AUDIT.md) | Revisión y pruebas locales realizadas; evidencia operativa y física pendiente |
 | [02. Inventario](02_FEATURE_INVENTORY.md) | Documentado con evidencia y límites de validación |
-| [03. Backlog](03_BACKLOG.md) | Priorizado; ejecución pendiente de autorización |
+| [03. Backlog](03_BACKLOG.md) | VANT-002 autorizado para implementación aislada; validación y apertura pendientes |
 | [04. Estándar de calidad](04_QUALITY_STANDARD.md) | Criterios y medición definidos; aceptación pendiente |
 | [05. Pruebas con atletas](05_BETA_TESTING.md) | Plan preparado; reclutamiento y pruebas pendientes |
 | [06. Control presupuestario](06_BUDGET_CONTROL.md) | Límite establecido; consumo, cargos y capacidad pendientes |
 | [07. Autorización del lanzamiento](07_LAUNCH_CHECKLIST.md) | Checklist preparada; puertas operativas y aprobación pendientes |
 
-La primera tarea será VANT-001, identificación de producción y preparación de la reconciliación con preservación de todo el trabajo. La autorización actual cubre análisis, planificación y documentación.
+VANT-001 cerró con la rama compartida protegida en el SHA aprobado. VANT-002 se desarrolla como candidato cerrado, con evidencia y pendientes en [VANT-002](VANT-002_IMPLEMENTACION.md).
 
 ## Objetivo y restricciones
 

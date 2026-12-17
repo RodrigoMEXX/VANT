@@ -43,7 +43,7 @@ export function enabledIds(env, known) {
 
 export const OAUTH_STATE_MS = 10 * 60_000;
 
-export function createIntegrations({ dataDir, secret, env = process.env, now = Date.now, transport = null, fetchFn = globalThis.fetch, version = 'dev' }) {
+export function createIntegrations({ dataDir, secret, env = process.env, now = Date.now, transport = null, fetchFn = globalThis.fetch, version = 'dev', accountAllowed = () => true }) {
   const allowLan = on(env.INTEGRATIONS_ALLOW_LAN);
   const all = { webhook: webhookProvider({ allowLan, transport, version }), strava: stravaProvider({ env, fetchFn, now }) };
   const ids = enabledIds(env, Object.keys(all)).filter(id => {
@@ -64,6 +64,7 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
     outbox = createOutbox({
       file: path.join(dir, 'outbox.json'), now,
       deliver: job => {
+        if (!accountAllowed(job.uid)) return { defer: 3600_000 };
         const p = providers[job.provider];
         const rec = store.get(job.uid, job.conn);
         if (!p || !rec) return { ok: false, retry: false, code: 'gone', msg: 'Disconnected.' };
@@ -227,7 +228,9 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
       usedNonces.set(st.n, st.e);
       const p = providers[st.p];
       if (!p || p.kind !== 'oauth') fail(404, 'no such integration', 'missing');
+      if (!accountAllowed(st.u)) fail(403, 'account cannot connect integrations', 'premium-required');
       const made = await p.callback(query || {});
+      if (!accountAllowed(st.u)) fail(403, 'account cannot connect integrations', 'premium-required');
       for (const old of store.list(st.u).filter(r => r.provider === p.id)) { store.remove(st.u, old.id); outbox.dropConnection(st.u, old.id); }
       const id = newId('c');
       const secrets = Object.fromEntries(Object.entries(made.secrets || {}).map(([k, v]) => [k, store.seal(st.u, id, k, v)]));
@@ -254,7 +257,7 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
 
     /** After a stored PUT /api/data: queue what the profile's connections asked to hear about. */
     onStateWrite(uid, prev, next) {
-      if (!active || !store.has(uid)) return 0;
+      if (!active || !accountAllowed(uid) || !store.has(uid)) return 0;
       // Settings → Modules: Integrations off pauses every connection (nothing is queued meanwhile,
       // nothing is disconnected). Switched back on, the next new event goes out as usual.
       if (next?.modules?.integrations === false) return 0;

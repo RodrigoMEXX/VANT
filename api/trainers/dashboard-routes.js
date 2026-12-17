@@ -115,8 +115,19 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
   function triage(user, memberId, ops) {
     const apply = [], sugg = [], refused = [];
     let via = null, status = 404;
+    const eda = org.managedGrant(memberId)?.edaTraining;
+    const current = eda && perms.can(user, 'view', { memberId }, 'plans').ok ? state.read(memberId) : null;
     for (const o of ops) {
       const cat = OP_CATEGORY[o.op];
+      const routineOp = o.op === 'routine.put' || o.op === 'routine.remove';
+      const routine = eda && routineOp && o.id != null && Array.isArray(current?.routines)
+        ? current.routines.find(row => String(row?.id) === String(o.id)) : null;
+      if (routine &&
+        !['trainer', 'trainer-program'].includes(routine.origin?.kind)) {
+        refused.push(o);
+        status = 403;
+        continue;
+      }
       const a = perms.can(user, 'apply', { memberId }, cat);
       if (a.ok) { apply.push(o); via = via || a.via; continue; }
       const s = perms.can(user, 'suggest', { memberId }, cat);
@@ -310,7 +321,17 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       const before = isISO(q.get('before')) ? q.get('before') : null;
       const proj = project(S, acc.levels, { today, before, limit: Number(q.get('limit')) || 20, nutrition: nut,
         workoutPage: historyPage?.workouts });
-      addReadiness(proj, member.id, today);
+      const edaTraining = org.grant(acc.via.workouts)?.edaTraining === true;
+      if (!edaTraining) addReadiness(proj, member.id, today);
+      if (edaTraining && acc.levels.workouts !== 'off') {
+        // Only training data enters this projection. Exclude raw health samples and private notes.
+        proj.activities = Object.entries(S?.activities || {}).flatMap(([id, activity]) => {
+          if (!isISO(activity?.d) || !Number.isFinite(activity.min) || activity.min <= 0 ||
+            (criteria?.from && activity.d < criteria.from) || (criteria?.to && activity.d > criteria.to)) return [];
+          return [{ id, date: activity.d, minutes: activity.min, sport: text(activity.sport).slice(0, 24),
+            origin: activity.src === 'manual' ? 'personal' : 'imported' }];
+        }).sort((a, b) => b.date.localeCompare(a.date));
+      }
       if (historyPage) {
         proj.history = historyPage.history;
         if (historyPage.workouts) proj.workouts = historyPage.workouts;
@@ -364,7 +385,8 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       }
       const S = state.read(member.id);
       const plan = occurrenceAccess(user, member.id);
-      const result = workoutAnalytics(S, { from, to, today, occurrenceContext: { trainerId: user.id, now: nowMs(),
+      const result = workoutAnalytics(S, { from, to, today, includeTrainingOrigins: org.grant(acc.via.workouts)?.edaTraining === true,
+        occurrenceContext: { trainerId: user.id, now: nowMs(),
         access: !!plan, editable: !!occurrenceAccess(user, member.id, 'apply'), live: plan ? liveWorkout(member.id) : null } });
       if (plan) lookedAt(member.id, label(user), ['plans']);
       for (const category of ['workouts', 'metrics']) lookedAt(member.id, actorOf(user, acc.via[category]), [category]);
@@ -840,7 +862,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       const today = todayOf(req);
       const nut = levels.nutrition !== 'off' ? { status: nutrition ? nutrition.status(user.id) : 'not-linked' } : null;
       const projection = project(state.read(user.id), levels, { today, nutrition: nut });
-      addReadiness(projection, user.id, today);
+      if (!g.edaTraining) addReadiness(projection, user.id, today);
       json(res, 200, { member: person(user.id), today, levels: cleanScopes(g.scopes, g.kind === 'lead' ? 'view' : 'apply'),
         ...projection, comments: [], suggestions: [], changes: [] });
     }),

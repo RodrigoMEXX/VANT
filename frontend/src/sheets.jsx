@@ -150,7 +150,7 @@ import { checkinMode, withForm, readForm, goLighter, canGoLighter, LIGHTER_KINDS
 import { sleepHoursOn } from './lib/vitals.js'
 import DailyCheckin from './components/DailyCheckin.jsx'
 import { referenceForPlannedStart } from './lib/occurrence-start.js'
-import { canStartSupervisedWorkout, supervisedOf } from './lib/supervised.js'
+import { canStartSupervisedWorkout, complementaryOf, isAssignedRoutine, supervisedOf } from './lib/supervised.js'
 import { approvedAlternatives, cleanSkipNote, isSupervisedWorkout, SKIP_NOTE_MAX, substitutePrescribedExercise } from './lib/supervised-workout.js'
 
 const S = () => useStore.getState().S
@@ -162,8 +162,12 @@ const supervised = (workout = S().active) => isSupervisedWorkout(useStore.getSta
 
 const allowsReadinessAdaptation = routines => routines.length > 0 && routines.every(routine => routine.origin?.allowReadinessAdaptation === true)
 
-function mayStartWorkout(routineIds, date = todayISO()) {
-  if (!supervisedOf(useStore.getState())) return true
+function mayStartWorkout(routineIds, date = todayISO(), complementary = false) {
+  const state = useStore.getState()
+  const ids = [].concat(routineIds || [])
+  if (complementary) return complementaryOf(state) && !state.S.active &&
+    ids.every(id => state.S.routines.some(routine => routine.id === id && !isAssignedRoutine(routine)))
+  if (!supervisedOf(state)) return true
   if (canStartSupervisedWorkout(S(), [].concat(routineIds || []), date)) return true
   toast(t('You can only start an assigned workout.'))
   return false
@@ -4082,7 +4086,8 @@ export function DayNoteRow({ iso, note }) {
 // `effectiveRoutineIds(...)` for today's planned session, `[]` / null for explicit freestyle.
 // `opts.lead`: exercises a last session did not get to (lib/leftovers.js, #985), done first.
 export function startFlow(routineIds, opts = {}) {
-  if (!mayStartWorkout(routineIds, opts.scheduledDate || todayISO())) return
+  if (!mayStartWorkout(routineIds, opts.scheduledDate || todayISO(), opts.complementary)) return
+  if (opts.complementary) { beginWorkout(routineIds, null, opts); return }
   // The daily-form check-in comes first (v1.4.5, lib/daily-form.js): only when switched on
   // (Settings → Workout), never with the Health module off, once a day.
   if (!opts.checked && checkinMode(S(), todayISO(), useStore.getState().config)) { dailyCheckinSheet(routineIds, opts); return }
@@ -4114,11 +4119,11 @@ function dailyCheckinSheet(routineIds, opts) {
 }
 // `opts` from the Apple Watch (lib/watch-sync.js): a session started there keeps the watch's id,
 // so the sets ticked on it find it, and its start time, however late the phone hears of it.
-export function beginWorkout(routineIds, bw, { id = null, start = null, lead = null, lighter = null, scheduledDate = null, planned = false } = {}) {
+export function beginWorkout(routineIds, bw, { id = null, start = null, lead = null, lighter = null, scheduledDate = null, planned = false, complementary = false } = {}) {
   const st = S()
-  const coachPlan = supervisedOf(useStore.getState())
+  const coachPlan = !complementary && supervisedOf(useStore.getState())
   const date = id && start ? isoOf(new Date(start)) : todayISO()
-  if (!mayStartWorkout(routineIds, scheduledDate || date)) return
+  if (!mayStartWorkout(routineIds, scheduledDate || date, complementary)) return
   const built = buildCombinedEntries(st, routineIds, { supervised: coachPlan, ...(coachPlan && scheduledDate ? { date: scheduledDate } : {}) })
   const { routineIds: rids, routines } = built
   // The leftovers keep their own routine's `rid`, so the history reads them back per routine;
@@ -4134,7 +4139,7 @@ export function beginWorkout(routineIds, bw, { id = null, start = null, lead = n
       id: id || uid(), d: date, start: startAt,
       ...(occurrence ? { occurrence, scheduledDate: occurrenceDate } :
         coachPlan && scheduledDate && scheduledDate !== date ? { scheduledDate } : {}),
-      ...(!intendsPlan && !id && st.trainingOccurrences?.version === 1 ? { executionKind: 'additional' } : {}),
+      ...(!intendsPlan && !id && (complementary || st.trainingOccurrences?.version === 1) ? { executionKind: 'additional' } : {}),
       ...(coachPlan ? { supervised: true } : {}),
       // A session tracks its routines as a list; per-entry `rid` carries which one each
       // exercise came from. No top-level `excludeFromProgression` — per-entry `noProg` does it.

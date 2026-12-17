@@ -19,6 +19,13 @@ export const CONSENT_TEXTS = {
       + 'Puedes reducir los permisos o retirar el consentimiento en cualquier momento. Al retirarlo, el acceso del coach cesa de inmediato. '
       + 'El Owner gestiona las reasignaciones. Un coach nuevo solo recibe acceso cuando tú confirmas el consentimiento para esa persona.'
   },
+  edaTraining: {
+    v: 1,
+    text: 'Autorizas a este coach EDA a ver todas tus rutinas personales, incluso si nunca las ejecutaste, tus entrenamientos prescritos y complementarios y tus actividades importadas. '
+      + 'El acceso incluye fecha, duración, esfuerzo, cargas, repeticiones y RIR cuando estén registrados. El coach puede asignar tu programa, y tú registras lo que realmente hiciste. '
+      + 'Este consentimiento de entrenamiento no comparte sueño, HRV, fotos, peso, medidas, notas privadas ni nutrición. Para dejar de compartir los datos de entrenamiento, retira el consentimiento y termina el vínculo. '
+      + 'Conservarás tu cuenta, tus rutinas y tu historial personal. Un vínculo futuro requiere un nuevo consentimiento.'
+  },
   lead: {
     v: 1,
     text: 'You are joining this gym. Its gym lead sees your name and the categories you mark here, never more than view. '

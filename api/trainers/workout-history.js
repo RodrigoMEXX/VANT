@@ -48,7 +48,7 @@ export function historyQuery(params) {
 
 /** Called only with an already-authorized profile and permitted scope. This snapshot can also
  *  feed an internal consumer that needs the entire range without paging an HTTP interface. */
-export function readWorkoutRange(profile, { from, to }, { notes = false, analytics = false } = {}) {
+export function readWorkoutRange(profile, { from, to }, { notes = false, analytics = false, includeTrainingOrigins = false } = {}) {
   const workouts = Array.isArray(profile?.workouts) ? profile.workouts : [];
   const rows = [];
   let undatedRecords = 0;
@@ -77,6 +77,8 @@ export function readWorkoutRange(profile, { from, to }, { notes = false, analyti
     if (analytics) return { d: raw.d, start, end, partial: raw.partial === true, historyKey, id,
       name: typeof raw.name === 'string' ? raw.name.slice(0, 80) : '',
       reportedDurationMin: reportedWorkoutDuration(raw),
+      ...(includeTrainingOrigins ? { trainingOrigin: raw.occurrence ? 'prescribed'
+        : raw.executionKind === 'additional' ? 'additional' : 'unclassified' } : {}),
       sessionRpe: sessionRpeOf(raw.sessionRpe), durationUnverified: raw.durationUnverified === true,
       analyticsEntries: storedWorkoutAnalytics(raw, customById) };
     const workout = cleanWorkout(raw, { notes });

@@ -152,6 +152,8 @@ export function cleanWorkout(w, { notes = false } = {}) {
     routineId: w.routineId ?? null, entries, prs: Array.isArray(w.prs) ? w.prs.map(String).slice(0, 40) : [],
     volume: workoutVolume(w), sets: workoutSets(w), mins: minutes(w),
     ...(w.partial === true ? { partial: true } : {}),
+    ...(w.occurrence ? { trainingOrigin: 'prescribed' }
+      : w.executionKind === 'additional' ? { trainingOrigin: 'personal' } : {}),
     ...(notes && typeof w.note === 'string' && w.note ? { note: str(w.note, 1000) } : {}),
     ...(by ? { _by: by } : {}), ...(byOf(w._edit) ? { _edit: byOf(w._edit) } : {}),
   };

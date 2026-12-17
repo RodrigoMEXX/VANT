@@ -1,5 +1,12 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  'Complementary training': 'Entrenamiento complementario',
+  'Imported activity': 'Actividad importada',
+  'Personal activity': 'Actividad personal',
+  'Prescribed workout': 'Entrenamiento prescrito',
+  'Prescribed workouts': 'Entrenamientos prescritos',
+  'Unclassified workouts': 'Entrenamientos sin clasificar',
+  'Start {0}': 'Iniciar {0}',
   'Import stats': 'Importar estadísticas',
   'Check received data': 'Comprobar datos recibidos',
   'Sync last night’s sleep?': '¿Sincronizar el sueño de anoche?',

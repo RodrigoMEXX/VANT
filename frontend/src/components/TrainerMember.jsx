@@ -111,7 +111,8 @@ export function WorkoutCard({ w, d, comments, onComment, onEdit, initialOpen = f
   return <div className="tr-card tr-wo">
     <button className="tr-wo-h" onClick={() => setOpen(!open)} aria-expanded={open}>
       <span className="tr-wo-d">{fmtDate(w.d)}{showTime && <small className="tr-history-clock">{w.start ? fmtClock(w.start) : t('Time not recorded')}</small>}</span>
-      <span className="tr-wo-n">{w.name || t('Workout')}{w.partial && <span className="tr-pill">Parcial</span>}</span>
+      <span className="tr-wo-n">{w.name || t('Workout')}{w.partial && <span className="tr-pill">Parcial</span>}
+        {w.trainingOrigin && <span className="tr-pill">{t(w.trainingOrigin === 'prescribed' ? 'Prescribed workout' : 'Complementary training')}</span>}</span>
       <span className="tr-wo-m">{[w.mins ? t('{0} min', w.mins) : null, w.volume ? `${fmtNum(w.volume)} ${d.unit}` : null, t('{0} sets', w.sets)].filter(Boolean).join(' · ')}</span>
       {w.prs?.length > 0 && <span className="tr-pill good"><Icon name="trophy" />{t('PRs: {0}', w.prs.length)}</span>}
       <Icon name={open ? 'chevronUp' : 'chevronDown'} className="tr-wo-c" />
@@ -176,6 +177,13 @@ function Workouts({ d, onComment, onEdit, onLog, onMore, more, levels, pageError
     {log}
     {list.map(w => <WorkoutCard key={w.historyKey ?? w.id} w={w} d={d} comments={d.comments || []}
       onComment={onComment} onEdit={onEdit} showTime={!!history} />)}
+    {d.activities?.length > 0 && <section className="tr-card">
+      <h3>{t('Activities')}</h3>
+      {d.activities.map(activity => <div className="tr-line" key={activity.id}>
+        <span>{fmtDate(activity.date)} · {t(activity.sport)}</span>
+        <span>{t('{0} min', activity.minutes)} · {t(activity.origin === 'imported' ? 'Imported activity' : 'Personal activity')}</span>
+      </div>)}
+    </section>}
     {pageError && <p className="tr-empty" role="alert">{pageError}</p>}
     {more && <p role="status" className="muted small">{t('Loading older workouts…')}</p>}
     {next && onMore && <Button onClick={onMore} disabled={more}>{t(pageError ? 'Retry' : 'Show older')}</Button>}

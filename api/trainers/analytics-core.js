@@ -191,11 +191,11 @@ function compare(current, previous) {
 }
 
 /** Server-side, pure for the supplied profile and dates. Caller must authorize the workout and metric categories first. */
-export function workoutAnalytics(profile, { from, to, today, occurrenceContext }) {
+export function workoutAnalytics(profile, { from, to, today, occurrenceContext, includeTrainingOrigins = false }) {
   const days = daysBetween(from, to) + 1;
   const prior = { from: addDays(from, -days), to: addDays(from, -1) };
   const compareClosed = to < today;
-  const source = readWorkoutRange(profile, { from: compareClosed ? prior.from : from, to }, { analytics: true });
+  const source = readWorkoutRange(profile, { from: compareClosed ? prior.from : from, to }, { analytics: true, includeTrainingOrigins });
   const options = { today, weekStart: profile?.weekStart === 0 ? 0 : 1 };
   const current = aggregate(source.list.filter(row => row.d >= from), { from, to }, source, options);
   const previous = compareClosed

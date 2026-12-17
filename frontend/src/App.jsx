@@ -1,5 +1,5 @@
 import { SmartSyncPrompts } from './components/SmartSyncNotice.jsx'
-import { supervisedOf } from './lib/supervised.js'
+import { advancedOf, complementaryOf, supervisedOf } from './lib/supervised.js'
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEMO } from './lib/demo.js'
 import { useDailyWebdav } from './lib/use-daily-webdav.js'
@@ -274,6 +274,8 @@ function Shell() {
   // worked out here, on this device, and never written into the synced state (lib/default-lang.js).
   const config = useStore(s => s.config)
   const supervised = useStore(supervisedOf)
+  const complementary = useStore(complementaryOf)
+  const advanced = useStore(advancedOf)
   const sync = useStore(s => s.sync)
   const trainerHome = trainerLandingPath(config, S.workspaceMode, hasOfflineTrainerDrafts(config, user, sync, S.trainerPrograms))
   const lang = effectiveLang(S, config)
@@ -430,9 +432,9 @@ function Shell() {
       <Route path="/home" element={trainerHome !== '/home' ? <Navigate to={trainerHome} replace /> : <Home readinessBlocked={!setupDone || l !== loc || !!tour || !!l.search || !!l.hash} />} />
       {/* A module switched off (Settings → Modules, lib/modules.js) takes its screens with it: the
           route falls through to the catch-all redirect below. The data stays where it is. */}
-      {!supervised && isOn(S, 'checkin') && <Route path="/checkin" element={<CheckIn />} />}
+      {advanced && !supervised && isOn(S, 'checkin') && <Route path="/checkin" element={<CheckIn />} />}
       <Route path="/plan" element={<Plan />} />
-      {!supervised && <Route path="/plan/r/:id" element={<RoutineEdit />} />}
+      {(!supervised || complementary) && <Route path="/plan/r/:id" element={<RoutineEdit />} />}
       {!supervised && <Route path="/plan/programmes" element={<Programmes />} />}
       {!supervised && <Route path="/plan/prog/:id" element={<ProgrammeEdit />} />}
       <Route path="/workout" element={<Workout />} />

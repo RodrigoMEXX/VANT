@@ -52,6 +52,7 @@ import { wrappedPushYear, wrappedSummary, wrappedPushOwed, wrappedPush } from '.
 import { createOrgStore } from './trainers/org-store.js';
 import { trainerRoutes } from './trainers/routes.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
+import { activeRights, updateRights } from './account-rights.js';
 import { liveDirectGrant, protectSupervisedState } from './trainers/supervised.js';
 import { OCCURRENCE_FIELD, occurrenceReference, verifyOccurrenceExecutions } from './trainers/occurrence-log.js';
 import { reconcileSessionRpe } from './trainers/session-rpe.js';
@@ -85,6 +86,8 @@ const RP_NAME = process.env.RP_NAME || 'openGym';
 // self-hosted instance stays open.
 const ADMIN_UIDS = (process.env.ADMIN_UIDS || '').split(',').map(s => s.trim()).filter(Boolean);
 const MANAGED_ACCESS = /^(1|true|yes|on)$/i.test(process.env.VANT_MANAGED_ACCESS || '');
+const ACCOUNT_POLICY = MANAGED_ACCESS && /^(1|true|yes|on)$/i.test(process.env.VANT_ACCOUNT_POLICY || '');
+const PUBLIC_SIGNUP = ACCOUNT_POLICY && /^(1|true|yes|on)$/i.test(process.env.VANT_PUBLIC_SIGNUP || '');
 const INVITE_ONLY = /^(1|true|yes|on)$/i.test(process.env.INVITE_ONLY || '');
 // The first profile made on an instance with no profiles at all becomes its admin (#328), so a
 // fresh install has someone who can open the admin dashboard without editing ADMIN_UIDS and
@@ -175,7 +178,10 @@ const SECRET = fs.readFileSync(secretFile, 'utf8').trim();
 // Integrations (integrations/, docs/INTEGRATIONS.md): off unless INTEGRATIONS names some. Their
 // connections live in DATA_DIR/integrations/, sealed with a key derived from SECRET.
 const integrations = createIntegrations({ dataDir: DATA, secret: SECRET, version: '1',
-  accountAllowed: uid => canUseManagedAccount(db.users.find(u => u.id === uid)) });
+  accountAllowed: uid => {
+    const user = db.users.find(u => u.id === uid);
+    return canUseManagedAccount(user) && premiumAvailable(user);
+  } });
 
 const dbFile = path.join(DATA, 'db.json');
 // Every account, passkey and invite. Only a missing file starts empty: an unreadable one (a write
@@ -247,11 +253,34 @@ const managedGrantVisible = grant => {
   return grant.managed && grant.status === 'active' && member && !member.disabled && hasManagedEmail(member)
     && org.managedGrant(member.id)?.id === grant.id && managedCoach(grant.granteeId);
 };
+function accountBenefits(user, now = Date.now()) {
+  if (!user || user.disabled) return { eda: false, premium: false };
+  const grant = org.managedGrant(user.id);
+  const rights = activeRights(user, now);
+  const eda = !!(grant?.edaTraining && managedGrantVisible(grant) &&
+    rights.some(right => right.kind === 'eda' && right.coachId === grant.granteeId));
+  return { eda, premium: eda || rights.some(right => right.kind === 'premium') };
+}
+
+const scopedAccount = user => MANAGED_ACCESS && !!(user?.independentAt || org.managedGrant(user?.id)?.edaTraining);
+const premiumAvailable = user => !scopedAccount(user) || accountBenefits(user).premium;
+const edaTrainingGrant = uid => {
+  const grant = org.managedGrant(uid);
+  return grant?.edaTraining && managedGrantVisible(grant) ? grant : null;
+};
+function publicBenefits(user) {
+  return { ...accountBenefits(user), advanced: premiumAvailable(user),
+    complementary: !!edaTrainingGrant(user.id),
+    preserve_assigned: scopedAccount(user) && !!org.managedGrant(user.id) };
+}
+const independentAccess = { required: false, state: 'independent', role: 'athlete' };
+
 function managedAccess(user) {
   if (isOwner(user)) return { required: false, state: 'owner', role: 'owner' };
   if (managedCoach(user.id)) return { required: false, state: 'authorized_coach', role: 'coach' };
   const grant = org.managedGrant(user.id);
   if (!hasManagedEmail(user)) return { required: true, state: 'needs_email', role: 'athlete' };
+  if ((user.independentAt || grant?.edaTraining) && !managedGrantVisible(grant || {})) return independentAccess;
   if (!grant) return { required: true, state: org.needsTargetedCode(user.id) ? 'awaiting_reassignment' : 'needs_coach', role: 'athlete' };
   if (!managedGrantVisible(grant)) return {
     required: true, state: grant.endedBy === 'consent-withdrawn' ? 'consent_withdrawn' : 'awaiting_reassignment', role: 'athlete'
@@ -613,8 +642,11 @@ function commitState(uid, cur, state, { overRead = false, stamped = false, train
   try {
     const supervised = TRAINERS && trainerRolesOf(uid).supervised;
     const now = Date.now();
-    report.changed = protectSupervisedState(cur, state, supervised, now);
-    if (verifyOccurrenceExecutions(cur, state, now)) report.changed = true;
+    const complementary = !!(MANAGED_ACCESS && edaTrainingGrant(uid));
+    const keepAssigned = !!(MANAGED_ACCESS && org.managedGrant(uid) &&
+      (complementary || scopedAccount(db.users.find(user => user.id === uid))));
+    report.changed = protectSupervisedState(cur, state, supervised, now, { complementary, keepAssigned });
+    if (verifyOccurrenceExecutions(cur, state, now, { allowAdditional: complementary })) report.changed = true;
     if (supervised && cur && !state[OCCURRENCE_FIELD] &&
         reconcileOccurrenceSchedule(cur, state, now, { enrol: true })) report.changed = true;
     stampPut(cur, state, { overRead, stamped, report });
@@ -750,7 +782,7 @@ setInterval(() => {
       if (!reminderOpen && !nudgeOpen) continue;
       const S = readStateCached(user.id);
       if (!S?.reminder?.on) continue;
-      if (nudgeOpen) nudgeTick(user, S, now);
+      if (nudgeOpen && !(MANAGED_ACCESS && edaTrainingGrant(user.id))) nudgeTick(user, S, now);
       if (!reminderOpen) continue;
       // Nothing below depends on anything but the file, so an answer of "nothing owed today"
       // holds until the file changes (which drops the summary) or the date does.
@@ -1509,7 +1541,7 @@ function loginTarget(body) {
 }
 const acctKey = u => 'acct:' + u.id;
 const passkeyCount = u => db.creds.filter(c => c.userId === u.id).length;
-const publicUser = u => ({ id: u.id, name: u.name, ...(u.preferredName ? { preferredName: u.preferredName } : {}), admin: isAdmin(u), ...(MANAGED_ACCESS ? { managedAccess: managedAccess(u) } : {}), ...(isOwner(u) ? { owner: true } : {}), ...(oidcWayIn(u) ? { oidc: true } : {}) });
+const publicUser = u => ({ id: u.id, name: u.name, ...(u.preferredName ? { preferredName: u.preferredName } : {}), admin: isAdmin(u), ...(MANAGED_ACCESS ? { managedAccess: managedAccess(u), ...(scopedAccount(u) ? { accountBenefits: publicBenefits(u) } : {}) } : {}), ...(isOwner(u) ? { owner: true } : {}), ...(oidcWayIn(u) ? { oidc: true } : {}) });
 // A linked provider identity is a way in while the provider is configured (and the same issuer).
 const oidcWayIn = u => !!(OIDC.enabled && u?.oidc && String(u.oidc.iss || '').replace(/\/+$/, '') === OIDC.issuer);
 // The ways in besides passkeys, for "never remove the last one".
@@ -1803,6 +1835,7 @@ const passwordRoutes = {
     if (email && emailTaken(email)) return emailRefused();
     const created = new Date().toISOString();
     const user = { id: crypto.randomBytes(12).toString('base64url'), name, created, pw: { h, set: created }, ...(email ? { email } : {}) };
+    if (PUBLIC_SIGNUP && !INVITE_ONLY) user.independentAt = created;
     if (inv) { user.invitedBy = inv.code; inv.usedBy = user.id; inv.usedAt = created; }
     claimFirstAdmin(req, user);
     db.users.push(user);
@@ -2466,7 +2499,7 @@ const trainerRolesOf = uid => {
     const user = db.users.find(u => u.id === uid);
     const grant = org.managedGrant(uid);
     const athlete = !!grant && managedGrantVisible(grant);
-    return { trainer, lead: false, athlete, supervised: !!(TRAINER_SUPERVISION && athlete && !trainer && !isOwner(user)) };
+    return { trainer, lead: false, athlete, supervised: !!((TRAINER_SUPERVISION || grant?.edaTraining === true) && athlete && !trainer && !isOwner(user)) };
   }
   const r = org.rolesOf(uid);
   const trainer = r.freeTrainer || r.staff.some(x => x.role === 'trainer' && org.activeGym(x.gymId));
@@ -2485,6 +2518,8 @@ const trainerApi = trainerRoutes({
   org, perms, log: shareLog, budgets, codeGuard, on: () => TRAINERS, notify: trainerNotify, nutrition: NUTRITION,
   managed: MANAGED_ACCESS ? {
     access: managedAccess, coach: managedCoach, visibleGrant: managedGrantVisible, email: hasManagedEmail,
+    edaEnrollment: ACCOUNT_POLICY,
+    accredited: (user, coachId) => activeRights(user, Date.now()).some(right => right.kind === 'eda' && right.coachId === coachId),
     prove: (req, res, owner, body) => proveManagedOwner(req, res, owner, body, 'managed-coaches')
   } : null
 });
@@ -2499,7 +2534,7 @@ if (OIDC.enabled) {
     db: () => db, sessionCookie, makeSession, claimFirstAdmin, isAdmin, nameTaken, normalizeEmail,
     inviteOnly: INVITE_ONLY, proveOwner, otherWaysIn: u => passkeyCount(u) + (passwordWayIn(u) ? 1 : 0),
     cookieValues,
-    managed: MANAGED_ACCESS, emailTaken,
+    managed: MANAGED_ACCESS, emailTaken, canCreate: () => !ACCOUNT_POLICY,
     syncRoles: TRAINERS && !MANAGED_ACCESS ? (uid, roles) => org.syncClaimRoles(uid, roles) : null,
     throttle: req => { const a = limitAddress(req); return OIDC_BURST.take(a) || ADDR_FAILS.retryAfter('oidc|' + a); },
     strike: req => strikeAddress(req, 'oidc')
@@ -2528,7 +2563,7 @@ const contextualSyncForAll = process.env.VANT_CONTEXTUAL_SYNC === 'all';
 const healthsync = createHealthSync({
   dataDir: DATA, key: process.env.VANT_HEALTHSYNC_KEY, origin: OAUTH_ORIGIN,
   requested: process.env.VANT_HEALTHSYNC === '1', json, readBody, readSession, sessionVersion,
-  findUser: id => db.users.find(user => user.id === id && !user.disabled && canUseManagedAccount(user)), limitAddress, readState,
+  findUser: id => db.users.find(user => user.id === id && !user.disabled && canUseManagedAccount(user) && premiumAvailable(user)), limitAddress, readState,
 });
 if (healthsync.enabled) {
   const sweep = () => {
@@ -2683,11 +2718,19 @@ const MANAGED_DISABLED = new Set([
   'POST /api/trainer/requests/answer', 'POST /api/admin/owner', 'POST /api/admin/user/role',
   'POST /api/admin/audit/clear'
 ]);
+// Revocation and export remain available after a benefit expires.
+const premiumRoute = (path, key) => (
+  path.startsWith('/api/readiness') ||
+  (path.startsWith('/api/healthsync') && key !== 'POST /api/healthsync/disconnect') ||
+  (path.startsWith('/api/apple-health/') && !['POST /api/apple-health/disconnect', 'GET /api/apple-health/export'].includes(key)) ||
+  (path.startsWith('/api/integrations') && key !== 'POST /api/integrations/disconnect')
+);
 const MANAGED_ENTRY = new Set([
   'GET /api/config', 'GET /api/health', 'GET /api/me', 'GET /api/managed/export',
   'POST /api/register/options', 'POST /api/register/verify', 'POST /api/register/password',
   'POST /api/login/options', 'POST /api/login/verify', 'POST /api/login/password', 'POST /api/login/password-reset',
   'POST /api/logout', 'POST /api/logout/all', 'POST /api/account/preferred-name', 'POST /api/account/delete', 'POST /api/account/email', 'GET /api/account/password',
+  'POST /api/managed/independent',
   'GET /api/account/passkeys',
   'POST /api/device-link/options', 'POST /api/device-link/verify', 'POST /api/pair/redeem',
   'GET /api/oidc/start', 'GET /api/oidc/callback', 'POST /api/oidc/app/redeem',
@@ -2697,6 +2740,42 @@ const MANAGED_ENTRY = new Set([
 
 const readiness = readinessStore({ dir: DATA, write: atomicWrite, readPhysiology: healthsync.readinessSamples });
 const routes = {
+  ...(ACCOUNT_POLICY ? {
+    'POST /api/managed/independent': async (req, res) => {
+      const user = readSession(req);
+      if (!user) return notSignedIn(res);
+      if (!['needs_coach', 'awaiting_reassignment', 'consent_withdrawn'].includes(managedAccess(user).state)) {
+        return json(res, 409, { error: 'account cannot transition', code: 'transition-unavailable' });
+      }
+      const body = await readBody(req);
+      if (!await proveOwner(req, res, user, body, 'independent-access')) return;
+      if (readSession(req) !== user || !['needs_coach', 'awaiting_reassignment', 'consent_withdrawn'].includes(managedAccess(user).state)) {
+        return json(res, 409, { error: 'account status changed', code: 'transition-unavailable' });
+      }
+      // An invalid yet active grant must end before access changes so it cannot return later.
+      const grant = org.managedGrant(user.id);
+      if (grant?.status === 'active') org.endGrant(grant.id, 'independent-transition');
+      user.independentAt = new Date().toISOString();
+      try { saveDb(); } catch (e) { delete user.independentAt; throw e; }
+      audit(req, 'managed.independent', { user });
+      json(res, 200, { user: publicUser(user) });
+    },
+    'POST /api/admin/account-rights': async (req, res) => {
+      const owner = requireOwner(req, res);
+      if (!owner) return;
+      const body = await readBody(req);
+      if (!await proveManagedOwner(req, res, owner, body, 'account-rights')) return;
+      const target = db.users.find(user => user.id === body.uid && !user.disabled);
+      if (!target || isOwner(target) || managedCoach(target.id)) return json(res, 404, { error: 'athlete not found' });
+      const previous = target.rights;
+      const result = updateRights({ previous, body, actorId: owner.id, coachAllowed: managedCoach });
+      if (!result) return json(res, 400, { error: 'invalid right or operation' });
+      target.rights = result.rights;
+      try { saveDb(); } catch (e) { target.rights = previous; throw e; }
+      audit(req, 'managed.rights.' + body.action, { user: owner, target: { id: target.id }, msg: result.id });
+      json(res, 200, { id: result.id });
+    }
+  } : {}),
   ...readinessRoutes({
     json, readBody, readSession, store: readiness,
     allowed: user => canUseManagedAccount(user) && (!MANAGED_ACCESS || managedAccess(user).role === 'athlete'),
@@ -2745,7 +2824,7 @@ const routes = {
     // that has no Coach. The key's absence is that answer.
     json(res, 200, {
     invite_only: INVITE_ONLY, allow_guest: ALLOW_GUEST, ...(MANAGED_ACCESS ? {
-        managed_access: true, ...(normalizeEmail(process.env.VANT_SUPPORT_EMAIL) ? { managed_support: normalizeEmail(process.env.VANT_SUPPORT_EMAIL) } : {})
+        managed_access: true, ...(ACCOUNT_POLICY ? { account_policy: true, registration_open: INVITE_ONLY || PUBLIC_SIGNUP } : {}), ...(normalizeEmail(process.env.VANT_SUPPORT_EMAIL) ? { managed_support: normalizeEmail(process.env.VANT_SUPPORT_EMAIL) } : {})
       } : {}),
       // Whether this request came with a session GET /api/me would accept (the same check). The
       // cookie is HttpOnly, so the app cannot look for itself: a guest's every start asked
@@ -2753,7 +2832,10 @@ const routes = {
       // `false` here the app does not ask. /api/me itself answers 401 as it always did: paired
       // phones, older apps and scripts read that status.
       signed_in: !!readSession(req),
-      ...(healthsync.enabled && readSession(req) ? {
+      ...(MANAGED_ACCESS && readSession(req) && (ACCOUNT_POLICY || scopedAccount(readSession(req))) ? {
+        account_benefits: publicBenefits(readSession(req))
+      } : {}),
+      ...(healthsync.enabled && readSession(req) && premiumAvailable(readSession(req)) ? {
         healthsync: true,
         ...(contextualSyncForAll && healthsync.hasConnection(readSession(req).id)
           ? { asyncContextualSmartSync: true } : {}),
@@ -2773,12 +2855,12 @@ const routes = {
       // Public like the two flags above: the caps are not a secret, and the absence of the
       // block is how the app knows this server does not take photos and videos at all.
       ...(MEDIA_ON ? { media: mediaConfig(MEDIA_LIMITS) } : {}),
-      ...(readSession(req) ? { coach: coachConfig.publicConfig() } : {}),
+      ...(readSession(req) ? { coach: scopedAccount(readSession(req)) && !edaTrainingGrant(readSession(req).id) ? null : coachConfig.publicConfig() } : {}),
       // The community library: only to a session and only with LIBRARY=on.
-      ...(LIBRARY.on && readSession(req) ? { shared: publicLibraryConfig(LIBRARY, currentConsent('library')) } : {}),
+      ...(LIBRARY.on && readSession(req) && (!scopedAccount(readSession(req)) || edaTrainingGrant(readSession(req).id)) ? { shared: publicLibraryConfig(LIBRARY, currentConsent('library')) } : {}),
       // Which integrations this server offers (only to a session, like the Coach block). Absent
       // with INTEGRATIONS unset, which is how the app knows to show the server cards as off.
-      ...(readSession(req) && integrations.publicConfig() ? { integrations: integrations.publicConfig() } : {}),
+      ...(readSession(req) && premiumAvailable(readSession(req)) && integrations.publicConfig() ? { integrations: integrations.publicConfig() } : {}),
       // Trainers and studios (docs/TRAINERS.md): only to a session and only when on, so the app
       // shows no trace of the feature anywhere else.
       // `roles` decides whether the app shows the trainer dashboard; every route checks again anyway.
@@ -2877,6 +2959,7 @@ const routes = {
       }
     }
     const user = { id: c.uid, name: c.name, created: new Date().toISOString(), ...(c.email ? { email: c.email } : {}) };
+    if (PUBLIC_SIGNUP && !INVITE_ONLY) user.independentAt = user.created;
     if (invite) { user.invitedBy = invite.code; invite.usedBy = user.id; invite.usedAt = user.created; }
     claimFirstAdmin(req, user);
     db.users.push(user);
@@ -3405,7 +3488,7 @@ const routes = {
     const workouts = Array.isArray(doc.workouts) ? doc.workouts : [];
     const done = workouts.some(w => w && w.d === date) || excusedOn(doc, date);
     let nudge = false;
-    try { nudge = !done && !!nudgeFor(doc, date); } catch { nudge = true; }   // unreadable: keep what the phone planned
+    try { nudge = !done && !(MANAGED_ACCESS && edaTrainingGrant(user.id)) && !!nudgeFor(doc, date); } catch { nudge = true; }   // unreadable: keep what the phone planned
     json(res, 200, { date, done, nudge, rev: doc._rev || 0 });
   },
 
@@ -4009,6 +4092,9 @@ const server = http.createServer(async (req, res) => {
   const handler = routes[key];
   if (!handler) return json(res, 404, { error: 'not found' });
   if (OIDC_ONLY_SIGNUPS.has(key) && oidcOnlyRefused(res, null)) return;
+  if (ACCOUNT_POLICY && !INVITE_ONLY && !PUBLIC_SIGNUP && OIDC_ONLY_SIGNUPS.has(key)) {
+    return json(res, 403, { error: 'public registration is closed', code: 'registration-closed' });
+  }
   if (!csrfOk(req, key)) {
     // A Bearer that does not verify and no cookie beside it: nothing ambient is in play, the caller
     // is simply not signed in. That is the paired app once its token is revoked or expired, and it
@@ -4033,6 +4119,15 @@ const server = http.createServer(async (req, res) => {
     req.managedEntry = MANAGED_ENTRY.has(key);
     req.managedSession = user;
     if (user && !canUseManagedAccount(user) && !req.managedEntry) return onboardingRequired(res);
+    if (user && scopedAccount(user) && !edaTrainingGrant(user.id) && url.pathname.startsWith('/api/coach/') && key !== 'POST /api/coach/forget') {
+      return json(res, 403, { error: 'coach AI is unavailable for this account', code: 'coach-unavailable' });
+    }
+    if (user && scopedAccount(user) && !edaTrainingGrant(user.id) && url.pathname.startsWith('/api/shared')) {
+      return json(res, 403, { error: 'community unavailable for this account', code: 'community-unavailable' });
+    }
+    if (user && !premiumAvailable(user) && premiumRoute(url.pathname, key)) {
+      return json(res, 403, { error: 'premium access required', code: 'premium-required' });
+    }
     if (user && key.split(' ')[1].startsWith('/api/trainer') && !managedCoach(user.id)) {
       return json(res, 403, { error: 'coach access required', code: 'not-trainer' });
     }

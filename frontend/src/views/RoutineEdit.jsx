@@ -1,4 +1,5 @@
 import { isFavRoutine, toggleFavRoutine } from '../lib/routine-favs.js'
+import { isAssignedRoutine, preservesAssignedOf } from '../lib/supervised.js'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
@@ -373,7 +374,8 @@ export default function RoutineEdit() {
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)
   const toast = useUI(s => s.toast)
-  const r = S.routines.find(x => x.id === id)
+  const protectedPlan = useStore(preservesAssignedOf)
+  const r = S.routines.find(x => x.id === id && !(protectedPlan && isAssignedRoutine(x)))
   useEffect(() => { if (!r) nav('/plan') }, [!!r])
   // Editing here has no explicit "save" — every field change persists immediately. A single
   // auto-backup on the way out (not per keystroke) covers the whole editing session, deletion

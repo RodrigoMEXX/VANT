@@ -1,9 +1,10 @@
 import { hasCompletedWork } from './workout-model.js'
-import { supervisedOf } from './supervised.js'
+import { complementaryOf, supervisedOf } from './supervised.js'
 
 export const SKIP_NOTE_MAX = 300
 
-export const isSupervisedWorkout = (store, workout) => supervisedOf(store) || workout?.supervised === true
+export const isSupervisedWorkout = (store, workout) => workout?.supervised === true ||
+  (supervisedOf(store) && !(complementaryOf(store) && workout?.executionKind === 'additional' && !workout?.occurrence))
 
 export const entryHasWork = entry => !entry?.skipped && !entry?.skippedNote && !!entry?.sets?.some(set => !set.done && !set.skippedNote)
 

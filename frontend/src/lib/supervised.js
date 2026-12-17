@@ -2,6 +2,12 @@ import { trackedOccurrenceAt } from './occurrence-start.js'
 import { todayISO, isoOf, weekStartOf, weekDayOffset } from './format.js'
 import { programmeStatus } from './programmes.js'
 
+export const isAssignedRoutine = routine => ['trainer', 'trainer-program'].includes(routine?.origin?.kind)
+const accountBenefitsOf = store => store.user?.accountBenefits ?? store.config?.account_benefits
+export const complementaryOf = store => accountBenefitsOf(store)?.complementary === true
+export const advancedOf = store => accountBenefitsOf(store)?.advanced !== false
+export const preservesAssignedOf = store => accountBenefitsOf(store)?.preserve_assigned === true
+
 export const isSupervised = config => config?.trainers?.roles?.supervised === true
 const coachSource = origin => origin?.kind === 'trainer-program'
 const workoutIds = workout => Array.isArray(workout?.routineIds) ? workout.routineIds : [workout?.routineId]
