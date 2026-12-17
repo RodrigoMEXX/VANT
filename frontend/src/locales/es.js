@@ -1,5 +1,7 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  'Import stats': 'Importar estadísticas',
+  'Check received data': 'Comprobar datos recibidos',
   'Sync last night’s sleep?': '¿Sincronizar el sueño de anoche?',
   'Bring your sleep from Apple Health into VANT to update today’s rest.': 'Importa el sueño de Apple Salud para actualizar el descanso de hoy en VANT.',
   'Sync your recovery data?': '¿Sincronizar tus datos de recuperación?',

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { AUTOSYNC_ENGINE_INSTALL, AUTOSYNC_INSTALL, AUTOSYNC_RUN, FINISH_GRACE_MS, morningTarget, useSmartSync, useSmartSyncScope } from '../lib/smart-sync.js'
-import { HEALTHYSYNC_STORE_URL } from '../lib/healthsync-freshness.js'
+import { FINISH_GRACE_MS, morningTarget, useSmartSync, useSmartSyncScope } from '../lib/smart-sync.js'
 import { healthActivitySources, matchStrengthWorkouts } from '../lib/healthsync-workouts.js'
-import { dayOffset, readHealthWorkouts } from '../lib/use-healthsync-workouts.js'
+import { dayOffset, readHealthWorkouts, refreshHealthWorkouts } from '../lib/use-healthsync-workouts.js'
 import { workoutDay } from '../lib/history.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -20,9 +19,9 @@ export function queueSmartSyncWorkout(workout, savedAt, sheetId) {
 }
 
 export function workoutTarget(state, workout, rows) {
-  const linked = rows.find(row => row.completedWorkoutId === workout.id)
   const { health } = healthActivitySources(state, rows)
-  const matches = matchStrengthWorkouts(state.workouts, health)
+  const linked = health.find(row => row.completedWorkoutId === workout.id)
+  const matches = matchStrengthWorkouts(state.workouts, health, { reserveExplicitLinks: true })
   const match = linked ?? matches.byWorkout.get(workout.id)
   if (match) {
     if (measured(match)) return 'confirmed'
@@ -32,32 +31,17 @@ export function workoutTarget(state, workout, rows) {
   return 'missing'
 }
 
-function Feedback({ sync, waiting }) {
-  if (sync.result?.state === 'error') return <div role="status">
-    <p>{t('Couldn’t check received data.')}</p>
-    <button type="button" className="btn plain sm" onClick={sync.check}>{t('Check again')}</button>
-  </div>
-  if (!sync.tried || sync.pending) return null
-  return <div role="status">
-    <p>{t(waiting)}</p>
-    <button type="button" className="btn plain sm" onClick={sync.check}>{t('Check again')}</button>
-    {' '}<a href={AUTOSYNC_ENGINE_INSTALL} target="_blank" rel="noreferrer">{t('Install AutoSync Engine')}</a>
-    {' · '}<a href={AUTOSYNC_INSTALL} target="_blank" rel="noreferrer">{t('Set up AutoSync')}</a>
-    {' · '}<a href={HEALTHYSYNC_STORE_URL} target="_blank" rel="noreferrer">HealthySync</a>
+export function SmartSyncNow() {
+  const sync = useSmartSync({ enabled: true, lookup: readStatus, targetKey: 'today-manual' })
+  if (!sync.scope || !sync.result || sync.result.state === 'ignore') return null
+  return <div className="smart-sync-notice">
+    <button type="button" className="btn plain sm" onClick={() => { sync.check(); refreshHealthWorkouts() }}>
+      {t('Check received data')}
+    </button>
   </div>
 }
 
-const manualTarget = () => 'missing'
-export function SmartSyncNow() {
-  const sync = useSmartSync({ enabled: true, lookup: manualTarget, targetKey: 'today-manual' })
-  if (!sync.scope || !sync.result || sync.result.state === 'ignore') return null
-  return <div className="smart-sync-notice">
-    {sync.pending
-      ? <span className="small muted" role="status">{t('Checking for new records…')}</span>
-      : <a className="btn plain sm" href={AUTOSYNC_RUN} onClick={sync.launch}>{t('Sync Apple Health')}</a>}
-    <Feedback sync={sync} waiting="Check your health history for new records." />
-  </div>
-}
+const readStatus = () => 'observed'
 
 const content = {
   sleep: ['moon', 'Sync last night’s sleep?', 'Bring your sleep from Apple Health into VANT to update today’s rest.'],
@@ -81,7 +65,7 @@ function SmartSyncDialog({ kind, onSync, onSkip, overSummary }) {
   const [icon, heading, detail] = content[kind]
   useLayoutEffect(() => {
     const dialog = modal.current
-    if (typeof dialog.showModal !== 'function') return
+    if (typeof dialog.show !== 'function') return
     const announce = () => window.dispatchEvent(new Event(DIALOG_CHANGED))
     const open = () => {
       if (dialog.open || document.hidden) return
@@ -89,7 +73,7 @@ function SmartSyncDialog({ kind, onSync, onSkip, overSummary }) {
         .some(node => node !== dialog && !(node.tagName === 'DIALOG' && !node.open) &&
           !(overSummary && node.closest('#modal-root')))
       if (other) return
-      dialog.showModal()
+      dialog.show()
       observer.disconnect()
       announce()
     }
@@ -107,64 +91,77 @@ function SmartSyncDialog({ kind, onSync, onSkip, overSummary }) {
     }
   }, [overSummary])
 
-  return <dialog ref={modal} className="smart-sync-dialog" data-kind={kind} aria-modal="true"
-    aria-labelledby={title} aria-describedby={description} onCancel={event => event.preventDefault()}
-    onKeyDown={event => {
-      if (event.key === 'Escape') event.preventDefault()
-      if (event.key === 'Escape' || event.key === 'Tab') event.stopPropagation()
-    }}>
+  return <><dialog ref={modal} className="smart-sync-dialog" data-kind={kind}
+    aria-labelledby={title} aria-describedby={description}>
     <div className="smart-sync-symbol"><Icon name={icon} /></div>
     <h2 id={title}>{t(heading)}</h2>
     <p id={description}>{t(detail)}</p>
     <div className="smart-sync-choices">
-      <a href={AUTOSYNC_RUN} className="btn primary" onClick={onSync}>{t('Sync now')}</a>
+      <button type="button" className="btn primary" onClick={onSync}>{t(kind === 'workout' ? 'Import stats' : 'Check received data')}</button>
       <button type="button" className="btn plain" onClick={onSkip}>{t('Not now')}</button>
     </div>
-  </dialog>
+  </dialog><div className="smart-sync-shade" aria-hidden="true" /></>
 }
 
 function wasOffered(key) {
   try { return localStorage.getItem(key) === '1' } catch { return true }
 }
 
-function ContextPrompt({ sync, kind, identity, overSummary, onDone, received }) {
-  const [choice, setChoice] = useState(null)
+function ContextPrompt({ kind, identity, overSummary, onDone, queue }) {
   const interacted = useRef(false)
-  const notified = useRef(false)
-  const toast = useUI(s => s.toast)
-
-  useEffect(() => {
-    if (choice !== 'sync' || notified.current || (!received && sync.pending)) return
-    notified.current = true
-    toast(t(received ? {
-      sleep: 'Sleep received', recovery: 'Recovery data received', workout: 'Watch data received',
-    }[kind] : 'No matching data yet. You can continue.'))
+  const [closed, setClosed] = useState(false)
+  if (closed || wasOffered(identity)) return null
+  function choose(importData) {
+    if (interacted.current) return
+    interacted.current = true
+    try { localStorage.setItem(identity, '1') } catch { /* dismissal still works in memory */ }
+    setClosed(true)
+    if (importData) queue?.()
     onDone?.()
-  }, [choice, kind, received, sync.pending, toast, onDone])
-
-  if (choice || wasOffered(identity)) return null
-  function choose(next) {
-    try { localStorage.setItem(identity, '1') } catch { /* the current prompt can still close */ }
-    setChoice(next)
   }
-  return <SmartSyncDialog kind={kind} overSummary={overSummary}
-    onSync={event => {
-      if (interacted.current) { event.preventDefault(); return }
-      interacted.current = true
-      if (sync.launch(event)) choose('sync')
-      else {
-        choose('skipped')
-        sync.check()
-        toast(t('Sync is unavailable or a recent attempt is being checked.'))
-        onDone?.()
-      }
-    }}
-    onSkip={() => {
-      if (interacted.current) return
-      interacted.current = true
-      choose('skipped')
-      onDone?.()
-    }} />
+  return <SmartSyncDialog kind={kind} overSummary={overSummary} onSync={() => choose(true)} onSkip={() => choose(false)} />
+}
+
+const importKey = goal => JSON.stringify([goal.kind, goal.day, goal.workoutId])
+
+function usePendingImports(scope) {
+  const storageKey = 'vant.smart-sync.pending:' + scope
+  const [pending, setPending] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey))
+      return Array.isArray(saved) ? saved.filter(goal => ['sleep', 'recovery', 'workout'].includes(goal?.kind) &&
+        /^\d{4}-\d{2}-\d{2}$/.test(goal.day) && (goal.kind !== 'workout' || typeof goal.workoutId === 'string')) : []
+    } catch { return [] }
+  })
+  useEffect(() => {
+    try { localStorage.setItem(storageKey, JSON.stringify(pending)) } catch { /* keep pending in memory */ }
+  }, [pending, storageKey])
+  const queue = goal => setPending(goals => goals.some(item => importKey(item) === importKey(goal)) ? goals : [...goals, goal])
+  const resolve = goal => setPending(goals => goals.filter(item => importKey(item) !== importKey(goal)))
+  return { pending, queue, resolve }
+}
+
+function PendingImport({ goal, resolve }) {
+  const { kind, day, workoutId } = goal
+  const currentWorkout = useStore(s => s.S.workouts.find(row => row.id === workoutId))
+  const lookup = useCallback(async (status, signal) => {
+    if (kind !== 'workout') return morningTarget(status, day)?.[kind] ? 'confirmed' : 'missing'
+    if (!status.scopes.includes('workouts') || !currentWorkout) return 'ignore'
+    const rows = await readHealthWorkouts({ from: dayOffset(day, -2), through: dayOffset(day, 2), signal })
+    return workoutTarget(useStore.getState().S, currentWorkout, rows)
+  }, [kind, day, currentWorkout])
+  const sync = useSmartSync({ enabled: true, lookup, targetKey: importKey(goal),
+    statusQuery: kind === 'workout' ? '?status=1' : '?days=14&through=' + day })
+  const toast = useUI(s => s.toast)
+  const completed = useRef(false)
+  useEffect(() => {
+    if (sync.result?.state !== 'confirmed' || completed.current) return
+    completed.current = true
+    refreshHealthWorkouts()
+    toast(t({ sleep: 'Sleep received', recovery: 'Recovery data received', workout: 'Watch data received' }[kind]))
+    resolve(goal)
+  }, [goal, kind, resolve, sync.result?.state, toast])
+  return null
 }
 
 function morningDay(zone) {
@@ -199,7 +196,7 @@ function useMorningDay(zone) {
   return day
 }
 
-export function SmartMorningNotice({ day, zone, blocked }) {
+export function SmartMorningNotice({ day, zone, blocked, queue }) {
   const identity = 'vant.smart-sync.morning:' + useSmartSyncScope() + ':' + day
   const lookup = useCallback(async (data, _signal, read) => {
     const target = morningTarget(data, day)
@@ -221,13 +218,14 @@ export function SmartMorningNotice({ day, zone, blocked }) {
       setOffered(state)
     }
   }, [blocked, identity, offered, state, sync.scope])
-  if (!offered || !sync.scope || (blocked && !sync.tried)) return null
-  const received = sync.result?.[offered] === true
-  if (!sync.tried && (received || state === 'confirmed' || state === 'ignore')) return null
-  return <ContextPrompt sync={sync} kind={offered} identity={identity} received={received} />
+  if (!offered || !sync.scope || blocked || sync.result?.[offered] || state === 'confirmed' || state === 'ignore') return null
+  return <ContextPrompt kind={offered} identity={identity} queue={() => {
+    queue?.({ kind: offered, day })
+    sync.check()
+  }} />
 }
 
-export function SmartFinishNotice({ workout, savedAt, blocked, overSummary, onDone }) {
+export function SmartFinishNotice({ workout, savedAt, blocked, overSummary, onDone, queue }) {
   const day = workoutDay(workout)
   const stillOwned = useStore(s => s.S.workouts.some(row => row.id === workout.id))
   const lookup = useCallback(async (status, signal) => {
@@ -240,20 +238,41 @@ export function SmartFinishNotice({ workout, savedAt, blocked, overSummary, onDo
   const state = sync.result?.state
   const ready = sync.result?.checkedAt >= savedAt + FINISH_GRACE_MS
   useEffect(() => {
-    if (sync.tried) return
     if (!stillOwned || wasOffered(identity) || (ready && ['confirmed', 'review', 'ignore'].includes(state))) {
       onDone?.()
       return
     }
     const timer = setTimeout(() => onDone?.(), Math.max(0, savedAt + OFFER_WINDOW_MS - Date.now()))
     return () => clearTimeout(timer)
-  }, [identity, onDone, ready, savedAt, state, stillOwned, sync.tried])
-  if (!sync.scope || (!sync.tried && (blocked || !ready || state !== 'missing'))) return null
-  return <ContextPrompt sync={sync} kind="workout" identity={identity} overSummary={overSummary}
-    received={state === 'confirmed'} onDone={onDone} />
+  }, [identity, onDone, ready, savedAt, state, stillOwned])
+  if (!sync.scope || blocked || !ready || state !== 'missing') return null
+  return <ContextPrompt kind="workout" identity={identity} overSummary={overSummary} onDone={onDone}
+    queue={() => {
+      queue?.({ kind: 'workout', day, workoutId: workout.id })
+      sync.check()
+    }} />
 }
 
-function SmartSyncSession({ enabled }) {
+function SmartSyncSession({ enabled, scope }) {
+  const { pending, queue, resolve } = usePendingImports(scope)
+  const inspected = useRef(null)
+  const discover = useCallback(async (status, signal) => {
+    if (!status.scopes.includes('workouts') || inspected.current === status.lastSync) return 'observed'
+    const rows = await readHealthWorkouts({ from: dayOffset(workoutDay({ start: Date.now() }), -2), signal })
+    if (signal.aborted) return 'ignore'
+    inspected.current = status.lastSync
+    if (rows.length) refreshHealthWorkouts()
+    return 'observed'
+  }, [])
+  const status = useSmartSync({ enabled, lookup: discover, targetKey: 'incoming-workouts' })
+  const poll = useRef(status.poll)
+  poll.current = status.poll
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden) poll.current()
+    }, 60_000)
+    return () => clearInterval(timer)
+  }, [])
   const sheets = useUI(s => s.sheets)
   const active = useStore(s => !!s.S.active)
   const preferredZone = useStore(s => s.S.reminder?.tz || s.S.checkinReminder?.tz)
@@ -269,8 +288,9 @@ function SmartSyncSession({ enabled }) {
   const overSummary = !!finish?.sheetId && sheets.length > 0 && sheets.at(-1).id === finish.sheetId
   const blocked = !enabled || active
   return <>
-    <SmartMorningNotice key={day} day={day} zone={zone} blocked={blocked || sheets.length > 0 || !!finish} />
-    {finish && <SmartFinishNotice key={finish.workout.id} {...finish} overSummary={overSummary}
+    {pending.map(goal => <PendingImport key={importKey(goal)} goal={goal} resolve={resolve} />)}
+    <SmartMorningNotice key={day} day={day} zone={zone} queue={queue} blocked={blocked || sheets.length > 0 || !!finish} />
+    {finish && <SmartFinishNotice key={finish.workout.id} {...finish} overSummary={overSummary} queue={queue}
       blocked={blocked || (sheets.length > 0 && !overSummary)} onDone={finishDone} />}
   </>
 }
@@ -278,5 +298,5 @@ function SmartSyncSession({ enabled }) {
 export function SmartSyncPrompts({ enabled }) {
   const enabledForOwner = useStore(s => s.config?.contextualSmartSync === true)
   const scope = useSmartSyncScope(enabledForOwner)
-  return scope ? <SmartSyncSession key={scope} enabled={enabled} /> : null
+  return scope ? <SmartSyncSession key={scope} scope={scope} enabled={enabled} /> : null
 }

@@ -69,6 +69,7 @@ export function useHealthWorkouts({ from, through, enabled = true } = {}) {
 
 export function useWorkoutWatch(workout, state, enabled = true) {
   const day = workoutDay(workout)
+  const reserveExplicitLinks = useStore(s => s.config?.contextualSmartSync === true)
   const result = useHealthWorkouts({
     enabled: enabled && !!day && !!workout?.id,
     // The same workout can have a different calendar date in the phone and in VANT.
@@ -78,6 +79,6 @@ export function useWorkoutWatch(workout, state, enabled = true) {
   return useMemo(() => {
     if (!result?.workouts.length) return undefined
     const { health } = healthActivitySources(state, result?.workouts)
-    return matchStrengthWorkouts(state.workouts, health).byWorkout.get(workout?.id)
-  }, [state, result, workout?.id])
+    return matchStrengthWorkouts(state.workouts, health, { reserveExplicitLinks }).byWorkout.get(workout?.id)
+  }, [state, result, workout?.id, reserveExplicitLinks])
 }

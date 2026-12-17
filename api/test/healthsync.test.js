@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { boundPort } from './helpers.mjs';
 
 test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately', async t => {
+  const globalContextual = process.env.TEST_CONTEXTUAL_SYNC_ALL === '1';
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vant-healthsync-test-'));
   const origin = 'https://vant.example.test';
   const secret = 'd'.repeat(64);
@@ -34,7 +35,7 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
   const child = spawn(process.execPath, ['server.js'], {
     cwd: fileURLToPath(new URL('..', import.meta.url)),
     env: { ...process.env, PORT: '0', DATA_DIR: dir, ORIGIN: origin, RP_ID: 'vant.example.test',
-      VANT_HEALTHSYNC: '1', VANT_HEALTHSYNC_KEY: 'a'.repeat(64), VANT_SMART_SYNC: '1', VANT_SMART_SYNC_OWNERS: ' u_one, u_migration ', VANT_CONTEXTUAL_SYNC: '1', VANT_CONTEXTUAL_SYNC_OWNER: 'u_one', ADMIN_DATA_VIEW: 'on' },
+      VANT_HEALTHSYNC: '1', VANT_HEALTHSYNC_KEY: 'a'.repeat(64), VANT_SMART_SYNC: '1', VANT_SMART_SYNC_OWNERS: ' u_one, u_migration ', VANT_CONTEXTUAL_SYNC: globalContextual ? 'all' : '1', VANT_CONTEXTUAL_SYNC_OWNER: 'u_one', ADMIN_DATA_VIEW: 'on' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
@@ -61,7 +62,11 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
     'admin role alone does not grant Smart Sync');
   assert.equal((await call('GET', '/api/config'))[1].smartSync, undefined,
     'no rollout flag is exposed without a session');
-  assert.equal(config[1].contextualSmartSync, true);
+  assert.equal(config[1].contextualSmartSync, globalContextual ? undefined : true);
+  assert.equal(config[1].asyncContextualSmartSync, undefined, 'unconnected account');
+  assert.equal((await call('GET', '/api/config', { uid: 'u_two' }))[1].asyncContextualSmartSync,
+    globalContextual ? true : undefined, 'connected account outside the legacy allowlist');
+  assert.equal((await call('GET', '/api/config'))[1].asyncContextualSmartSync, undefined);
   assert.equal((await call('GET', '/api/config', { uid: 'u_migration' }))[1].smartSync, true);
   assert.equal((await call('GET', '/api/config', { uid: 'u_migration' }))[1].contextualSmartSync, undefined);
   assert.equal((await call('GET', '/api/config'))[1].contextualSmartSync, undefined);
@@ -71,6 +76,8 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
   const connect = uid => call('POST', root + '/connect', { uid, body: { consent: true, scopes: ['recovery', 'workouts'] } });
   const [created, connection] = await connect('u_one');
   assert.equal(created, 201);
+  assert.equal((await call('GET', '/api/config', { uid: 'u_one' }))[1].asyncContextualSmartSync,
+    globalContextual ? true : undefined);
   assert.equal(connection.url, origin);
   const token = connection.token;
   assert.deepEqual(await call('GET', root + '?setup=1', { uid: 'u_one' }), [200, { connected: true }]);

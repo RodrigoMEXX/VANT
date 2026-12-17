@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { queueSmartSyncWorkout, SmartFinishNotice, SmartMorningNotice, SmartSyncNow, SmartSyncPrompts, workoutTarget } from './SmartSyncNotice.jsx'
-import { AUTOSYNC_RUN, morningTarget } from '../lib/smart-sync.js'
+import { morningTarget } from '../lib/smart-sync.js'
 import { backTarget } from '../lib/edge-swipe-back.js'
 
 const mock = vi.hoisted(() => ({
@@ -35,6 +35,7 @@ beforeEach(() => {
   sessionStorage.clear()
   localStorage.clear()
   mock.store.config.smartSync = true
+  mock.store.config.contextualSmartSync = true
   mock.store.user = { id: 'pilot' }
   mock.store.S = { reminder: { tz: 'UTC' }, workouts: [workout] }
   mock.ui.sheets = []
@@ -72,7 +73,7 @@ const tap = (...elements) => act(async () => {
   return blocked
 })
 
-it('opens a blocking sleep dialog on a morning app entry, with exactly two choices', async () => {
+it('opens a navigable sleep prompt on a morning app entry, with exactly two choices', async () => {
   const app = document.createElement('div')
   app.id = 'app'
   app.innerHTML = '<button data-back>Back</button>'
@@ -81,14 +82,8 @@ it('opens a blocking sleep dialog on a morning app entry, with exactly two choic
     await paint(<SmartSyncPrompts enabled />)
     expect(dialog()?.dataset.kind).toBe('sleep')
     expect(dialog().querySelectorAll('button, a')).toHaveLength(2)
-    expect(dialog().querySelector('a').getAttribute('href')).toBe('shortcuts://run-shortcut?name=VANT-AutoSync-wrapper-v21')
-    expect(backTarget()).toBeNull()
-    await act(async () => {
-      const cancel = new Event('cancel', { cancelable: true })
-      dialog().dispatchEvent(cancel)
-      expect(cancel.defaultPrevented).toBe(true)
-      dialog().click()
-    })
+    expect(dialog().querySelector('a')).toBeNull()
+    expect(backTarget()).not.toBeNull()
     expect(dialog()).not.toBeNull()
     expect(mock.toast).not.toHaveBeenCalled()
   } finally { app.remove() }
@@ -118,18 +113,18 @@ it('checks morning only and distinguishes sleep, recovery, manual sleep and inco
   vi.setSystemTime(morning - 4 * 3600000)
   await paint(<SmartSyncPrompts enabled />)
   expect(dialog()).toBeNull()
-  expect(mock.api).not.toHaveBeenCalled()
+  expect(mock.api.mock.calls.some(([url]) => url.includes('days=14'))).toBe(false)
   await wait(3600000)
   expect(dialog()?.dataset.kind).toBe('recovery')
 })
 
 it('persists a declined morning prompt across remounts and keeps the manual entry', async () => {
   await paint(morningNotice())
-  await tap(dialog().querySelector('button'))
+  await tap(dialog().querySelector('button.plain'))
   await paint(null)
   await paint(<>{morningNotice()}<SmartSyncNow /></>)
   expect(dialog()).toBeNull()
-  expect(host.querySelector('a').getAttribute('href')).toBe(AUTOSYNC_RUN)
+  expect(host.querySelector('.smart-sync-notice button')).not.toBeNull()
   await paint(null)
   mock.store.user = { id: 'other' }
   await paint(morningNotice())
@@ -153,7 +148,7 @@ it('waits until after save and ignores a workout upload without the expected sta
 it('checks saved workouts after navigation, serializes the prompts and remembers a rejected session', async () => {
   await paint(<SmartSyncPrompts enabled />)
   expect(dialog()?.dataset.kind).toBe('sleep')
-  await tap(dialog().querySelector('button'))
+  await tap(dialog().querySelector('button.plain'))
   mock.ui.sheets = [{ id: 'summary' }]
   await act(async () => queueSmartSyncWorkout(workout, Date.now(), 'summary'))
   mock.ui.sheets = []
@@ -161,56 +156,46 @@ it('checks saved workouts after navigation, serializes the prompts and remembers
   await wait(10_000)
   expect(host.querySelectorAll('dialog[open]')).toHaveLength(1)
   expect(dialog()?.dataset.kind).toBe('workout')
-  await tap(dialog().querySelector('button'))
+  await tap(dialog().querySelector('button.plain'))
   await act(async () => queueSmartSyncWorkout(workout, Date.now()))
   await wait(10_000)
   expect(dialog()).toBeNull()
 })
 
-it('never launches twice, refreshes on iPhone return and only confirms receipt for the saved session', async () => {
+it('resolves a pending workout after reopening VANT and receiving its exact statistics', async () => {
+  daily = [{ ...previous, d: day }]
+  await paint(<SmartSyncPrompts enabled />)
+  await act(async () => queueSmartSyncWorkout(workout, Date.now()))
+  await wait(10_000)
+  const button = dialog().querySelector('button.primary')
+  await tap(button, button)
+  expect(dialog()).toBeNull()
+  expect(mock.toast).not.toHaveBeenCalled()
+  await paint(null)
+  rows = [{ ...watch, completedWorkoutId: 'other' }]
+  lastReceipt++
+  await paint(<SmartSyncPrompts enabled />)
+  await wait(60_000)
+  expect(mock.toast).not.toHaveBeenCalled()
+  rows = [watch]
+  lastReceipt++
+  await wait(60_000)
+  expect(mock.toast).toHaveBeenCalledExactlyOnceWith('Watch data received')
+})
+
+it('detects stand-alone workouts in the background with no VANT session', async () => {
+  mock.store.S.workouts = []
   const receipt = vi.fn()
   window.addEventListener('vant:healthsync-workouts', receipt)
   try {
-    await paint(<SmartFinishNotice workout={workout} savedAt={Date.now()} />)
-    await wait(10_000)
-    const link = dialog().querySelector('a')
-    expect(await tap(link, link)).toEqual([false, true])
-    expect(dialog()).toBeNull()
-    expect(mock.toast).not.toHaveBeenCalled()
-    await act(async () => {
-      hidden.mockReturnValue(true)
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
+    await paint(<SmartSyncPrompts enabled />)
+    expect(receipt).not.toHaveBeenCalled()
+    rows = [{ id: 'stand-alone', sport: 'run', start: morning - 100000, end: morning }]
+    lastReceipt++
     await wait(60_000)
+    expect(receipt).toHaveBeenCalled()
     expect(mock.toast).not.toHaveBeenCalled()
-    rows = [{ ...watch, completedWorkoutId: 'other' }]
-    lastReceipt++
-    await act(async () => {
-      hidden.mockReturnValue(false)
-      document.dispatchEvent(new Event('visibilitychange'))
-      window.dispatchEvent(new Event('focus'))
-    })
-    expect(mock.toast).not.toHaveBeenCalled()
-    expect(receipt).toHaveBeenCalledTimes(1)
-    rows = [watch]
-    lastReceipt++
-    await wait(4000)
-    expect(mock.toast).toHaveBeenCalledExactlyOnceWith('Watch data received')
   } finally { window.removeEventListener('vant:healthsync-workouts', receipt) }
-})
-
-it('holds the launch cooldown across remounts and keeps an unverified attempt distinct from success', async () => {
-  await paint(morningNotice())
-  expect(await tap(dialog().querySelector('a'))).toEqual([false])
-  lastReceipt++
-  await wait(30_000)
-  expect(mock.toast).toHaveBeenCalledExactlyOnceWith('No matching data yet. You can continue.')
-  await paint(null)
-  await paint(<SmartSyncNow />)
-  expect(await tap(host.querySelector('a'))).toEqual([false])
-  await paint(null)
-  await paint(<SmartSyncNow />)
-  expect(await tap(host.querySelector('a'))).toEqual([true])
 })
 
 it('suppresses the finish modal on an error or when the watch data is already received', async () => {

@@ -2524,6 +2524,7 @@ const smartSyncOwners = new Set(process.env.VANT_SMART_SYNC === '1'
   : []);
 const contextualSyncOwner = process.env.VANT_CONTEXTUAL_SYNC === '1'
   ? (process.env.VANT_CONTEXTUAL_SYNC_OWNER || '').trim() : '';
+const contextualSyncForAll = process.env.VANT_CONTEXTUAL_SYNC === 'all';
 const healthsync = createHealthSync({
   dataDir: DATA, key: process.env.VANT_HEALTHSYNC_KEY, origin: OAUTH_ORIGIN,
   requested: process.env.VANT_HEALTHSYNC === '1', json, readBody, readSession, sessionVersion,
@@ -2754,6 +2755,8 @@ const routes = {
       signed_in: !!readSession(req),
       ...(healthsync.enabled && readSession(req) ? {
         healthsync: true,
+        ...(contextualSyncForAll && healthsync.hasConnection(readSession(req).id)
+          ? { asyncContextualSmartSync: true } : {}),
         ...(smartSyncOwners.has(readSession(req).id) ? { smartSync: true } : {}),
         ...(contextualSyncOwner && smartSyncOwners.has(readSession(req).id) &&
           contextualSyncOwner === readSession(req).id ? { contextualSmartSync: true } : {}),

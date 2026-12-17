@@ -173,6 +173,7 @@ export function useSmartSync({ enabled, lookup, targetKey, statusQuery = '?statu
   return {
     scope, result: currentResult, pending, tried,
     check: () => groups.get(scope)?.foreground(true),
+    poll: () => groups.get(scope)?.probe(),
     launch(event) {
       if (pending || !groups.get(scope)?.launch()) {
         event.preventDefault()

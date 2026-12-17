@@ -1783,7 +1783,10 @@ export const useStore = create((set, get) => {
       configFetch = (async () => {
         const tok = currentSession()
         try {
-          const c = await api('/api/config')
+          const config = await api('/api/config')
+          // The separate field lets older installed clients keep their existing behavior.
+          const c = config.asyncContextualSmartSync === true
+            ? { ...config, smartSync: true, contextualSmartSync: true } : config
           if (!isCurrent(tok)) return null
           if (!MOBILE) {
             if (c.managed_access) localStorage.setItem('vant_managed_access', '1')

@@ -51,7 +51,7 @@ function epoch(value) {
   return Number.isFinite(numeric) ? numeric : Date.parse(value)
 }
 
-export function matchStrengthWorkouts(workouts = [], rows = []) {
+export function matchStrengthWorkouts(workouts = [], rows = [], { reserveExplicitLinks = false } = {}) {
   const locals = new Map()
   const starts = new Map()
   for (const workout of workouts) {
@@ -76,7 +76,7 @@ export function matchStrengthWorkouts(workouts = [], rows = []) {
   const possible = new Map()
   const occurrences = new Map()
   for (const row of rows) {
-    if (row.sport !== 'strength' || used.has(row.id)) continue
+    if (row.sport !== 'strength' || used.has(row.id) || (reserveExplicitLinks && row.completedWorkoutId)) continue
     const day = Math.floor(row.start / DAY)
     const nearby = [day - 1, day, day + 1].flatMap(key => starts.get(key) || [])
     const options = nearby.filter(({ workout, start, end }) =>

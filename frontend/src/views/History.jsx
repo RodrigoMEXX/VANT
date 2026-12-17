@@ -19,9 +19,9 @@ import { refreshHealthWorkouts, useHealthWorkouts } from '../lib/use-healthsync-
 // recovery sessions (sauna, ice bath, lib/recovery-sessions.js). A note on a day that has a workout
 // too stays in the day sheet; the workout speaks for that day. A recovery session is always its own row,
 // and so is an activity (a run, a match: lib/activities.js).
-export function historyRows(S, fromHealth = []) {
+export function historyRows(S, fromHealth = [], reserveExplicitLinks = false) {
   const { health, activities } = healthActivitySources(S, fromHealth)
-  const matches = matchStrengthWorkouts(S.workouts, health)
+  const matches = matchStrengthWorkouts(S.workouts, health, { reserveExplicitLinks })
   const trained = new Set((S.workouts || []).map(w => w?.d))
   const notes = Object.keys(S.dayNotes || {}).filter(d => !trained.has(d)).map(d => ({ d, note: dayNoteOf(S, d) })).filter(x => x.note)
   const rows = [
@@ -44,7 +44,8 @@ export default function History() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const health = useHealthWorkouts()
-  const rows = useMemo(() => historyRows(S, health?.workouts), [S, health?.workouts])
+  const contextual = useStore(s => s.config?.contextualSmartSync === true)
+  const rows = useMemo(() => historyRows(S, health?.workouts, contextual), [S, health?.workouts, contextual])
   const count = S.workouts.length + rows.filter(row => row.health && !row.candidates).length
   const [shown, setShown] = useState(() => Math.max(HISTORY_PAGE, grownTo))
   const end = useRef(null)

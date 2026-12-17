@@ -238,6 +238,13 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
 
   return {
     enabled: authorized, removeUser, pruneExpired, readinessSamples,
+    hasConnection(owner) {
+      if (!authorized) return false;
+      const user = findUser(owner);
+      if (!user) return false;
+      const link = connection(owner);
+      return !!link?.hash && link.version === sessionVersion(user);
+    },
     routes: {
       ['GET ' + ROOT]: session((req, res, user) => {
         const p = new URL(req.url, origin).searchParams;
