@@ -1,3 +1,4 @@
+import { SmartSyncNow as LegacySyncNow } from './SmartSyncLegacy.jsx'
 import { SmartSyncNow } from './SmartSyncNotice.jsx'
 import ReadinessCard from './ReadinessCard.jsx'
 import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
@@ -77,7 +78,8 @@ function Recovery({ state, today, readinessBlocked }) {
   const user = useStore(s => s.user)
   const server = useStore(s => s.sync?.server)
   const enabled = useHealthSyncEnabled()
-  const contextualSync = useStore(s => s.config?.smartSync)
+  const smartSync = useStore(s => s.config?.smartSync)
+  const contextualSync = useStore(s => s.config?.contextualSmartSync === true)
   const pending = usePendingHealthGuide()
   const health = useHealthSync(enabled, 7, 1, today)
   const daily = health?.data?.daily || []
@@ -99,7 +101,7 @@ function Recovery({ state, today, readinessBlocked }) {
       <p role="status">{readinessSummary(state, today, health, enabled)}</p>
     </div>
     {enabled && (pending || !health?.data?.connected) && <Button variant="tinted" onClick={() => openConnection()}>{pending ? "Continuar con la conexión" : "Conecta tu reloj o dispositivo"}</Button>}
-    {contextualSync ? <SmartSyncNow /> : <HealthSyncFreshnessNotice health={health} />}
+    {smartSync ? (contextualSync ? <SmartSyncNow /> : <LegacySyncNow />) : <HealthSyncFreshnessNotice health={health} />}
     <SleepHistory daily={daily} today={today} canImport={health?.data?.connected && health.data.scopes?.includes('recovery')} />
     <dl>{values.map(([key, icon, label, value, note]) => <div key={key} className={'assigned-metric assigned-metric-' + key}>
       <dt><Icon name={icon} />{t(label)}</dt><dd>{value}<small>{note}</small></dd>

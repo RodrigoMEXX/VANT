@@ -8,7 +8,8 @@ import { useUI } from '../store/useUI.js'
 import Icon from './Icon.jsx'
 import { Button } from './ui.jsx'
 import './ReadinessCard.css'
-import { SmartSleepNotice } from './SmartSyncNotice.jsx'
+import { SmartSleepNotice } from './SmartSyncLegacy.jsx'
+import { useSmartSyncDialogOpen } from './SmartSyncNotice.jsx'
 import { HEALTHSYNC_UPDATED } from '../lib/use-healthsync-workouts.js'
 
 const replies = { better: 'I feel better', same: 'Matches how I feel', worse: 'I feel worse' }
@@ -74,6 +75,8 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const prompt = useRef(null)
   const feedbackButton = useRef(null)
   const titleId = useId()
+  const smartSyncOpen = useSmartSyncDialogOpen()
+  const contextualSync = useStore(s => s.config?.contextualSmartSync === true)
   const snapshot = data?.current
   const today = !!snapshot && snapshot.local_date === data?.local_date && snapshot.local_date === period.slice(0, 10)
   const score = snapshot?.final_readiness
@@ -81,7 +84,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const zone = data?.timezone || preferredZone || localZone
   const auto = !blocked && !active && !sheetsOpen && today && hasScore && !snapshot?.feedback &&
     presented === snapshot?.local_date && period.endsWith('-morning')
-  const open = auto || (!blocked && !active && !sheetsOpen && today && hasScore && manualDate === snapshot.local_date)
+  const open = !smartSyncOpen && (auto || (!blocked && !active && !sheetsOpen && today && hasScore && manualDate === snapshot.local_date))
 
   useEffect(() => {
     const dialog = prompt.current
@@ -216,7 +219,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
     readiness: metric,
     sleep: Number.isFinite(sleepScore) ? { value: sleepScore } : unavailable,
     demand: Number.isFinite(demand?.value) ? demand : unavailable,
-  }, <SmartSleepNotice day={data?.local_date === period.slice(0, 10) ? data.local_date : null}
+  }, !contextualSync && <SmartSleepNotice day={data?.local_date === period.slice(0, 10) ? data.local_date : null}
     zone={data?.timezone} manual={today && snapshot?.physiology?.sleep?.source === 'manual'}
     blocked={blocked || active || sheetsOpen || open || !!error} />)
   if (!data && !error) return status ?? null

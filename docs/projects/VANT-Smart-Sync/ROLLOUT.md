@@ -1,0 +1,7 @@
+# Activación y reversión del piloto contextual
+
+El candidato mantiene `VANT_SMART_SYNC` y `VANT_SMART_SYNC_OWNERS` con su semántica anterior. `VANT_CONTEXTUAL_SYNC=1` y `VANT_CONTEXTUAL_SYNC_OWNER=<id>` habilitan el modal solamente si el ID coincide con una cuenta que ya tiene Smart Sync. Con la flag apagada se usa el flujo anterior. El ID debe verificarse con la cuenta autenticada del atleta en producción antes de cualquier cambio. El candidato no altera HealthSync, su base de datos, las credenciales, los atajos ni variables de cifrado.
+
+Para revertir, establecer `VANT_CONTEXTUAL_SYNC=0` en el servicio API y aplicar el cambio en Railway. Las sesiones abiertas deben actualizar VANT para recibir la nueva configuración. Si la API o la web presentan regresiones, restaurar el despliegue previo de cada servicio sin modificar el volumen ni las credenciales. El despliegue web activo observado antes de cambios era `36b9f694-c313-4dda-8724-859fdd238ae6`. Antes de actuar, registrar también la revisión activa de API y comprobar que ambos artefactos de rollback siguen disponibles.
+
+Las comprobaciones locales prueban el aislamiento en respuestas de configuración para cuentas sintéticas y en el componente. La revisión de la cuenta real, la propagación de configuración en las sesiones y la reversión en Railway quedan pendientes. Un cambio de variable puede reiniciar el servicio y requiere una recarga de la PWA. La funcionalidad de retorno desde Atajos depende del comportamiento real de iOS.

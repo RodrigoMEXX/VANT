@@ -14,7 +14,7 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
   const origin = 'https://vant.example.test';
   const secret = 'd'.repeat(64);
   fs.writeFileSync(path.join(dir, 'secret'), secret);
-  fs.writeFileSync(path.join(dir, 'db.json'), JSON.stringify({ users: [{ id: 'u_one', name: 'u_one' }, { id: 'u_two', name: 'u_two', admin: true }] }));
+  fs.writeFileSync(path.join(dir, 'db.json'), JSON.stringify({ users: [{ id: 'u_one', name: 'u_one' }, { id: 'u_two', name: 'u_two', admin: true }, { id: 'u_migration', name: 'u_migration' }] }));
   fs.writeFileSync(path.join(dir, 'state-u_one.json'), JSON.stringify({ routines: [{ id: 'planned-run', name: 'Run', ex: [] }], workouts: [{ id: 'completed-lift', entries: [] }] }));
   const oldDatabase = new DatabaseSync(path.join(dir, 'healthsync.sqlite'));
   oldDatabase.exec(`CREATE TABLE connections (
@@ -34,7 +34,7 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
   const child = spawn(process.execPath, ['server.js'], {
     cwd: fileURLToPath(new URL('..', import.meta.url)),
     env: { ...process.env, PORT: '0', DATA_DIR: dir, ORIGIN: origin, RP_ID: 'vant.example.test',
-      VANT_HEALTHSYNC: '1', VANT_HEALTHSYNC_KEY: 'a'.repeat(64), VANT_SMART_SYNC: '1', VANT_SMART_SYNC_OWNERS: ' u_one ', ADMIN_DATA_VIEW: 'on' },
+      VANT_HEALTHSYNC: '1', VANT_HEALTHSYNC_KEY: 'a'.repeat(64), VANT_SMART_SYNC: '1', VANT_SMART_SYNC_OWNERS: ' u_one, u_migration ', VANT_CONTEXTUAL_SYNC: '1', VANT_CONTEXTUAL_SYNC_OWNER: 'u_one', ADMIN_DATA_VIEW: 'on' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
@@ -61,6 +61,10 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
     'admin role alone does not grant Smart Sync');
   assert.equal((await call('GET', '/api/config'))[1].smartSync, undefined,
     'no rollout flag is exposed without a session');
+  assert.equal(config[1].contextualSmartSync, true);
+  assert.equal((await call('GET', '/api/config', { uid: 'u_migration' }))[1].smartSync, true);
+  assert.equal((await call('GET', '/api/config', { uid: 'u_migration' }))[1].contextualSmartSync, undefined);
+  assert.equal((await call('GET', '/api/config'))[1].contextualSmartSync, undefined);
   const root = '/api/healthsync';
   assert.deepEqual(await call('GET', root + '?setup=1', { uid: 'u_one' }), [200, { connected: false }]);
   assert.equal((await call('POST', root + '/connect', { uid: 'u_one', body: {} }))[0], 400);

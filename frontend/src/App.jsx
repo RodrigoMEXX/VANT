@@ -1,3 +1,4 @@
+import { SmartSyncPrompts } from './components/SmartSyncNotice.jsx'
 import { supervisedOf } from './lib/supervised.js'
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEMO } from './lib/demo.js'
@@ -489,6 +490,7 @@ function Shell() {
       {/* A circuit's clock, the whole screen (lib/circuit.js): opened from its card in the workout. */}
       <CircuitPlayer />
       <Modals />
+      <SmartSyncPrompts enabled={!!setupDone && !tour && !loc.search && !loc.hash} />
       <Toast />
       <TimerFlash />
       {tour && authed && (APP_TOUR_ENABLED || (tour.kind === 'run' && tour.flow && tour.flow !== 'tour')) && <Suspense fallback={null}><Tour /></Suspense>}

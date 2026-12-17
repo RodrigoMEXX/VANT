@@ -132,7 +132,8 @@ import { workoutText } from './lib/workout-text.js'
 import WorkoutStickers from './components/WorkoutStickers.jsx'
 import { watchVitals } from './lib/share-card.js'
 import { useWorkoutWatch } from './lib/use-healthsync-workouts.js'
-import { SmartFinishNotice } from './components/SmartSyncNotice.jsx'
+import { SmartFinishNotice as LegacyFinishNotice } from './components/SmartSyncLegacy.jsx'
+import { queueSmartSyncWorkout } from './components/SmartSyncNotice.jsx'
 import { streakInfo } from './lib/streak.js'
 import { streakWeeks } from './lib/streak-explain.js'
 import { gymNoteText, withGymNote } from './lib/journal.js'
@@ -4815,7 +4816,8 @@ function FinishSummary({ w, prs, e1prs = [], additions = [], close, savedAt }) {
           card History's Share as image makes. */}
       {isOn(st, 'motivation') && <Button variant="tinted" icon="share" data-fin-share onClick={() => shareWorkoutSheet(S().workouts.find(x => x.id === w.id) || w)}>{t('Share')}</Button>}
     </div>
-    {savedAt && <SmartFinishNotice workout={w} savedAt={savedAt} review={() => closeThenNav(close, '/history')} />}
+    {savedAt && !useStore.getState().config?.contextualSmartSync &&
+      <LegacyFinishNotice workout={w} savedAt={savedAt} review={() => closeThenNav(close, '/history')} />}
     <div style={{ height: 14 }} />
     <h4 className="sec" style={{ textAlign: 'start' }}>{t('What you just trained')}</h4>
     <BodyMap load={loadOfWorkouts([w])} body={st.body} />
@@ -4966,7 +4968,8 @@ function saveFinishedWorkout({ endAt, auto, now = Date.now(), rpe, minutes }) {
   beep(snd(), 880, 0.15); beep(snd(), 1100, 0.15, 0.18); beep(snd(), 1320, 0.3, 0.36)
   const savedAt = !past && !auto && !endAt && minutes !== undefined && !document.hidden &&
     S().workouts.some(row => row.id === w.id) ? Date.now() : null
-  ui().openSheet(close => <FinishSummary w={shown} prs={prs} e1prs={e1prs} additions={additions} close={close} savedAt={savedAt} />, { kind: 'center', locked: true, wide: true })
+  const summary = ui().openSheet(close => <FinishSummary w={shown} prs={prs} e1prs={e1prs} additions={additions} close={close} savedAt={savedAt} />, { kind: 'center', locked: true, wide: true })
+  if (savedAt && useStore.getState().config?.contextualSmartSync) queueSmartSyncWorkout(shown, savedAt, summary?.id)
 }
 
 /**

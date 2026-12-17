@@ -68,7 +68,7 @@ export function releaseOf({ dx, width, vx }) {
 
 /** The page's own back button, or null: visible, enabled, and not behind an open sheet. */
 export function backTarget(doc = document) {
-  if (doc.querySelector('#modal-root.open')) return null
+  if (doc.querySelector('#modal-root.open, dialog[open][aria-modal="true"]')) return null
   // the page on top: the one underneath (App.jsx `under`) has back buttons of its own
   const el = doc.querySelector('#app > .page:not(.under) [data-back]') || doc.querySelector('#app [data-back]')
   if (!el || el.disabled) return null
@@ -155,6 +155,7 @@ export function installEdgeSwipeBack(win = window, opts = {}) {
   // Landed: the page underneath is the page now (App keeps it, same element). The page that
   // slid out stays where it went until React has taken it away, so nothing flashes back.
   const landed = gesture => {
+    if (backTarget(doc) !== gesture.target) { endVisual(gesture); return }
     if (gesture.path) committing(gesture.path)
     gesture.target.click()
     const raf = win.requestAnimationFrame || (f => win.setTimeout(f, 16))

@@ -1,5 +1,13 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  'Sync last night’s sleep?': '¿Sincronizar el sueño de anoche?',
+  'Bring your sleep from Apple Health into VANT to update today’s rest.': 'Importa el sueño de Apple Salud para actualizar el descanso de hoy en VANT.',
+  'Sync your recovery data?': '¿Sincronizar tus datos de recuperación?',
+  'Today’s heart rate variability or resting heart rate may be ready in Apple Health.': 'La variabilidad cardíaca o el pulso en reposo de hoy podrían estar disponibles en Apple Salud.',
+  'Sync your workout stats?': '¿Sincronizar las estadísticas de tu entrenamiento?',
+  'Bring in available heart rate, energy or distance for the session you just saved.': 'Importa el pulso, las calorías o la distancia disponibles para la sesión que acabas de guardar.',
+  'Recovery data received': 'Datos de recuperación recibidos',
+  'Sync is unavailable or a recent attempt is being checked.': 'La sincronización no está disponible o ya estamos comprobando un intento reciente.',
   'Today’s sleep hasn’t arrived yet.': 'Aún no recibimos tu sueño de hoy.',
   'Sync Apple Health': 'Sincronizar Apple Salud',
   'Did you record this session on your watch?': '¿Registraste esta sesión con tu reloj?',

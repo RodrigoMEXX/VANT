@@ -5,6 +5,7 @@ import { copyText } from '../lib/clipboard.js'
 import { todayISO, fmtDate } from '../lib/format.js'
 import { closeThenNav } from '../lib/nav.js'
 import { dayOffset, refreshHealthWorkouts } from '../lib/use-healthsync-workouts.js'
+import { useSmartSync as useLegacySmartSync } from '../lib/smart-sync-legacy.js'
 import { AUTOSYNC_ENGINE_INSTALL, AUTOSYNC_INSTALL, AUTOSYNC_RUN, useSmartSync } from '../lib/smart-sync.js'
 import { MOBILE } from '../lib/mobile.js'
 import { isHealthSyncIPhone } from '../lib/healthsync-freshness.js'
@@ -28,7 +29,10 @@ const L = (en, spanish) => es() ? spanish : en
 const STORE = 'https://apps.apple.com/mx/app/healthysync/id6776575569'
 const settingsTarget = () => 'missing'
 function AutoSyncSettings() {
-  const sync = useSmartSync({ enabled: true, lookup: settingsTarget, targetKey: 'settings' })
+  const contextual = useStore(s => s.config?.contextualSmartSync === true)
+  const current = useSmartSync({ enabled: contextual, lookup: settingsTarget, targetKey: 'settings' })
+  const legacy = useLegacySmartSync({ enabled: !contextual, lookup: settingsTarget, targetKey: 'settings' })
+  const sync = contextual ? current : legacy
   return <details>
     <summary>{t('Set up AutoSync')}</summary>
     <p>{L('First-time setup only: install the engine, then the wrapper. Run the wrapper once with your iPhone unlocked and accept any iOS permissions. You do not need personal automations.', 'Solo la primera vez: instala el motor y luego el wrapper. Ejecútalo una vez con el iPhone desbloqueado y acepta los permisos que pida iOS. No necesitas automatizaciones personales.')}</p>

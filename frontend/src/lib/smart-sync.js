@@ -9,12 +9,38 @@ export const AUTOSYNC_ENGINE_INSTALL = 'https://www.icloud.com/shortcuts/dfb6690
 export const AUTOSYNC_INSTALL = 'https://www.icloud.com/shortcuts/463519d1db004a29a39aafa2fac70d9a'
 export const AUTOSYNC_RUN = 'shortcuts://run-shortcut?name=VANT-AutoSync-wrapper-v21'
 export const FINISH_GRACE_MS = 10_000
+const LAUNCH_COOLDOWN_MS = 30_000
 
-export function sleepTarget(data, day, hour, manual) {
-  if (!day || data.truncated || !data.scopes.includes('recovery') || manual) return 'ignore'
-  const observed = data.daily.filter(row => Number.isFinite(row.sleep) && row.sleep > 0)
-  if (observed.some(row => row.d === day)) return 'confirmed'
-  return hour >= 9 && observed.some(row => row.d < day) ? 'missing' : 'ignore'
+function claimLaunch(scope) {
+  if (document.hidden || navigator.onLine === false) return false
+  const key = 'vant.autosync.launch:' + scope
+  const now = Date.now()
+  try {
+    const saved = sessionStorage.getItem(key)
+    if (saved !== null) {
+      const elapsed = now - Number(saved)
+      if (!Number.isFinite(elapsed) || elapsed < 0) {
+        sessionStorage.setItem(key, String(now))
+        return false
+      }
+      if (elapsed < LAUNCH_COOLDOWN_MS) return false
+    }
+    sessionStorage.setItem(key, String(now))
+    return true
+  } catch { return false }
+}
+
+export function morningTarget(data, day, manualSleep = false) {
+  if (data.truncated || !data.scopes?.includes('recovery') || !Array.isArray(data.daily)) return 'ignore'
+  const current = data.daily.find(row => row.d === day)
+  const previous = data.daily.filter(row => row.d < day)
+  const available = (row, key) => Number.isFinite(row?.[key]) && row[key] > 0
+  const sleep = available(current, 'sleep')
+  const expected = ['hrv', 'restingHr'].filter(key => previous.some(row => available(row, key)))
+  const recovery = expected.length > 0 && expected.every(key => available(current, key))
+  const state = !manualSleep && !sleep && previous.some(row => available(row, 'sleep')) ? 'sleep'
+    : expected.length && !recovery ? 'recovery' : 'confirmed'
+  return { state, sleep, recovery }
 }
 
 const groups = new Map()
@@ -24,7 +50,7 @@ function coordinate(scope, listener) {
     const subscribers = new Set()
     const requests = new Map()
     const timers = []
-    let cycle = null, lastStart = -Infinity, lastReceipt, launchAt = -Infinity
+    let cycle = null, lastStart = -Infinity, lastReceipt
     function clear() {
       timers.splice(0).forEach(clearTimeout)
       cycle?.abort()
@@ -66,8 +92,7 @@ function coordinate(scope, listener) {
     group = {
       subscribers, probe, foreground,
       launch() {
-        if (Date.now() - launchAt < 10_000) return false
-        launchAt = Date.now()
+        if (!claimLaunch(scope)) return false
         foreground(true)
         return true
       },
@@ -91,11 +116,15 @@ function coordinate(scope, listener) {
   }
 }
 
-export function useSmartSync({ enabled, lookup, targetKey, statusQuery = '?status=1' }) {
+export function useSmartSyncScope(enabled = true) {
   const owner = useStore(s => s.user && (!s.user.managedAccess || s.user.managedAccess.role === 'athlete') ? s.user.id : null)
   const server = useStore(s => s.sync?.server || '')
   const configured = useStore(s => s.config?.smartSync && s.config?.healthsync && !s.tourSandbox && !s.sync?.held)
-  const scope = enabled && owner && configured && !MOBILE && isHealthSyncIPhone() ? JSON.stringify([server, owner]) : null
+  return enabled && owner && configured && !MOBILE && isHealthSyncIPhone() ? JSON.stringify([server, owner]) : null
+}
+
+export function useSmartSync({ enabled, lookup, targetKey, statusQuery = '?status=1' }) {
+  const scope = useSmartSyncScope(enabled)
   const key = scope && JSON.stringify([scope, targetKey])
   const [result, setResult] = useState(null)
   const [attempt, setAttempt] = useState(null)
@@ -110,10 +139,11 @@ export function useSmartSync({ enabled, lookup, targetKey, statusQuery = '?statu
         if (navigator.onLine === false) throw new Error('offline')
         const status = await read('/api/healthsync' + statusQuery)
         if (!active || signal.aborted) return
-        const state = status.connected && Number.isFinite(status.verifiedAt)
-          ? await lookup(status, signal) : 'ignore'
+        const outcome = status.connected && Number.isFinite(status.verifiedAt)
+          ? await lookup(status, signal, read) : 'ignore'
         if (!active || signal.aborted) return
-        setResult({ key, state, checkedAt: Date.now() })
+        const result = typeof outcome === 'string' ? { state: outcome } : outcome
+        setResult({ ...result, key, checkedAt: Date.now() })
         if (status.connected) receipt(status.lastSync)
       } catch {
         if (active && !signal.aborted) setResult({ key, state: 'error' })
@@ -124,7 +154,9 @@ export function useSmartSync({ enabled, lookup, targetKey, statusQuery = '?statu
     })
     return () => { active = false; stop() }
   }, [key, scope, lookup, statusQuery])
-  const pending = attempt?.key === key && expired !== attempt && !['confirmed', 'review', 'ignore'].includes(result?.state)
+  const currentResult = result?.key === key ? result : null
+  const tried = !!key && attempt?.key === key
+  const pending = tried && expired !== attempt && !['confirmed', 'review', 'ignore'].includes(currentResult?.state)
   useEffect(() => {
     if (!pending) return
     let remaining = 30_000, start, timer
@@ -139,11 +171,15 @@ export function useSmartSync({ enabled, lookup, targetKey, statusQuery = '?statu
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', tick) }
   }, [pending, attempt])
   return {
-    scope, result: result?.key === key ? result : null, pending, tried: attempt?.key === key,
+    scope, result: currentResult, pending, tried,
     check: () => groups.get(scope)?.foreground(true),
     launch(event) {
-      if (pending || !groups.get(scope)?.launch()) { event.preventDefault(); return }
+      if (pending || !groups.get(scope)?.launch()) {
+        event.preventDefault()
+        return false
+      }
       setAttempt({ key })
+      return true
     },
   }
 }

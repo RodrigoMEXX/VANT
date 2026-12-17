@@ -2522,6 +2522,8 @@ const OAUTH_ORIGIN = ORIGIN.replace(/\/+$/, '') + APP_BASE;
 const smartSyncOwners = new Set(process.env.VANT_SMART_SYNC === '1'
   ? (process.env.VANT_SMART_SYNC_OWNERS || '').split(',').map(owner => owner.trim()).filter(Boolean)
   : []);
+const contextualSyncOwner = process.env.VANT_CONTEXTUAL_SYNC === '1'
+  ? (process.env.VANT_CONTEXTUAL_SYNC_OWNER || '').trim() : '';
 const healthsync = createHealthSync({
   dataDir: DATA, key: process.env.VANT_HEALTHSYNC_KEY, origin: OAUTH_ORIGIN,
   requested: process.env.VANT_HEALTHSYNC === '1', json, readBody, readSession, sessionVersion,
@@ -2751,7 +2753,10 @@ const routes = {
       // phones, older apps and scripts read that status.
       signed_in: !!readSession(req),
       ...(healthsync.enabled && readSession(req) ? {
-        healthsync: true, ...(smartSyncOwners.has(readSession(req).id) ? { smartSync: true } : {}),
+        healthsync: true,
+        ...(smartSyncOwners.has(readSession(req).id) ? { smartSync: true } : {}),
+        ...(contextualSyncOwner && smartSyncOwners.has(readSession(req).id) &&
+          contextualSyncOwner === readSession(req).id ? { contextualSmartSync: true } : {}),
       } : {}),
       // Only when on, so an instance without passwords answers exactly as it did before (#118).
       ...(PASSWORD_LOGIN ? { password_login: true } : {}),
