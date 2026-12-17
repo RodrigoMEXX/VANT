@@ -240,6 +240,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
 
   return {
     enabled: authorized, historyAvailable, removeUser, pruneExpired, readinessSamples,
+    hasStoredHistory: () => !!db || fs.existsSync(file),
     trainingWorkouts(owner, { from = '0001-01-01', to = '9999-12-31' } = {}) {
       if (!historyAvailable() || (!db && !fs.existsSync(file))) return [];
       return all(`SELECT r.*, c.workout FROM records r

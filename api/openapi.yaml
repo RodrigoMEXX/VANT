@@ -2492,7 +2492,7 @@ paths:
                     type: string
                     description: The write id (`_wid`) of the stored document.
         '422':
-          description: A submitted workout could not be saved under the assigned plan. Keep the local copy.
+          description: A submitted workout or its changes could not be persisted. The write was rejected and the device retains its local version.
           content:
             application/json:
               schema:
@@ -2503,7 +2503,7 @@ paths:
                     type: array
                     items:
                       oneOf: [{ type: string }, { type: number }]
-                    description: Personal workouts that can be resubmitted without a routine link.
+                    description: Personal workouts that can be resubmitted without a routine link, identified by ID or the historical date and start key.
         '409':
           description: >-
             `baseRev` is not the current revision: another client wrote since this one
@@ -6585,7 +6585,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
     delete:
       tags: [integrations]
@@ -6594,7 +6594,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/recovery:
@@ -6605,7 +6605,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/batches:
@@ -6616,7 +6616,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/workouts:
@@ -6627,7 +6627,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/samples:
@@ -6638,7 +6638,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/completed-workout-link:
@@ -6649,7 +6649,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/workout-link:
@@ -6660,7 +6660,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/connect:
@@ -6671,7 +6671,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/disconnect:
@@ -6682,7 +6682,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/apple-health/sync:
@@ -6706,6 +6706,7 @@ paths:
       responses:
         '200': { description: Batch accepted. }
         '401': { description: The connection or associated profile is not eligible. }
+        '403': { description: HTTPS transport could not be verified. }
         '404': { description: Apple Health integration is not enabled. }
         '422': { description: Invalid batch or mismatched device identifier. }
         '429': { description: Upload rate limit reached. }

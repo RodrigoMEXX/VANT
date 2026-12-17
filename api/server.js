@@ -4,6 +4,7 @@ import { greetingHistory, assignGreeting, removeGreetings } from './greetings-st
 /* opengym-api — passkey (WebAuthn) auth + per-user state storage for openGym
    No framework, JSON-file storage, signed session cookies.               */
 import http from 'node:http';
+import { isDeepStrictEqual } from 'node:util';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,7 +41,7 @@ import {
 import { startAdminSocket } from './admin-socket.js';
 import { createMediaStore, mediaLimits, mediaConfig, MediaError, HASH_RE } from './media.js';
 import { effectiveRoutineId } from './queue.js';
-import { stampPut, highestStamp } from './sync-stamps.js';
+import { stampPut, highestStamp, keepUnknown } from './sync-stamps.js';
 import { atomicWrite as durableWrite } from './durable.js';
 import { ipv6Groups, guardedLookup, pushEndpointError, MAX_PUSH_ENDPOINT, outboundLookup } from './net-guard.js';
 import { createIntegrations } from './integrations/index.js';
@@ -54,7 +55,7 @@ import { trainerRoutes } from './trainers/routes.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
 import { activeRights, updateRights } from './account-rights.js';
 import { isAssignedRoutine, liveDirectGrant, protectSupervisedState } from './trainers/supervised.js';
-import { OCCURRENCE_FIELD, occurrenceReference, verifyOccurrenceExecutions } from './trainers/occurrence-log.js';
+import { OCCURRENCE_FIELD, occurrenceReference, verifyOccurrenceExecutions, workoutKey } from './trainers/occurrence-log.js';
 import { reconcileSessionRpe } from './trainers/session-rpe.js';
 import { reconcileOccurrenceSchedule } from './trainers/occurrence-schedule.js';
 import { scheduleRequestRoutes } from './trainers/schedule-requests.js';
@@ -63,6 +64,8 @@ import { createNotify } from './trainers/notify.js';
 import { OrgError } from './trainers/org-store.js';
 import { nutritionSourceFrom } from './sources/nutrition.js';
 import { createHealthSync } from './sources/healthsync.js';
+import { healthTransport } from './sources/health-transport.js';
+import { withoutWatchBiometrics } from './watch-biometric-policy.js';
 import { createPermissions } from './permissions.js';
 import { createShareLog } from './share-log.js';
 import { createToken, findToken, touchToken, listTokens, revokeTokens, scopedState, mergeScoped, readCategories, ScopeError, TOKEN_CATEGORIES, TOKEN_DAYS, DEFAULT_DAYS, TOKEN_PREFIX } from './tokens.js';
@@ -620,6 +623,27 @@ function writeStateAs(uid, fn, { skipIf = null, create = false } = {}) {
 // token's PUT /api/token/data (tokens.js). `cur` is the stored document, `state` the one to store
 // (mutated), `overRead` whether the writer sent the revision it read and it is the current one.
 // → { status, body } for the answer.
+const workoutStamps = new Set(['_ts', '_f', '_u']);
+const workoutServerFields = new Set(['assignedPlanCarry', 'executionKind', 'occurrence', 'supervised']);
+
+function workoutContent(row, { omitId = false, hasRating = true } = {}) {
+  const data = Object.fromEntries(Object.entries(row).filter(([field]) =>
+    !workoutServerFields.has(field) && (field !== 'id' || !omitId) && (field !== 'sessionRpe' || hasRating)));
+  return JSON.parse(JSON.stringify(data, (field, value) => workoutStamps.has(field) ? undefined : value));
+}
+
+function workoutWasSaved(row, persisted, previous, aliases) {
+  const key = workoutKey(row);
+  const alias = aliases.get(key);
+  const saved = persisted.get(alias ?? key);
+  if (!saved || (!previous.has(key) && row.id == null && !Number.isFinite(row.start))) return false;
+  if (row.occurrence && !isDeepStrictEqual(saved.occurrence, row.occurrence)) return false;
+  if (row.executionKind === 'additional' && (saved.supervised === true || saved.occurrence)) return false;
+  if (row.supervised === true && saved.supervised !== true) return false;
+  const options = { omitId: alias != null, hasRating: Object.hasOwn(row, 'sessionRpe') };
+  return isDeepStrictEqual(workoutContent(saved, options), workoutContent(row, options));
+}
+
 function commitState(uid, cur, state, { overRead = false, stamped = false, trainerCleanup, athleteWrite = false } = {}) {
   const curRev = cur?._rev || 0;
   delete state.active;              // in-progress workouts stay device-local
@@ -639,29 +663,23 @@ function commitState(uid, cur, state, { overRead = false, stamped = false, train
   // undone by the next device that merges (sync-stamps.js).
   // A document nested too deep to compare is the bad request the stringify below refuses too.
   const report = {};
+  const verifyWorkouts = athleteWrite && scopedAccount(db.users.find(user => user.id === uid));
+  const aliases = new Map();
+  let submitted, submittedRemovals, complementary;
   try {
     const supervised = TRAINERS && trainerRolesOf(uid).supervised;
     const now = Date.now();
-    const complementary = !!(MANAGED_ACCESS && edaTrainingGrant(uid));
+    complementary = !!(MANAGED_ACCESS && edaTrainingGrant(uid));
     const keepAssigned = !!(MANAGED_ACCESS && org.managedGrant(uid) &&
       (complementary || scopedAccount(db.users.find(user => user.id === uid))));
-    const submitted = Array.isArray(state.workouts) ? [...state.workouts] : [];
+    // The normalizers can mutate entries in place. Compare against a separate copy of the request.
+    submitted = verifyWorkouts && Array.isArray(state.workouts) ? structuredClone(state.workouts) : [];
+    submittedRemovals = verifyWorkouts ? Object.entries(state.deleted?.workouts || {})
+      .filter(([key, at]) => Number(at) > 0 && Number(at) > Number(cur?.deleted?.workouts?.[key] || 0)) : [];
+    if (submitted.length && !stamped) keepUnknown({ workouts: cur?.workouts }, { workouts: submitted });
+    if (submitted.length) state.workouts = [...new Map(state.workouts.map(row => [workoutKey(row), row])).values()];
     report.changed = protectSupervisedState(cur, state, supervised, now, { complementary, keepAssigned });
-    if (supervised && (complementary || keepAssigned)) {
-      const saved = new Set((state.workouts || []).map(workout => workout?.id));
-      const rejected = submitted.filter(workout => (typeof workout?.id === 'string' || Number.isFinite(workout?.id)) && !saved.has(workout.id));
-      if (rejected.length) {
-        const assigned = new Set((cur?.routines || []).filter(isAssignedRoutine).map(routine => String(routine.id)));
-        const recoverable = workout => workout.supervised !== true && !workout.occurrence &&
-          (workout.executionKind === 'additional' ||
-            [].concat(workout.routineIds || workout.routineId || []).every(id => !assigned.has(String(id))));
-        return { status: 422, body: {
-          error: 'workout could not be saved under the assigned plan', code: 'workout-sync-rejected',
-          recoverableIds: complementary ? rejected.filter(recoverable).map(workout => workout.id) : []
-        } };
-      }
-    }
-    if (verifyOccurrenceExecutions(cur, state, now, { allowAdditional: complementary })) report.changed = true;
+    if (verifyOccurrenceExecutions(cur, state, now, { allowAdditional: complementary, aliases })) report.changed = true;
     if (supervised && cur && !state[OCCURRENCE_FIELD] &&
         reconcileOccurrenceSchedule(cur, state, now, { enrol: true })) report.changed = true;
     stampPut(cur, state, { overRead, stamped, report });
@@ -684,6 +702,25 @@ function commitState(uid, cur, state, { overRead = false, stamped = false, train
   let text;
   try { text = JSON.stringify(state); }
   catch (e) { if (e instanceof RangeError) return { status: 400, body: { error: 'invalid state' } }; throw e; }
+  if (submitted.length || submittedRemovals.length) {
+    const diskState = JSON.parse(text);
+    const persisted = new Map((diskState.workouts || []).filter(Boolean).map(row => [workoutKey(row), row]));
+    const previous = new Map((cur?.workouts || []).filter(Boolean).map(row => [workoutKey(row), row]));
+    const rejected = submitted.filter(row => row && !workoutWasSaved(row, persisted, previous, aliases));
+    const survivingKeys = new Set([...persisted.keys()].map(String));
+    const restoredDeletion = submittedRemovals.some(([key]) => survivingKeys.has(key));
+    if (rejected.length || restoredDeletion) {
+      const assigned = new Set((cur?.routines || []).filter(isAssignedRoutine).map(routine => String(routine.id)));
+      const recoverable = row => row.supervised !== true && !row.occurrence &&
+        previous.get(workoutKey(row))?.supervised !== true && !previous.get(workoutKey(row))?.occurrence &&
+        (row.executionKind === 'additional' ||
+          [].concat(row.routineIds || row.routineId || []).every(id => !assigned.has(String(id))));
+      return { status: 422, body: {
+        error: 'workout changes were not saved', code: 'workout-sync-rejected',
+        recoverableIds: complementary ? [...new Set(rejected.filter(recoverable).map(workoutKey))] : []
+      } };
+    }
+  }
   atomicWrite(stateFile(uid), text);
   // The stat cache cannot see this write on its own: mtime granularity is 4 ms here (ext4 on
   // this kernel — 3901 of 3999 back-to-back same-size writes shared one timestamp), and a
@@ -2575,6 +2612,7 @@ const smartSyncOwners = new Set(process.env.VANT_SMART_SYNC === '1'
 const contextualSyncOwner = process.env.VANT_CONTEXTUAL_SYNC === '1'
   ? (process.env.VANT_CONTEXTUAL_SYNC_OWNER || '').trim() : '';
 const contextualSyncForAll = process.env.VANT_CONTEXTUAL_SYNC === 'all';
+const secureHealthTransport = healthTransport(process.env.VANT_HTTPS_PROXY_TOKEN);
 const healthsync = createHealthSync({
   dataDir: DATA, key: process.env.VANT_HEALTHSYNC_KEY, origin: OAUTH_ORIGIN,
   requested: process.env.VANT_HEALTHSYNC === '1', json, readBody, readSession, sessionVersion,
@@ -2758,6 +2796,10 @@ const MANAGED_ENTRY = new Set([
 ]);
 
 const readiness = readinessStore({ dir: DATA, write: atomicWrite, readPhysiology: healthsync.readinessSamples });
+const healthHttpsRequired = res => json(res, 403, {
+  error: 'HealthSync requires HTTPS', code: 'healthsync-https-required'
+}, { 'Cache-Control': 'no-store' });
+
 const routes = {
   ...(ACCOUNT_POLICY ? {
     'POST /api/managed/independent': async (req, res) => {
@@ -3265,12 +3307,18 @@ const routes = {
     if (current !== link) return json(res, 401, { error: 'not paired', code: 'watch-unpaired' });
     // The relay carries the athlete's own execution. Heart-rate samples are a separate import.
     const user = db.users.find(candidate => candidate.id === link.userId);
-    const denied = !premiumAvailable(user) && Array.isArray(body.events)
-      ? body.events.filter(event => event?.type === 'setHr' && typeof event.id === 'string' && event.id.length <= 80)
-      : [];
-    const rejectedIds = new Set(denied.map(event => event.id));
-    const accepted = pushEvents(box, Array.isArray(body.events)
-      ? body.events.filter(event => event?.type !== 'setHr' || !rejectedIds.has(event.id)) : body.events);
+    const rejectedIds = new Set();
+    let events = body.events;
+    if (!premiumAvailable(user) && Array.isArray(events)) {
+      events = events.flatMap(event => {
+        if (event?.type === 'setHr') {
+          if (typeof event.id === 'string' && event.id.length > 0 && event.id.length <= 80) rejectedIds.add(event.id);
+          return [];
+        }
+        return [withoutWatchBiometrics(event)];
+      });
+    }
+    const accepted = pushEvents(box, events);
     if (accepted.length) writeBox(link.userId, box);
     json(res, 200, { accepted: [...new Set([...accepted, ...rejectedIds])],
       ...(rejectedIds.size ? { rejectedSensorIds: [...rejectedIds] } : {}), json: box.snapshot, at: box.snapAt });
@@ -3474,6 +3522,7 @@ const routes = {
       if (!user) return notSignedIn(res);
       const state = readStateStrict(user.id);
       if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
+      if (healthsync.hasStoredHistory() && !secureHealthTransport(req)) return healthHttpsRequired(res);
       let snapshots, health;
       try {
         snapshots = exportReadiness(DATA, user.id);
@@ -4017,7 +4066,10 @@ const routes = {
   }),
   ...dashboardRoutes({
     readiness: (uid, date) => coachReadiness(DATA, uid, date),
-    importedWorkouts: healthsync.trainingWorkouts,
+    importedWorkouts: (uid, range, req) => {
+      if (healthsync.hasStoredHistory() && !secureHealthTransport(req)) throw new Error('HealthSync requires HTTPS');
+      return healthsync.trainingWorkouts(uid, range);
+    },
     json, readBody, audit, historySecret: SECRET, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,
     org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers, liveWorkout: livePresence, supervised: uid => trainerRolesOf(uid).supervised,
     state: { read: uid => readStateCached(uid), write: writeStateAs },
@@ -4131,6 +4183,8 @@ const server = http.createServer(async (req, res) => {
   if (lu) { key = req.method + ' /api/admin/users/{uid}/sharing'; req.targetUid = lu[1]; }
   const handler = routes[key];
   if (!handler) return json(res, 404, { error: 'not found' });
+  if (Object.hasOwn(healthsync.routes, key) && (healthsync.enabled || healthsync.historyAvailable()) &&
+      !secureHealthTransport(req)) return healthHttpsRequired(res);
   if (OIDC_ONLY_SIGNUPS.has(key) && oidcOnlyRefused(res, null)) return;
   if (ACCOUNT_POLICY && !INVITE_ONLY && !PUBLIC_SIGNUP && OIDC_ONLY_SIGNUPS.has(key)) {
     return json(res, 403, { error: 'public registration is closed', code: 'registration-closed' });

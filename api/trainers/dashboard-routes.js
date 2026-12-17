@@ -337,7 +337,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
         // Only training data enters this projection. Exclude raw health samples and private notes.
         const completed = new Set((Array.isArray(S?.workouts) ? S.workouts : []).map(workout => String(workout?.id)));
         let synced = [];
-        try { synced = importedWorkouts(member.id, criteria || {}); }
+        try { synced = importedWorkouts(member.id, criteria || {}, req); }
         catch { proj.activitiesUnavailable = true; }
         proj.activities = Object.entries(S?.activities || {}).flatMap(([id, activity]) => {
           if (!isISO(activity?.d) || !Number.isFinite(activity.min) || activity.min <= 0 ||
@@ -420,7 +420,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
           if (Object.values(S?.activities || {}).some(item =>
             isISO(item?.d) && item.d >= range.from && item.d <= range.to && Number.isFinite(item.min) && item.min > 0)) return true;
           try {
-            return importedWorkouts(member.id, range)
+            return importedWorkouts(member.id, range, req)
               .some(item => item.completedWorkoutId == null || !completed.has(String(item.completedWorkoutId)));
           } catch { return true; }
         };

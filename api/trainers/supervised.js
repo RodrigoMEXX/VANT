@@ -2,7 +2,7 @@
 // are written by the trainer routes, and may also be downloaded by clients predating supervision.
 import { isDeepStrictEqual } from 'node:util';
 import { memberISODate } from './ops.js';
-import { OCCURRENCE_FIELD, matchesPrescription, occurrenceForWorkout } from './occurrence-log.js';
+import { OCCURRENCE_FIELD, matchesPrescription, occurrenceForWorkout, workoutKey } from './occurrence-log.js';
 
 const list = v => Array.isArray(v) ? v : [];
 const map = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
@@ -129,31 +129,34 @@ export function protectSupervisedState(cur, next, supervised, now = Date.now(), 
   }
   if (supervised && next.unit !== 'kg' && next.unit !== 'lb' && stored.unit) restore(next, 'unit', stored.unit);
   if (supervised && cur) {
-    const keyFor = w => w?.id ?? `${w?.d}|${w?.start}`;
-    const old = new Map(list(stored.workouts).map(w => [keyFor(w), w]));
+    const old = new Map(list(stored.workouts).map(w => [workoutKey(w), w]));
     const kept = new Map();
+    const personalLog = row => row && row.supervised !== true && !row.occurrence && !row.scheduledDate &&
+      [row.routineId, ...list(row.routineIds)].every(id => !assigned.has(String(id)));
     for (const w of list(next.workouts)) {
-      if (!w || kept.has(keyFor(w))) continue;
-      const earlier = old.get(keyFor(w));
+      if (!w || kept.has(workoutKey(w))) continue;
+      const earlier = old.get(workoutKey(w));
+      const ids = Array.isArray(w.routineIds) ? w.routineIds : [w.routineId];
+      const own = (Array.isArray(w.routineIds) ? w.routineIds : [w.routineId]).filter(id => id != null);
+      if (complementary && personalLog(w) && (earlier ? personalLog(earlier) : w.executionKind === 'additional') &&
+        (w.id != null || Number.isFinite(w.start)) && validDate(w.d) &&
+        (w.routineId == null || w.routineId === own[0]) &&
+        own.every(id => personal.has(String(id)) || [earlier?.routineId, ...list(earlier?.routineIds)].includes(id) ||
+          list(stored.routines).some(r => String(r?.id) === String(id) && !isAssignedRoutine(r)))) {
+        const { assignedPlanCarry: _clientValue, ...workout } = w;
+        kept.set(workoutKey(w), workout);
+        continue;
+      }
       if (earlier) {
         const sameStructure = earlier.d === w.d && earlier.scheduledDate === w.scheduledDate && earlier.routineId === w.routineId &&
           isDeepStrictEqual(earlier.routineIds, w.routineIds) &&
           list(earlier.entries).length === list(w.entries).length &&
           list(earlier.entries).every((e, ix) => e?.id === w.entries[ix]?.id &&
             e?.prescribedId === w.entries[ix]?.prescribedId && list(e?.sets).length === list(w.entries[ix]?.sets).length);
-        if (sameStructure) {
+        if (sameStructure && (!complementary || personalLog(earlier) === personalLog(w))) {
           const { assignedPlanCarry: _clientValue, ...workout } = w;
-          kept.set(keyFor(w), earlier.assignedPlanCarry ? { ...workout, assignedPlanCarry: true } : workout);
-        } else kept.set(keyFor(w), earlier);
-        continue;
-      }
-      const ids = Array.isArray(w.routineIds) ? w.routineIds : [w.routineId];
-      const own = Array.isArray(w.routineIds) ? w.routineIds : (w.routineId == null ? [] : [w.routineId]);
-      if (complementary && w.executionKind === 'additional' && w.supervised !== true && w.id != null &&
-        !w.occurrence && !w.scheduledDate && validDate(w.d) && (w.routineId == null || w.routineId === own[0]) &&
-        own.every(id => personal.has(String(id)) || list(stored.routines).some(r => String(r?.id) === String(id) && !isAssignedRoutine(r)))) {
-        const { assignedPlanCarry: _clientValue, ...workout } = w;
-        kept.set(keyFor(w), workout);
+          kept.set(workoutKey(w), earlier.assignedPlanCarry ? { ...workout, assignedPlanCarry: true } : workout);
+        } else kept.set(workoutKey(w), earlier);
         continue;
       }
       const id = ids[0];
@@ -171,7 +174,7 @@ export function protectSupervisedState(cur, next, supervised, now = Date.now(), 
       if (!validDate(w.d) || ids.length !== 1 || !routine || (w.routineId != null && w.routineId !== id)) continue;
       if (matchesPrescription(w.entries, routine.ex)) {
         const { assignedPlanCarry: _clientValue, ...workout } = w;
-        kept.set(keyFor(w), { ...workout, supervised: true, ...((occurrence || previous) && !currentRoutine ? { assignedPlanCarry: true } : {}) });
+        kept.set(workoutKey(w), { ...workout, supervised: true, ...((occurrence || previous) && !currentRoutine ? { assignedPlanCarry: true } : {}) });
       }
     }
     for (const [key, w] of old) if (!kept.has(key)) kept.set(key, w);

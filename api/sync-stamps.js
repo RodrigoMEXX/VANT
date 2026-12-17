@@ -45,7 +45,9 @@ const list = v => (Array.isArray(v) ? v : []);
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 const clone = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
-const workoutKey = w => (w?.id != null ? w.id : `${w?.d}|${w?.start}`);
+import { workoutKey } from './trainers/occurrence-log.js';
+
+const entryIdentity = (field, row) => field === 'workouts' ? workoutKey(row) : row.id;
 const workoutTime = w => Number(w?._ts) || Number(w?.end) || Number(w?.start) || 0;
 export const DEL_LISTS = {
   workouts: workoutKey, routines: x => x?.id, customEx: x => x?.id, bodyweight: e => e?.d,
@@ -182,8 +184,8 @@ function ownRecord(next, now, own, fp) {
   }
   for (const l of ENTRY_LISTS) {
     for (const x of list(next[l])) {
-      if (!isMap(x) || x.id == null || !isMap(x._f)) continue;
-      const key = `${l}|${x.id}`, m = {};
+      if (!isMap(x) || entryIdentity(l, x) == null || !isMap(x._f)) continue;
+      const key = `${l}|${entryIdentity(l, x)}`, m = {};
       for (const [k, v] of Object.entries(x._f)) if (Number(v) === now || ownStamp(own?.f?.[key], k, v)) m[k] = Number(v);
       if (Object.keys(m).length) f[key] = m;
     }
@@ -230,13 +232,15 @@ function notePrior(cur, next) {
   }
   const live = new Set();
   for (const f of ENTRY_LISTS) {
-    const before = new Map(list(cur?.[f]).filter(x => isMap(x) && x.id != null).map(x => [x.id, x]));
+    const before = new Map(list(cur?.[f]).filter(isMap).map(x => [entryIdentity(f, x), x]));
     for (const x of list(next[f])) {
-      if (!isMap(x) || x.id == null) continue;
-      live.add(`${f}|${x.id}`);
-      const o = before.get(x.id);
+      if (!isMap(x)) continue;
+      const id = entryIdentity(f, x);
+      if (id == null) continue;
+      live.add(`${f}|${id}`);
+      const o = before.get(id);
       if (!o || sameEntry(o, x)) continue;
-      for (const k of new Set([...Object.keys(o), ...Object.keys(x)])) if (!ENTRY_META.has(k)) note(`${f}|${x.id}|${k}`, o[k], x[k]);
+      for (const k of new Set([...Object.keys(o), ...Object.keys(x)])) if (!ENTRY_META.has(k)) note(`${f}|${id}|${k}`, o[k], x[k]);
     }
   }
   // An entry that is gone takes its history with it; the oldest changed fields go past PRIOR_MAX.
@@ -312,19 +316,21 @@ function stampUnstamped(cur, next, sent, now, own = null) {
   // older app keeps the version of an entry edited last as a whole, so its edit of the name used to
   // bring back the sets as they were before another device changed them.
   for (const f of ENTRY_LISTS) {
-    const before = new Map(list(cur[f]).filter(x => x && x.id != null).map(x => [x.id, x]));
+    const before = new Map(list(cur[f]).filter(isMap).map(x => [entryIdentity(f, x), x]));
     for (const x of list(next[f])) {
-      if (!x || typeof x !== 'object' || x.id == null) continue;
-      const old = before.get(x.id);
+      if (!isMap(x)) continue;
+      const id = entryIdentity(f, x);
+      if (id == null) continue;
+      const old = before.get(id);
       if (!old) { if (f !== 'workouts' && x._ts == null) x._ts = now; continue; }
       if (sameEntry(old, x)) continue;
       if (isMap(sent) || isMap(x._f)) {
         const base = isMap(x._f) ? x._f : {}, of = isMap(old._f) ? old._f : {};
         for (const k of new Set([...Object.keys(old), ...Object.keys(x)])) {
           if (ENTRY_META.has(k) || !((Number(of[k]) || 0) > (Number(base[k]) || 0))) continue;
-          if (ownStamp(own?.f?.[`${f}|${x.id}`], k, of[k])) continue;
+          if (ownStamp(own?.f?.[`${f}|${id}`], k, of[k])) continue;
           if ((k in old) === (k in x) && same(old[k], x[k])) continue;
-          if (!wasBefore(`${f}|${x.id}|${k}`, x[k])) continue;
+          if (!wasBefore(`${f}|${id}|${k}`, x[k])) continue;
           if (k in old) x[k] = clone(old[k]); else delete x[k];
         }
         const fx = { ...base };
@@ -548,8 +554,12 @@ export function keepUnknown(cur, next) {
   keepKeys(cur, next, 'state');
   for (const f of ENTRY_LISTS) {
     if (!Array.isArray(cur[f]) || !Array.isArray(next[f])) continue;
-    const before = new Map(cur[f].filter(x => isMap(x) && x.id != null).map(x => [x.id, x]));
-    for (const x of next[f]) if (isMap(x) && x.id != null && before.has(x.id)) keepKeys(before.get(x.id), x, f);
+    const before = new Map(cur[f].filter(isMap).map(x => [entryIdentity(f, x), x]));
+    for (const x of next[f]) {
+      if (!isMap(x)) continue;
+      const id = entryIdentity(f, x);
+      if (id != null && before.has(id)) keepKeys(before.get(id), x, f);
+    }
   }
   return next;
 }

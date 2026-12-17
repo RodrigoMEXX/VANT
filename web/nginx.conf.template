@@ -13,6 +13,13 @@ map $request_uri $api_request_uri {
     "~^\Q${BASE_PATH}\E(?<api_request_rest>/.*)$" $api_request_rest;
 }
 
+# Trust the edge header only when this web service is exclusively behind the Railway
+# HTTPS edge. The upstream API verifies the separate proof instead of trusting XFP alone.
+map "${VANT_TRUST_EDGE_HTTPS}|$http_x_forwarded_proto" $vant_request_scheme {
+    default $scheme;
+    "1|https" https;
+}
+
 server {
     listen ${NGINX_PORT};
     # No nginx version in the Server header or on its own error pages.
@@ -69,7 +76,8 @@ server {
         # front of its own and choose what the activity log recorded about it. Overwriting is what
         # makes the header mean anything.
         proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Proto $vant_request_scheme;
+        proxy_set_header X-VANT-HTTPS-Proxy "${VANT_HTTPS_PROXY_TOKEN}";
         # Same reasoning, and the API trusts this one FIRST. Empty by default, which drops the
         # header entirely, so a direct client cannot forge it. Cloudflare users set
         # CF_CONNECTING_IP=$http_cf_connecting_ip to let the real one through — correct only when

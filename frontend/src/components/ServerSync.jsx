@@ -323,9 +323,11 @@ export function KeptChangesRows() {
     setTimeout(() => URL.revokeObjectURL(a.href), 60000)
     useUI.getState().toast(t('Backup exported'))
   }
-  return rows.map(k => <Row key={(k.server || '') + '|' + k.uid} icon="history" iconTint="var(--orange)"
+  return rows.filter(k => !k.recoveryOwner || k.recoveryOwner === user?.id).map(k => <Row key={(k.server || '') + '|' + k.uid} icon="history" iconTint="var(--orange)"
     title={t('Changes kept for {0}', k.name || k.uid)}
-    subtitle={(k.server ? hostOf(k.server) + ' · ' : '') + t('Added back when this device connects as that account again.')}
+    subtitle={(k.server ? hostOf(k.server) + ' · ' : '') + (k.recoveryOwner
+      ? t('Save this backup to recover the workout changes.')
+      : t('Added back when this device connects as that account again.'))}
     accessory="chevron"
     onClick={() => menuSheet({ title: t('Changes kept for {0}', k.name || k.uid), items: [{ icon: 'download', label: t('Save as a backup file'), onClick: () => save(k) }] })} />)
 }
