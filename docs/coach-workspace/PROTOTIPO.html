@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="es-MX" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VANT · Propuesta para el entrenador</title>
+<style>
+:root {
+  color-scheme:dark; --bg:#000; --rail:#101012; --surface:#1c1c1e; --field:#2c2c2e;
+  --label:#fff; --muted:#aaaab0; --line:#36363a; --acc:#1fd1c2; --ink:#65d9ce;
+  --on-acc:#0e0f12; --tint:#193635; --attention:#f3bd77;
+  --r:12px; --r-card:14px; --fast:140ms;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+}
+:root[data-theme="light"] {
+  color-scheme:light; --bg:#f2f2f7; --rail:#fff; --surface:#fff; --field:#ececef;
+  --label:#151516; --muted:#56565e; --line:#d4d4da; --ink:#08736b;
+  --tint:#d9f1ed; --attention:#894a0b;
+}
+* { box-sizing:border-box }
+body { margin:0; color:var(--label); background:var(--bg); line-height:1.4 }
+button,input,select { font:inherit }
+a,button { color:inherit }
+button { cursor:pointer }
+button:disabled { opacity:.6; cursor:default }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--ink); outline-offset:3px }
+a { text-decoration:none }
+p,h1,h2,h3 { margin:0 }
+h1 { font-size:2.125rem; line-height:1.12; letter-spacing:-.035em; overflow-wrap:anywhere }
+h2 { font-size:1.25rem; line-height:1.2; letter-spacing:-.022em }
+h3 { font-size:1rem; line-height:1.2 }
+small,.meta { color:var(--muted); font-size:.8125rem }
+.muted { color:var(--muted) }
+.num { font-variant-numeric:tabular-nums }
+.demo {
+  min-height:38px; padding:5px 18px; display:flex; align-items:center; gap:8px;
+  justify-content:space-between; border-bottom:1px solid var(--line); background:var(--rail);
+}
+.demo button { min-height:30px; border:1px solid var(--line); border-radius:8px; padding:3px 10px; background:var(--surface); font-size:.8125rem }
+.workspace { display:grid; grid-template-columns:208px minmax(0,1fr); min-height:calc(100vh - 41px) }
+.rail {
+  position:sticky; top:0; height:calc(100vh - 41px); min-height:360px; padding:25px 12px 13px;
+  display:flex; flex-direction:column; gap:22px; background:var(--rail); border-right:1px solid var(--line)
+}
+.brand { padding-inline:12px; display:grid; gap:2px }
+.brand strong { font-size:1.3rem; font-weight:850; letter-spacing:.11em }
+.rail nav,.more-links { display:grid; gap:4px }
+.rail a,.rail button,.more-links a { display:flex; align-items:center; gap:10px; min-height:44px; padding:8px 12px; border-radius:9px; font-size:.9375rem; text-align:start }
+.rail button { border:0; background:none }
+.rail .switch { margin-top:auto; color:var(--muted) }
+.rail a[aria-current],.bottom a[aria-current],.bottom button[aria-current] { background:var(--tint); color:var(--ink); font-weight:650 }
+.rail a:hover,.more-links a:hover { background:var(--field) }
+.glyph { width:1.1rem; height:1.1rem; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+.mobile-head,.bottom { display:none }
+main {
+  min-width:0; width:100%; max-width:1440px; justify-self:center; padding:32px clamp(18px,3vw,48px) 72px;
+  display:grid; align-content:start; gap:22px;
+}
+main:focus { outline:none }
+.page-head,.section-head,.actions,.toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.page-head,.section-head { justify-content:space-between }
+.page-head > div:first-child { min-width:0 }
+.page-head small { display:block; margin-top:7px }
+.page-head .actions { gap:8px }
+.crumb { display:inline-flex; min-height:27px; align-items:center; gap:4px; margin-bottom:8px; color:var(--muted); font-size:.8125rem }
+.action,.minor,.text-action,.segment button,.segment a {
+  display:inline-flex; align-items:center; justify-content:center; min-height:40px; padding:8px 12px; border-radius:9px;
+  border:1px solid var(--line); background:var(--surface); color:var(--label); font-weight:600; font-size:.875rem;
+}
+.action { border-color:var(--acc); background:var(--acc); color:var(--on-acc) }
+.text-action { background:transparent; border-color:transparent; color:var(--ink) }
+.action:hover,.minor:hover,.text-action:hover { filter:brightness(.93) }
+.band,.surface,.table-wrap { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card) }
+.band { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); overflow:hidden }
+.band div { display:grid; gap:3px; padding:13px 17px; min-width:0 }
+.band div+div { border-left:1px solid var(--line) }
+.band strong { font-size:1.6rem; font-variant-numeric:tabular-nums; letter-spacing:-.03em }
+.columns { display:grid; grid-template-columns:1fr 1fr; gap:24px; align-items:start }
+.surface { padding:16px }
+.list { display:grid }
+.list > *+* { border-top:1px solid var(--line) }
+.list-row,.result-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:62px; padding:9px 2px }
+.list-row:hover { color:var(--ink) }
+.row-main { display:grid; gap:2px; min-width:0; overflow-wrap:anywhere }
+.list-row small,.result-row small { display:block }
+.avatar { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:50%; background:var(--field); color:var(--muted); font-size:.8125rem; font-weight:700 }
+.left { justify-content:flex-start }
+.end { margin-inline-start:auto; text-align:end; flex:none }
+.badge { color:var(--muted); font-size:.8125rem }
+.attention { color:var(--attention) }
+.toolbar { justify-content:flex-start; gap:8px }
+.toolbar input { flex:1 1 240px; max-width:380px }
+.field { display:block; color:var(--label); background:var(--field); border:1px solid var(--line); border-radius:9px; min-height:42px; padding:8px 11px; min-width:0 }
+.table-wrap { overflow:auto }
+table { width:100%; border-collapse:collapse; text-align:start; text-align:left; font-variant-numeric:tabular-nums }
+th,td { padding:12px 14px; vertical-align:middle; border-bottom:1px solid var(--line) }
+th { color:var(--muted); font-size:.8125rem; font-weight:600 }
+tr:last-child td { border-bottom:0 }
+td a { display:inline-flex; align-items:center; min-height:36px; font-weight:650 }
+td a:hover { color:var(--ink) }
+.table-status { color:var(--ink) }
+.segment { display:flex; gap:3px; width:max-content; max-width:100%; flex-wrap:wrap; background:var(--surface); border:1px solid var(--line); padding:3px; border-radius:10px }
+.segment button,.segment a { min-height:36px; border:0; background:none; color:var(--muted) }
+.segment [aria-pressed="true"],.segment [aria-current] { background:var(--field); color:var(--label) }
+.athlete-layout { display:grid; grid-template-columns:minmax(210px, .65fr) minmax(0, 1.8fr); gap:20px; align-items:start }
+.stack { display:grid; gap:14px; align-content:start; min-width:0 }
+.athlete-layout .list-row[aria-current] { color:var(--ink) }
+.athlete-layout .band { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.trend { height:100px; margin-top:10px; display:grid; grid-template-columns:repeat(8,1fr); gap:8px; align-items:end }
+.trend i { display:block; height:calc(var(--value) * 16px + 3px); background:var(--field); border-radius:5px 5px 0 0 }
+.trend i:last-child { background:var(--acc) }
+.builder { display:grid; grid-template-columns:188px minmax(0,1fr); align-items:start; gap:16px }
+.builder .surface { padding:10px 12px }
+.builder .list-row[aria-current] { color:var(--ink) }
+.builder [data-session][aria-pressed="true"] { background:var(--tint) }
+.grid th,.grid td { padding:8px 10px }
+.grid th { position:sticky; top:0; background:var(--surface) }
+.grid th:first-child,.grid td:first-child { position:sticky; left:0; background:var(--surface) }
+.grid input { width:64px; min-height:34px; padding:6px 8px; font-variant-numeric:tabular-nums }
+.grid tbody button { text-align:start; justify-content:flex-start }
+.grid .secondary { color:var(--muted) }
+.exercise-cards { display:none }
+.week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px }
+.week button { min-height:59px; padding:5px 2px; display:grid; place-content:center; background:none; border:0; border-radius:9px; color:var(--label); min-width:0 }
+.week button[aria-pressed="true"] { background:var(--tint); color:var(--ink) }
+.week strong { font-size:1.1rem }
+.empty { padding:28px 12px; text-align:center; color:var(--muted) }
+dialog { width:min(580px,calc(100% - 32px)); max-height:calc(100dvh - 24px); padding:0; background:var(--surface); color:var(--label); border:1px solid var(--line); border-radius:18px }
+dialog::backdrop { background:#0009 }
+.dialog-inner { padding:18px; display:grid; gap:14px }
+.dialog-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.dialog-fields label { display:grid; gap:4px; min-width:0 }
+.dialog-inner .actions { justify-content:flex-end }
+.dialog-inner .list > label { padding-inline:5px; cursor:pointer }
+.dialog-inner input[type="checkbox"],.directory input[type="checkbox"] { accent-color:var(--acc); width:19px; height:19px }
+dialog form { display:grid; gap:12px }
+#app-status { min-height:0; color:var(--ink); font-size:.875rem }
+#app-status:empty { display:none }
+[hidden] { display:none !important }
+@media (max-width:1040px) {
+  .workspace { grid-template-columns:164px minmax(0,1fr) }
+  .builder { grid-template-columns:155px minmax(0,1fr) }
+  .columns { gap:14px }
+  .band div { padding:11px 12px }
+}
+@media (max-width:800px) {
+  .workspace { display:block; min-height:calc(100vh - 40px) }
+  .rail { display:none }
+  .mobile-head { display:flex; align-items:baseline; justify-content:space-between; padding:12px 16px 0; }
+  .mobile-head strong { letter-spacing:.1em }
+  .bottom {
+    display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); z-index:3; position:fixed; inset:auto 0 0;
+    border-top:1px solid var(--line); background:var(--rail); padding:5px 5px max(5px,env(safe-area-inset-bottom));
+  }
+  .bottom a,.bottom button { min-width:0; min-height:49px; display:grid; justify-items:center; align-content:center; gap:3px; border:0; border-radius:8px; background:none; color:var(--muted); font-size:clamp(.65rem,2.6vw,.8rem); padding:3px 0 }
+  main { padding:19px 16px 100px; gap:16px }
+  .athlete-layout { grid-template-columns:1fr }
+  .athlete-layout .rail-list { display:none }
+  .builder { grid-template-columns:130px minmax(0,1fr) }
+}
+@media (max-width:590px) {
+  h1 { font-size:1.875rem }
+  .columns,.builder { grid-template-columns:minmax(0,1fr) }
+  .builder .rail-list .list { display:flex; flex-wrap:wrap; gap:2px 9px }
+  .builder .rail-list .list-row { min-height:44px; border:0 }
+  .band { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .band div:nth-child(3) { border-left:0 }
+  .band div:nth-child(n+3) { border-top:1px solid var(--line) }
+  .athlete-layout .band div:nth-child(3) { border-left:1px solid var(--line); border-top:0 }
+  .athlete-layout .band strong { font-size:1.25rem }
+  .hide-phone { display:none }
+  th,td { padding:9px }
+  .exercise-cards { display:grid }
+  .editor-table { display:none }
+  .action,.minor,.text-action,.segment button,.segment a { min-height:44px }
+  .toolbar .field { width:100%; max-width:none; min-height:44px }
+  .demo { padding-inline:10px }
+  .demo small { font-size:.75rem }
+}
+</style>
+</head>
+<body>
+<header class="demo"><small>Propuesta Fase 1 · Datos ficticios</small><button id="theme" type="button">Tema claro</button></header>
+<div class="workspace">
+  <aside class="rail">
+    <div class="brand"><strong>VANT</strong><small>Entrenador</small></div>
+    <nav id="desktop-nav" aria-label="Entrenador"></nav>
+    <button class="switch" type="button" data-dialog="switch">Espacio de atleta</button>
+  </aside>
+  <header class="mobile-head"><strong>VANT</strong><small>Entrenador</small></header>
+  <main id="view" tabindex="-1"></main>
+  <nav class="bottom" id="mobile-nav" aria-label="Entrenador"></nav>
+</div>
+<dialog id="overlay" aria-labelledby="dialog-title"></dialog>
+
+<script>
+const icons = {
+  inicio:'<path d="m3 11 9-7 9 7v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  atletas:'<circle cx="10" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2m0-16a3 3 0 1 1 0 6m2 4a4 4 0 0 1 2 4v2"/>',
+  programas:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zm0 7h6m-6 4h6"/>',
+  calendario:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v5m10-5v5M3 10h18m-13 5h2m4 0h2"/>',
+  biblioteca:'<path d="M5 6v12m3-13v14m8-14v14m3-13v12M3 12h18"/>',
+  ajustes:'<circle cx="12" cy="12" r="3"/><path d="m9 4 1-2h4l1 2 2 1 2 0 2 3-1 2v3l1 2-2 3h-2l-2 1-1 2h-4l-1-2-2-1H5l-2-3 1-2v-3L3 8l2-3h2z"/>',
+  mas:'<path d="M5 12h.1m6.9 0h.1m6.9 0h.1" style="stroke-width:3.2"/>',
+};
+const icon = id => '<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24">'+icons[id]+'</svg>';
+const sections = [['inicio','Inicio'],['atletas','Atletas'],['programas','Programas'],['calendario','Calendario'],['biblioteca','Biblioteca'],['ajustes','Ajustes']];
+const people = [
+  {name:'Ana Méndez', initials:'AM', recent:'Ayer', week:'2 / 3', alert:'1 sesión pendiente', programme:'Fuerza base', level:'Sugerencia'},
+  {name:'Diego Luna', initials:'DL', recent:'Hace 8 días', week:'0 / 3', alert:'8 días sin entrenar', programme:'Base de pista', level:'Aplicación directa'},
+  {name:'Lucía Vega', initials:'LV', recent:'Hoy', week:'3 / 3', alert:'Al día', programme:'Fuerza base', level:'Solo lectura'},
+  {name:'Mateo Ríos', initials:'MR', recent:'Aún sin sesiones', week:'—', alert:'Sin datos', programme:'Sin programa', level:'Sugerencia'},
+];
+const programmes = [['Fuerza base','4 semanas','Versión 2','Publicado','7 dic'],['Base de pista','3 semanas','Versión 1','Publicado','4 dic'],['Bloque de fuerza · diciembre','2 semanas','—','Borrador','Hoy']];
+const newDraft = ['Nuevo programa','1 semana','—','Borrador','Hoy'];
+const catalogue = [['Press de banca','Pecho · Barra'],['Remo con barra','Espalda · Barra'],['Sentadilla frontal','Piernas · Barra'],['Peso muerto rumano','Piernas · Barra'],['Plancha','Abdomen · Peso corporal'],['Aceleración 20 m','Sprint · Pista']];
+const agenda = [
+  {day:7, person:0, time:'AM', name:'Fuerza general'},
+  {day:7, person:1, time:'PM', name:'Aceleración · Pista'},
+  {day:7, person:2, time:'PM', name:'Fuerza de piernas'},
+  {day:8, person:0, time:'PM', name:'Técnica de carrera'},
+  {day:9, person:1, time:'AM', name:'Fuerza de piernas'},
+  {day:11, person:2, time:'AM', name:'Fuerza general'},
+  {day:14, person:0, time:'AM', name:'Fuerza general'},
+];
+const state = { person:0, program:0, week:1, session:0, day:7, period:7, dateMode:'semana', filterPerson:'todos', filterProgram:'todos', log:null };
+const series = [
+  [['Press de banca',4,8,'55 kg','RIR 2','90 s'],['Remo con barra',3,10,'40 kg','RIR 2','90 s'],['Sentadilla frontal',3,6,'45 kg','RIR 3','120 s'],['Plancha',3,'—','30 s','—','45 s']],
+  [['Peso muerto rumano',3,8,'45 kg','RIR 3','90 s'],['Sentadilla frontal',4,6,'45 kg','RIR 3','120 s']]
+];
+const view = document.querySelector('#view');
+const dialog = document.querySelector('#overlay');
+let lastFocus = null;
+const link = (label,href,kind='minor') => '<a class="'+kind+'" href="#'+href+'">'+label+'</a>';
+const button = (label,attr,kind='minor') => '<button type="button" class="'+kind+'" '+attr+'>'+label+'</button>';
+const stat = (label,value) => '<div><small>'+label+'</small><strong>'+value+'</strong></div>';
+const header = (title,subtitle='',actions='',crumb='') => '<header class="page-head"><div>'+crumb+'<h1>'+title+'</h1>'+(subtitle?'<small>'+subtitle+'</small>':'')+'</div><div class="actions">'+actions+'</div></header>';
+const panel = (label,rows,action='') => '<section class="surface"><div class="section-head"><h2>'+label+'</h2>'+action+'</div><div class="list">'+rows+'</div></section>';
+const avatar = p => '<span class="avatar" aria-hidden="true">'+p.initials+'</span>';
+const titleLine = (name,meta) => '<span class="row-main"><strong>'+name+'</strong><small>'+meta+'</small></span>';
+const personLink = (p,i,tab='resumen',meta=p.recent) => '<a class="list-row left" href="#atleta/'+i+'/'+tab+'">'+avatar(p)+titleLine(p.name,meta)+'<span class="end muted" aria-hidden="true">›</span></a>';
+const sessionLink = (item,origin='calendario') => '<a class="list-row left" href="#sesion/'+agenda.indexOf(item)+'/'+origin+'"><span class="badge num">'+item.time+'</span>'+titleLine(item.name,people[item.person].name+' · '+people[item.person].programme)+'<span class="end muted" aria-hidden="true">›</span></a>';
+const search = (name,kind,placeholder) => '<input class="field" type="search" aria-label="'+name+'" placeholder="'+placeholder+'" data-search="'+kind+'">';
+const select = (label,attr,options,value) => '<select class="field" aria-label="'+label+'" '+attr+'>'+options.map(([key,name])=>'<option value="'+key+'"'+(key===value?' selected':'')+'>'+name+'</option>').join('')+'</select>';
+function home() {
+  return header('Inicio','Lunes, 7 de diciembre',link('Abrir calendario','calendario','action'))+
+    '<section class="band" aria-label="Resumen de entrenamiento">'+stat('Atletas activos',4)+stat('Adherencia semanal','5 / 9')+stat('Requieren atención',2)+stat('Sesiones hoy',3)+'</section>'+
+    '<div class="columns">'+panel('Requieren atención',people.slice(0,2).map((p,i)=>personLink(p,i,'entrenos',p.alert)).join(''),link('Ver atletas','atletas','text-action'))+
+    panel('Sesiones de hoy',agenda.filter(a=>a.day===7).map(item=>sessionLink(item,'inicio')).join(''))+'</div>';
+}
+function directory() {
+  const rows = people.map((p,i)=>'<tr data-directory-row data-attention="'+(i<2)+'"><td><input type="checkbox" aria-label="Seleccionar '+p.name+'" value="'+i+'"></td><td><a href="#atleta/'+i+'/resumen">'+p.name+'</a></td><td class="hide-phone">'+p.recent+'</td><td class="num">'+p.week+'</td><td class="'+(i<2?'attention':'muted')+'">'+p.alert+'</td></tr>').join('');
+  return header('Atletas','4 atletas vinculados',button('Invitar atleta','data-dialog="invite"','action'))+
+    '<div class="toolbar">'+search('Buscar atleta','people','Buscar atleta')+select('Filtrar atletas','data-directory-filter',[['todos','Todos'],['atencion','Requieren atención']],'todos')+
+    button('Solicitudes de cambio','data-dialog="requests"')+button('Asignar a la selección','id="bulk" data-dialog="bulk" disabled')+'</div>'+
+    '<div class="table-wrap directory"><table aria-label="Atletas vinculados"><thead><tr><th scope="col">Elegir</th><th scope="col">Atleta</th><th scope="col" class="hide-phone">Última sesión</th><th scope="col">Semana</th><th scope="col">Seguimiento</th></tr></thead><tbody>'+rows+'</tbody></table><p class="empty" data-none hidden>Prueba otro nombre o cambia el filtro.</p></div>';
+}
+function athlete(i,tab) {
+  const p = people[i];
+  const title = header(p.name,p.programme+' · '+p.level,tab==='plan'?'':link('Plan del atleta','atleta/'+i+'/plan','action'),'<a class="crumb" href="#atletas">‹ Atletas</a>');
+  const tabs = [['resumen','Resumen'],['entrenos','Entrenos'],['plan','Plan'],['cuerpo','Cuerpo'],['actividad','Actividad']];
+  const segment = '<nav class="segment" aria-label="Detalle de atleta">'+tabs.map(([id,label])=>'<a href="#atleta/'+i+'/'+id+'"'+(tab===id?' aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>';
+  const summary = '<section class="band" aria-label="Indicadores del atleta">'+stat('Última sesión',p.recent)+stat('Semana',p.week)+stat('Racha',i===3?'—':'3 sem.')+'</section>'+
+    '<section class="surface"><h2>Sesiones por semana</h2><div class="trend" role="img" aria-label="Ocho semanas, de dos a cuatro sesiones. Última semana: tres.">'+[2,3,1,3,3,4,2,3].map(n=>'<i style="--value:'+n+'"></i>').join('')+'</div></section>';
+  const sessions = agenda.filter(a=>a.person===i).map(item=>sessionLink(item,'plan')).join('');
+  const body = tab==='plan' ? panel('Sesiones programadas',sessions||'<p class="empty">Todavía no hay sesiones programadas.</p>',p.level==='Solo lectura'?'<span class="badge">Solo lectura</span>':button('Asignar programa','data-dialog="assign-athlete"','action')) :
+    tab==='entrenos' ? panel('Entrenos registrados',i===3?'<p class="empty">Aún no hay entrenos registrados.</p>':'<div class="list-row">'+titleLine('Fuerza general','6 dic · 50 min · 5 ejercicios')+'</div>') :
+    tab==='cuerpo' ? panel('Peso corporal','<p class="empty">Aún no hay pesajes compartidos.</p>') :
+    tab==='actividad' ? panel('Actividad con el entrenador','<div class="list-row">'+titleLine('Programa asignado','Fuerza base · 7 dic')+'</div>') : summary;
+  return title+'<div class="athlete-layout"><section class="surface rail-list"><h2>Atletas</h2><div class="list">'+people.map((m,n)=>personLink(m,n)).join('')+'</div></section><div class="stack">'+segment+body+'</div></div>';
+}
+function programmeList() {
+  const rows = programmes.map((r,i)=>'<tr data-programme-row data-state="'+r[3]+'"><td><a href="#constructor/'+i+'">'+r[0]+'</a></td><td class="hide-phone">'+r[1]+'</td><td>'+r[2]+'</td><td class="'+(i<2?'table-status':'muted')+'">'+r[3]+'</td><td class="hide-phone muted">'+r[4]+'</td></tr>').join('');
+  return header('Programas','',link('Nuevo programa','constructor/nuevo','action'))+
+    '<div class="toolbar">'+search('Buscar programa','programs','Buscar programa')+select('Estado de publicación','data-programme-filter',[['todos','Todos los estados'],['Publicado','Publicado'],['Borrador','Borrador']],'todos')+'</div>'+
+    '<div class="table-wrap"><table aria-label="Programas"><thead><tr><th scope="col">Programa</th><th scope="col" class="hide-phone">Duración</th><th scope="col">Versión</th><th scope="col">Estado</th><th scope="col" class="hide-phone">Actualizado</th></tr></thead><tbody>'+rows+'</tbody></table><p class="empty" data-none hidden>Prueba otro nombre o estado.</p></div>'+
+    '<details class="surface"><summary>Copias recuperables</summary><p class="meta">Sin copias pendientes de revisión.</p></details>';
+}
+function builder(i) {
+  const isNew = i===-1;
+  const p = isNew?newDraft:programmes[i];
+  const sessionNames = state.week===1?['Fuerza general','Fuerza de piernas']:['Fuerza general B','Fuerza de piernas B'];
+  const data = isNew?(state.newExercise===undefined?[]:[[catalogue[state.newExercise][0],1,'—','—','—','—']]):series[state.session];
+  const rows = data.map((r,k)=>'<tr><td>'+button(r[0],'data-dialog="exercise-'+k+'"','text-action')+'</td><td><input class="field" type="number" min="1" value="'+r[1]+'" aria-label="Series de '+r[0]+'"></td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td><td>'+r[5]+'</td></tr>').join('');
+  const cards = data.map((r,k)=>'<div class="list-row">'+titleLine(r[0],r.slice(1).join(' · '))+button('Editar','aria-label="Editar '+r[0]+'" data-dialog="exercise-'+k+'"')+'</div>').join('');
+  const published=p[3]==='Publicado';
+  return header(p[0],p[3]+(published?' · '+p[2]:'')+' · Guardado en este dispositivo',
+    button('Vista previa','data-dialog="preview"'+(!data.length?' disabled':''))+button('Más acciones','data-dialog="advanced"')+button(published?'Asignar':'Publicar','data-dialog="'+(published?'assign':'publish')+'"'+(!data.length?' disabled':''),'action'),
+    '<a class="crumb" href="#programas">‹ Programas</a>')+
+    '<div class="toolbar"><div class="segment" aria-label="Semanas">'+Array.from({length:parseInt(p[1])},(_,k)=>button('Semana '+(k+1),'data-week="'+(k+1)+'" aria-pressed="'+(state.week===k+1)+'"')).join('')+'</div>'+button('Añadir semana','data-dialog="advanced"')+'</div>'+
+    '<div class="builder"><section class="surface rail-list"><h2>Sesiones</h2><div class="list">'+(isNew?['Nueva sesión']:sessionNames).map((s,k)=>'<button class="text-action list-row left" type="button" data-session="'+k+'" aria-pressed="'+(state.session===k)+'">'+s+'</button>').join('')+'</div></section>'+
+    '<section class="surface stack"><div class="section-head"><div><h2>'+(isNew?'Nueva sesión':sessionNames[state.session])+'</h2><p class="meta">'+(state.session===0?'Lunes · AM':'Miércoles · PM')+'</p></div>'+button('Añadir ejercicio','data-dialog="picker"',published?'minor':'action')+'</div>'+
+    (!data.length?'<p class="empty">Añade un ejercicio para preparar esta sesión.</p>':'')+
+    '<div class="table-wrap editor-table"><table class="grid" aria-label="Prescripción de la sesión"><thead><tr>'+['Ejercicio','Series','Reps','Dosis','Esfuerzo','Descanso'].map(t=>'<th scope="col">'+t+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div><div class="exercise-cards list">'+cards+'</div>'+
+    '<p class="meta">Series variables, alternativas y notas están disponibles desde cada ejercicio.</p></section></div>';
+}
+function calendar() {
+  const rows = agenda.filter(a=>(state.dateMode==='agenda'?a.day>=state.period&&a.day<state.period+14:a.day===state.day)&&
+    (state.filterPerson==='todos'||String(a.person)===state.filterPerson)&&
+    (state.filterProgram==='todos'||people[a.person].programme===state.filterProgram));
+  const week = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map((day,i)=>button('<small>'+day+'</small><strong>'+(state.period+i)+'</strong>','data-day="'+(state.period+i)+'" aria-pressed="'+(state.day===state.period+i)+'"','week-day')).join('');
+  const options = [['todos','Todos los atletas'],...people.map((p,i)=>[String(i),p.name])];
+  const programOptions = [['todos','Todos los programas'],...programmes.slice(0,2).map(p=>[p[0],p[0]])];
+  const groups = [...new Set(rows.map(a=>a.day))];
+  return header('Calendario','Diciembre de 2026',button('Hoy','data-calendar="today"','action'))+
+    '<div class="toolbar">'+select('Atleta','data-calendar-person',options,state.filterPerson)+select('Programa','data-calendar-program',programOptions,state.filterProgram)+
+    '<div class="segment" aria-label="Vista de calendario">'+button('Semana','data-cal-mode="semana" aria-pressed="'+(state.dateMode==='semana')+'"')+button('Agenda','data-cal-mode="agenda" aria-pressed="'+(state.dateMode==='agenda')+'"')+'</div></div>'+
+    '<section class="surface stack"><div class="section-head"><h2>'+state.period+'–'+(state.period+6)+' de diciembre</h2><div class="actions">'+button('Anterior','data-calendar="prev"'+(state.period===7?' disabled':''))+button('Siguiente','data-calendar="next"'+(state.period===14?' disabled':''))+'</div></div>'+
+    (state.dateMode==='semana'?'<div class="week" aria-label="Días de la semana">'+week+'</div>':'')+'</section>'+
+    (groups.length?groups.map(day=>panel(day+' de diciembre',rows.filter(a=>a.day===day).map(item=>sessionLink(item)).join(''))).join(''):panel('Sesiones','<p class="empty">No hay sesiones para esta fecha y estos filtros.</p>'));
+}
+function sessionDetail(i,origin) {
+  const item = agenda[i];
+  const p = people[item.person];
+  const back = origin==='plan'?['atleta/'+item.person+'/plan','Plan del atleta']:origin==='inicio'?['inicio','Inicio']:['calendario','Calendario'];
+  return header(item.name,p.name+' · '+p.programme+' · '+item.day+' dic · '+item.time,
+    p.level==='Aplicación directa'?button('Editar sesión','data-dialog="installed"','action'):link('Ver plan del atleta','atleta/'+item.person+'/plan','action'),
+    '<a class="crumb" href="#'+back[0]+'">‹ '+back[1]+'</a>')+
+    panel('Prescripción instalada',series[0].map(r=>'<div class="list-row">'+titleLine(r[0],r.slice(1).join(' · '))+'</div>').join(''),'<span class="badge">'+(p.level==='Aplicación directa'?'Edición disponible':'Vista de solo lectura')+'</span>');
+}
+function exerciseList(type) {
+  return '<div class="list">'+catalogue.map((e,i)=>'<div class="result-row" data-catalogue-row>'+titleLine(e[0],e[1])+
+    (type==='pick'?button('Añadir','data-pick="'+i+'"'):button('Ver ficha','data-dialog="library-'+i+'"'))+'</div>').join('')+'</div><p class="empty" data-none hidden>Sin coincidencias. Prueba con otro nombre, músculo o equipo.</p>';
+}
+function library() {
+  return header('Biblioteca','Ejercicios y fichas de referencia',button('Crear ejercicio','data-dialog="custom"','action'))+
+    '<div class="toolbar">'+search('Buscar ejercicio','exercises','Buscar por nombre, músculo o equipo')+'</div><section class="surface">'+exerciseList('browse')+'</section>';
+}
+function settings() {
+  return header('Ajustes')+panel('Preferencias', [['Cuenta','Identidad y acceso'],['Aspecto e Inicio','Tema y preferencias compartidas'],['Entrenador y gimnasio','Vínculos y permisos']].map(([title,meta])=>'<div class="list-row">'+titleLine(title,meta)+button('Abrir','data-dialog="settings" aria-label="Abrir '+title+'"')+'</div>').join('')+ '<div class="list-row">'+titleLine('Espacio de atleta','Cambiar al contexto personal')+button('Cambiar de espacio','data-dialog="switch"')+'</div>');
+}
+function draw(focus = false) {
+  const [page,key,tab] = location.hash.slice(1).split('/');
+  const person = Number(key)||0;
+  const program = Number(key)||0;
+  const active = page==='atleta'?'atletas':page==='constructor'?'programas':page==='sesion'?(tab==='plan'?'atletas':tab==='inicio'?'inicio':'calendario'):sections.some(([id])=>id===page)?page:'inicio';
+  const nav = (id,label) => '<a href="#'+id+'"'+(id===active?' aria-current="page"':'')+'>'+icon(id)+label+'</a>';
+  document.querySelector('#desktop-nav').innerHTML=sections.map(([id,label])=>nav(id,label)).join('');
+  document.querySelector('#mobile-nav').innerHTML=sections.slice(0,4).map(([id,label])=>nav(id,label)).join('')+
+    '<button type="button" data-dialog="more"'+(['ajustes','biblioteca'].includes(active)?' aria-current="page"':'')+'>'+icon('mas')+'Más</button>';
+  const render = { inicio:home, atletas:directory, atleta:()=>athlete(people[person]?person:0,tab||'resumen'), programas:programmeList,
+    constructor:()=>{state.program=key==='nuevo'?-1:programmes[program]?program:0;state.week=Math.min(state.week,parseInt((programmes[state.program]||newDraft)[1]));if(state.program===-1)state.session=0;return builder(state.program)},
+    calendario:calendar, sesion:()=>sessionDetail(agenda[person]?person:0,tab), biblioteca:library, ajustes:settings };
+  view.innerHTML=(Object.hasOwn(render,page)?render[page]:home)()+'<p id="app-status" role="status"></p>';
+  if(state.log&&page==='constructor') document.querySelector('#app-status').textContent=state.log;
+  if (focus) { window.scrollTo(0,0); view.focus({preventScroll:true}); }
+}
+function modal(title,body) {
+  if (!dialog.open) lastFocus = document.activeElement;
+  dialog.innerHTML='<section class="dialog-inner"><div class="section-head"><h2 id="dialog-title">'+title+'</h2>'+button('Cerrar','data-close')+'</div>'+body+'</section>';
+  if (!dialog.open) dialog.showModal();
+  (dialog.querySelector('[data-search]')||dialog.querySelector('[data-close]')).focus();
+}
+const demoNote = '<p class="meta">Esta acción se ilustra con datos ficticios.</p>';
+function assign(initial = [], pickProgram = false) {
+  const title=pickProgram?'Asignar programa':'Asignar '+programmes[state.program][0];
+  const plan = pickProgram ? '<label>Versión publicada'+select('Versión publicada','name="program"',programmes.slice(0,2).map((p,i)=>[String(i),p[0]+' · '+p[2]]),String(Math.max(0,Math.min(state.program,1))))+'</label>' : '<p class="meta">'+programmes[state.program][2]+' publicada</p>';
+  modal(title,'<form data-assign>'+plan+'<div class="dialog-fields"><label>Fecha de inicio<input class="field" type="date" name="start" required value="2026-12-07"></label><label>Semana inicial'+select('Semana inicial','name="initial"',[['1','Semana 1'],['2','Semana 2']],'1')+'</label></div>'+
+    '<div class="list">'+people.map((p,i)=>'<label class="list-row left"><input type="checkbox" name="athlete" value="'+i+'"'+(i===2?' disabled':initial.includes(i)?' checked':'')+'>'+titleLine(p.name,p.level)+'</label>').join('')+'</div>'+
+    '<p class="meta">La demostración conserva la elección de cada atleta.</p><div class="actions">'+button('Cancelar','data-close')+'<button class="action" type="submit">Simular asignación</button></div></form>');
+}
+function routeDialog(key) {
+  if (key==='more') return modal('Más','<nav class="more-links"><a href="#biblioteca">'+icon('biblioteca')+'Biblioteca</a><a href="#ajustes">'+icon('ajustes')+'Ajustes</a></nav>'+button('Espacio de atleta','data-dialog="switch"'));
+  if (key==='assign') return assign();
+  if (key==='assign-athlete') return assign([Number(location.hash.split('/')[1])||0],true);
+  if (key==='bulk') return assign([...view.querySelectorAll('input[type="checkbox"]:checked')].map(n=>Number(n.value)),true);
+  if (key==='picker') return modal('Añadir a la sesión',search('Buscar ejercicios para añadir','exercises','Nombre, músculo o equipo')+exerciseList('pick'));
+  if (key.startsWith('library-')) {
+    const e=catalogue[Number(key.split('-')[1])];
+    return modal(e[0],'<p class="meta">'+e[1]+'</p>'+demoNote);
+  }
+  if (key.startsWith('exercise-')) {
+    const r=state.program===-1?[catalogue[state.newExercise][0],1,'—','—','—','—']:series[state.session][Number(key.split('-')[1])];
+    return modal(r[0],'<form data-demo-edit><div class="dialog-fields">'+[['Series',r[1]],['Reps',r[2]],['Dosis',r[3]],['Descanso',r[5]]].map(([k,v])=>'<label>'+k+'<input class="field" value="'+v+'"></label>').join('')+'</div><div class="actions"><button type="submit" class="action">Simular edición</button></div></form>');
+  }
+  if (key==='installed') { const item=agenda[Number(location.hash.split('/')[1])||0];return modal('Editar sesión instalada','<form data-demo-edit><div class="dialog-fields"><label>Sesión<input class="field" value="'+item.name+'"></label><label>Fecha<input class="field" type="date" value="2026-12-'+String(item.day).padStart(2,'0')+'"></label></div><div class="actions"><button type="submit" class="action">Revisar cambios</button></div></form>'); }
+  if (key==='preview') { const rows=state.program===-1?[[catalogue[state.newExercise][0],1]]:series[state.session]; return modal('Vista previa de la sesión','<div class="list">'+rows.map(r=>'<div class="list-row">'+titleLine(r[0],r.slice(1).join(' · '))+'</div>').join('')+'</div>'); }
+  const messages = {
+    invite:['Invitar atleta','Un código de vinculación se genera desde el flujo actual de invitación. El atleta confirma lo que comparte.'],
+    requests:['Solicitudes de cambio','No hay solicitudes pendientes de revisión.'],
+    switch:['Espacio de atleta','La aplicación abre aquí el contexto personal y su navegación.'],
+    settings:['Ajustes compartidos','En la aplicación se abre el ajuste elegido con retorno al espacio del entrenador.'],
+    custom:['Crear ejercicio','Aquí se abre el formulario de ejercicio propio con nombre, equipo, músculo y medios opcionales.'],
+    publish:['Publicar versión','La versión publicada queda disponible para asignar. La actualización a atletas se confirma aparte.'],
+    advanced:['Acciones del constructor','Gestionar semana o sesión, duplicar, mover, eliminar, publicar cambios o configurar series avanzadas según el contexto.'],
+  };
+  if(messages[key]) return modal(messages[key][0],'<p>'+messages[key][1]+'</p>'+demoNote);
+}
+function filterRows() {
+  const root=dialog.open?dialog:view;
+  const searchField=root.querySelector('[data-search]');
+  if (!searchField) return;
+  const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const term=normalize(searchField.value.trim());
+  const selector={people:'[data-directory-row]',programs:'[data-programme-row]',exercises:'[data-catalogue-row]'}[searchField.dataset.search];
+  const rows=[...root.querySelectorAll(selector)];
+  rows.forEach(row=>{
+    const attention=root.querySelector('[data-directory-filter]')?.value;
+    const publication=root.querySelector('[data-programme-filter]')?.value;
+    row.hidden=!normalize(row.textContent).includes(term)||(attention==='atencion'&&row.dataset.attention!=='true')||
+      (publication&&publication!=='todos'&&row.dataset.state!==publication);
+  });
+  const none=root.querySelector('[data-none]');
+  if(none) none.hidden=rows.some(row=>!row.hidden);
+}
+addEventListener('hashchange',()=>{ if(dialog.open) dialog.close(); draw(true); });
+document.querySelector('#theme').addEventListener('click',event=>{
+  const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';
+  document.documentElement.dataset.theme=theme;
+  event.currentTarget.textContent=theme==='light'?'Tema oscuro':'Tema claro';
+});
+dialog.addEventListener('close',()=>{ if(lastFocus?.isConnected) lastFocus.focus({preventScroll:true}); });
+document.addEventListener('click',event=>{
+  const control=event.target.closest('button');
+  if(!control) return;
+  const data=control.dataset;
+  if(data.dialog) routeDialog(data.dialog);
+  else if(data.close!==undefined) dialog.close();
+  else if(data.pick!==undefined) {
+    const picked=Number(data.pick);
+    state.log=catalogue[picked][0]+' seleccionado en el ejemplo.';
+    dialog.close();
+    if(state.program===-1){state.newExercise=picked;draw();view.querySelector('[data-dialog="picker"]').focus();}
+    else document.querySelector('#app-status').textContent=state.log;
+  }
+  else if(data.week||data.session||data.day||data.calendar||data.calMode){
+    if(data.week){state.week=Number(data.week);state.session=0;}
+    if(data.session) state.session=Number(data.session);
+    if(data.day) state.day=Number(data.day);
+    if(data.calendar){state.period=data.calendar==='next'?14:7;state.day=state.period;}
+    if(data.calMode) state.dateMode=data.calMode;
+    draw();
+    const current=['week','session','day','calendar','calMode'].find(key=>Object.hasOwn(data,key));
+    [...view.querySelectorAll('button')].find(el=>el.dataset[current]===data[current]&&!el.disabled)?.focus();
+  }
+});
+document.addEventListener('input',event=>{if(event.target.matches('[data-search]')) filterRows();});
+document.addEventListener('change',event=>{
+  const {target}=event;
+  if(target.matches('[data-programme-filter],[data-directory-filter]')) filterRows();
+  if(target.matches('.directory input[type="checkbox"]')) document.querySelector('#bulk').disabled=!view.querySelector('.directory input:checked');
+  if(target.matches('[data-calendar-person],[data-calendar-program]')){
+    const key=target.matches('[data-calendar-person]')?'filterPerson':'filterProgram';
+    state[key]=target.value;draw();view.querySelector(key==='filterPerson'?'[data-calendar-person]':'[data-calendar-program]').focus();
+  }
+});
+dialog.addEventListener('submit',event=>{
+  event.preventDefault();
+  if(event.target.matches('[data-demo-edit]')) return modal('Revisión de cambios','<p>Los cambios del ejemplo se revisarían antes de confirmar.</p>'+demoNote);
+  const picked=new FormData(event.target).getAll('athlete').map(i=>people[Number(i)]);
+  if(!picked.length) {
+    let status=event.target.querySelector('[role="alert"]');
+    if(!status){status=document.createElement('p');status.setAttribute('role','alert');event.target.append(status);}
+    status.textContent='Selecciona al menos un atleta con permiso.';
+    return;
+  }
+  modal('Resultado de ejemplo','<div class="list">'+picked.map(p=>'<div class="list-row">'+titleLine(p.name,p.level==='Sugerencia'?'Sugerencia pendiente':'Aplicación directa')+'</div>').join('')+'</div>');
+});
+draw();
+</script>
+</body>
+</html>

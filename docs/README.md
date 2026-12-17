@@ -1,5 +1,7 @@
 # openGym documentation
 
+Para la preparación del lanzamiento público de VANT, consulta el [Master Plan](public-launch/00_MASTER_PLAN.md) y la [auditoría integral](public-launch/01_FULL_AUDIT.md). La [Constitución de VANT](../VANT_PRODUCT_CONSTITUTION.md) conserva las reglas permanentes del producto.
+
 Pick the part that matches what you're doing. If you just have a question, try the
 [FAQ](FAQ.md) first.
 

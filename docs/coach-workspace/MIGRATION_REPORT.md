@@ -1,0 +1,8 @@
+# VANT · Compatibilidad y activación aditiva de 2C
+
+2C no necesita una migración masiva ni cambios de almacenamiento fuera del documento existente. En nuevas instalaciones el servidor agrega el ID de instalación y el registro de ocurrencias al guardar la asignación. Un plan anterior supervisado puede activar el seguimiento prospectivo durante la siguiente sincronización. Las modificaciones autorizadas de una prescripción también pueden habilitar el seguimiento hacia adelante.
+
+- En planes anteriores la primera fecha elegible se mueve a mañana en la zona correspondiente. Las fechas anteriores al inicio de cobertura y los entrenamientos heredados conservan el estado sin vinculación. Las ocurrencias se materializan sobre el horizonte de las semanas instaladas, con el máximo actual de 16 semanas del constructor.
+- Los clientes que no envían la referencia pueden seguir guardando resultados. El servidor conserva los metadatos que administra y el historial de versiones. El flujo nuevo conserva los IDs durante reinstalaciones y reintentos del mismo envío. Los avisos de cobertura permiten detectar que una ventana aún contiene información heredada.
+- Para volver a 2B en un entorno aislado, se puede conservar el estado de perfil con los campos aditivos. La lectura anterior ignora esos campos. Para reanudar 2C después de una prueba con un servidor anterior, conviene conservar una copia del documento, ya que la versión anterior no protege los metadatos nuevos durante sus escrituras.
+- Las verificaciones usan fixtures sintéticos. Se probó la activación prospectiva, la conservación de registros anteriores, la coexistencia de lecturas heredadas y la aceptación de ejecuciones offline que conservan una revisión anterior. No se ejecutó una migración de producción.
