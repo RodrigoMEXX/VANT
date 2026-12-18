@@ -1,5 +1,5 @@
 import { isFavRoutine, toggleFavRoutine } from '../lib/routine-favs.js'
-import { isAssignedRoutine, preservesAssignedOf } from '../lib/supervised.js'
+import { isAssignedRoutine, preservesAssignedOf, usesPersonalRoutineDraft } from '../lib/supervised.js'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
@@ -26,6 +26,7 @@ import { workoutControls } from '../lib/workout-controls.js'
 import { copyRoutine, deleteRoutine, replaceSlotExercise } from '../lib/routines.js'
 import { markEntryUndone } from '../lib/sync-merge.js'
 import { speedUnitOf } from '../lib/speed.js'
+import PersonalRoutineEditor from './PersonalRoutineEditor.jsx'
 import { POLICIES_FOR, POLICY_NAME, POLICY_DESC, profileRule } from '../lib/progression.js'
 import BodyMap from '../components/BodyMap.jsx'
 import { loadOfRoutine, rankOf, MUSCLE_NAME } from '../lib/muscles.js'
@@ -369,6 +370,12 @@ export function undoRemoveRoutineExercise({ routineId, i, before, after, base, d
 }
 
 export default function RoutineEdit() {
+  const personal = useStore(usesPersonalRoutineDraft)
+  const { id } = useParams()
+  return personal ? <PersonalRoutineEditor key={id} id={id} /> : <ClassicRoutineEdit />
+}
+
+function ClassicRoutineEdit() {
   const nav = useNavigate()
   const { id } = useParams()
   const S = useStore(s => s.S)

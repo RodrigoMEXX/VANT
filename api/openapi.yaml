@@ -6429,6 +6429,19 @@ paths:
         "409":
           description: Account is not eligible for this transition.
   /api/admin/account-rights:
+    get:
+      tags: [admin]
+      summary: Read an athlete's effective commercial status and manual rights history.
+      description: Owner-only under the managed account policy. Returns the approved coach choices and grant history without personal training data.
+      parameters:
+        - in: query
+          name: uid
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Effective status, rights history and coach choices. }
+        "403": { description: Owner authorization required. }
+        "404": { description: Athlete unavailable. }
     post:
       tags: [admin]
       summary: Grant or revoke a manual Premium right or EDA accreditation.

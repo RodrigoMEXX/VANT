@@ -255,3 +255,27 @@ it('keeps a losing offline workout edit in the local backup before retrying a 40
   expect(await useStore.getState().keptChanges()).toEqual([])
   expect(await useStore.getState().keptState(backup.server, backup.uid)).toBeNull()
 })
+
+it('finishes in the device copy while offline and sends the same workout after reconnecting', async () => {
+  const before = withPlan()
+  const active = { id: 'offline-session', d: '2026-08-15', start: 1000, routineIds: ['A'], name: 'Push',
+    entries: start(before).map(entry => ({ ...entry, sets: entry.sets.map(set => ({ ...set, done: true })) })) }
+  signedIn({ ...before, active })
+  useStore.getState().update(s => {
+    s.workouts.push(buildCompletedWorkout(active, { end: 2000 }))
+    s.active = null
+  })
+  api.mockRejectedValueOnce(netError())
+  await useStore.getState().pushState()
+  expect(useStore.getState().sync.pending).toBe(true)
+  const saved = JSON.parse(localStorage.getItem('gym_state_v1'))
+  expect(saved.active).toBeNull()
+  expect(saved.workouts.map(row => row.id)).toEqual(['offline-session'])
+  const reopened = structuredClone(saved)
+  signedIn(reopened)
+  api.mockRejectedValueOnce(httpError(409, { rev: 5, state: before }))
+  api.mockResolvedValueOnce({ ok: true, rev: 6 })
+  await useStore.getState().pushState()
+  expect(puts().at(-1).state.workouts).toEqual(reopened.workouts)
+  expect(useStore.getState().sync.pending).toBe(false)
+})

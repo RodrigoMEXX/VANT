@@ -276,6 +276,15 @@ function publicBenefits(user) {
     complementary: !!edaTrainingGrant(user.id),
     preserve_assigned: scopedAccount(user) && !!org.managedGrant(user.id) };
 }
+function commercialAthlete(user) {
+  return !user.disabled && !isOwner(user) && !managedCoach(user.id);
+}
+
+function commercialStatus(user, now) {
+  const { eda, premium } = accountBenefits(user, now);
+  return { eda, premium, legacyAccess: !scopedAccount(user), access: managedAccess(user).state };
+}
+
 const independentAccess = { required: false, state: 'independent', role: 'athlete' };
 
 function managedAccess(user) {
@@ -2821,13 +2830,32 @@ const routes = {
       audit(req, 'managed.independent', { user });
       json(res, 200, { user: publicUser(user) });
     },
+    'GET /api/admin/account-rights': async (req, res) => {
+      const owner = requireOwner(req, res);
+      if (!owner) return;
+      const uid = new URL(req.url, ORIGIN).searchParams.get('uid');
+      const target = db.users.find(user => user.id === uid);
+      if (!target || !commercialAthlete(target)) return json(res, 404, { error: 'athlete not found' });
+      const now = Date.now();
+      const active = new Set(activeRights(target, now).map(right => right.id));
+      const nameOf = id => db.users.find(user => user.id === id)?.name || null;
+      const rights = (Array.isArray(target.rights) ? target.rights : []).map(right => ({
+        id: right.id, kind: right.kind, coachId: right.coachId || null, coach: nameOf(right.coachId),
+        startsAt: right.startsAt, endsAt: right.endsAt, createdAt: right.createdAt,
+        grantedBy: nameOf(right.actorId), reason: right.reason,
+        revokedAt: right.revokedAt || null, revokedBy: nameOf(right.revokedBy), revokeReason: right.revokeReason || null,
+        active: active.has(right.id)
+      })).sort((a, b) => b.createdAt - a.createdAt);
+      const coaches = db.users.filter(user => managedCoach(user.id)).map(({ id, name }) => ({ id, name }));
+      json(res, 200, { status: commercialStatus(target, now), rights, coaches }, { 'Cache-Control': 'private, no-store' });
+    },
     'POST /api/admin/account-rights': async (req, res) => {
       const owner = requireOwner(req, res);
       if (!owner) return;
       const body = await readBody(req);
       if (!await proveManagedOwner(req, res, owner, body, 'account-rights')) return;
       const target = db.users.find(user => user.id === body.uid && !user.disabled);
-      if (!target || isOwner(target) || managedCoach(target.id)) return json(res, 404, { error: 'athlete not found' });
+      if (!target || !commercialAthlete(target)) return json(res, 404, { error: 'athlete not found' });
       const previous = target.rights;
       const result = updateRights({ previous, body, actorId: owner.id, coachAllowed: managedCoach });
       if (!result) return json(res, 400, { error: 'invalid right or operation' });
@@ -3796,6 +3824,7 @@ const routes = {
   'GET /api/admin/users': async (req, res) => {
     const admin = requireAdmin(req, res); if (!admin) return;
     const view = ADMIN_DATA_VIEW;
+    const rightsNow = ACCOUNT_POLICY && isOwner(admin) ? Date.now() : null;
     const users = db.users.map(u => {
       const S = readState(u.id) || {};
       const workouts = records(S.workouts);
@@ -3805,6 +3834,7 @@ const routes = {
         id: u.id, name: u.name, created: u.created || null,
         disabled: !!u.disabled, admin: isAdmin(u), owner: isOwner(u), invitedBy: u.invitedBy || null,
         workouts: workouts.length,
+        ...(rightsNow && commercialAthlete(u) ? { commercial: commercialStatus(u, rightsNow) } : {}),
         ...(view ? { lastWorkout: last ? last.d : null } : {}),
         lastSync: lastSyncOf(u, S),
         hasPush: db.subs.some(s => s.userId === u.id),

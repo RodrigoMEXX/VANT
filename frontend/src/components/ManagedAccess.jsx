@@ -3,6 +3,7 @@ import { api } from '../lib/api.js'
 import { hideBoot } from '../lib/boot.js'
 import { MOBILE, shareExport } from '../lib/mobile.js'
 import { useStore } from '../store/useStore.js'
+import { useUI } from '../store/useUI.js'
 import BrandLogo from './BrandLogo.jsx'
 import { DeleteAccountSheet } from './DeleteAccount.jsx'
 import { looksLikeEmail, ProveOwner } from './PasswordAuth.jsx'
@@ -155,8 +156,14 @@ function AccessPage({ user, access, connection, refresh }) {
   </main>
 }
 
+function canTrainOffline(user) {
+  return user?.managedAccess?.role === 'athlete' && user.managedAccess.required === false &&
+    useStore.getState().ownsDeviceCopy(user.id)
+}
+
 export function ManagedSession({ user, children }) {
-  const [connection, setConnection] = useState('loading')
+  const [connection, setConnection] = useState(() => navigator.onLine === false && canTrainOffline(user) ? 'offline' : 'loading')
+  const denied = useRef(false)
   const request = useRef(0)
   async function refresh() {
     const token = ++request.current
@@ -164,9 +171,15 @@ export function ManagedSession({ user, children }) {
     try {
       const { user: verified } = await api('/api/me', { cache: 'no-store' })
       if (!current()) return
-      if (verified?.id !== user.id || !verified.managedAccess) throw new Error('managed status unavailable')
+      if (verified?.id !== user.id || !verified.managedAccess) {
+        denied.current = true
+        setConnection('error')
+        return
+      }
+      denied.current = verified.managedAccess.required !== false
       const store = useStore.getState()
       const oldAccess = store.user.managedAccess
+      if (denied.current || (oldAccess?.role && oldAccess.role !== verified.managedAccess.role)) useUI.getState().closeAll()
       const unlocked = oldAccess?.required && !verified.managedAccess.required
       const accessChanged = oldAccess?.state !== verified.managedAccess.state ||
         oldAccess?.coach?.id !== verified.managedAccess.coach?.id
@@ -177,12 +190,24 @@ export function ManagedSession({ user, children }) {
       if (unlocked) store.syncNow().catch(() => {})
     } catch (e) {
       if (!current()) return
-      if (e?.status === 401) useStore.getState().setUser(null)
-      setConnection('error')
+      if (e?.status === 401 || e?.status === 403) {
+        denied.current = true
+        useUI.getState().closeAll()
+        useStore.getState().setUser(null)
+      }
+      const network = [502, 503, 504].includes(e?.status) || (e?.status == null &&
+        (navigator.onLine === false || e instanceof TypeError || ['network', 'timeout'].includes(e?.code)))
+      const offline = network && !denied.current && canTrainOffline(useStore.getState().user)
+      if (!offline && user.managedAccess?.role !== 'athlete') useUI.getState().closeAll()
+      setConnection(offline ? 'offline' : 'error')
     }
   }
   useEffect(() => {
-    const offline = () => { request.current++; setConnection('error') }
+    const offline = () => {
+      const allowed = !denied.current && canTrainOffline(useStore.getState().user)
+      if (!allowed && user.managedAccess?.role !== 'athlete') useUI.getState().closeAll()
+      setConnection(allowed ? 'offline' : 'error')
+    }
     const visible = () => { if (document.visibilityState === 'visible') refresh() }
     hideBoot()
     refresh()
@@ -200,6 +225,6 @@ export function ManagedSession({ user, children }) {
       document.removeEventListener('visibilitychange', visible)
     }
   }, [user.id])
-  if (connection === 'verified' && user.managedAccess?.required === false) return children
+  if ((connection === 'verified' || connection === 'offline') && user.managedAccess?.required === false) return children
   return <><AccessPage user={user} access={user.managedAccess} connection={connection} refresh={refresh} /><Modals /><Toast /></>
 }

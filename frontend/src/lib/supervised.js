@@ -5,6 +5,8 @@ import { programmeStatus } from './programmes.js'
 export const isAssignedRoutine = routine => ['trainer', 'trainer-program'].includes(routine?.origin?.kind)
 const accountBenefitsOf = store => store.user?.accountBenefits ?? store.config?.account_benefits
 export const complementaryOf = store => accountBenefitsOf(store)?.complementary === true
+export const usesPersonalRoutineDraft = store => store.user?.managedAccess?.role === 'athlete' &&
+  !!(store.user.accountBenefits || store.config?.account_policy)
 export const advancedOf = store => accountBenefitsOf(store)?.advanced !== false
 export const preservesAssignedOf = store => accountBenefitsOf(store)?.preserve_assigned === true
 

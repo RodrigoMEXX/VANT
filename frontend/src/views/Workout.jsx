@@ -546,7 +546,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
       title={t('Switch to {0}?', S.unit === 'kg' ? 'lb' : 'kg')}>{col.hd}<Icon name="swap" /></button>
     : col?.hd
   const cell = (s, i, col, cls) => (
-    <div className={'stp ' + cls + (wc.steppers ? '' : ' plain')} role="group" aria-label={inSet(s, i, col.hd)}>
+    <div className={'stp ' + cls + (wc.steppers ? '' : ' plain')} data-log-field={col.f} role="group" aria-label={inSet(s, i, col.hd)}>
       {wc.steppers && <button aria-label={inSet(s, i, nameIn(col.hd, t('Decrease')))} onClick={() => bump(s, i, col, -1)}><Icon name="minus" /></button>}
       <span className="val"><NumberField decimal={col.dec} nullable={col.opt} value={viewOf(col, valueOf(col, s)) ?? ''} aria-label={inSet(s, i, col.hd)}
         onChange={v => onField(i, col.f, col.store ? col.store(v) : v)} /></span>
@@ -870,7 +870,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
     setSide(i, side, col.f, Math.max(0, Math.round(((cur || 0) + dir * step) * 100) / 100))
   }
   const sideCell = (s, sd, i, side, col, cls) => (
-    <div className={'stp ' + cls + (wc.steppers ? '' : ' plain')} role="group" aria-label={inSet(s, i, col.hd, side)}>
+    <div className={'stp ' + cls + (wc.steppers ? '' : ' plain')} data-log-field={col.f} data-log-side={side} role="group" aria-label={inSet(s, i, col.hd, side)}>
       {wc.steppers && <button aria-label={inSet(s, i, nameIn(col.hd, t('Decrease')), side)} onClick={() => sideBump(i, side, col, -1)}><Icon name="minus" /></button>}
       <span className="val"><NumberField decimal={col.dec} value={sd[col.f] ?? ''} aria-label={inSet(s, i, col.hd, side)}
         onChange={v => setSide(i, side, col.f, v)} /></span>
@@ -978,7 +978,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   const plainRow = (s, i) => {
     if (!isWarmupRow(s) && ['running', 'sprint'].includes(cfg.prescriptionKind)) return intervalRow(s, i)
     return (
-    <div ref={el => onSetRowRef?.(i, el)} data-tour="set" aria-current={activeSupersetSet === i ? 'step' : undefined}
+    <div ref={el => onSetRowRef?.(i, el)} data-tour="set" data-log-entry={entryIdx} data-log-set={i} aria-current={activeSupersetSet === i ? 'step' : undefined}
       className={'setrow' + (s.done ? ' done' : '') + (col3 ? ' eff3' : '') + (timed ? ' timed' : '')}>
       <button type="button" className="n" aria-label={inEx(trendSay(i, failSay(s, setSay(s, i))))} aria-describedby={optsId} title={t('More')} onClick={() => openSetMenu(s, i)}>{setNumOf(s, i)}{failMark(s)}{tagMark(s)}{trendMark(i)}</button>
       {/* Both words sit in the pill's one grid cell (::before/::after, hidden), so Left and
@@ -1131,7 +1131,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
             // Unilateral set: the number sits beside a two-row L/R stack, each side logged and
             // ticked on its own (issue #60). Warm-ups split the same way as the work sets they
             // ramp toward, so a warm-up side set shows L/R too (#388).
-            <div ref={el => onSetRowRef?.(i, el)} aria-current={activeSupersetSet === i ? 'step' : undefined} className={'setrow-side' + (s.done ? ' done' : '')}>
+            <div ref={el => onSetRowRef?.(i, el)} data-log-entry={entryIdx} data-log-set={i} aria-current={activeSupersetSet === i ? 'step' : undefined} className={'setrow-side' + (s.done ? ' done' : '')}>
               <button type="button" className="n" aria-label={inEx(trendSay(i, failSay(s, warm ? t('Warm-up {0}', phaseNum) : t('Set {0}', phaseNum))))} aria-describedby={optsId} title={t('More')} onClick={() => openSetMenu(s, i)}>{phaseNum}{failMark(s)}{tagMark(s)}{trendMark(i)}</button>
               <div className="side-rows">
                 {sideRow(s, i, 'L', col1, col2, col3)}
@@ -2534,6 +2534,16 @@ function ActiveWorkout() {
       message: odd.map(say).join(' '),
       confirmText: t('Fix it'),
       cancelText: t('Log as typed'),
+      onConfirm: () => {
+        const live = useStore.getState().S.active
+        if (live?.id !== A.id) return
+        const row = [...document.querySelectorAll(`[data-log-entry="${idx}"][data-log-set="${i}"]`)]
+          .find(element => !element.closest('[inert]'))
+        const selector = `[data-log-field="${odd[0].f}"]` + (side ? `[data-log-side="${side}"]` : '')
+        const input = row?.querySelector(selector + ' input')
+        input?.focus()
+        input?.select()
+      },
       onCancel: () => toggle(idx, i, side, opts),
     })
   }

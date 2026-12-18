@@ -2030,7 +2030,7 @@ function usageMap(st) {
 }
 // The swap pickers' own scope (#473): exercises sharing the swapped exercise's target muscle.
 const SAME = '≈'
-function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCoach, initialQuery = '', allEquipment = false, catalogueOnly = false }) {
+function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCoach, initialQuery = '', allEquipment = false, catalogueOnly = false, onConfirmSelection }) {
   const st = useStore(s => s.S)
   const isSwap = !!like || actionIcon === 'swap' || title === t('Swap exercise') || title === t('Replace exercise') || title === 'Swap exercise' || title === 'Replace exercise'
   const quickIcon = actionIcon || (isSwap ? 'swap' : 'plus')
@@ -2109,9 +2109,21 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
   const similar = q.trim() && qLate === q && !special && f.length <= shown
     ? similarExercises((profile && !showAll ? all.filter(e => exAvailable(gymS, e)) : all).filter(e => bp === SAME || !bp || e.bp === bp), q, f, f.length ? 12 : 30)
     : []
+  const [selection, setSelection] = useState([])
+  const pick = (exercise, quick) => {
+    if (!onConfirmSelection) return onPick(exercise, quick)
+    setSelection(items => items.some(item => item.id === exercise.id)
+      ? items.filter(item => item.id !== exercise.id) : [...items, exercise])
+  }
+  const confirmSelection = onConfirmSelection && <div className="row between" style={{ marginBlock: 8 }}>
+    <span className="small" role="status">{exCount(selection.length)}</span>
+    <Button variant="primary" size="sm" disabled={!selection.length} onClick={() => { close(); onConfirmSelection(selection) }}>
+      {t('Confirm exercise selection')}
+    </Button>
+  </div>
   // The name opens the config sheet, stretched over the row; the quick add is its sibling (card dismiss pass).
   const pickRow = e => <div key={e.id} className="item tap-host">
-        <Thumb ex={e} /><button type="button" className="grow item-open tap-main" onClick={() => onPick(e)}><span className={`tt ${exerciseNameClass(e)}`}>{isFav(st, e.id) && <Icon name="starFill" className="fav-star" />}{exerciseNameFor(e)}</span><span className="ss capitalize">{t(MUSCLE_NAME[e.tg] || e.tg || e.bp)} · {t(e.eq)}</span></button>
+        <Thumb ex={e} /><button type="button" className="grow item-open tap-main" onClick={() => pick(e)} aria-pressed={onConfirmSelection ? selection.some(item => item.id === e.id) : undefined}><span className={`tt ${exerciseNameClass(e)}`}>{isFav(st, e.id) && <Icon name="starFill" className="fav-star" />}{exerciseNameFor(e)}</span><span className="ss capitalize">{t(MUSCLE_NAME[e.tg] || e.tg || e.bp)} · {t(e.eq)}</span></button>
         {/* Accent tag = already in a routine/log ("Chosen"); the yellow star by the name = favourite. */}
         {usage[e.id] && <span className="tag acc"><Icon name="starFill" /></span>}
         {/* "Not at my gym" (#923): takes this machine out of the gym the list is filtered for. */}
@@ -2123,19 +2135,21 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
             this replaces the chosen exercise rather than adding a new one. Tapping the row itself still
             opens the detail/config sheet, for when you want to set sets/reps before committing. */}
         <button type="button" className="iconbtn chev" aria-label={quickLabel(e)} style={{ padding: 8, margin: -8 }}
-          onClick={() => onPick(e, true)}><Icon name={quickIcon} /></button>
+          onClick={() => pick(e, true)} aria-pressed={onConfirmSelection ? selection.some(item => item.id === e.id) : undefined}><Icon name={onConfirmSelection && selection.some(item => item.id === e.id) ? 'check' : quickIcon} /></button>
       </div>
   if (byMuscle) return <>
     <div className="row between" style={{ marginBottom: 10 }}><h3>{title || t('Add exercise')}</h3>
       <Button size="sm" variant="ghost" onClick={() => setByMuscle(false)}>{t('All')}</Button>
     </div>
-    <MuscleExplorer onPick={onPick} pickIcon={quickIcon} />
+    {confirmSelection}
+    <MuscleExplorer onPick={pick} pickIcon={quickIcon} />
   </>
 
   return <>
     <div className="row between" style={{ marginBottom: 10 }}><h3>{title || t('Add exercise')}</h3>
       <Button size="sm" variant="tinted" icon="figureStrength" onClick={() => setByMuscle(true)}>{t('By muscle')}</Button>
     </div>
+    {confirmSelection}
     {likeEx && <p className="small dim" style={{ margin: '0 0 12px' }}>{t('Replacing {0}', exerciseNameFor(likeEx))}</p>}
     {like && profiles.length > 0 && <div className="sect-b" style={{ marginBottom: 12 }}>
       <SelectRow icon="house" title={t('Gym')} value={profiles.some(p => p.id === profile?.id) ? profile.id : ''}
@@ -2197,7 +2211,7 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
     {like && <h4 className="sec">{q.trim() ? t('Search results') : bp === SAME ? t('Same muscle: {0}', t(MUSCLE_NAME[likeTg] || likeTg))
       : suggested.length || backupList.length ? t('All other exercises') : t('All exercises')}</h4>}
     <div className={'list' + (st.exerciseView === 'cards' ? ' ex-grid' : '')}>
-      {!catalogueOnly && !special && <div className="item ex-new" {...tappable(() => customExSheet(null, ex => onPick(ex), q.trim()))}>
+      {!catalogueOnly && !special && <div className="item ex-new" {...tappable(() => customExSheet(null, ex => pick(ex), q.trim()))}>
         <div className="thumb thumb-x"><Icon name="plusCircle" /></div>
         <div className="grow"><div className="tt">{t('Create your own exercise')}</div><div className="ss">{t('name + body part, and a photo or video if you like')}</div></div><Icon name="plus" className="chev" />
       </div>}

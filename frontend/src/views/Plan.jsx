@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { DAYN, DAYS, weekOrder, weekStartOf, uid, exCount, routineCount, todayISO, fmtDate } from '../lib/format.js'
@@ -36,7 +36,7 @@ import { groupRoutines, folderOpen, setFolderOpen, folderOf } from '../lib/routi
 import { isFavRoutine } from '../lib/routine-favs.js'
 import { routineFromWorkoutSheet } from '../components/RoutineFromWorkout.jsx'
 import { routineSources } from '../lib/session-routines.js'
-import { complementaryOf, isAssignedRoutine, preservesAssignedOf, supervisedOf } from '../lib/supervised.js'
+import { complementaryOf, isAssignedRoutine, preservesAssignedOf, supervisedOf, usesPersonalRoutineDraft } from '../lib/supervised.js'
 import { AssignedPlan } from '../components/AssignedProgramme.jsx'
 
 // Plan has two views (v1.3.11): Schedule (how you train, and when) and Routines (what you
@@ -148,19 +148,19 @@ function ComplementaryPlan() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)
+  const { state } = useLocation()
   const routines = S.routines.filter(routine => !isAssignedRoutine(routine))
-  return <details className="card">
-    <summary>{t('Complementary training')}</summary>
+  return <details className="card" open={state?.personal === true || undefined}>
+    <summary>{t('Personal routines')}</summary>
     <div className="list">
       {routines.map(routine => <div key={routine.id} className="row">
-        <Button variant="ghost" onClick={() => nav('/plan/r/' + routine.id)}>{routine.name}</Button>
-        <Button size="sm" variant="ghost" disabled={!!S.active || !routine.ex.length}
-          aria-label={t('Start {0}', routine.name)}
-          onClick={() => startFlow([routine.id], { complementary: true })}>{t('Start')}</Button>
+        <Button variant="ghost" onClick={() => menuSheet({ title: routine.name, items: [
+          { icon: 'note', label: t('Edit routine'), onClick: () => nav('/plan/r/' + encodeURIComponent(routine.id)) },
+          { icon: 'play', label: t('Repeat routine'), disabled: !!S.active || !routine.ex.length,
+            onClick: () => startFlow([routine.id], { complementary: true }) },
+        ] })}>{routine.name}</Button>
       </div>)}
       <Button variant="ghost" icon="plus" onClick={() => newRoutine(update, nav)}>{t('New routine')}</Button>
-      <Button variant="ghost" disabled={!!S.active}
-        onClick={() => startFlow([], { complementary: true })}>{t('Freestyle')}</Button>
     </div>
   </details>
 }
@@ -239,6 +239,7 @@ function PersonalPlan() {
 // An empty routine, opened in its editor. From the Routines tab's header, and from the Schedule's
 // empty state: "Build my own plan" on Home lands there, and it said "Make one" without a way to.
 function newRoutine(update, nav) {
+  if (usesPersonalRoutineDraft(useStore.getState())) return nav('/plan/r/new')
   const r = { id: uid(), name: t('New routine'), emoji: DEFAULT_GLYPH, ex: [] }
   update(s => { s.routines.push(r) })
   nav('/plan/r/' + r.id)

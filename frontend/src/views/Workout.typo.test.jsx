@@ -55,6 +55,7 @@ describe('typo check at the tick', () => {
     const dialog = sheet()
     expect(dialog.textContent).toContain('Weight: 300 kg is more than twice your heaviest, 30 kg.')
     act(() => button(dialog, 'Fix it').click())
+    expect(document.activeElement).toBe(el.querySelector('[data-log-field="w"] input'))
     expect(setAt(0).done).toBe(false)
   })
 

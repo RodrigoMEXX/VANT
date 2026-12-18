@@ -1838,6 +1838,10 @@ export const useStore = create((set, get) => {
       return configFetch
     },
 
+    ownsDeviceCopy(uid) {
+      return !!uid && uid === get().user?.id && readOwner() === uid && savedIsMine()
+    },
+
     updateManagedUser(user) {
       if (get().user?.id !== user.id || !user.managedAccess) return
       if (JSON.stringify(get().user) === JSON.stringify(user)) return

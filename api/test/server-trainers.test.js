@@ -452,6 +452,29 @@ test('VANT-002 preserves a new athlete through EDA, extra training and withdrawa
   assert.equal((await post(uid, '/api/sharing/connect', { code: coachCode, consent: preview.body.consent })).status, 200);
   assert.equal((await get(uid, '/api/config')).body.account_benefits.premium, true);
   assert.equal((await get(uid, '/api/me')).body.user.id, uid);
+  const rightsPath = '/api/admin/account-rights?uid=' + uid;
+  assert.equal((await get(uid, rightsPath)).status, 403);
+  assert.equal((await get(secondCoach.id, rightsPath)).status, 403);
+  const rights = await get(owner.id, rightsPath);
+  assert.equal(rights.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(rights.body.status, { eda: true, premium: true, legacyAccess: false, access: 'active_athlete' });
+  assert.equal(rights.body.rights[0].coachId, owner.id);
+  assert.equal(rights.body.rights[0].active, true);
+  assert.equal(rights.body.state, undefined);
+  assert.ok(rights.body.coaches.some(coach => coach.id === secondCoach.id));
+  const futureStart = Date.now() + 3600000;
+  const scheduled = await post(owner.id, '/api/admin/account-rights', {
+    uid, action: 'grant', kind: 'premium', startsAt: futureStart, endsAt: futureStart + 3600000, reason: 'scheduled-qa', current
+  });
+  assert.equal(scheduled.status, 200);
+  const future = (await get(owner.id, rightsPath)).body.rights.find(row => row.id === scheduled.body.id);
+  assert.equal(future.active, false);
+  assert.equal(future.startsAt, futureStart);
+  assert.equal(future.endsAt, futureStart + 3600000);
+  const revokeScheduled = { uid, action: 'revoke', id: future.id, reason: 'cancelled-qa' };
+  assert.equal((await post(owner.id, '/api/admin/account-rights', revokeScheduled)).status, 403);
+  assert.equal((await post(owner.id, '/api/admin/account-rights', { ...revokeScheduled, current })).status, 200);
+  assert.ok((await get(owner.id, rightsPath)).body.rights.find(row => row.id === future.id).revokedAt);
 
   assert.equal((await call(owner.id, 'PUT', '/api/data', { state: { routines: [
     { id: 'coach-routine', name: 'Coach prescription', ex: [{ id: 'bench-press', sets: 3, reps: 8 }] }
@@ -653,6 +676,19 @@ test('VANT-002 acknowledges only the workout content persisted, including legacy
   assert.equal(attempt.status, 422);
   assert.deepEqual(attempt.body.recoverableIds, []);
   assert.deepEqual(await get(), withPlan);
+  const removedRoutine = { id: 'personal-to-remove', name: 'Personal', ex: [] };
+  const beforeRoutine = structuredClone(withPlan.state.workouts);
+  beforeRoutine[0].routineId = removedRoutine.id;
+  beforeRoutine[0].routineIds = [removedRoutine.id];
+  assert.equal((await save(withPlan, beforeRoutine, { stamped: true,
+    patch: { routines: [...withPlan.state.routines, removedRoutine] } })).status, 200);
+  const withRoutine = await get();
+  assert.equal((await save(withRoutine, withRoutine.state.workouts, { stamped: true,
+    patch: { routines: [assigned], deleted: { routines: { [removedRoutine.id]: Date.now() } } } })).status, 200);
+  const afterDeletion = await get();
+  assert.deepEqual(afterDeletion.state.routines.map(row => row.id), [assigned.id]);
+  assert.equal(afterDeletion.state.workouts[0].routineId, removedRoutine.id);
+  assert.deepEqual(afterDeletion.state.workouts, withRoutine.state.workouts);
 });
 
 test('VANT-002 historical transition is retryable if the profile store cannot commit', async t => {

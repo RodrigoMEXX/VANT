@@ -84,3 +84,20 @@ Evidencia final local con Node 22.23.1. Pasaron 76 pruebas relacionadas de API, 
 2. Con HealthSync en el entorno aislado, verificar historial, muestras y exportación en Free tras retirar Premium. Comprobar que un intento HTTP directo se rechaza, que el edge HTTPS permite leer y que la cuenta Free pierde las conexiones e importaciones nuevas.
 3. Con Zepp ya vinculado, registrar una serie con Premium y otra tras retirarlo. Comprobar que ambas conservan repeticiones y carga y que el histórico conserva su pulso. La serie nueva debe quedar sin pulso. Repetir en el reloj nativo disponible.
 4. Con el coach en la ficha consentida, revocar desde el atleta. Verificar que la ficha se vacía al detectar la revocación, la API corta lecturas nuevas y el atleta conserva el histórico.
+
+
+### Remediación de la primera validación física
+
+- Los atletas que ya habían autenticado su cuenta pueden continuar con su copia local cuando falla la red. La copia debe pertenecer a la cuenta actualmente autenticada en el dispositivo. La API conserva el control de acceso cuando responde y el rechazo de una sesión vuelve a bloquear las vistas. Owner y coach requieren verificación para abrir sus paneles.
+- La ficha Owner presenta el estado efectivo, las fechas, el coach acreditado y el historial. Cada alta y retirada usa el endpoint existente con confirmación y prueba de identidad. La acreditación y el consentimiento siguen siendo pasos separados.
+- El botón **Corregir** lleva el foco al campo anómalo de la serie. Las rutinas personales se gestionan desde una entrada secundaria. La selección de ejercicios y la aplicación del borrador son explícitas. La eliminación de una rutina conserva sus entrenamientos y el plan prescrito.
+
+#### Reprueba física en el staging existente
+
+1. Con un atleta ya autenticado en la PWA, inicia una sesión y activa modo avión. Añade series y cierra la PWA. Reabre sin red, termina la sesión y confirma que sigue en el historial local. Reconecta y compara las series y el identificador en un segundo dispositivo. Repite con una edición concurrente y verifica la recuperación local. Comprueba que una sesión expresamente revocada pierde el acceso al reconectar.
+2. En el panel Owner, asigna Premium a Free con fecha de inicio y vencimiento. Revisa el historial, cancela una retirada y luego confírmala con reautenticación. Acredita EDA para un coach autorizado y verifica que el atleta todavía debe consentir. Comprueba que coach y atleta no tienen acceso al panel Owner.
+3. Provoca la advertencia de peso y pulsa **Corregir**. Corrige el campo enfocado y confirma la serie. Desde el programa EDA entra en **Rutinas personales**, elige varios ejercicios, confirma, aplica, vuelve al programa y repite la rutina desde su menú. Elimínala y confirma que su ejecución permanece en el historial y la prescripción sigue al frente.
+
+Pasaron 39 pruebas de API y 83 de PWA, además de 14 comprobaciones finales de acceso y guardado offline. El build de PWA y OpenAPI se comprobaron localmente.
+
+La reprueba física sigue pendiente. El entorno conserva su volumen anterior y el alcance de VANT-007 sigue vigente.
