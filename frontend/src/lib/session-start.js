@@ -16,7 +16,7 @@ import { isDeloadDay, deloadSets } from './deload-cycle.js'
 import { todayISO } from './format.js'
 import { exConverted, exView, viewTarget, storedTarget, storedRow } from './ex-unit.js'
 import { warmupSource, warmupModeOf, withWarmupBlock } from './warmup-ramp.js'
-import { quickRunSets } from './quick-routine-dose.js'
+import { quickDoseSets } from './quick-routine-dose.js'
 import { withSessionTarget } from './session-targets.js'
 
 /**
@@ -141,7 +141,7 @@ function planEntry(stored, cfg, routine, { noProg = false, supervised = false } 
     return { target: { ...cfg, sets: sets.length }, plan: { policy: 'off', kind: 'off' }, sets }
   }
   if (Array.isArray(cfg.prescribedSets) && cfg.prescribedSets.length) return prescribedEntry(cfg)
-  if (!supervised && cfg.quickRun === true) return prescribedEntry(cfg, quickRunSets(cfg))
+  if (!supervised && (cfg.quickRun === true || cfg.quickCardio === true)) return prescribedEntry(cfg, quickDoseSets(cfg))
   if (supervised) {
     // The basic strength rows from older coach programs did not carry explicit per-set doses.
     // Read the prescribed config, including a percentage target if present, without letting

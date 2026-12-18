@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
+import RoutineEdit from './RoutineEdit.jsx'
 import PersonalRoutineEditor from './PersonalRoutineEditor.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { exercisePicker, confirmSheet } from '../sheets.jsx'
@@ -150,6 +151,65 @@ it('adapts a legacy running entry on edit, saving time and RPE without touching 
     expect(routine.ex[0]).not.toHaveProperty('min')
     const [intervals] = buildSessionEntries(saved(), routine)
     expect(intervals.sets).toEqual(Array.from({ length: 2 }, () => ({ sec: 90, targetReps: 5, targetRpe: 7, done: false })))
+    expect(saved().workouts).toEqual(S.workouts)
+  } finally { await act(async () => root.unmount()); el.remove() }
+})
+
+it('reaches the real advanced editor after applying a new routine, without a confirmation sheet', async () => {
+  useStore.setState({ S: structuredClone(fixture), user: { id: 'athlete', managedAccess: { role: 'athlete' }, accountBenefits: {} } })
+  const el = document.createElement('div')
+  document.body.append(el)
+  const root = createRoot(el)
+  try {
+    await act(async () => root.render(<MemoryRouter initialEntries={['/plan/r/new']}><Routes>
+      <Route path="/plan/r/:id" element={<RoutineEdit />} />
+    </Routes><Path /></MemoryRouter>))
+    act(() => {
+      const field = el.querySelector('#personal-routine-name')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'Tempo day')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      click(el, 'Add exercise')
+    })
+    act(() => exercisePicker.mock.calls.at(-1)[1].onConfirmSelection([exOr('0685')]))
+    await act(async () => click(el, 'Apply and open full editor'))
+    const savedRoutine = saved().routines.find(row => row.name === 'Tempo day')
+    expect(el.querySelector('output').textContent).toBe('/plan/r/' + savedRoutine.id + '?editor=full')
+    expect(el.querySelector('h1').textContent).toBe('Full routine editor')
+    expect(el.textContent).toContain('Routine type')
+    expect(confirmSheet.mock.calls.some(([options]) => options.title === 'Apply changes and open full editor?')).toBe(false)
+  } finally { await act(async () => root.unmount()); el.remove() }
+})
+
+it('uses native cardio duration, rest and RPE fields and carries a planned HR zone into the exact sets', async () => {
+  const S = structuredClone(fixture)
+  S.routines[1].ex = [{ id: '0685', quickRun: true, prescriptionKind: 'running', mode: 'time', sec: 90, sets: 2, reps: 3, pace: '5:10' }]
+  useStore.setState({ S, user: { id: 'athlete', managedAccess: { role: 'athlete' }, accountBenefits: {} } })
+  const el = document.createElement('div')
+  document.body.append(el)
+  const root = createRoot(el)
+  try {
+    await act(async () => root.render(<MemoryRouter><PersonalRoutineEditor id="personal" /></MemoryRouter>))
+    act(() => select(el, 'Exercise format', 'cardio'))
+    expect(el.querySelector('input[aria-label="Duration (min)"]').value).toBe('1.5')
+    act(() => {
+      type(el, 'Duration (min)', '25')
+      type(el, 'Rest (s)', '60')
+      select(el, 'Target heart-rate zone', '2')
+      select(el, 'Target RPE (6–10)', '7.5')
+    })
+    await act(async () => click(el, 'Apply changes'))
+    const routine = saved().routines[1]
+    expect(routine.ex[0]).toMatchObject({
+      id: '0685', sets: 2, mode: 'cardio', prescriptionKind: 'cardio', min: 25, speed: 0,
+      targetHrZone: 2, targetRpe: 7.5, restSec: 60,
+    })
+    expect(routine.ex[0]).not.toHaveProperty('pace')
+    expect(routine.ex[0]).not.toHaveProperty('reps')
+    const [cardio] = buildSessionEntries(saved(), routine)
+    expect(cardio.sets).toEqual(Array.from({ length: 2 }, () => ({
+      min: 25, speed: 0, targetHrZone: 2, targetRpe: 7.5, restSec: 60, done: false,
+    })))
+    expect(saved().routines[0]).toEqual(S.routines[0])
     expect(saved().workouts).toEqual(S.workouts)
   } finally { await act(async () => root.unmount()); el.remove() }
 })

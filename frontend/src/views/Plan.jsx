@@ -37,6 +37,7 @@ import { isFavRoutine } from '../lib/routine-favs.js'
 import { routineFromWorkoutSheet } from '../components/RoutineFromWorkout.jsx'
 import { routineSources } from '../lib/session-routines.js'
 import { complementaryOf, isAssignedRoutine, preservesAssignedOf, supervisedOf, usesPersonalRoutineDraft } from '../lib/supervised.js'
+import { personalRoutinePreviewSheet } from '../components/StartSheets.jsx'
 import { AssignedPlan } from '../components/AssignedProgramme.jsx'
 
 // Plan has two views (v1.3.11): Schedule (how you train, and when) and Routines (what you
@@ -155,6 +156,7 @@ function ComplementaryPlan() {
     <div className="list">
       {routines.map(routine => <div key={routine.id} className="row">
         <Button variant="ghost" onClick={() => menuSheet({ title: routine.name, items: [
+          { icon: 'list', label: t('Preview routine'), onClick: () => personalRoutinePreviewSheet(routine.id) },
           { icon: 'note', label: t('Edit routine'), onClick: () => nav('/plan/r/' + encodeURIComponent(routine.id)) },
           { icon: 'play', label: t('Repeat routine'), disabled: !!S.active || !routine.ex.length,
             onClick: () => startFlow([routine.id], { complementary: true }) },

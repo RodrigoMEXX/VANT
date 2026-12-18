@@ -94,7 +94,11 @@ function Prescription({ entry, setIdx, unit, fallbackRest, children }) {
     : ''
   // An exercise on 'No timer' (restOff) shows no rest, whatever the default is.
   const rest = target.restOff === true ? '' : target.restSec > 0 ? `Rest ${target.restSec}s` : fallbackRest > 0 ? `Rest ${fallbackRest}s` : ''
-  const badges = isCompletionOnly(target) ? [completionSetDetails(target, setIdx, unit)].filter(Boolean) : [reps && `${reps} Reps`, load, rpe, rest, target.tempo].filter(Boolean)
+  const cardio = target.quickCardio && prescribedSetDetails({
+    targetHrZone: entry.sets[setIdx]?.targetHrZone,
+    targetRpe: entry.sets[setIdx]?.targetRpe,
+  })
+  const badges = isCompletionOnly(target) ? [completionSetDetails(target, setIdx, unit)].filter(Boolean) : [reps && `${reps} Reps`, load, rpe, cardio, rest, target.tempo].filter(Boolean)
 
   return <div className="focus-prescription">
     <span className="focus-badge focus-progress">{setIdx + 1}/{entry.sets.length}</span>

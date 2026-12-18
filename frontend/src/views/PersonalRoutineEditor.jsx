@@ -9,6 +9,7 @@ import { speedUnitOf } from '../lib/speed.js'
 import { exerciseNameFor, t } from '../lib/i18n.js'
 import { cleanupSg, exLine, moveRoutineEntry, pickedExerciseConfig } from '../lib/history.js'
 import QuickRoutineDose from './QuickRoutineDose.jsx'
+import TechniqueThumb from '../components/TechniqueThumb.jsx'
 import { quickRunOf, asQuickRun } from '../lib/quick-routine-dose.js'
 import { deleteRoutine } from '../lib/routines.js'
 import { isAssignedRoutine, usesPersonalRoutineDraft } from '../lib/supervised.js'
@@ -63,15 +64,14 @@ export default function PersonalRoutineEditor({ id }) {
       return
     }
     await store.saveNow()
+    if (!liveStore()) return
     useUI.getState().toast(t('Routine changes applied'))
-    if (full) nav('/plan/r/' + encodeURIComponent(draft.id) + '?editor=full', { replace: true })
+    if (full) nav('/plan/r/' + encodeURIComponent(draft.id) + '?editor=full', { replace: creating })
     else back()
   }
   const fullEditor = () => {
     if (!changed && !creating) return nav('/plan/r/' + encodeURIComponent(id) + '?editor=full')
-    if (!form.current?.reportValidity()) return
-    confirmSheet({ title: t('Apply changes and open full editor?'),
-      confirmText: t('Apply and open'), onConfirm: () => save(null, true) })
+    if (form.current?.reportValidity()) void save(null, true)
   }
   const remove = () => confirmSheet({
     title: t('Delete routine?'), message: t('Your completed workouts will stay in history.'),
@@ -104,8 +104,8 @@ export default function PersonalRoutineEditor({ id }) {
 
   return <main className="narrow">
     <div className="hdr"><h1>{creating ? t('New routine') : t('Edit routine')}</h1></div>
-    <Button variant="ghost" size="sm" onClick={fullEditor} disabled={(creating || changed) && (!draft.name.trim() || !draft.ex.length)}>
-      {t('Open full editor')}
+    <Button type="button" variant="ghost" size="sm" onClick={fullEditor} disabled={(creating || changed) && (!draft.name.trim() || !draft.ex.length)}>
+      {creating || changed ? t('Apply and open full editor') : t('Open full editor')}
     </Button>
     <form ref={form} onSubmit={save}>
       <label htmlFor="personal-routine-name">{t('Routine name')}</label>
@@ -120,7 +120,9 @@ export default function PersonalRoutineEditor({ id }) {
             draft.ex.some(row => slot.sg && row.sg === slot.sg && row.sgCircuit)
           const exercise = exOr(slot.id)
           return <li key={i} style={{ marginBlock: 10 }}>
-            <strong>{exerciseNameFor(exercise)}</strong>
+            <div className="row routine-technique-row"><TechniqueThumb ex={exercise} />
+              <strong>{exerciseNameFor(exercise)}</strong>
+            </div>
             {structured ? <>
               <p className="small muted">{exLine(slot, S.unit, speedUnitOf(S))}</p>
               <p className="small muted">{t('Edit this pyramid or circuit in the full editor.')}</p>

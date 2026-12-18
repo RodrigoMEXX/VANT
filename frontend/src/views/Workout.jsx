@@ -1122,7 +1122,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
         const [spanStart, spanCount] = setSpanAt(entry.sets, i)
         const pairHead = spanCount === 2 && spanStart === i
         const pairTail = spanCount === 2 && spanStart !== i
-        const doseDetails = !warm && !pairTail && cfg.prescribedSets && prescribedSetDetails(s)
+        const doseDetails = !warm && !pairTail && (cfg.prescribedSets || cfg.quickCardio) && prescribedSetDetails(s)
         return <div key={i}>
           {isFirstWarmup && <div className="setph">{t('Warm-up')}</div>}
           {!warm && warmBefore && <div className="setsep" />}

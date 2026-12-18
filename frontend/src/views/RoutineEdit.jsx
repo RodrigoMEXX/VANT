@@ -514,6 +514,7 @@ function ClassicRoutineEdit({ personal = false }) {
   const swipe = workoutControls(S).swipeSets
 
   return <div className="narrow">
+    {personal && <h1 className="routine-full-title">{t('Full routine editor')}</h1>}
     <div className="hdr">
       <button className="iconbtn" data-back={backPath} data-tour="routine-back" onClick={() => nav(backPath)} aria-label={personal ? t('Back to simplified editor') : t('Plan')}><Icon name="chevronLeft" /></button>
       <div style={{ flex: 1, margin: '0 12px' }}>

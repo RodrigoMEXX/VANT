@@ -1,3 +1,4 @@
+import { HEART_RATE_ZONES } from './heart-rate-zones.js'
 import { fmtNum } from './format.js'
 import { t, tn } from './i18n.js'
 
@@ -6,6 +7,7 @@ export function prescribedSetDetails(set) {
   if (set.targetReps != null) details.push(tn('{0} rep', '{0} reps', set.targetReps))
   if (set.targetRir != null) details.push(`RIR ${fmtNum(set.targetRir)}`)
   if (set.targetRpe != null) details.push(`RPE ${fmtNum(set.targetRpe)}`)
+  if (HEART_RATE_ZONES.includes(set.targetHrZone)) details.push(t('Target zone {0}', set.targetHrZone))
   if (set.pace) details.push(`${set.pace} min/km`)
   if (set.intensityPct != null) details.push(t('{0}% intensity', fmtNum(set.intensityPct)))
   if (set.velocityLossPct != null) details.push(t('{0}% velocity loss', fmtNum(set.velocityLossPct)))
