@@ -138,16 +138,17 @@ function setsLine(entry, speedUnit, weightUnit) {
     const target = entry.target
     if (completionOnly) return completionSetDetails(target, i, weightUnit)
     const dose = !entry.sessionTarget && target.prescribedSets?.[i]
-    if (!dose && (target.quickCardio || target.quickRun)) {
+    if (!entry.sessionTarget && !dose && (target.quickDose || target.quickCardio || target.quickRun)) {
       const measure = target.quickCardio ? durationText(set.min * 60)
         : set.m > 0 ? `${fmtNum(set.m)} m` : durationText(set.sec)
-      return [measure, prescribedSetDetails(set)].filter(Boolean).join(' · ')
+      return [measure, set.w > 0 && `${fmtNum(set.w)} ${weightUnit}`, prescribedSetDetails(set)].filter(Boolean).join(' · ')
     }
     if (!dose) {
       const label = setLabel(entry.id, set, target, speedUnit)
       const details = target.prescriptionKind === 'strength' && !entry.sessionTarget
         ? prescribedSetDetails({ targetRir: target.rir, restSec: target.restSec > 0 ? target.restSec : undefined })
-        : ''
+        : !entry.sessionTarget && ['time', 'distance'].includes(modeOf(target))
+          ? prescribedSetDetails({ targetRpe: target.targetRpe }) : ''
       return [label, details].filter(Boolean).join(' · ')
     }
     const mode = modeOf(target)

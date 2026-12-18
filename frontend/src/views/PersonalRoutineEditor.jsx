@@ -10,7 +10,8 @@ import { exerciseNameFor, t } from '../lib/i18n.js'
 import { cleanupSg, exLine, moveRoutineEntry, pickedExerciseConfig } from '../lib/history.js'
 import QuickRoutineDose from './QuickRoutineDose.jsx'
 import TechniqueThumb from '../components/TechniqueThumb.jsx'
-import { quickRunOf, asQuickRun } from '../lib/quick-routine-dose.js'
+import { exerciseKind } from '../trainer/programs/dosage.js'
+import { quickRunOf, asQuickKind, asQuickRun } from '../lib/quick-routine-dose.js'
 import { deleteRoutine } from '../lib/routines.js'
 import { isAssignedRoutine, usesPersonalRoutineDraft } from '../lib/supervised.js'
 import { confirmSheet, exConfigSheet, exercisePicker } from '../sheets.jsx'
@@ -98,6 +99,7 @@ export default function PersonalRoutineEditor({ id }) {
   const add = () => exercisePicker(null, { onConfirmSelection: chosen =>
     exercises(ex => [...ex, ...chosen.map(item => {
       const slot = { id: item.id, ...pickedExerciseConfig(item.id, undefined, useStore.getState().S) }
+      if (exerciseKind({ mode: slot.mode, exerciseId: item.id }, item) === 'sprint') return asQuickKind(slot, 'sprint', slot)
       return quickRunOf(slot, item) ? asQuickRun(slot) : slot
     })])
   })
@@ -114,13 +116,13 @@ export default function PersonalRoutineEditor({ id }) {
       <div className="row between" style={{ marginBlock: 10 }}>
         <h2>{t('Exercises')}</h2><Button type="button" variant="tinted" icon="plus" onClick={add}>{t('Add exercise')}</Button>
       </div>
-      <ol className="list" style={{ paddingInlineStart: 20 }}>
+      <ol className="list personal-routine-exercises" role="list">
         {draft.ex.map((slot, i) => {
           const structured = slot.pyramid?.length > 0 || slot.prescribedSets?.length > 0 ||
             draft.ex.some(row => slot.sg && row.sg === slot.sg && row.sgCircuit)
           const exercise = exOr(slot.id)
-          return <li key={i} style={{ marginBlock: 10 }}>
-            <div className="row routine-technique-row"><TechniqueThumb ex={exercise} />
+          return <li key={i} className="personal-routine-exercise">
+            <div className="routine-technique-row"><TechniqueThumb ex={exercise} />
               <strong>{exerciseNameFor(exercise)}</strong>
             </div>
             {structured ? <>
@@ -128,7 +130,7 @@ export default function PersonalRoutineEditor({ id }) {
               <p className="small muted">{t('Edit this pyramid or circuit in the full editor.')}</p>
             </> : <QuickRoutineDose key={slot.id} slot={slot} exercise={exercise} S={S} onChange={change => patch(i, change)} />}
             <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
-              {!quickRunOf(slot, exercise) && <Button type="button" size="sm" variant="ghost" onClick={() =>
+              {!slot.quickDose && !quickRunOf(slot, exercise) && <Button type="button" size="sm" variant="ghost" onClick={() =>
                 exConfigSheet(exOr(slot.id), slot, next => exercises(ex => {
                   ex[i] = { ...ex[i], ...next }; return ex
                 }), null, draft, null, null, t('Apply changes'), { backups: true })}>{t('Edit')}</Button>}

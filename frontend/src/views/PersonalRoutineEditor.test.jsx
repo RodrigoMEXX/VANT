@@ -213,3 +213,44 @@ it('uses native cardio duration, rest and RPE fields and carries a planned HR zo
     expect(saved().workouts).toEqual(S.workouts)
   } finally { await act(async () => root.unmount()); el.remove() }
 })
+
+it.each([
+  ['plyometric', { Reps: '6', 'Rest (s)': '45' }, {}, { reps: 6 }, { done: false, restSec: 45 }],
+  ['ballistic', { Reps: '4', 'Load (kg)': '12', 'Rest (s)': '0' }, {}, { reps: 4, weight: 12, restOff: true }, { done: false, restSec: 0 }],
+  ['isometric', { 'Time (s)': '35', 'Load (kg)': '10' }, { 'Target RPE (6–10)': '7' },
+    { sec: 35, weight: 10, targetRpe: 7 }, { sec: 35, w: 10, targetRpe: 7, done: false }],
+  ['sprint', { Reps: '4', 'Distance (m)': '75', 'Load (kg)': '5', 'Intensity (%)': '90', 'Velocity loss (%)': '8' }, {},
+    { reps: 4, m: 75, weight: 5, intensityPct: 90, velocityLossPct: 8 },
+    { targetReps: 4, m: 75, w: 5, intensityPct: 90, velocityLossPct: 8, done: false }],
+  ['distance', { 'Distance (m)': '18', 'Load (kg)': '24' }, { 'Target RPE (6–10)': '8.5' },
+    { m: 18, weight: 24, targetRpe: 8.5 }, { m: 18, w: 24, targetRpe: 8.5, done: false }],
+])('offers %s on a strength exercise and carries its matching dose to the session', async (kind, numbers, selections, plan, row) => {
+  const S = structuredClone(fixture)
+  useStore.setState({ S, user: { id: 'athlete', managedAccess: { role: 'athlete' }, accountBenefits: {} } })
+  const el = document.createElement('div')
+  document.body.append(el)
+  const root = createRoot(el)
+  try {
+    await act(async () => root.render(<MemoryRouter><PersonalRoutineEditor id="personal" /></MemoryRouter>))
+    const format = el.querySelector('select[aria-label="Exercise format"]')
+    expect([...format.options].map(option => option.value)).toEqual([
+      'strength', 'plyometric', 'ballistic', 'isometric', 'sprint', 'running', 'distance', 'cardio',
+    ])
+    act(() => select(el, 'Exercise format', kind))
+    expect(!!el.querySelector('input[aria-label="Reps"]')).toBe(['plyometric', 'ballistic', 'sprint'].includes(kind))
+    expect(!!el.querySelector('select[aria-label="Target RPE (6–10)"]')).toBe(['isometric', 'distance'].includes(kind))
+    act(() => {
+      for (const [label, value] of Object.entries(numbers)) type(el, label, value)
+      for (const [label, value] of Object.entries(selections)) select(el, label, value)
+    })
+    if (kind === 'sprint') act(() => el.querySelector('[role="switch"][aria-label="Track rep times"]').click())
+    await act(async () => click(el, 'Apply changes'))
+    const routine = saved().routines[1]
+    expect(routine.ex[0]).toMatchObject({ prescriptionKind: kind, sets: 2, ...plan })
+    expect(saved().routines[0]).toEqual(S.routines[0])
+    const [entry] = buildSessionEntries(saved(), routine)
+    expect(entry.target).toMatchObject({ prescriptionKind: kind, ...plan })
+    expect(entry.sets).toEqual([row, row])
+    if (kind === 'sprint') expect(entry.target.trackRepTime).toBe(true)
+  } finally { await act(async () => root.unmount()); el.remove() }
+})

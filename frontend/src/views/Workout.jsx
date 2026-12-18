@@ -956,7 +956,9 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   const intervalRow = (s, i) => {
     const label = t('Repetition completed')
     const measure = intervalMeasure(s, cfg, i)
-    const details = cfg.quickRun && prescribedSetDetails(s)
+    const details = (cfg.quickRun || cfg.quickDose) && [
+      s.w > 0 && `${fmtNum(s.w)} ${S.unit}`, prescribedSetDetails(s),
+    ].filter(Boolean).join(' · ')
     const timing = !!cfg.trackRepTime
     const startTiming = () => {
       if (s.done) {
@@ -1122,7 +1124,9 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
         const [spanStart, spanCount] = setSpanAt(entry.sets, i)
         const pairHead = spanCount === 2 && spanStart === i
         const pairTail = spanCount === 2 && spanStart !== i
-        const doseDetails = !warm && !pairTail && (cfg.prescribedSets || cfg.quickCardio) && prescribedSetDetails(s)
+        const plannedDose = cfg.prescribedSets || cfg.quickCardio || (cfg.quickDose && intervalKind !== 'sprint')
+        const doseDetails = !warm && !pairTail && (plannedDose ? prescribedSetDetails(s)
+          : !cfg.quickRun && (timed || distance) && !entry.sessionTarget && prescribedSetDetails({ targetRpe: cfg.targetRpe }))
         return <div key={i}>
           {isFirstWarmup && <div className="setph">{t('Warm-up')}</div>}
           {!warm && warmBefore && <div className="setsep" />}

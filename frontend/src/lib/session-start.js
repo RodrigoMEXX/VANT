@@ -135,13 +135,25 @@ function planEntry(stored, cfg, routine, { noProg = false, supervised = false } 
   if (!cfg.prescriptionKind && cfg.mode === 'reps' && routine?.origin?.kind === 'trainer-program')
     cfg = { ...cfg, prescriptionKind: 'strength' }
   if (isCompletionOnly(cfg)) {
+    const cap = !supervised && cfg.quickDose ? 50 : 20
     const doses = Array.isArray(cfg.prescribedSets) && cfg.prescribedSets.length
-      ? cfg.prescribedSets : Array.from({ length: Math.min(20, Math.max(1, cfg.sets || 1)) }, () => ({ restSec: cfg.restSec }))
-    const sets = doses.slice(0, 20).map(dose => ({ done: false, ...(dose?.restSec != null ? { restSec: dose.restSec } : {}) }))
+      ? cfg.prescribedSets : Array.from({ length: Math.min(cap, Math.max(1, cfg.sets || 1)) }, () => ({ restSec: cfg.restSec }))
+    const sets = doses.slice(0, cap).map(dose => ({ done: false, ...(dose?.restSec != null ? { restSec: dose.restSec } : {}) }))
     return { target: { ...cfg, sets: sets.length }, plan: { policy: 'off', kind: 'off' }, sets }
   }
   if (Array.isArray(cfg.prescribedSets) && cfg.prescribedSets.length) return prescribedEntry(cfg)
-  if (!supervised && (cfg.quickRun === true || cfg.quickCardio === true)) return prescribedEntry(cfg, quickDoseSets(cfg))
+  if (!supervised && cfg.quickDose && ['isometric', 'distance'].includes(cfg.prescriptionKind)) {
+    const rows = buildSets(stored, cfg, { useTarget: true, step: defaultIncrement(cfg.id, stored.unit) })
+    const dose = {
+      ...(cfg.targetRpe != null && { targetRpe: cfg.targetRpe }),
+      ...(cfg.restSec != null && { restSec: cfg.restSec }),
+    }
+    return {
+      target: cfg, planned: plannedOf(cfg), plan: { policy: 'off', kind: 'off' },
+      sets: rows.map(row => isWarmupRow(row) ? row : { ...row, ...dose }),
+    }
+  }
+  if (!supervised && (cfg.quickDose || cfg.quickRun || cfg.quickCardio)) return prescribedEntry(cfg, quickDoseSets(cfg))
   if (supervised) {
     // The basic strength rows from older coach programs did not carry explicit per-set doses.
     // Read the prescribed config, including a percentage target if present, without letting

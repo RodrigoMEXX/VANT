@@ -2353,7 +2353,12 @@ body.no-tabbar #timer.countin{box-shadow:inset 0 var(--hair) 0 var(--acc),0 -10p
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:8px;
 }
 .quick-routine-dose .input{min-width:0;width:100%}
-.routine-technique-row{gap:10px}
+.personal-routine-exercises{list-style:none;margin:0 0 18px;padding:0}
+.personal-routine-exercise{list-style:none;min-width:0;padding-block:14px}
+.personal-routine-exercise + .personal-routine-exercise{border-block-start:1px solid var(--sep)}
+.routine-technique-row{display:flex;align-items:center;gap:12px;min-width:0;margin-block-end:12px}
+.routine-technique-row strong{min-width:0;line-height:1.25;overflow-wrap:anywhere}
+.quick-dose-option{grid-column:1 / -1;gap:12px}
 .routine-full-title{margin-block:0 12px}
 .routine-technique-thumb{
   display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:10px;

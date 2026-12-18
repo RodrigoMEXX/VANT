@@ -120,3 +120,9 @@ La reprueba física sigue pendiente. El entorno conserva su volumen anterior y e
 - El formato Cardio usa las mismas dosis de duración, RPE y descanso que el workspace de coach y añade una zona objetivo opcional de 1 a 5 según la escala de VANT. La zona es un objetivo de la rutina y no una muestra biométrica. Carrera conserva la dosis por distancia o tiempo y permite cambiar de formato desde el editor rápido.
 - La vista previa de las rutinas personales y las filas del editor rápido abren la animación y los pasos de técnica disponibles al tocar la miniatura. La confirmación flotante usa el teal de VANT. Aplicar y abrir lleva al editor completo tras guardar el borrador en el dispositivo.
 - Reprueba física dirigida. Alternar Carrera y Cardio, guardar 25 min en zona 2 y abrir la vista previa y el entrenamiento. Tocar la miniatura y cerrar la técnica para volver a la vista previa. Comprobar el paso directo al editor completo desde una rutina nueva y otra editada, y revisar el contraste del botón de selección en ambos temas.
+
+#### Formatos del entrenador en el editor rápido
+
+- Cada ejercicio admite fuerza, pliométricos, balísticos, isométricos, sprint, running, por distancia y cardio. Los campos siguen la dosis de cada formato del workspace, con RIR o RPE para fuerza, tiempo o distancia y ritmo para running y zona objetivo para cardio. Sprint permite intensidad, pérdida de velocidad y registro opcional del tiempo por repetición.
+- Las miniaturas del editor conservan 44 px de área táctil. Cada título puede ocupar varias líneas con 12 px de separación, sin marcador visual de lista. Chrome verificó el diseño en claro y oscuro a 280, 320 y 390 px.
+- La reprueba física cubre un nombre largo, un isométrico con tiempo y carga, y un sprint con repeticiones, distancia y cronometraje. Los ejercicios del programa EDA siguen su propio editor de prescripción.

@@ -94,11 +94,12 @@ function Prescription({ entry, setIdx, unit, fallbackRest, children }) {
     : ''
   // An exercise on 'No timer' (restOff) shows no rest, whatever the default is.
   const rest = target.restOff === true ? '' : target.restSec > 0 ? `Rest ${target.restSec}s` : fallbackRest > 0 ? `Rest ${fallbackRest}s` : ''
-  const cardio = target.quickCardio && prescribedSetDetails({
+  const supplemental = (target.quickCardio || (target.quickDose && target.prescriptionKind !== 'sprint') ||
+    (!target.quickRun && ['time', 'distance'].includes(modeOf(target)))) && prescribedSetDetails({
     targetHrZone: entry.sets[setIdx]?.targetHrZone,
-    targetRpe: entry.sets[setIdx]?.targetRpe,
+    targetRpe: entry.sessionTarget ? undefined : entry.sets[setIdx]?.targetRpe ?? target.targetRpe,
   })
-  const badges = isCompletionOnly(target) ? [completionSetDetails(target, setIdx, unit)].filter(Boolean) : [reps && `${reps} Reps`, load, rpe, cardio, rest, target.tempo].filter(Boolean)
+  const badges = isCompletionOnly(target) ? [completionSetDetails(target, setIdx, unit)].filter(Boolean) : [reps && `${reps} Reps`, load, rpe, supplemental, rest, target.tempo].filter(Boolean)
 
   return <div className="focus-prescription">
     <span className="focus-badge focus-progress">{setIdx + 1}/{entry.sets.length}</span>
@@ -413,7 +414,7 @@ export default function FocusView({
         {!isWarmupRow(set) && ['running', 'sprint'].includes(entry.target?.prescriptionKind)
           ? <div className="focus-interval-row">
               {mode !== 'time' && <strong className="interval-distance">{intervalMeasure(set, entry.target, setIdx)}</strong>}
-              <span>{(entry.target?.quickRun && prescribedSetDetails(set)) || t('Repetition completed')}</span>
+              <span>{((entry.target?.quickRun || entry.target?.quickDose) && prescribedSetDetails(set)) || t('Repetition completed')}</span>
               {entry.target?.trackRepTime && set.done && <RepTimeFields count={set.targetReps} metres={set.m}
                 kind={entry.target.prescriptionKind} checked values={set.repTimes}
                 onChange={value => onField(setIdx, 'repTimes', value.length ? value : null)} />}

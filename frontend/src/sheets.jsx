@@ -1,3 +1,4 @@
+import { advancedQuickDose } from './lib/quick-routine-dose.js'
 import { tempoSheet } from './components/Tempo.jsx'
 import { useCircuit } from './store/useCircuit.js'
 import { CircuitResults } from './components/CircuitCard.jsx'
@@ -2744,6 +2745,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, close, routine, i
   // Back in the profile's unit, a number shown and left alone kept exactly as it was stored.
   const saveAs = out => onSave(storedTarget(useStore.getState().S, ex.id, {
     ...out,
+    ...advancedQuickDose(seedStored, out),
     ...(seedStored.quickCardio && out.min != null && {
       mode: 'cardio', quickCardio: true, prescriptionKind: 'cardio',
       ...(seedStored.targetHrZone != null && { targetHrZone: seedStored.targetHrZone }),
@@ -2756,6 +2758,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, close, routine, i
       seedStored.targetRpe != null && { targetRpe: seedStored.targetRpe }),
     ...(seedStored.quickRun && ['distance', 'time'].includes(out.mode) && {
       quickRun: true, prescriptionKind: 'running', reps: seedStored.reps,
+      ...(seedStored.trackRepTime && out.mode === 'distance' && { trackRepTime: true }),
       ...(seedStored.pace && { pace: seedStored.pace }),
     }),
   }, seedStored))
