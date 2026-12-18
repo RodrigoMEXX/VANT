@@ -85,7 +85,7 @@ import { SeasonDeco } from '../components/Seasonal.jsx'
 import { entryDbLoad, bellsIn, ownedWeightsFor, stepOwned } from '../lib/dumbbells.js'
 import { sessionGymView, gymsOf, activeGym, gymLabel, switchGym, reRoundOpenSets } from '../lib/gym-inventory.js'
 import { gymNoteFor } from '../lib/journal.js'
-import { exView, exUnitOf, viewEntry, inEntryUnit, shownWeight, withSessionExUnit } from '../lib/ex-unit.js'
+import { exView, exUnitOf, viewEntry, inEntryUnit, shownWeight, storedWeight, withSessionExUnit } from '../lib/ex-unit.js'
 import { setTrendOn, setTrendsFor, trendGlyph, trendLabel } from '../lib/set-trend.js'
 import { formulaOf } from '../lib/onerm.js'
 import { cues } from '../lib/spoken-cues.js'
@@ -1082,7 +1082,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
     {guidance && onProgressionSettings && <button type="button" className={'progline' + (plan.kind === 'deload' ? ' warn' : '')}
       aria-label={inEx(t('Open exercise settings'))} onClick={onProgressionSettings}>
       <Icon name={plan.kind === 'up' ? 'arrowUp' : plan.kind === 'deload' || plan.prog?.deload ? 'arrowDown' : plan.kind === 'programme' ? 'calendar' : 'lightbulb'} />
-      <span><strong>{t(guidance.policyLabel)}</strong> · {t(...guidance.why)}{guidance.prog?.rpe != null && <> · {t('aim for {0}', (r => `${r.k} ${fmtNum(r.v)}`)(rpeAs(guidance.prog.rpe, effortOf(S))))}</>}</span>
+      <span><strong>{t(guidance.policyLabel)}</strong> · {t(...guidance.why)}{(guidance.prog?.rpe ?? cfg.targetRpe) != null && <> · {t('aim for {0}', (r => `${r.k} ${fmtNum(r.v)}`)(rpeAs(guidance.prog?.rpe ?? cfg.targetRpe, effortOf(S))))}</>}</span>
     </button>}
     {/* The skill ladder (lib/ladders.js): the next rung, and one tap to put it in the routine. */}
     {plan?.kind === 'ladder' && plan.next && EXIDX[plan.next] && <LadderNext entry={entry} next={plan.next} />}
@@ -2511,7 +2511,7 @@ function ActiveWorkout() {
   }
   // A tap that ticks a set whose weight or reps look mistyped (300 for 30, 8 for 80; see
   // lib/typo-check.js) asks first: what you tick becomes last time, the next target and maybe a
-  // PR. Fix it leaves the set unticked to correct; Log as typed ticks it. Only a tick by hand in
+  // PR. A unit correction leaves the set unticked for review. Only a tick by hand in
   // a live session: never an untick, a hold's timer, the watch, or a saved workout being edited.
   const checkedToggle = (idx, i, side, opts) => {
     // Held against the exercise's own numbers, in its own unit (#657).
@@ -2525,16 +2525,34 @@ function ActiveWorkout() {
       unit: st.unit, assisted: isAssisted(e.id), last: lastRowFor(last?.sets, e.sets, i, side),
     })
     if (!odd.length) return toggle(idx, i, side, opts)
-    const kg = v => fmtNum(v) + ' ' + st.unit
+    const weight = odd.find(item => item.f === 'w')
+    const nextUnit = weight?.suggestedUnit
+    const unitName = nextUnit === 'lb' ? t('Pounds (lb)') : t('Kilograms (kg)')
+    const load = v => fmtNum(v) + ' ' + st.unit
     const say = ({ f, typed, ref, low }) => f === 'w'
-      ? (low ? t('Weight: {0} is under a third of last time’s {1}.', kg(typed), kg(ref)) : t('Weight: {0} is more than twice your heaviest, {1}.', kg(typed), kg(ref)))
+      ? (low ? t('Weight: {0} is much lower than last time’s {1}.', load(typed), load(ref)) : t('Weight: {0} is more than twice your heaviest, {1}.', load(typed), load(ref)))
       : (low ? t('Reps: {0} is under a third of last time’s {1}.', typed, ref) : t('Reps: {0} is more than twice your most, {1}.', typed, ref))
     confirmSheet({
       title: t('Is that right?'),
-      message: odd.map(say).join(' '),
-      confirmText: t('Fix it'),
+      message: [...odd.map(say), ...(nextUnit === 'lb' ? [t('Could you be logging in pounds?')]
+        : nextUnit === 'kg' ? [t('Could you be logging in kilograms?')] : [])].join(' '),
+      confirmText: nextUnit ? t('Switch to {0}', unitName) : weight ? t('Edit weight') : t('Edit reps'),
       cancelText: t('Log as typed'),
       onConfirm: () => {
+        if (nextUnit) {
+          update(state => {
+            const active = state.active, entry = active?.entries?.[idx], set = entry?.sets?.[i]
+            const current = side ? set?.sides?.[side] : set
+            if (active?.id !== A.id || entry?.id !== e.id || !current || current.done ||
+                exUnitOf(state, entry.id, active) !== st.unit ||
+                shownWeight(state, entry.id, current.w, active) !== weight.typed) return
+            active.exUnit = withSessionExUnit(active.exUnit, entry.id, nextUnit)
+            const corrected = storedWeight(state, entry.id, weight.typed, undefined, active)
+            const row = side ? setSideField(set, side, 'w', corrected) : { ...set, w: corrected }
+            entry.sets[i] = markWarmupEdited({ ...row, weightOrigin: WEIGHT_ORIGIN_MANUAL }, 'w')
+          }, true)
+          return
+        }
         const live = useStore.getState().S.active
         if (live?.id !== A.id) return
         const row = [...document.querySelectorAll(`[data-log-entry="${idx}"][data-log-set="${i}"]`)]

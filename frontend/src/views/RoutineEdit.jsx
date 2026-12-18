@@ -1,6 +1,6 @@
 import { isFavRoutine, toggleFavRoutine } from '../lib/routine-favs.js'
 import { isAssignedRoutine, preservesAssignedOf, usesPersonalRoutineDraft } from '../lib/supervised.js'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -372,17 +372,23 @@ export function undoRemoveRoutineExercise({ routineId, i, before, after, base, d
 export default function RoutineEdit() {
   const personal = useStore(usesPersonalRoutineDraft)
   const { id } = useParams()
-  return personal ? <PersonalRoutineEditor key={id} id={id} /> : <ClassicRoutineEdit />
+  const [query] = useSearchParams()
+  const full = query.get('editor') === 'full'
+  return personal && !full ? <PersonalRoutineEditor key={id} id={id} /> : <ClassicRoutineEdit personal={personal} />
 }
 
-function ClassicRoutineEdit() {
+function ClassicRoutineEdit({ personal = false }) {
   const nav = useNavigate()
   const { id } = useParams()
   const S = useStore(s => s.S)
-  const update = useStore(s => s.update)
+  const updateStore = useStore(s => s.update)
+  const userId = useStore(s => s.user?.id)
+  const update = fn => updateStore(s => {
+    if (!personal || (useStore.getState().user?.id === userId && s.routines.some(row => row.id === id && !isAssignedRoutine(row)))) fn(s)
+  })
   const toast = useUI(s => s.toast)
   const protectedPlan = useStore(preservesAssignedOf)
-  const r = S.routines.find(x => x.id === id && !(protectedPlan && isAssignedRoutine(x)))
+  const r = S.routines.find(x => x.id === id && !((personal || protectedPlan) && isAssignedRoutine(x)))
   useEffect(() => { if (!r) nav('/plan') }, [!!r])
   // Editing here has no explicit "save" — every field change persists immediately. A single
   // auto-backup on the way out (not per keystroke) covers the whole editing session, deletion
@@ -393,6 +399,7 @@ function ClassicRoutineEdit() {
     edit(exercises => { reorderRoutineUnit(exercises, sourceIndex, targetSlot) })
   })
   if (!r) return null
+  const backPath = personal ? '/plan/r/' + encodeURIComponent(id) : '/plan'
   // The arrows move one exercise (#377): inside its superset, out of it at the edge, and past a
   // whole neighbouring unit otherwise (lib/history.js moveRoutineEntry). Drag moves supersets whole.
   const move = (i, dir) => {
@@ -508,7 +515,7 @@ function ClassicRoutineEdit() {
 
   return <div className="narrow">
     <div className="hdr">
-      <button className="iconbtn" data-back="/plan" data-tour="routine-back" onClick={() => nav('/plan')} aria-label={t('Plan')}><Icon name="chevronLeft" /></button>
+      <button className="iconbtn" data-back={backPath} data-tour="routine-back" onClick={() => nav(backPath)} aria-label={personal ? t('Back to simplified editor') : t('Plan')}><Icon name="chevronLeft" /></button>
       <div style={{ flex: 1, margin: '0 12px' }}>
         <input className="input" data-tour="routine-name" aria-label={t('Routine name')} defaultValue={r.name} style={{ fontWeight: 600, fontSize: 'var(--fs-title3)', letterSpacing: '-.021em' }}
           onChange={e => update(s => { s.routines.find(x => x.id === id).name = e.target.value.trim() || t('Routine') })} />

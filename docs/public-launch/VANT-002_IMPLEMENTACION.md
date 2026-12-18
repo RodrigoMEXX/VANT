@@ -101,3 +101,9 @@ Evidencia final local con Node 22.23.1. Pasaron 76 pruebas relacionadas de API, 
 Pasaron 39 pruebas de API y 83 de PWA, además de 14 comprobaciones finales de acceso y guardado offline. El build de PWA y OpenAPI se comprobaron localmente.
 
 La reprueba física sigue pendiente. El entorno conserva su volumen anterior y el alcance de VANT-007 sigue vigente.
+
+
+#### Ajuste posterior a la reprueba
+
+- La alerta de peso alto en kg ofrece cambiar a libras. Cuando el valor en lb parece haber sido tecleado en kg, ofrece cambiar a kilogramos. El cambio conserva el número tecleado en la nueva unidad del ejercicio, corrige solo la serie y deja el registro pendiente de confirmación.
+- El editor personal permite modificar en línea las series, repeticiones, carga y RPE objetivo. El editor completo sigue disponible para opciones avanzadas, como pirámides y circuitos. Las rutinas prescritas quedan fuera de estos recorridos.

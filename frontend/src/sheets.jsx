@@ -2737,7 +2737,9 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, close, routine, i
       : next
   })
   // Back in the profile's unit, a number shown and left alone kept exactly as it was stored.
-  const saveAs = out => onSave(storedTarget(useStore.getState().S, ex.id, out, seedStored))
+  const saveAs = out => onSave(storedTarget(useStore.getState().S, ex.id, {
+    ...out, ...(out.mode === 'reps' && seedStored?.targetRpe != null && { targetRpe: seedStored.targetRpe }),
+  }, seedStored))
   const save = () => {
     if (progressionStepInvalid) return
     close()
