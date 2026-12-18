@@ -97,7 +97,7 @@ describe('Login with password sign-in', () => {
     expect(buttons(sheet)).toContain('Create profile')
   })
 
-  it('where both work, creating a profile starts on the passkey and switches to a password', () => {
+  it('starts on passkey and can switch between both methods', () => {
     mocks.config = { password_login: true, invite_only: true }
     const page = mount(<Login />)
     act(() => button(page, 'Create new profile').click())
@@ -107,5 +107,13 @@ describe('Login with password sign-in', () => {
     expect(buttons(sheet)).toContain('Create profile')
     expect(sheet.querySelector('input[placeholder="Invite code"]')).toBeTruthy()
     expect(sheet.querySelector('input[autocomplete="new-password"]')).toBeTruthy()
+    const invite = sheet.querySelector('input[placeholder="Invite code"]')
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(invite, 'TEST-CODE')
+      invite.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => button(sheet, 'Passkey').click())
+    expect(buttons(sheet)).toContain('Create passkey')
+    expect(sheet.querySelector('input[placeholder="Invite code"]').value).toBe('TEST-CODE')
   })
 })
