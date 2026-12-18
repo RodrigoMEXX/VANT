@@ -10,6 +10,7 @@ import { remoteAuth } from '../lib/api.js'
 import { appBase } from '../lib/app-base.js'
 import { fmtAgo } from '../lib/format.js'
 import { copyText } from '../lib/clipboard.js'
+import { advancedOf } from '../lib/supervised.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { connectServer } from '../components/ServerSync.jsx'
@@ -41,6 +42,7 @@ function StoreNote () {
  */
 export default function ZeppSettingsPage ({ api = { relayLinks, relayPairCode, relayUnlink }, signedIn }) {
   const user = useStore(s => s.user)
+  const advanced = useStore(advancedOf)
   const online = signedIn ?? !!user
   const [links, setLinks] = useState(null)   // null while asking
   const [pair, setPair] = useState(null)     // { code, exp } on screen
@@ -67,6 +69,7 @@ export default function ZeppSettingsPage ({ api = { relayLinks, relayPairCode, r
   }, [pair])
 
   const newCode = async () => {
+    if (!advancedOf(useStore.getState())) return
     setBusy(true)
     try { setPair(await api.relayPairCode()); setErr('') } catch { fail() } finally { setBusy(false) }
   }
@@ -87,10 +90,10 @@ export default function ZeppSettingsPage ({ api = { relayLinks, relayPairCode, r
   </>
 
   return <>
-    <Section footer={err || t('Amazfit and other Zepp OS watches talk to openGym through this server. Pair one and your workouts show up on your wrist.')}>
+    {advanced && <Section footer={err || t('Amazfit and other Zepp OS watches talk to openGym through this server. Pair one and your workouts show up on your wrist.')}>
       <Row icon="watch" iconTint="var(--orange)" title={t('Pair a watch')} accessory="chevron" onClick={busy ? undefined : newCode} />
-    </Section>
-    {pair && <Section title={t('Pairing code')} footer={t('In the Zepp app, open the openGym watch app’s settings and type in this address and code. The code lasts ten minutes.')}>
+    </Section>}
+    {advanced && pair && <Section title={t('Pairing code')} footer={t('In the Zepp app, open the openGym watch app’s settings and type in this address and code. The code lasts ten minutes.')}>
       <Row icon="globe" iconTint="var(--blue)" title={t('Server address')} subtitle={<span className="zepp-copyable">{address}</span>}>
         <Button size="sm" variant="tinted" icon="copy" aria-label={t('Copy address')} title={t('Copy address')} onClick={() => copy(address)} />
       </Row>

@@ -1,4 +1,4 @@
-import { intervalDistance } from '../lib/prescribed-set.js'
+import { intervalMeasure, prescribedSetDetails } from '../lib/prescribed-set.js'
 import { TempoTag, tempoGuideSheet } from '../components/Tempo.jsx'
 import { tempoOf, guideReps } from '../lib/tempo.js'
 import { useEffect, useState } from 'react'
@@ -94,7 +94,12 @@ function Prescription({ entry, setIdx, unit, fallbackRest, children }) {
     : ''
   // An exercise on 'No timer' (restOff) shows no rest, whatever the default is.
   const rest = target.restOff === true ? '' : target.restSec > 0 ? `Rest ${target.restSec}s` : fallbackRest > 0 ? `Rest ${fallbackRest}s` : ''
-  const badges = isCompletionOnly(target) ? [completionSetDetails(target, setIdx, unit)].filter(Boolean) : [reps && `${reps} Reps`, load, rpe, rest, target.tempo].filter(Boolean)
+  const supplemental = (target.quickCardio || (target.quickDose && target.prescriptionKind !== 'sprint') ||
+    (!target.quickRun && ['time', 'distance'].includes(modeOf(target)))) && prescribedSetDetails({
+    targetHrZone: entry.sets[setIdx]?.targetHrZone,
+    targetRpe: entry.sessionTarget ? undefined : entry.sets[setIdx]?.targetRpe ?? target.targetRpe,
+  })
+  const badges = isCompletionOnly(target) ? [completionSetDetails(target, setIdx, unit)].filter(Boolean) : [reps && `${reps} Reps`, load, rpe, supplemental, rest, target.tempo].filter(Boolean)
 
   return <div className="focus-prescription">
     <span className="focus-badge focus-progress">{setIdx + 1}/{entry.sets.length}</span>
@@ -398,7 +403,7 @@ export default function FocusView({
             {entry.target?.prescriptionKind !== 'running' && <Stepper label={t('Load ({0})', S.unit)} ariaLabel="load" value={set.w || 0} step={loadStep} onStep={stepLoad} disabled={readOnly}
               onChange={value => onField(setIdx, 'w', value)} />}
           {mode === 'time' ? <div className="focus-timed">
-            <strong>{t('{0}s hold', set.sec || entry.target?.sec || 45)}</strong>
+            <strong>{entry.target?.quickRun ? intervalMeasure(set, entry.target, setIdx) : t('{0}s hold', set.sec || entry.target?.sec || 45)}</strong>
             <Button icon="play" aria-label={t('Start set')} disabled={readOnly || busy}
               onClick={() => onStartTimed(setIdx, onProgress)}>{t('Start')}</Button>
           </div> : mode === 'distance' ? <Stepper label={t('Metres')} ariaLabel="metres" value={set.m || 0} step={5} decimal={false} disabled={readOnly}
@@ -408,8 +413,8 @@ export default function FocusView({
         </>}
         {!isWarmupRow(set) && ['running', 'sprint'].includes(entry.target?.prescriptionKind)
           ? <div className="focus-interval-row">
-              {intervalDistance(set, entry.target, setIdx) && <strong className="interval-distance">{intervalDistance(set, entry.target, setIdx)}</strong>}
-              <span>{t('Repetition completed')}</span>
+              {mode !== 'time' && <strong className="interval-distance">{intervalMeasure(set, entry.target, setIdx)}</strong>}
+              <span>{((entry.target?.quickRun || entry.target?.quickDose) && prescribedSetDetails(set)) || t('Repetition completed')}</span>
               {entry.target?.trackRepTime && set.done && <RepTimeFields count={set.targetReps} metres={set.m}
                 kind={entry.target.prescriptionKind} checked values={set.repTimes}
                 onChange={value => onField(setIdx, 'repTimes', value.length ? value : null)} />}

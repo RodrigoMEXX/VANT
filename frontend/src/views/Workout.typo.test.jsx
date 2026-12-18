@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Workout from './Workout.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
+import { shownWeight } from '../lib/ex-unit.js'
 
 vi.mock('../lib/sound.js', () => ({ beep: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn(), restOver: vi.fn() }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({})) }))
@@ -33,9 +34,9 @@ function render(node) {
   roots.push([root, el])
   return el
 }
-function mount(sets, workouts) {
+function mount(sets, workouts, unit = 'kg') {
   const S = clone(DEF)
-  S.unit = 'kg'
+  S.unit = unit
   S.workoutView = 'list'
   S.workouts = workouts
   S.active = { id: 'typo-test', d: '2026-10-09', start: Date.now(), routineId: null, name: 'Typo', bw: null, cur: 0, entries: [entry(sets)], workoutView: 'list' }
@@ -48,14 +49,34 @@ const sheet = () => render(useUI.getState().sheets.at(-1).render(() => {}))
 const button = (el, text) => [...el.querySelectorAll('button')].find(b => b.textContent === text)
 
 describe('typo check at the tick', () => {
-  it('asks before logging a weight over twice the best, and Fix it leaves it unticked', () => {
-    const el = mount([{ w: 300, r: 8, done: false }], [past([{ w: 30, r: 8, done: true }])])
+  it.each([
+    ['kg', 265, 100, 'lb', 'Pounds (lb)', 120.2020],
+    ['lb', 100, 220, 'kg', 'Kilograms (kg)', 220.4623],
+  ])('interprets a mistyped load in the suggested unit (%s → %s)', (unit, typed, previous, next, label, canonical) => {
+    const el = mount([{ w: typed, r: 8, done: false }, { w: previous, r: 8, done: true }],
+      [past([{ w: previous, r: 8, done: true }])], unit)
     tick(el)
-    expect(setAt(0).done).toBe(false)
     const dialog = sheet()
-    expect(dialog.textContent).toContain('Weight: 300 kg is more than twice your heaviest, 30 kg.')
-    act(() => button(dialog, 'Fix it').click())
+    expect(dialog.textContent).toContain(unit === 'kg'
+      ? 'Weight: 265 kg is more than twice your heaviest, 100 kg.' : 'Could you be logging in kilograms?')
+    act(() => button(dialog, 'Switch to ' + label).click())
+    const S = useStore.getState().S
+    expect(S.unit).toBe(unit)
+    expect(S.active.exUnit[BENCH]).toBe(next)
     expect(setAt(0).done).toBe(false)
+    expect(setAt(0).w).toBeCloseTo(canonical, 3)
+    expect(shownWeight(S, BENCH, setAt(0).w, S.active)).toBe(typed)
+    expect(setAt(1).w).toBe(previous)
+    expect(S.workouts[0].entries[0].sets[0].w).toBe(previous)
+  })
+
+  it('still lets the athlete log an unusually high weight as typed', () => {
+    const el = mount([{ w: 265, r: 8, done: false }], [past([{ w: 100, r: 8, done: true }])])
+    tick(el)
+    const dialog = sheet()
+    act(() => button(dialog, 'Log as typed').click())
+    expect(setAt(0)).toMatchObject({ w: 265, done: true })
+    expect(useStore.getState().S.active.exUnit?.[BENCH]).toBeUndefined()
   })
 
   it('Log as typed ticks it as typed', () => {

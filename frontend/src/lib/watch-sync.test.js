@@ -99,6 +99,24 @@ describe('the native queue', () => {
     expect(p.ack).toHaveBeenCalledWith({ ids: ['x1'] })
   })
 
+  it('keeps native execution and historical heart rate when new sensor imports are unavailable', async () => {
+    const S = state({ workouts: [{ id: 'past', entries: [{ sets: [{ hr: { avg: 123 } }] }] }] })
+    const p = plugin([
+      { id: 'x1', type: 'setDone', wid: 'w-1', exId: '0025', entryIdx: 0, setIdx: 1, w: 60, r: 8, hr: { avg: 144 } },
+      { id: 'x2', type: 'setHr', wid: 'w-1', exId: '0025', entryIdx: 0, setIdx: 1, restHr: { avg: 95 } },
+    ])
+    _setWatchPluginForTest(p, () => ({ S, user: { accountBenefits: { advanced: false } } }))
+    const setDone = vi.fn()
+    const save = vi.fn()
+    bindWatchActions({ setDone })
+    bindWatchAppActions({ setHr: save })
+    await drainWatchEvents()
+    expect(setDone).toHaveBeenCalledWith(0, 1, { w: 60, r: 8, at: null, hr: null })
+    expect(save).not.toHaveBeenCalled()
+    expect(p.ack).toHaveBeenCalledWith({ ids: ['x1', 'x2'] })
+    expect(S.workouts[0].entries[0].sets[0].hr.avg).toBe(123)
+  })
+
   it('without the workout screen nothing is acknowledged: the events stay for later', async () => {
     const p = plugin([{ id: 'x1', type: 'setDone', wid: 'w-1', exId: '0025', entryIdx: 0, setIdx: 1 }])
     _setWatchPluginForTest(p, () => ({ S: state() }))

@@ -203,3 +203,79 @@ describe('changes kept aside by a forced sign-out', () => {
     expect(localStorage.getItem('gym_stash')).toBeNull()
   })
 })
+
+it.each([false, true])('recovers a rejected complementary workout by its stable key (legacy: %s)', async (legacy) => {
+  const S = withPlan()
+  const workout = train(S)
+  workout.executionKind = 'additional'
+  workout.routineIds = ['A', 'assigned']
+  if (legacy) delete workout.id
+  const key = workout.id ?? `${workout.d}|${workout.start}`
+  signedIn(S)
+  api.mockRejectedValueOnce(Object.assign(new Error('workout rejected'), {
+    status: 422, code: 'workout-sync-rejected', data: { recoverableIds: [key] }
+  }))
+  await useStore.getState().pushState()
+  expect(useStore.getState().S.workouts[0]).toEqual(workout)
+  expect(useStore.getState().sync.workoutRecovery).toEqual({ owner: USER.id, ids: [key] })
+  api.mockResolvedValueOnce({ rev: 9 })
+  await useStore.getState().recoverComplementaryWorkouts()
+  const recovered = puts().at(-1).state.workouts[0]
+  expect(recovered).toMatchObject({ routineIds: [], routineId: null, executionKind: 'additional' })
+  expect(recovered.entries[0].sets).toEqual(workout.entries[0].sets)
+  expect(puts().at(-1).state.workouts).toHaveLength(1)
+  expect(recovered.id).toBe(workout.id)
+  expect(useStore.getState().sync.workoutRecovery).toBeNull()
+})
+
+it('keeps a losing offline workout edit in the local backup before retrying a 409', async () => {
+  const original = withPlan()
+  const workout = train(original)
+  const here = clone(original), there = clone(original)
+  here.workouts[0].entries[0].sets[0].r = 11
+  here.workouts[0]._ts = 200
+  here._ts = 200
+  there.workouts[0].entries[0].sets[0].r = 8
+  there.workouts[0]._ts = 300
+  there._ts = 300
+  signedIn(here)
+  useStore.setState({ user: { ...USER, accountBenefits: { premium: true } } })
+  localStorage.setItem('gym_sync', JSON.stringify({ rev: 1, ts: 100 }))
+  api.mockRejectedValueOnce(httpError(409, { rev: 2, state: there }))
+  api.mockResolvedValueOnce({ ok: true, rev: 3 })
+  await useStore.getState().pushState()
+
+  const [backup] = Object.values(JSON.parse(localStorage.getItem('gym_stash')))
+  expect(backup.state.workouts).toHaveLength(1)
+  expect(backup.state.workouts[0].entries[0].sets[0].r).toBe(11)
+  expect(puts().at(-1).state.workouts).toHaveLength(1)
+  expect(puts().at(-1).state.workouts[0]).toMatchObject({ id: workout.id, entries: there.workouts[0].entries })
+  expect(await useStore.getState().keptState(backup.server, backup.uid)).toEqual(backup.state)
+  useStore.setState({ user: { id: 'different-athlete' } })
+  expect(await useStore.getState().keptChanges()).toEqual([])
+  expect(await useStore.getState().keptState(backup.server, backup.uid)).toBeNull()
+})
+
+it('finishes in the device copy while offline and sends the same workout after reconnecting', async () => {
+  const before = withPlan()
+  const active = { id: 'offline-session', d: '2026-08-15', start: 1000, routineIds: ['A'], name: 'Push',
+    entries: start(before).map(entry => ({ ...entry, sets: entry.sets.map(set => ({ ...set, done: true })) })) }
+  signedIn({ ...before, active })
+  useStore.getState().update(s => {
+    s.workouts.push(buildCompletedWorkout(active, { end: 2000 }))
+    s.active = null
+  })
+  api.mockRejectedValueOnce(netError())
+  await useStore.getState().pushState()
+  expect(useStore.getState().sync.pending).toBe(true)
+  const saved = JSON.parse(localStorage.getItem('gym_state_v1'))
+  expect(saved.active).toBeNull()
+  expect(saved.workouts.map(row => row.id)).toEqual(['offline-session'])
+  const reopened = structuredClone(saved)
+  signedIn(reopened)
+  api.mockRejectedValueOnce(httpError(409, { rev: 5, state: before }))
+  api.mockResolvedValueOnce({ ok: true, rev: 6 })
+  await useStore.getState().pushState()
+  expect(puts().at(-1).state.workouts).toEqual(reopened.workouts)
+  expect(useStore.getState().sync.pending).toBe(false)
+})

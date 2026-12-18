@@ -1,4 +1,4 @@
-import { cachedSupervised, isSupervised, rememberSupervised } from '../lib/supervised.js'
+import { advancedOf, cachedSupervised, isSupervised, rememberSupervised } from '../lib/supervised.js'
 import { create } from 'zustand'
 import { unlink as unlinkNutrition } from '../lib/sister-nutrition.js'
 import { api, setRemoteAuth } from '../lib/api.js'
@@ -14,7 +14,7 @@ import { MOBILE, initReminderSync, nativeLoad, nativeSave, onAppActive, readJson
 import { initHealthSync, syncHealth, readHealth } from '../lib/health-sync.js'
 import { refillIfComplete } from '../lib/rotation.js'
 import { liftLegacy } from '../lib/sync-legacy.js'
-import { mergeStates, localExtras, stampChange, highestStamp, stampRestore, stampReplace, inUnitOf, keepReset, resetIdsOf, mergeResetIds, entryKey } from '../lib/sync-merge.js'
+import { mergeStates, localExtras, stampChange, highestStamp, stampRestore, stampReplace, inUnitOf, keepReset, resetIdsOf, mergeResetIds, entryKey, workoutKey, stampWorkout } from '../lib/sync-merge.js'
 import { convertStateUnit } from '../lib/units.js'
 import { pendingRefCount, settleMedia, loadPending } from '../lib/media-owed.js'
 import { keptHashes } from '../lib/media-refs.js'
@@ -624,7 +624,7 @@ export const useStore = create((set, get) => {
   // A phone with its own Coach key runs its automatic reviews itself, while the app is open.
   initCoachSchedule(() => get())
   // What it reads back from the health hub (heart rate, weigh-ins) goes in as any change does.
-  initHealthSync(() => get().S, fn => get().update(fn))
+  initHealthSync(() => get().S, fn => { if (advancedOf(get())) get().update(fn) }, () => advancedOf(get()))
 
   // Mobile build: the file mirror, and beside it whose copy it is and which one (its `_ts`) —
   // restoreFromMirror takes the file back only for that account, and only while the two agree,
@@ -834,7 +834,8 @@ export const useStore = create((set, get) => {
   // conditional on exactly the document that was merged. The merged copy is stamped — it is a
   // real change this device now holds — while `ts` in the base stays old, so a pull that
   // happens before the push lands still sees it as unsent.
-  const mergeInto = (local, remote, rev) => {
+  const mergeInto = async (local, remote, rev, tok = currentSession()) => {
+    const input = local
     const ts = metaOf().base?.ts || 0
     // The first merge of an older app's owed copy: what that app changed besides its lists is
     // stamped so the merge keeps it (lib/sync-legacy.js). When that cannot be told, the copy as
@@ -845,16 +846,46 @@ export const useStore = create((set, get) => {
       if (!lifted.resolved) keepAside(local, t('This device, before the update'))
       local = Object.assign(clone(DEF), lifted.state)
     }
-    if (legacy) clearLegacy()
     const merged = Object.assign(clone(DEF), mergeStates(local, remote))
     merged.active = carryActive(local, merged)
+    if (get().user?.accountBenefits) {
+      const copied = inUnitOf(local, merged)
+      const accepted = new Map(merged.workouts.map(workout => [workoutKey(workout), workout]))
+      const base = readFingerprint()?.w
+      const current = base && syncFingerprint(input).w
+      const metadata = new Set(['_ts', '_f', '_u', 'supervised', 'executionKind', 'occurrence', 'assignedPlanCarry'])
+      const atRisk = copied.workouts.filter(workout => {
+        const id = workoutKey(workout)
+        if (base ? base[id] === current[id] : !owes() && (workout._ts || 0) <= ts) return false
+        const saved = accepted.get(id)
+        if (!saved) return true
+        return [...new Set([...Object.keys(workout), ...Object.keys(saved)])].some(field =>
+          !metadata.has(field) && JSON.stringify(workout[field]) !== JSON.stringify(saved[field]))
+      })
+      if (atRisk.length) {
+        const ok = await keepAside({ ...clone(DEF), unit: merged.unit, workouts: atRisk },
+          t('Workout changes kept on this device'),
+          'device-workouts-' + tok.uid + '-' + (input._ts || ts) + '-' + (remote?._wid || rev), tok.uid)
+        if (!isCurrent(tok)) return false
+        if (get().S !== input) return mergeInto(get().S, remote, rev, tok)
+        if (!ok) {
+          markOwed(true)
+          failed({ status: 422, code: 'workout-sync-rejected' }, { pending: true })
+          return false
+        }
+        import('./useUI.js').then(({ useUI }) =>
+          useUI.getState().toast(t('Workout changes were kept in a backup on this device.'))).catch(() => {})
+      }
+    }
     // A pass of this app's rotation that the merge left complete (each copy finished a session of
     // it, or one copy's refill lost to the other's older queue) starts its next pass here, as the
     // finish that completed it would have (lib/rotation.js).
+    if (legacy) clearLegacy()
     if (refillIfComplete(merged)) merged.edited = { ...(merged.edited || {}), queue: Math.max(Date.now(), highestStamp(merged) + 1) }
     persist(merged, false)
     if (rev == null) dropSync()
     else writeSync(rev, ts, remote?._wid)
+    return true
   }
   // The workout running on this device, carried from its copy into the one replacing it — in that
   // copy's unit: a merge or a pull can bring the other device's switch to lb along, and a session
@@ -896,6 +927,7 @@ export const useStore = create((set, get) => {
       else writeSync(r.rev, S._ts, r.wid)
       if (legacy) clearLegacy()
       markOwed(false)
+      if (get().sync.workoutRecovery) setSync({ workoutRecovery: null })
       toldTooLarge = false
       confirmed(S)
       // Back from offline with changes that were waiting: say so once — the banner that promised
@@ -917,14 +949,16 @@ export const useStore = create((set, get) => {
             .then(({ useUI }) => useUI.getState().toast(t('Another device synced while you were importing, so its changes were kept next to the backup.')))
             .catch(() => {})
         }
-        mergeInto(get().S, e.data.state, e.data.rev || 0)
+        if (!await mergeInto(get().S, e.data.state, e.data.rev || 0, tok)) return
         return doPush(tok, attempt + 1)
       }
       // Whatever went wrong — no network, a refused token, a phone without a pairing, a server
       // error — the copy stays owed to the server and the next check retries it.
       markOwed(true)
       if (isNetworkError(e)) offlineChanges = true
-      failed(e, { pending: true })
+      failed(e, { pending: true, ...(e.code === 'workout-sync-rejected' ? {
+        workoutRecovery: { owner: tok.uid, ids: e.data?.recoverableIds || [] }
+      } : {}) })
       // A 413 comes from the proxy in front of the API (nginx: client_max_body_size), which
       // caps the request body. Every later push is at least as big, so nothing reaches the
       // server until the limit is raised — said once per refusal streak; the owed copy keeps
@@ -1306,14 +1340,14 @@ export const useStore = create((set, get) => {
   // "Keep profile as is": what this device held before the sign-in leaves the screen, but not the
   // device. It is kept aside like a kept change (its own key, never added back on its own) and can
   // be saved as a backup file from Settings, in case the answer was the wrong one.
-  const keepAside = async (S, name, keepUid) => {
+  const keepAside = async (S, name, keepUid, recoveryOwner) => {
     if (!hasData(S)) return
     const state = clone(S)
+    const server = serverBase() || null
     const all = await readStashes()
     const uid = keepUid || 'device-' + Date.now().toString(36)
-    all[stashKey(serverBase(), uid)] = { server: serverBase() || null, uid, name, at: Date.now(), state }
-    await writeStashes(all)
-    set({ keptRev: get().keptRev + 1 })
+    all[stashKey(server, uid)] = { server, uid, name, at: Date.now(), state, ...(recoveryOwner && { recoveryOwner }) }
+    return writeStashes(all)
   }
   const keepDeviceCopy = () => keepAside(get().S, t('This device, before signing in'))
 
@@ -1399,7 +1433,7 @@ export const useStore = create((set, get) => {
         await applyStash()
         return { adopted: true, added: false, merged: false }
       }
-      mergeInto(S, state, rev)
+      if (!await mergeInto(S, state, rev, tok)) return STALE
       await get().pushState()
       if (gone()) return STALE
       await applyStash()
@@ -1804,6 +1838,10 @@ export const useStore = create((set, get) => {
       return configFetch
     },
 
+    ownsDeviceCopy(uid) {
+      return !!uid && uid === get().user?.id && readOwner() === uid && savedIsMine()
+    },
+
     updateManagedUser(user) {
       if (get().user?.id !== user.id || !user.managedAccess) return
       if (JSON.stringify(get().user) === JSON.stringify(user)) return
@@ -1955,7 +1993,10 @@ export const useStore = create((set, get) => {
           // revisions. The newer copy wins as before, except that a copy still owed to the
           // server (dirty) is merged instead of pushed over whatever is there.
           if (!base) {
-            if (dirty && state) { mergeInto(S, state, rev); pushPending = false; await get().pushState(); return }
+            if (dirty && state) {
+              if (await mergeInto(S, state, rev, tok)) { pushPending = false; await get().pushState() }
+              return
+            }
             const restored = restoredStateFor(S, state, false)
             if (restored) { adopt(restored, rev); confirmed(get().S) }
             else if (hasData(S)) { writeSync(rev, 0, state?._wid); await get().pushState() }
@@ -1974,9 +2015,12 @@ export const useStore = create((set, get) => {
           const changed = dirty || localChanged(S)
           if (!serverMoved) { if (changed) await get().pushState(); else confirmed(S); return }
           if (!state) { writeSync(rev, 0); if (hasData(S)) await get().pushState(); return }
-          if (!descends) { mergeInto(S, state, rev); pushPending = false; await get().pushState(); return }
+          if (!descends) {
+            if (await mergeInto(S, state, rev, tok)) { pushPending = false; await get().pushState() }
+            return
+          }
           if (!changed) { const next = sanitizeAccent(Object.assign(clone(DEF), state)); next.active = carryActive(S, next); adopt(next, rev); confirmed(get().S); return }
-          mergeInto(S, state, rev)
+          if (!await mergeInto(S, state, rev, tok)) return
           pushPending = false
           await get().pushState()
         } catch (e) { if (isCurrent(tok)) failed(e) /* keep local; the poll retries */ }
@@ -1987,6 +2031,26 @@ export const useStore = create((set, get) => {
 
     // "Sync now": what is waiting goes, the server's copy is checked, and the answer is the
     // `sync` every screen reads — status 'ok' when the two agree.
+    recoverComplementaryWorkouts() {
+      const repair = get().sync.workoutRecovery
+      if (!repair || repair.owner !== get().user?.id || !repair.ids.length) return null
+      const ids = new Set(repair.ids)
+      get().update(state => {
+        for (const workout of state.workouts) {
+          if (!ids.has(workoutKey(workout)) || workout.supervised === true || workout.occurrence) continue
+          workout.executionKind = 'additional'
+          workout.routineIds = []
+          workout.routineId = null
+          delete workout.scheduledDate
+          delete workout.occurrence
+          delete workout.supervised
+          for (const entry of workout.entries || []) delete entry.rid
+          stampWorkout(workout)
+        }
+      })
+      return get().pushState()
+    },
+
     async syncNow() {
       if (!get().user) { setSync({}); return get().sync }
       // Held for a sign-in's question: "Sync now" is asking it (again), and the sync follows.
@@ -2020,12 +2084,16 @@ export const useStore = create((set, get) => {
     keptRev: 0,
     async keptChanges() {
       const all = await readStashes()
-      return Object.values(all).map(({ server, uid, name, at }) => ({ server: server || null, uid, name, at }))
+      return Object.values(all).filter(row => !row.recoveryOwner ||
+        (row.recoveryOwner === get().user?.id && row.server === (serverBase() || null)))
+        .map(({ server, uid, name, at, recoveryOwner }) => ({ server: server || null, uid, name, at, recoveryOwner }))
     },
     // The copy kept for one account (keptChanges' server and uid), to save as a backup file.
     async keptState(server, uid) {
       const all = await readStashes()
-      return all[stashKey(server, uid)]?.state || null
+      const row = all[stashKey(server, uid)]
+      return row && (!row.recoveryOwner ||
+        (row.recoveryOwner === get().user?.id && row.server === (serverBase() || null))) ? row.state : null
     },
     // Every photo and video file the stashes refer to: they are kept on this device for as long
     // as the stash is (lib/media-sync.js localMediaGc, Reset everything).

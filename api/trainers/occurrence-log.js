@@ -81,7 +81,7 @@ const sameAttempt = (first, second) => first.start === second.start && first.d =
   first.scheduledDate === second.scheduledDate && outcomeOf(first) === outcomeOf(second);
 
 /** Server-only sync normalization. Old rows keep exactly their existing classification. */
-export function verifyOccurrenceExecutions(cur, next, now = Date.now()) {
+export function verifyOccurrenceExecutions(cur, next, now = Date.now(), { allowAdditional = false, aliases } = {}) {
   if (!Array.isArray(next.workouts)) return false;
   const ledger = next[OCCURRENCE_FIELD];
   const former = new Map(list(cur?.workouts).filter(Boolean).map(workout => [workoutKey(workout), workout]));
@@ -121,9 +121,13 @@ export function verifyOccurrenceExecutions(cur, next, now = Date.now()) {
         data.occurrence = occurrenceReference(occurrence);
       } else if (tracked) {
         const first = accepted.get(tracked.workoutId);
-        if (first && sameAttempt(first, incoming)) { changed = true; continue; }
+        if (first && sameAttempt(first, incoming)) {
+          aliases?.set(key, tracked.workoutId);
+          changed = true;
+          continue;
+        }
         data.executionKind = 'additional';
-      } else if (ledger?.version === 1 && executionKind === 'additional' && !occurrence && incoming.supervised !== true) {
+      } else if ((allowAdditional || ledger?.version === 1) && executionKind === 'additional' && !occurrence && incoming.supervised !== true) {
         data.executionKind = 'additional';
       }
     }

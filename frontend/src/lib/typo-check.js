@@ -2,6 +2,7 @@
 // becomes last time's numbers, the progression's next target and possibly a PR, so a slip of one
 // digit is worth one question before it is logged. Pure: the workout screen asks, these decide.
 import { isWarmupRow, isSideSet } from './workout-model.js'
+import { convertExact } from './units.js'
 
 // A per-side set is two rows of numbers, one per side; a timed row has no weight or reps to slip.
 const rowsOf = s => (isSideSet(s) ? [s.sides?.L, s.sides?.R].filter(Boolean) : [s])
@@ -47,8 +48,14 @@ export function oddValues(row, best, { unit = 'kg', assisted = false, last = nul
   const w = Number(row?.w) || 0, r = Number(row?.r) || 0
   const lw = Number(last?.w) || 0, lr = Number(last?.r) || 0
   const gap = unit === 'lb' ? 20 : 10
-  if (!assisted && best.w > 0 && w > 2 * best.w && w - best.w >= gap) out.push({ f: 'w', typed: w, ref: best.w })
-  else if (!assisted && lw > 0 && w < lw / 3 && lw - w >= gap) out.push({ f: 'w', typed: w, ref: lw, low: true })
+  const converted = unit === 'lb' ? convertExact(w, 'kg', 'lb') : 0
+  const looksLikeKg = unit === 'lb' && lw > 0 && w < lw * 0.55 &&
+    converted >= lw * 0.8 && converted <= lw * 1.2
+  if (!assisted && best.w > 0 && w > 2 * best.w && w - best.w >= gap) {
+    out.push({ f: 'w', typed: w, ref: best.w, ...(unit === 'kg' && { suggestedUnit: 'lb' }) })
+  } else if (!assisted && lw > 0 && w > 0 && lw - w >= gap && (w < lw / 3 || looksLikeKg)) {
+    out.push({ f: 'w', typed: w, ref: lw, low: true, ...(unit === 'lb' && { suggestedUnit: 'kg' }) })
+  }
   if (best.r > 0 && r > 2 * best.r && r - best.r >= 10) out.push({ f: 'r', typed: r, ref: best.r })
   else if (lr > 0 && r < lr / 3 && lr - r >= 5) out.push({ f: 'r', typed: r, ref: lr, low: true })
   return out

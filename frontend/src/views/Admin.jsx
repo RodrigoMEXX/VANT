@@ -14,6 +14,7 @@ import AdminCoach from './AdminCoach.jsx'
 import AdminCommunity from './AdminCommunity.jsx'
 import AdminOidc from '../components/AdminOidc.jsx'
 import ManagedCoaches, { ManagedOwnerAction } from '../components/ManagedCoaches.jsx'
+import CommercialRights, { commercialLabel } from '../components/CommercialRights.jsx'
 import '../admin.css'
 
 // Admin-only operator dashboard (owner passkey + admin flag; guarded again server-side).
@@ -62,7 +63,7 @@ function RecoveryCodeSheet({ name, code, expires, close }) {
   </>
 }
 
-function UserDetail({ id, viewerOwner, onChanged, close, managed }) {
+function UserDetail({ id, viewerOwner, onChanged, close, managed, commercial }) {
   const me = useStore(s => s.user)
   const [d, setD] = useState(null)
   const toast = useUI(s => s.toast)
@@ -162,6 +163,7 @@ function UserDetail({ id, viewerOwner, onChanged, close, managed }) {
       <div className="tile"><div className="l">Last sync</div><div className="v" style={{ fontSize: 'var(--fs-subhead)' }}>{rel(d.lastSync)}</div></div>
       {typeof d.bytes === 'number' && <div className="tile"><div className="l">On disk</div><div className="v" style={{ fontSize: 'var(--fs-subhead)' }}>{fmtBytes(d.bytes)}</div></div>}
     </div>
+    {managed && viewerOwner && commercial && <CommercialRights user={u} onChanged={onChanged} />}
     {d.roles && !managed && <TrainerRoles id={u.id} name={u.name} roles={d.roles} grants={d.grants} onChanged={onChanged} close={close} />}
     {viewerOwner && !managed && !u.owner && !u.disabled && <>
       <button className="btn" style={{ margin: '12px 0 4px' }}
@@ -457,7 +459,7 @@ export default function Admin() {
 
   // From the list rather than the stored session, which may predate a handover.
   const viewerOwner = !!(users || []).find(u => u.id === user.id)?.owner
-  const openUser = id => openSheet(close => <UserDetail id={id} viewerOwner={viewerOwner} onChanged={loadUsers} close={close} managed={managed} />)
+  const openUser = id => openSheet(close => <UserDetail commercial={!!users.find(u => u.id === id)?.commercial} id={id} viewerOwner={viewerOwner} onChanged={loadUsers} close={close} managed={managed} />)
   const liveUsers = (users || []).filter(u => u.live)
   const activeCount = (users || []).filter(u => u.lastSync && Date.now() - u.lastSync < 7 * 86400000).length
   const disabledCount = (users || []).filter(u => u.disabled).length
@@ -526,7 +528,7 @@ export default function Admin() {
         {(users || []).map(u => <div key={u.id} className="item" onClick={() => openUser(u.id)} style={u.disabled ? { opacity: .55 } : null}>
           <div className="grow"><div className="tt">{u.live && <Icon name="dot" style={{ fontSize: 9, color: 'var(--green)', display: 'inline-block', marginInlineEnd: 5 }} />}{u.name} {u.admin && <span className="adm-pill acc" style={{ marginInlineStart: 4 }}>{u.owner ? 'owner' : 'admin'}</span>}{u.disabled && <span className="adm-pill bad" style={{ marginInlineStart: 4 }}>disabled</span>}</div>
             <div className="ss">{u.live ? 'training now' + (u.live.name ? ' · ' + u.live.name : '') : u.workouts + ' workouts' + (u.lastWorkout ? ' · last ' + fmtDate(u.lastWorkout) : '') + ' · last sync ' + rel(u.lastSync)}</div>
-            {managed && <div className="ss"><code>{u.id}</code></div>}
+            {managed && <div className="ss"><code>{u.id}</code>{u.commercial && ' · ' + commercialLabel(u.commercial)}</div>}
             {u.email && <div className="ss" title="sign-in e-mail">{u.email}</div>}</div>
           {u.hasPush && <Icon name="bell" title="push notifications on" style={{ fontSize: 'var(--fs-subhead)', color: 'var(--label-3)' }} />}<Icon name="chevronRight" className="chev" />
         </div>)}

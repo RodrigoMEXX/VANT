@@ -20,6 +20,7 @@ export const getMembers = agenda => api('/api/trainer/members?' + q({ today: tod
 /** One progress photo of a member, as a Blob (the server checks the photos grant for each file). */
 export const photoBlob = (memberId, hash) => apiBlob('/api/trainer/member/photo?' + q({ id: memberId, hash }), { expectSize: 25 * 1048576 })
 export const getMember = (id, before, signal) => api('/api/trainer/member?' + q({ id, before, today: todayISO() }), { signal })
+export const checkMemberAccess = (id, category, signal) => api('/api/trainer/member/access?' + q({ id, category }), { signal })
 export const getMemberHistory = (id, { from, to, timeZone, cursor }, signal) => api('/api/trainer/member?' + q({
   id, history: cursor ? 'stable' : 'profile', from, to, timeZone, cursor, today: todayISO(),
 }), { signal })
@@ -55,7 +56,6 @@ export const getInbox = () => api('/api/sharing/inbox')
 export const answerItem = (id, accept, extra) => post('/api/sharing/inbox/answer', { id, accept, ...(extra || {}) })
 export const markSeen = ids => post('/api/sharing/inbox/seen', ids ? { ids } : {})
 export const undoChange = (id, force) => post('/api/sharing/undo', { id, force: !!force })
-export const previewGrant = id => api('/api/sharing/preview?' + q({ grant: id, today: todayISO() }))
 
 /* ---------- helpers ---------- */
 /** An exercise's name: the member's own custom exercise from the projection, else the catalogue. */

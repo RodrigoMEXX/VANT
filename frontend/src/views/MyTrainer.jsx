@@ -19,16 +19,18 @@ import { Section, Row, SelectRow, Button, TextField } from '../components/ui.jsx
 import Icon from '../components/Icon.jsx'
 import { api } from '../lib/api.js'
 import { CoachCodeForm } from '../components/ManagedAccess.jsx'
-import { getInbox, answerItem, markSeen, undoChange, previewGrant, changeLines, trainerError } from '../lib/trainer-api.js'
+import { getInbox, answerItem, markSeen, undoChange, changeLines, trainerError } from '../lib/trainer-api.js'
 import { noticeText } from '../lib/trainer-notice-text.js'
-import TrainerMember from '../components/TrainerMember.jsx'
 
 const ICON = { metrics: 'gauge', workouts: 'dumbbell', plans: 'calendar', bodyweight: 'scale', measurements: 'ruler', photos: 'image', notes: 'pencil', nutrition: 'heart' }
 const TINT = { metrics: 'var(--blue)', workouts: 'var(--green)', plans: 'var(--orange)', bodyweight: 'var(--teal)', measurements: 'var(--indigo)', photos: 'var(--pink)', notes: 'var(--yellow)', nutrition: 'var(--red)' }
 
 // One row per category. `cap` keeps the gym lead row at See; `ceiling` keeps it under the trainer's.
-function ScopeRows({ scopes, onChange, cap = 'apply', ceiling, managed = false }) {
+function ScopeRows({ scopes, onChange, cap = 'apply', ceiling, managed = false, eda = false }) {
   return CATEGORY_IDS.map(cat => {
+    if (eda && ['workouts', 'plans', 'metrics'].includes(cat)) {
+      return <Row key={cat} icon={ICON[cat]} title={categoryLabel(cat)} value={levelLabel(scopes[cat])} />
+    }
     let opts = managed && ceiling?.[cat] === 'suggest' ? ['off', 'view', 'suggest'] : levelsFor(cat, managed ? 'view' : cap)
     if (ceiling) opts = opts.filter(lv => lv === 'off' || ceiling[cat] !== 'off')
     if (opts.length < 2) return <Row key={cat} icon={ICON[cat]} iconTint={TINT[cat]} title={categoryLabel(cat)} value={levelLabel('off')} />
@@ -147,9 +149,14 @@ function InboxCard({ item, unit, onAnswer }) {
 export default function MyTrainerPage() {
   const S = useStore(s => s.S)
   const managed = useStore(s => s.user?.managedAccess?.state === 'active_athlete')
+  const independent = useStore(s => s.user?.managedAccess?.state === 'independent')
+  const policy = useStore(s => s.config?.account_policy === true)
+  const [edaConsent, setEdaConsent] = useState(null)
+  const [consenting, setConsenting] = useState(false)
   const refreshAccess = async () => {
     const { user } = await api('/api/me', { cache: 'no-store' })
     useStore.getState().updateManagedUser(user)
+    await useStore.getState().refreshConfig()
   }
   const lang = S.lang || baseLang(navigator.language || 'en')
   const toast = useUI(s => s.toast)
@@ -170,6 +177,24 @@ export default function MyTrainerPage() {
     getInbox().then(setInbox).catch(() => setInbox(null))
   }
   useEffect(load, [])
+  useEffect(() => {
+    if (!managed || !policy) return
+    let live = true
+    api('/api/managed/eda-consent').then(value => { if (live) setEdaConsent(value) })
+      .catch(e => { if (live) toast(sharingError(e)) })
+    return () => { live = false }
+  }, [managed, policy])
+  async function acceptEdaConsent() {
+    if (consenting || !edaConsent?.consent) return
+    setConsenting(true)
+    try {
+      await api('/api/managed/eda-consent', { method: 'POST', body: JSON.stringify({ consent: edaConsent.consent, lang }) })
+      setEdaConsent(null)
+      await refreshAccess()
+      load()
+    } catch (e) { toast(sharingError(e)) }
+    finally { setConsenting(false) }
+  }
   // Opening the page is reading it: the notice on Home goes away.
   useEffect(() => { if (inbox?.unseen) markSeen().catch(() => {}) }, [inbox?.unseen])
   const answer = (item, yes) => {
@@ -184,9 +209,6 @@ export default function MyTrainerPage() {
     if (e?.data?.code === 'changed-since') return confirmSheet({ title: t('Undo anyway?'), message: t('You changed it yourself since. Undo puts it back the way it was before {0}.', u.by?.name || t('your trainer')), confirmText: t('Undo'), onConfirm: () => undo(u, true) })
     toast(trainerError(e))
   })
-  const preview = c => previewGrant(c.id).then(p => openSheet(close => <><TrainerMember d={p} preview /><Button onClick={close}>{t('Close')}</Button></>, { wide: true }))
-    .catch(e => toast(sharingError(e)))
-
   const check = c => {
     const typed = (c ?? code).trim()
     if (!typed) return
@@ -200,7 +222,7 @@ export default function MyTrainerPage() {
   }
   // Opened from a trainer's QR (#/settings/trainer?code=…): straight to the consent screen.
   useEffect(() => {
-    if (managed || autoChecked.current || !code || !d) return
+    if (managed || independent || autoChecked.current || !code || !d) return
     autoChecked.current = true
     check(code)
   }, [d])
@@ -239,8 +261,14 @@ export default function MyTrainerPage() {
     {open.length > 0 && <Section title={t('For you')}>
       <div className="tr-inbox-list">{open.map(i => <InboxCard key={i.id} item={i} unit={S.unit === 'lb' ? 'lb' : 'kg'} onAnswer={answer} />)}</div>
     </Section>}
-    {managed ? <details className="card">
-      <summary>Usar un código de reasignación</summary>
+    {managed && edaConsent?.consent && <section className="card">
+      <h2>Consentimiento de entrenamiento EDA</h2>
+      <p>{edaConsent.coach?.name}</p>
+      <p>{edaConsent.consent.text}</p>
+      <Button variant="primary" disabled={consenting} onClick={acceptEdaConsent}>Confirmar consentimiento</Button>
+    </section>}
+    {managed || independent ? <details className="card">
+      <summary>{managed ? 'Usar un código de reasignación' : 'Vincular con tu coach EDA'}</summary>
       <p className="small muted">Pide al Owner un código para tu cuenta.</p>
       <CoachCodeForm onLinked={async () => { await refreshAccess(); load() }} />
     </details> : <Section title={t('Add a trainer')} footer={t('Your trainer gives you a code or a QR. Nothing is shared until you say yes.')}>
@@ -259,7 +287,7 @@ export default function MyTrainerPage() {
       return <div key={c.id}>
         <Section title={c.gym ? t('{0} at {1}', name, c.gym.name) : name} footer={t('Changes count right away.')}>
           <Row icon="personCircle" iconTint="var(--acc)" title={status} subtitle={shareLine(c.scopes)} />
-          <ScopeRows scopes={c.scopes} onChange={s => change(c, s)} ceiling={managed ? TRAINER_DEFAULTS : undefined} managed={managed} />
+          <ScopeRows scopes={c.scopes} onChange={s => change(c, s)} ceiling={managed ? TRAINER_DEFAULTS : undefined} managed={managed} eda={c.edaTraining} />
         </Section>
         {c.lead && <Section title={c.gym?.leads?.length ? t('Gym lead ({0})', c.gym.leads.join(', ')) : t('Gym lead')}
           footer={t('The gym lead only ever sees, never changes. Switch off what they should not see.')}>
@@ -268,14 +296,16 @@ export default function MyTrainerPage() {
             : <Row title={shareLine(c.lead.scopes)} />}
         </Section>}
         <Section>
-          {c.status === 'active' && <Row icon="magnifier" iconTint="var(--blue)" title={t('See what {0} sees', name)} accessory="chevron" onClick={() => preview(c)} />}
           {managed ? <Row icon="signOut" iconTint="var(--red)" title="Retirar consentimiento" danger onClick={() => confirmSheet({
             title: '¿Retirar el acceso del coach?',
-            message: 'El coach perderá acceso a tus datos de inmediato. Tu cuenta quedará en espera hasta que confirmes una reasignación con el Owner.',
+            message: c.edaTraining
+              ? 'El coach perderá acceso a tus datos de inmediato. Podrás seguir usando tu cuenta, rutinas e historial de forma independiente.'
+              : 'El coach perderá acceso a tus datos de inmediato. Puedes solicitar acceso independiente o una reasignación.',
             confirmText: 'Retirar acceso', danger: true,
             onConfirm: async () => {
               await api('/api/managed/withdraw', { method: 'POST', body: '{}' })
               await refreshAccess()
+              load()
             },
           })} /> : <Row icon="signOut" iconTint="var(--red)" title={t('Disconnect')} danger onClick={() => disconnect(c, name)} />}
         </Section>

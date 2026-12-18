@@ -1,3 +1,4 @@
+import { advancedQuickDose } from './lib/quick-routine-dose.js'
 import { tempoSheet } from './components/Tempo.jsx'
 import { useCircuit } from './store/useCircuit.js'
 import { CircuitResults } from './components/CircuitCard.jsx'
@@ -150,7 +151,7 @@ import { checkinMode, withForm, readForm, goLighter, canGoLighter, LIGHTER_KINDS
 import { sleepHoursOn } from './lib/vitals.js'
 import DailyCheckin from './components/DailyCheckin.jsx'
 import { referenceForPlannedStart } from './lib/occurrence-start.js'
-import { canStartSupervisedWorkout, supervisedOf } from './lib/supervised.js'
+import { canStartSupervisedWorkout, complementaryOf, isAssignedRoutine, supervisedOf } from './lib/supervised.js'
 import { approvedAlternatives, cleanSkipNote, isSupervisedWorkout, SKIP_NOTE_MAX, substitutePrescribedExercise } from './lib/supervised-workout.js'
 
 const S = () => useStore.getState().S
@@ -162,8 +163,12 @@ const supervised = (workout = S().active) => isSupervisedWorkout(useStore.getSta
 
 const allowsReadinessAdaptation = routines => routines.length > 0 && routines.every(routine => routine.origin?.allowReadinessAdaptation === true)
 
-function mayStartWorkout(routineIds, date = todayISO()) {
-  if (!supervisedOf(useStore.getState())) return true
+function mayStartWorkout(routineIds, date = todayISO(), complementary = false) {
+  const state = useStore.getState()
+  const ids = [].concat(routineIds || [])
+  if (complementary) return complementaryOf(state) && !state.S.active &&
+    ids.every(id => state.S.routines.some(routine => routine.id === id && !isAssignedRoutine(routine)))
+  if (!supervisedOf(state)) return true
   if (canStartSupervisedWorkout(S(), [].concat(routineIds || []), date)) return true
   toast(t('You can only start an assigned workout.'))
   return false
@@ -2026,7 +2031,7 @@ function usageMap(st) {
 }
 // The swap pickers' own scope (#473): exercises sharing the swapped exercise's target muscle.
 const SAME = '≈'
-function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCoach, initialQuery = '', allEquipment = false, catalogueOnly = false }) {
+function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCoach, initialQuery = '', allEquipment = false, catalogueOnly = false, onConfirmSelection }) {
   const st = useStore(s => s.S)
   const isSwap = !!like || actionIcon === 'swap' || title === t('Swap exercise') || title === t('Replace exercise') || title === 'Swap exercise' || title === 'Replace exercise'
   const quickIcon = actionIcon || (isSwap ? 'swap' : 'plus')
@@ -2105,9 +2110,26 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
   const similar = q.trim() && qLate === q && !special && f.length <= shown
     ? similarExercises((profile && !showAll ? all.filter(e => exAvailable(gymS, e)) : all).filter(e => bp === SAME || !bp || e.bp === bp), q, f, f.length ? 12 : 30)
     : []
+  const [selection, setSelection] = useState([])
+  const pick = (exercise, quick) => {
+    if (!onConfirmSelection) return onPick(exercise, quick)
+    setSelection(items => items.some(item => item.id === exercise.id)
+      ? items.filter(item => item.id !== exercise.id) : [...items, exercise])
+  }
+  const confirmSelection = onConfirmSelection && <>
+    <div className="picker-glass-spacer" aria-hidden="true" />
+    <div className="picker-glass-anchor">
+      <span className="picker-selection-status" role="status">{t('Selected: {0}', fmtNum(selection.length))}</span>
+      <button type="button" className="picker-glass" aria-label={t('Confirm exercise selection')}
+        disabled={!selection.length} onClick={() => { close(); onConfirmSelection(selection) }}>
+        <Icon name="check" aria-hidden="true" />
+        {selection.length > 0 && <span className="picker-glass-count" aria-hidden="true">{fmtNum(selection.length)}</span>}
+      </button>
+    </div>
+  </>
   // The name opens the config sheet, stretched over the row; the quick add is its sibling (card dismiss pass).
   const pickRow = e => <div key={e.id} className="item tap-host">
-        <Thumb ex={e} /><button type="button" className="grow item-open tap-main" onClick={() => onPick(e)}><span className={`tt ${exerciseNameClass(e)}`}>{isFav(st, e.id) && <Icon name="starFill" className="fav-star" />}{exerciseNameFor(e)}</span><span className="ss capitalize">{t(MUSCLE_NAME[e.tg] || e.tg || e.bp)} · {t(e.eq)}</span></button>
+        <Thumb ex={e} /><button type="button" className="grow item-open tap-main" onClick={() => pick(e)} aria-pressed={onConfirmSelection ? selection.some(item => item.id === e.id) : undefined}><span className={`tt ${exerciseNameClass(e)}`}>{isFav(st, e.id) && <Icon name="starFill" className="fav-star" />}{exerciseNameFor(e)}</span><span className="ss capitalize">{t(MUSCLE_NAME[e.tg] || e.tg || e.bp)} · {t(e.eq)}</span></button>
         {/* Accent tag = already in a routine/log ("Chosen"); the yellow star by the name = favourite. */}
         {usage[e.id] && <span className="tag acc"><Icon name="starFill" /></span>}
         {/* "Not at my gym" (#923): takes this machine out of the gym the list is filtered for. */}
@@ -2119,13 +2141,14 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
             this replaces the chosen exercise rather than adding a new one. Tapping the row itself still
             opens the detail/config sheet, for when you want to set sets/reps before committing. */}
         <button type="button" className="iconbtn chev" aria-label={quickLabel(e)} style={{ padding: 8, margin: -8 }}
-          onClick={() => onPick(e, true)}><Icon name={quickIcon} /></button>
+          onClick={() => pick(e, true)} aria-pressed={onConfirmSelection ? selection.some(item => item.id === e.id) : undefined}><Icon name={onConfirmSelection && selection.some(item => item.id === e.id) ? 'check' : quickIcon} /></button>
       </div>
   if (byMuscle) return <>
     <div className="row between" style={{ marginBottom: 10 }}><h3>{title || t('Add exercise')}</h3>
       <Button size="sm" variant="ghost" onClick={() => setByMuscle(false)}>{t('All')}</Button>
     </div>
-    <MuscleExplorer onPick={onPick} pickIcon={quickIcon} />
+    <MuscleExplorer onPick={pick} pickIcon={quickIcon} />
+    {confirmSelection}
   </>
 
   return <>
@@ -2193,7 +2216,7 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
     {like && <h4 className="sec">{q.trim() ? t('Search results') : bp === SAME ? t('Same muscle: {0}', t(MUSCLE_NAME[likeTg] || likeTg))
       : suggested.length || backupList.length ? t('All other exercises') : t('All exercises')}</h4>}
     <div className={'list' + (st.exerciseView === 'cards' ? ' ex-grid' : '')}>
-      {!catalogueOnly && !special && <div className="item ex-new" {...tappable(() => customExSheet(null, ex => onPick(ex), q.trim()))}>
+      {!catalogueOnly && !special && <div className="item ex-new" {...tappable(() => customExSheet(null, ex => pick(ex), q.trim()))}>
         <div className="thumb thumb-x"><Icon name="plusCircle" /></div>
         <div className="grow"><div className="tt">{t('Create your own exercise')}</div><div className="ss">{t('name + body part, and a photo or video if you like')}</div></div><Icon name="plus" className="chev" />
       </div>}
@@ -2206,6 +2229,7 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
       {similar.map(pickRow)}
     </div>
     {remaining.length > shown && <><div style={{ height: 8 }} /><Button ref={moreRef} onClick={() => setShown(s => s + 50)}>{t('Show more')}</Button></>}
+    {confirmSelection}
   </>
 }
 // `title` names what the pick is for when it is not an add — the routine editor's Replace (#110).
@@ -2719,7 +2743,25 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, close, routine, i
       : next
   })
   // Back in the profile's unit, a number shown and left alone kept exactly as it was stored.
-  const saveAs = out => onSave(storedTarget(useStore.getState().S, ex.id, out, seedStored))
+  const saveAs = out => onSave(storedTarget(useStore.getState().S, ex.id, {
+    ...out,
+    ...advancedQuickDose(seedStored, out),
+    ...(seedStored.quickCardio && out.min != null && {
+      mode: 'cardio', quickCardio: true, prescriptionKind: 'cardio',
+      ...(seedStored.targetHrZone != null && { targetHrZone: seedStored.targetHrZone }),
+      ...(seedStored.targetRpe != null && { targetRpe: seedStored.targetRpe }),
+    }),
+    ...(seedStored.quickRun != null && !['distance', 'time'].includes(out.mode) && { quickRun: false }),
+    ...(seedStored.quickRun === false && ['distance', 'time'].includes(out.mode) && { quickRun: false }),
+    ...(out.mode === 'reps' && seedStored.targetRir != null && { targetRir: seedStored.targetRir }),
+    ...((out.mode === 'reps' || (seedStored.quickRun && ['distance', 'time'].includes(out.mode))) &&
+      seedStored.targetRpe != null && { targetRpe: seedStored.targetRpe }),
+    ...(seedStored.quickRun && ['distance', 'time'].includes(out.mode) && {
+      quickRun: true, prescriptionKind: 'running', reps: seedStored.reps,
+      ...(seedStored.trackRepTime && out.mode === 'distance' && { trackRepTime: true }),
+      ...(seedStored.pace && { pace: seedStored.pace }),
+    }),
+  }, seedStored))
   const save = () => {
     if (progressionStepInvalid) return
     close()
@@ -2793,7 +2835,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, close, routine, i
     // The treadmill's grade, only when it has one, so a flat slot keeps the shape it had.
     const incline = clampIncline(c.incline)
     const level = clampLevel(c.level)
-    if (cardio) saveAs({ sets, min: Math.max(1, Math.round(c.min) || 20), speed: Math.max(0, c.speed || 8), ...(incline > 0 ? { incline } : {}), ...(level > 0 ? { level } : {}), ...withNote, ...withRest, ...withNext, ...withSubs })
+    if (cardio) saveAs({ sets, min: seedStored.quickCardio ? Math.max(1 / 60, c.min || 20) : Math.max(1, Math.round(c.min) || 20), speed: Math.max(0, seedStored.quickCardio ? c.speed ?? 0 : c.speed || 8), ...(incline > 0 ? { incline } : {}), ...(level > 0 ? { level } : {}), ...withNote, ...withRest, ...withNext, ...withSubs })
     else if (mode === 'distance') saveAs({ sets, mode: 'distance', m: Math.max(1, Math.round(c.m) || 20), weight: Math.max(0, c.weight || 0), ...flags, ...withNote, ...withWarmups, ...withRest, ...withSetRests, ...withMeant, ...withFailure, ...withSubs })
     else if (mode === 'time') saveAs({ sets, mode: 'time', sec: Math.max(1, Math.round(c.sec) || 45), weight: Math.max(0, c.weight || 0), ...flags, ...(perSide ? { side: true } : {}), ...prog, ...withNote, ...withWarmups, ...withRest, ...withSetRests, ...withMeant, ...withFailure, ...withSubs })
     else {
@@ -2868,7 +2910,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, close, routine, i
     <div className="row cfgrow" style={{ marginBottom: mode === 'time' ? 8 : 18 }}>
       {cardio ? <>
         <Stepper label={t('Intervals')} value={c.sets} step={1} decimal={false} onChange={v => setC(x => ({ ...x, sets: v }))} />
-        <Stepper label={t('Minutes')} value={c.min} step={1} decimal={false} onChange={v => setC(x => ({ ...x, min: v }))} />
+        <Stepper label={t('Minutes')} value={c.min} step={1} decimal={!!seedStored.quickCardio} onChange={v => setC(x => ({ ...x, min: v }))} />
         {/* Typed and stepped in the profile's unit, kept in km/h (lib/speed.js). */}
         <Stepper label={speedUnit === 'mph' ? t('Speed (mph)') : t('Speed (km/h)')} value={toSpeed(c.speed, speedUnit)} step={0.5}
           onChange={v => setC(x => ({ ...x, speed: fromSpeed(v, speedUnit) }))} />
@@ -4082,7 +4124,8 @@ export function DayNoteRow({ iso, note }) {
 // `effectiveRoutineIds(...)` for today's planned session, `[]` / null for explicit freestyle.
 // `opts.lead`: exercises a last session did not get to (lib/leftovers.js, #985), done first.
 export function startFlow(routineIds, opts = {}) {
-  if (!mayStartWorkout(routineIds, opts.scheduledDate || todayISO())) return
+  if (!mayStartWorkout(routineIds, opts.scheduledDate || todayISO(), opts.complementary)) return
+  if (opts.complementary) { beginWorkout(routineIds, null, opts); return }
   // The daily-form check-in comes first (v1.4.5, lib/daily-form.js): only when switched on
   // (Settings → Workout), never with the Health module off, once a day.
   if (!opts.checked && checkinMode(S(), todayISO(), useStore.getState().config)) { dailyCheckinSheet(routineIds, opts); return }
@@ -4114,11 +4157,11 @@ function dailyCheckinSheet(routineIds, opts) {
 }
 // `opts` from the Apple Watch (lib/watch-sync.js): a session started there keeps the watch's id,
 // so the sets ticked on it find it, and its start time, however late the phone hears of it.
-export function beginWorkout(routineIds, bw, { id = null, start = null, lead = null, lighter = null, scheduledDate = null, planned = false } = {}) {
+export function beginWorkout(routineIds, bw, { id = null, start = null, lead = null, lighter = null, scheduledDate = null, planned = false, complementary = false } = {}) {
   const st = S()
-  const coachPlan = supervisedOf(useStore.getState())
+  const coachPlan = !complementary && supervisedOf(useStore.getState())
   const date = id && start ? isoOf(new Date(start)) : todayISO()
-  if (!mayStartWorkout(routineIds, scheduledDate || date)) return
+  if (!mayStartWorkout(routineIds, scheduledDate || date, complementary)) return
   const built = buildCombinedEntries(st, routineIds, { supervised: coachPlan, ...(coachPlan && scheduledDate ? { date: scheduledDate } : {}) })
   const { routineIds: rids, routines } = built
   // The leftovers keep their own routine's `rid`, so the history reads them back per routine;
@@ -4134,7 +4177,7 @@ export function beginWorkout(routineIds, bw, { id = null, start = null, lead = n
       id: id || uid(), d: date, start: startAt,
       ...(occurrence ? { occurrence, scheduledDate: occurrenceDate } :
         coachPlan && scheduledDate && scheduledDate !== date ? { scheduledDate } : {}),
-      ...(!intendsPlan && !id && st.trainingOccurrences?.version === 1 ? { executionKind: 'additional' } : {}),
+      ...(!intendsPlan && !id && (complementary || st.trainingOccurrences?.version === 1) ? { executionKind: 'additional' } : {}),
       ...(coachPlan ? { supervised: true } : {}),
       // A session tracks its routines as a list; per-entry `rid` carries which one each
       // exercise came from. No top-level `excludeFromProgression` — per-entry `noProg` does it.
@@ -4335,10 +4378,13 @@ function AddRoutineToSession({ close }) {
   const active = st.active
   if (!active) return null
   const inSession = new Set([].concat(active.routineIds || []))
+  const canAdd = (r, workout) => !(workout.executionKind === 'additional' &&
+    complementaryOf(useStore.getState()) && isAssignedRoutine(r))
   const add = r => {
+    if (!canAdd(r, S().active || active)) return
     const entries = buildSessionEntries(sessionHistory(st), r).map(e => ({ ...e, rid: r.id }))
     update(s => {
-      if (!s.active || supervised(s.active)) return
+      if (!s.active || supervised(s.active) || !canAdd(r, s.active)) return
       // A session kept out of progression as a whole (the header ⋮) keeps the routine's
       // exercises out too, the same as an exercise added on its own.
       s.active.entries.push(...entries.map(e => joinSessionNoProg(s.active, e)))
@@ -4353,7 +4399,7 @@ function AddRoutineToSession({ close }) {
   return <>
     <h3>{t('Add routine')}</h3>
     <div className="list">
-      {st.routines.map(r => {
+      {st.routines.filter(r => canAdd(r, active)).map(r => {
         const already = inSession.has(r.id)
         const empty = !(r.ex || []).length
         const disabled = already || empty

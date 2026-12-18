@@ -28,7 +28,7 @@ describe('typo check', () => {
 
   it('flags a weight or rep count over twice the best', () => {
     const best = { w: 30, r: 12 }
-    expect(oddValues({ w: 300, r: 8 }, best)).toEqual([{ f: 'w', typed: 300, ref: 30 }])
+    expect(oddValues({ w: 300, r: 8 }, best)).toEqual([{ f: 'w', typed: 300, ref: 30, suggestedUnit: 'lb' }])
     expect(oddValues({ w: 30, r: 120 }, best)).toEqual([{ f: 'r', typed: 120, ref: 12 }])
     expect(oddValues({ w: 60, r: 24 }, best)).toEqual([])
     // Over twice but by less than the gap: a light lift growing, not a typo.
@@ -44,6 +44,12 @@ describe('typo check', () => {
     expect(oddValues({ w: 25, r: 4 }, best, { last: { w: 60, r: 8 } })).toEqual([])
     // A third of a small number is a small gap: 1 rep after 3 is a hard set, not a typo.
     expect(oddValues({ w: 60, r: 1 }, best, { last: { w: 60, r: 3 } })).toEqual([])
+  })
+
+  it('suggests kg when a smaller lb value matches the previous set after conversion', () => {
+    expect(oddValues({ w: 100, r: 8 }, { w: 220, r: 8 }, { unit: 'lb', last: { w: 220, r: 8 } }))
+      .toEqual([{ f: 'w', typed: 100, ref: 220, low: true, suggestedUnit: 'kg' }])
+    expect(oddValues({ w: 150, r: 8 }, { w: 220, r: 8 }, { unit: 'lb', last: { w: 220, r: 8 } })).toEqual([])
   })
 
   it('leaves an assisted exercise’s weight and a first time alone', () => {

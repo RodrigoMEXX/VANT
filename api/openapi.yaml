@@ -327,6 +327,24 @@ paths:
                   managed_access:
                     type: boolean
                     description: Present (true) when the server enforces private managed onboarding.
+                  account_policy:
+                    type: boolean
+                    description: The managed account policy offers explicit account transitions.
+                  registration_open:
+                    type: boolean
+                    description: The signup form is available. Existing login and recovery are independent of this flag.
+                  account_benefits:
+                    type: object
+                    description: Effective benefits and training access for the signed-in account.
+                    properties:
+                      eda: { type: boolean }
+                      premium: { type: boolean }
+                      advanced: { type: boolean }
+                      complementary: { type: boolean }
+                      preserve_assigned: { type: boolean }
+                  healthsync_history:
+                    type: boolean
+                    description: Previously stored wearable data is readable by its owner.
                   managed_support:
                     type: string
                     format: email
@@ -2473,6 +2491,19 @@ paths:
                   wid:
                     type: string
                     description: The write id (`_wid`) of the stored document.
+        '422':
+          description: A submitted workout or its changes could not be persisted. The write was rejected and the device retains its local version.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: string, const: workout-sync-rejected }
+                  recoverableIds:
+                    type: array
+                    items:
+                      oneOf: [{ type: string }, { type: number }]
+                    description: Personal workouts that can be resubmitted without a routine link, identified by ID or the historical date and start key.
         '409':
           description: >-
             `baseRev` is not the current revision: another client wrote since this one
@@ -5499,6 +5530,19 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /api/trainer/member/access:
+    get:
+      tags: [trainers]
+      summary: Check whether a previously loaded athlete is still shared with the caller.
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string } }
+        - { name: category, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: The caller still has access. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Access ended. }
+        '404': { description: Athlete unavailable. }
+
   /api/trainer/member:
     get:
       tags: [trainers]
@@ -6228,33 +6272,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
-  /api/sharing/preview:
-    get:
-      tags: [trainers]
-      operationId: sharingPreview
-      summary: 'The member: see what a connection sees'
-      description: >-
-        The same projection the trainer or gym lead of that grant gets, so the preview cannot drift from the truth.
-      parameters:
-        - { name: grant, in: query, required: false, schema: { type: string }, description: 'Grant id' }
-      responses:
-        '200':
-          description: Done.
-          content:
-            application/json:
-              schema: { type: object }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404':
-          description: Not found, or `trainers-off`.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '429':
-          description: Over the account budget (`rate-limited`).
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-
   /api/admin/gyms:
     get:
       tags: [admin]
@@ -6399,6 +6416,75 @@ paths:
         '200': { description: JSON attachment }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: Managed mode is disabled }
+  /api/managed/independent:
+    post:
+      tags: [trainers]
+      summary: Convert an eligible historical athlete to independent access.
+      description: Requires current account ownership proof. Retains the profile ID, workouts and personal routines.
+      responses:
+        "200":
+          description: The existing user with updated managed access.
+        "403":
+          description: Ownership proof refused.
+        "409":
+          description: Account is not eligible for this transition.
+  /api/admin/account-rights:
+    get:
+      tags: [admin]
+      summary: Read an athlete's effective commercial status and manual rights history.
+      description: Owner-only under the managed account policy. Returns the approved coach choices and grant history without personal training data.
+      parameters:
+        - in: query
+          name: uid
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Effective status, rights history and coach choices. }
+        "403": { description: Owner authorization required. }
+        "404": { description: Athlete unavailable. }
+    post:
+      tags: [admin]
+      summary: Grant or revoke a manual Premium right or EDA accreditation.
+      description: Requires the reauthenticated Owner and the managed account policy. The reason is a structured code.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uid, action, reason]
+              properties:
+                uid: { type: string }
+                action: { type: string, enum: [grant, revoke] }
+                reason: { type: string, pattern: '^[a-z][a-z0-9-]{0,63}$' }
+                kind: { type: string, enum: [eda, premium] }
+                coachId: { type: string }
+                startsAt: { type: integer, description: Unix milliseconds }
+                endsAt: { type: integer, nullable: true, description: Unix milliseconds }
+                id: { type: string, description: Right identifier to revoke }
+      responses:
+        "200":
+          description: Identifier of the grant or revocation.
+        "400":
+          description: Invalid right or operation.
+        "403":
+          description: Owner authorization or proof refused.
+  /api/managed/eda-consent:
+    get:
+      tags: [trainers]
+      summary: Read the EDA training consent offered for an existing accredited relationship.
+      responses:
+        "200":
+          description: Eligible consent and coach, or null consent.
+    post:
+      tags: [trainers]
+      summary: Accept the versioned EDA training consent for a specific grant and coach.
+      responses:
+        "200":
+          description: Consent accepted.
+        "409":
+          description: Relationship, accreditation or consent version changed.
+
   /api/managed/withdraw:
     post:
       tags: [trainers]
@@ -6512,7 +6598,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
     delete:
       tags: [integrations]
@@ -6521,7 +6607,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/recovery:
@@ -6532,7 +6618,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/batches:
@@ -6543,7 +6629,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/workouts:
@@ -6554,7 +6640,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/samples:
@@ -6565,7 +6651,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/completed-workout-link:
@@ -6576,7 +6662,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/workout-link:
@@ -6587,7 +6673,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/connect:
@@ -6598,7 +6684,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/healthsync/disconnect:
@@ -6609,7 +6695,7 @@ paths:
       responses:
         '200': { description: Request completed for the signed-in profile. }
         '401': { description: Sign-in required. }
-        '403': { description: Managed access policy requires activation. }
+        '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
   /api/apple-health/sync:
@@ -6633,6 +6719,7 @@ paths:
       responses:
         '200': { description: Batch accepted. }
         '401': { description: The connection or associated profile is not eligible. }
+        '403': { description: HTTPS transport could not be verified. }
         '404': { description: Apple Health integration is not enabled. }
         '422': { description: Invalid batch or mismatched device identifier. }
         '429': { description: Upload rate limit reached. }

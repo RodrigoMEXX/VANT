@@ -8,6 +8,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boundPort } from './helpers.mjs';
+import { healthTransport } from '../sources/health-transport.js';
+
+test('HealthSync transport accepts native TLS and requires independent proof on the proxy hop', () => {
+  const token = 'a'.repeat(64);
+  const trusted = healthTransport(token);
+  const headers = { 'x-forwarded-proto': 'https', 'x-vant-https-proxy': token };
+  assert.equal(trusted({ socket: { encrypted: true }, headers: {} }), true);
+  assert.equal(trusted({ socket: {}, headers }), true);
+  assert.equal(healthTransport()({ socket: {}, headers }), false);
+  assert.equal(trusted({ socket: {}, headers: { ...headers, 'x-forwarded-proto': 'http' } }), false);
+});
 
 test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately', async t => {
   const globalContextual = process.env.TEST_CONTEXTUAL_SYNC_ALL === '1';
@@ -35,7 +46,7 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
   const child = spawn(process.execPath, ['server.js'], {
     cwd: fileURLToPath(new URL('..', import.meta.url)),
     env: { ...process.env, PORT: '0', DATA_DIR: dir, ORIGIN: origin, RP_ID: 'vant.example.test',
-      VANT_HEALTHSYNC: '1', VANT_HEALTHSYNC_KEY: 'a'.repeat(64), VANT_SMART_SYNC: '1', VANT_SMART_SYNC_OWNERS: ' u_one, u_migration ', VANT_CONTEXTUAL_SYNC: globalContextual ? 'all' : '1', VANT_CONTEXTUAL_SYNC_OWNER: 'u_one', ADMIN_DATA_VIEW: 'on' },
+      VANT_HEALTHSYNC: '1', VANT_HEALTHSYNC_KEY: 'a'.repeat(64), VANT_HTTPS_PROXY_TOKEN: 'c'.repeat(64), VANT_SMART_SYNC: '1', VANT_SMART_SYNC_OWNERS: ' u_one, u_migration ', VANT_CONTEXTUAL_SYNC: globalContextual ? 'all' : '1', VANT_CONTEXTUAL_SYNC_OWNER: 'u_one', ADMIN_DATA_VIEW: 'on' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
@@ -47,13 +58,20 @@ test('HealthySync v1.0.6 can connect, retry, correct, delete and fetch privately
     return '__Host-gymsid=' + value + '.' + createHmac('sha256', secret).update(value).digest('base64url');
   };
   const device = randomUUID(), otherDevice = randomUUID();
-  async function call(method, pathname, { uid, token, body } = {}) {
+  async function call(method, pathname, { uid, token, body, proxy = { 'x-forwarded-proto': 'https', 'x-vant-https-proxy': 'c'.repeat(64) } } = {}) {
     const response = await fetch('http://127.0.0.1:' + port + pathname, { method,
-      headers: { 'Content-Type': 'application/json', ...(uid && { cookie: signed(uid), origin }),
+      headers: { 'Content-Type': 'application/json', ...proxy, ...(uid && { cookie: signed(uid), origin }),
         ...(token && { authorization: 'Bearer ' + token, 'x-device-id': body?.device_id || device, 'x-app-version': '1.0.6' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return [response.status, await response.json()];
+  }
+  for (const proxy of [{}, { 'x-forwarded-proto': 'https' },
+    { 'x-forwarded-proto': 'https, http', 'x-vant-https-proxy': 'c'.repeat(64) },
+    { 'x-forwarded-proto': 'https', 'x-vant-https-proxy': 'd'.repeat(64) }]) {
+    const [status, body] = await call('GET', '/api/healthsync/workouts', { uid: 'u_one', proxy });
+    assert.equal(status, 403);
+    assert.equal(body.code, 'healthsync-https-required');
   }
   const config = await call('GET', '/api/config', { uid: 'u_one' });
   assert.equal(config[1].healthsync, true);

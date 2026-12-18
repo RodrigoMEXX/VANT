@@ -4,6 +4,7 @@ import { greetingHistory, assignGreeting, removeGreetings } from './greetings-st
 /* opengym-api — passkey (WebAuthn) auth + per-user state storage for openGym
    No framework, JSON-file storage, signed session cookies.               */
 import http from 'node:http';
+import { isDeepStrictEqual } from 'node:util';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,7 +41,7 @@ import {
 import { startAdminSocket } from './admin-socket.js';
 import { createMediaStore, mediaLimits, mediaConfig, MediaError, HASH_RE } from './media.js';
 import { effectiveRoutineId } from './queue.js';
-import { stampPut, highestStamp } from './sync-stamps.js';
+import { stampPut, highestStamp, keepUnknown } from './sync-stamps.js';
 import { atomicWrite as durableWrite } from './durable.js';
 import { ipv6Groups, guardedLookup, pushEndpointError, MAX_PUSH_ENDPOINT, outboundLookup } from './net-guard.js';
 import { createIntegrations } from './integrations/index.js';
@@ -52,8 +53,9 @@ import { wrappedPushYear, wrappedSummary, wrappedPushOwed, wrappedPush } from '.
 import { createOrgStore } from './trainers/org-store.js';
 import { trainerRoutes } from './trainers/routes.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
-import { liveDirectGrant, protectSupervisedState } from './trainers/supervised.js';
-import { OCCURRENCE_FIELD, occurrenceReference, verifyOccurrenceExecutions } from './trainers/occurrence-log.js';
+import { activeRights, updateRights } from './account-rights.js';
+import { isAssignedRoutine, liveDirectGrant, protectSupervisedState } from './trainers/supervised.js';
+import { OCCURRENCE_FIELD, occurrenceReference, verifyOccurrenceExecutions, workoutKey } from './trainers/occurrence-log.js';
 import { reconcileSessionRpe } from './trainers/session-rpe.js';
 import { reconcileOccurrenceSchedule } from './trainers/occurrence-schedule.js';
 import { scheduleRequestRoutes } from './trainers/schedule-requests.js';
@@ -62,6 +64,8 @@ import { createNotify } from './trainers/notify.js';
 import { OrgError } from './trainers/org-store.js';
 import { nutritionSourceFrom } from './sources/nutrition.js';
 import { createHealthSync } from './sources/healthsync.js';
+import { healthTransport } from './sources/health-transport.js';
+import { withoutWatchBiometrics } from './watch-biometric-policy.js';
 import { createPermissions } from './permissions.js';
 import { createShareLog } from './share-log.js';
 import { createToken, findToken, touchToken, listTokens, revokeTokens, scopedState, mergeScoped, readCategories, ScopeError, TOKEN_CATEGORIES, TOKEN_DAYS, DEFAULT_DAYS, TOKEN_PREFIX } from './tokens.js';
@@ -85,6 +89,8 @@ const RP_NAME = process.env.RP_NAME || 'openGym';
 // self-hosted instance stays open.
 const ADMIN_UIDS = (process.env.ADMIN_UIDS || '').split(',').map(s => s.trim()).filter(Boolean);
 const MANAGED_ACCESS = /^(1|true|yes|on)$/i.test(process.env.VANT_MANAGED_ACCESS || '');
+const ACCOUNT_POLICY = MANAGED_ACCESS && /^(1|true|yes|on)$/i.test(process.env.VANT_ACCOUNT_POLICY || '');
+const PUBLIC_SIGNUP = ACCOUNT_POLICY && /^(1|true|yes|on)$/i.test(process.env.VANT_PUBLIC_SIGNUP || '');
 const INVITE_ONLY = /^(1|true|yes|on)$/i.test(process.env.INVITE_ONLY || '');
 // The first profile made on an instance with no profiles at all becomes its admin (#328), so a
 // fresh install has someone who can open the admin dashboard without editing ADMIN_UIDS and
@@ -175,7 +181,10 @@ const SECRET = fs.readFileSync(secretFile, 'utf8').trim();
 // Integrations (integrations/, docs/INTEGRATIONS.md): off unless INTEGRATIONS names some. Their
 // connections live in DATA_DIR/integrations/, sealed with a key derived from SECRET.
 const integrations = createIntegrations({ dataDir: DATA, secret: SECRET, version: '1',
-  accountAllowed: uid => canUseManagedAccount(db.users.find(u => u.id === uid)) });
+  accountAllowed: uid => {
+    const user = db.users.find(u => u.id === uid);
+    return canUseManagedAccount(user) && premiumAvailable(user);
+  } });
 
 const dbFile = path.join(DATA, 'db.json');
 // Every account, passkey and invite. Only a missing file starts empty: an unreadable one (a write
@@ -247,11 +256,43 @@ const managedGrantVisible = grant => {
   return grant.managed && grant.status === 'active' && member && !member.disabled && hasManagedEmail(member)
     && org.managedGrant(member.id)?.id === grant.id && managedCoach(grant.granteeId);
 };
+function accountBenefits(user, now = Date.now()) {
+  if (!user || user.disabled) return { eda: false, premium: false };
+  const grant = org.managedGrant(user.id);
+  const rights = activeRights(user, now);
+  const eda = !!(grant?.edaTraining && managedGrantVisible(grant) &&
+    rights.some(right => right.kind === 'eda' && right.coachId === grant.granteeId));
+  return { eda, premium: eda || rights.some(right => right.kind === 'premium') };
+}
+
+const scopedAccount = user => MANAGED_ACCESS && !!(user?.independentAt || org.managedGrant(user?.id)?.edaTraining);
+const premiumAvailable = user => !scopedAccount(user) || accountBenefits(user).premium;
+const edaTrainingGrant = uid => {
+  const grant = org.managedGrant(uid);
+  return grant?.edaTraining && managedGrantVisible(grant) ? grant : null;
+};
+function publicBenefits(user) {
+  return { ...accountBenefits(user), advanced: premiumAvailable(user),
+    complementary: !!edaTrainingGrant(user.id),
+    preserve_assigned: scopedAccount(user) && !!org.managedGrant(user.id) };
+}
+function commercialAthlete(user) {
+  return !user.disabled && !isOwner(user) && !managedCoach(user.id);
+}
+
+function commercialStatus(user, now) {
+  const { eda, premium } = accountBenefits(user, now);
+  return { eda, premium, legacyAccess: !scopedAccount(user), access: managedAccess(user).state };
+}
+
+const independentAccess = { required: false, state: 'independent', role: 'athlete' };
+
 function managedAccess(user) {
   if (isOwner(user)) return { required: false, state: 'owner', role: 'owner' };
   if (managedCoach(user.id)) return { required: false, state: 'authorized_coach', role: 'coach' };
   const grant = org.managedGrant(user.id);
   if (!hasManagedEmail(user)) return { required: true, state: 'needs_email', role: 'athlete' };
+  if ((user.independentAt || grant?.edaTraining) && !managedGrantVisible(grant || {})) return independentAccess;
   if (!grant) return { required: true, state: org.needsTargetedCode(user.id) ? 'awaiting_reassignment' : 'needs_coach', role: 'athlete' };
   if (!managedGrantVisible(grant)) return {
     required: true, state: grant.endedBy === 'consent-withdrawn' ? 'consent_withdrawn' : 'awaiting_reassignment', role: 'athlete'
@@ -591,6 +632,27 @@ function writeStateAs(uid, fn, { skipIf = null, create = false } = {}) {
 // token's PUT /api/token/data (tokens.js). `cur` is the stored document, `state` the one to store
 // (mutated), `overRead` whether the writer sent the revision it read and it is the current one.
 // → { status, body } for the answer.
+const workoutStamps = new Set(['_ts', '_f', '_u']);
+const workoutServerFields = new Set(['assignedPlanCarry', 'executionKind', 'occurrence', 'supervised']);
+
+function workoutContent(row, { omitId = false, hasRating = true } = {}) {
+  const data = Object.fromEntries(Object.entries(row).filter(([field]) =>
+    !workoutServerFields.has(field) && (field !== 'id' || !omitId) && (field !== 'sessionRpe' || hasRating)));
+  return JSON.parse(JSON.stringify(data, (field, value) => workoutStamps.has(field) ? undefined : value));
+}
+
+function workoutWasSaved(row, persisted, previous, aliases) {
+  const key = workoutKey(row);
+  const alias = aliases.get(key);
+  const saved = persisted.get(alias ?? key);
+  if (!saved || (!previous.has(key) && row.id == null && !Number.isFinite(row.start))) return false;
+  if (row.occurrence && !isDeepStrictEqual(saved.occurrence, row.occurrence)) return false;
+  if (row.executionKind === 'additional' && (saved.supervised === true || saved.occurrence)) return false;
+  if (row.supervised === true && saved.supervised !== true) return false;
+  const options = { omitId: alias != null, hasRating: Object.hasOwn(row, 'sessionRpe') };
+  return isDeepStrictEqual(workoutContent(saved, options), workoutContent(row, options));
+}
+
 function commitState(uid, cur, state, { overRead = false, stamped = false, trainerCleanup, athleteWrite = false } = {}) {
   const curRev = cur?._rev || 0;
   delete state.active;              // in-progress workouts stay device-local
@@ -610,11 +672,23 @@ function commitState(uid, cur, state, { overRead = false, stamped = false, train
   // undone by the next device that merges (sync-stamps.js).
   // A document nested too deep to compare is the bad request the stringify below refuses too.
   const report = {};
+  const verifyWorkouts = athleteWrite && scopedAccount(db.users.find(user => user.id === uid));
+  const aliases = new Map();
+  let submitted, submittedRemovals, complementary;
   try {
     const supervised = TRAINERS && trainerRolesOf(uid).supervised;
     const now = Date.now();
-    report.changed = protectSupervisedState(cur, state, supervised, now);
-    if (verifyOccurrenceExecutions(cur, state, now)) report.changed = true;
+    complementary = !!(MANAGED_ACCESS && edaTrainingGrant(uid));
+    const keepAssigned = !!(MANAGED_ACCESS && org.managedGrant(uid) &&
+      (complementary || scopedAccount(db.users.find(user => user.id === uid))));
+    // The normalizers can mutate entries in place. Compare against a separate copy of the request.
+    submitted = verifyWorkouts && Array.isArray(state.workouts) ? structuredClone(state.workouts) : [];
+    submittedRemovals = verifyWorkouts ? Object.entries(state.deleted?.workouts || {})
+      .filter(([key, at]) => Number(at) > 0 && Number(at) > Number(cur?.deleted?.workouts?.[key] || 0)) : [];
+    if (submitted.length && !stamped) keepUnknown({ workouts: cur?.workouts }, { workouts: submitted });
+    if (submitted.length) state.workouts = [...new Map(state.workouts.map(row => [workoutKey(row), row])).values()];
+    report.changed = protectSupervisedState(cur, state, supervised, now, { complementary, keepAssigned });
+    if (verifyOccurrenceExecutions(cur, state, now, { allowAdditional: complementary, aliases })) report.changed = true;
     if (supervised && cur && !state[OCCURRENCE_FIELD] &&
         reconcileOccurrenceSchedule(cur, state, now, { enrol: true })) report.changed = true;
     stampPut(cur, state, { overRead, stamped, report });
@@ -637,6 +711,25 @@ function commitState(uid, cur, state, { overRead = false, stamped = false, train
   let text;
   try { text = JSON.stringify(state); }
   catch (e) { if (e instanceof RangeError) return { status: 400, body: { error: 'invalid state' } }; throw e; }
+  if (submitted.length || submittedRemovals.length) {
+    const diskState = JSON.parse(text);
+    const persisted = new Map((diskState.workouts || []).filter(Boolean).map(row => [workoutKey(row), row]));
+    const previous = new Map((cur?.workouts || []).filter(Boolean).map(row => [workoutKey(row), row]));
+    const rejected = submitted.filter(row => row && !workoutWasSaved(row, persisted, previous, aliases));
+    const survivingKeys = new Set([...persisted.keys()].map(String));
+    const restoredDeletion = submittedRemovals.some(([key]) => survivingKeys.has(key));
+    if (rejected.length || restoredDeletion) {
+      const assigned = new Set((cur?.routines || []).filter(isAssignedRoutine).map(routine => String(routine.id)));
+      const recoverable = row => row.supervised !== true && !row.occurrence &&
+        previous.get(workoutKey(row))?.supervised !== true && !previous.get(workoutKey(row))?.occurrence &&
+        (row.executionKind === 'additional' ||
+          [].concat(row.routineIds || row.routineId || []).every(id => !assigned.has(String(id))));
+      return { status: 422, body: {
+        error: 'workout changes were not saved', code: 'workout-sync-rejected',
+        recoverableIds: complementary ? [...new Set(rejected.filter(recoverable).map(workoutKey))] : []
+      } };
+    }
+  }
   atomicWrite(stateFile(uid), text);
   // The stat cache cannot see this write on its own: mtime granularity is 4 ms here (ext4 on
   // this kernel — 3901 of 3999 back-to-back same-size writes shared one timestamp), and a
@@ -750,7 +843,7 @@ setInterval(() => {
       if (!reminderOpen && !nudgeOpen) continue;
       const S = readStateCached(user.id);
       if (!S?.reminder?.on) continue;
-      if (nudgeOpen) nudgeTick(user, S, now);
+      if (nudgeOpen && !(MANAGED_ACCESS && edaTrainingGrant(user.id))) nudgeTick(user, S, now);
       if (!reminderOpen) continue;
       // Nothing below depends on anything but the file, so an answer of "nothing owed today"
       // holds until the file changes (which drops the summary) or the date does.
@@ -1509,7 +1602,7 @@ function loginTarget(body) {
 }
 const acctKey = u => 'acct:' + u.id;
 const passkeyCount = u => db.creds.filter(c => c.userId === u.id).length;
-const publicUser = u => ({ id: u.id, name: u.name, ...(u.preferredName ? { preferredName: u.preferredName } : {}), admin: isAdmin(u), ...(MANAGED_ACCESS ? { managedAccess: managedAccess(u) } : {}), ...(isOwner(u) ? { owner: true } : {}), ...(oidcWayIn(u) ? { oidc: true } : {}) });
+const publicUser = u => ({ id: u.id, name: u.name, ...(u.preferredName ? { preferredName: u.preferredName } : {}), admin: isAdmin(u), ...(MANAGED_ACCESS ? { managedAccess: managedAccess(u), ...(scopedAccount(u) ? { accountBenefits: publicBenefits(u) } : {}) } : {}), ...(isOwner(u) ? { owner: true } : {}), ...(oidcWayIn(u) ? { oidc: true } : {}) });
 // A linked provider identity is a way in while the provider is configured (and the same issuer).
 const oidcWayIn = u => !!(OIDC.enabled && u?.oidc && String(u.oidc.iss || '').replace(/\/+$/, '') === OIDC.issuer);
 // The ways in besides passkeys, for "never remove the last one".
@@ -1803,6 +1896,7 @@ const passwordRoutes = {
     if (email && emailTaken(email)) return emailRefused();
     const created = new Date().toISOString();
     const user = { id: crypto.randomBytes(12).toString('base64url'), name, created, pw: { h, set: created }, ...(email ? { email } : {}) };
+    if (PUBLIC_SIGNUP && !INVITE_ONLY) user.independentAt = created;
     if (inv) { user.invitedBy = inv.code; inv.usedBy = user.id; inv.usedAt = created; }
     claimFirstAdmin(req, user);
     db.users.push(user);
@@ -2466,7 +2560,7 @@ const trainerRolesOf = uid => {
     const user = db.users.find(u => u.id === uid);
     const grant = org.managedGrant(uid);
     const athlete = !!grant && managedGrantVisible(grant);
-    return { trainer, lead: false, athlete, supervised: !!(TRAINER_SUPERVISION && athlete && !trainer && !isOwner(user)) };
+    return { trainer, lead: false, athlete, supervised: !!((TRAINER_SUPERVISION || grant?.edaTraining === true) && athlete && !trainer && !isOwner(user)) };
   }
   const r = org.rolesOf(uid);
   const trainer = r.freeTrainer || r.staff.some(x => x.role === 'trainer' && org.activeGym(x.gymId));
@@ -2485,6 +2579,8 @@ const trainerApi = trainerRoutes({
   org, perms, log: shareLog, budgets, codeGuard, on: () => TRAINERS, notify: trainerNotify, nutrition: NUTRITION,
   managed: MANAGED_ACCESS ? {
     access: managedAccess, coach: managedCoach, visibleGrant: managedGrantVisible, email: hasManagedEmail,
+    edaEnrollment: ACCOUNT_POLICY,
+    accredited: (user, coachId) => activeRights(user, Date.now()).some(right => right.kind === 'eda' && right.coachId === coachId),
     prove: (req, res, owner, body) => proveManagedOwner(req, res, owner, body, 'managed-coaches')
   } : null
 });
@@ -2499,7 +2595,7 @@ if (OIDC.enabled) {
     db: () => db, sessionCookie, makeSession, claimFirstAdmin, isAdmin, nameTaken, normalizeEmail,
     inviteOnly: INVITE_ONLY, proveOwner, otherWaysIn: u => passkeyCount(u) + (passwordWayIn(u) ? 1 : 0),
     cookieValues,
-    managed: MANAGED_ACCESS, emailTaken,
+    managed: MANAGED_ACCESS, emailTaken, canCreate: () => !ACCOUNT_POLICY,
     syncRoles: TRAINERS && !MANAGED_ACCESS ? (uid, roles) => org.syncClaimRoles(uid, roles) : null,
     throttle: req => { const a = limitAddress(req); return OIDC_BURST.take(a) || ADDR_FAILS.retryAfter('oidc|' + a); },
     strike: req => strikeAddress(req, 'oidc')
@@ -2525,10 +2621,11 @@ const smartSyncOwners = new Set(process.env.VANT_SMART_SYNC === '1'
 const contextualSyncOwner = process.env.VANT_CONTEXTUAL_SYNC === '1'
   ? (process.env.VANT_CONTEXTUAL_SYNC_OWNER || '').trim() : '';
 const contextualSyncForAll = process.env.VANT_CONTEXTUAL_SYNC === 'all';
+const secureHealthTransport = healthTransport(process.env.VANT_HTTPS_PROXY_TOKEN);
 const healthsync = createHealthSync({
   dataDir: DATA, key: process.env.VANT_HEALTHSYNC_KEY, origin: OAUTH_ORIGIN,
   requested: process.env.VANT_HEALTHSYNC === '1', json, readBody, readSession, sessionVersion,
-  findUser: id => db.users.find(user => user.id === id && !user.disabled && canUseManagedAccount(user)), limitAddress, readState,
+  findUser: id => db.users.find(user => user.id === id && !user.disabled && canUseManagedAccount(user) && premiumAvailable(user)), limitAddress, readState,
 });
 if (healthsync.enabled) {
   const sweep = () => {
@@ -2683,11 +2780,23 @@ const MANAGED_DISABLED = new Set([
   'POST /api/trainer/requests/answer', 'POST /api/admin/owner', 'POST /api/admin/user/role',
   'POST /api/admin/audit/clear'
 ]);
+// Raw history, privacy controls and deletion stay available after a benefit ends.
+const HEALTHSYNC_OWN_DATA = new Set([
+  'GET /api/healthsync/workouts', 'GET /api/healthsync/samples', 'GET /api/healthsync/batches',
+  'POST /api/healthsync/disconnect', 'DELETE /api/healthsync'
+]);
+const premiumRoute = (path, key) => (
+  path.startsWith('/api/readiness') ||
+  (path.startsWith('/api/healthsync') && !HEALTHSYNC_OWN_DATA.has(key)) ||
+  (path.startsWith('/api/apple-health/') && !['POST /api/apple-health/disconnect', 'GET /api/apple-health/export'].includes(key)) ||
+  (path.startsWith('/api/integrations') && key !== 'POST /api/integrations/disconnect')
+);
 const MANAGED_ENTRY = new Set([
   'GET /api/config', 'GET /api/health', 'GET /api/me', 'GET /api/managed/export',
   'POST /api/register/options', 'POST /api/register/verify', 'POST /api/register/password',
   'POST /api/login/options', 'POST /api/login/verify', 'POST /api/login/password', 'POST /api/login/password-reset',
   'POST /api/logout', 'POST /api/logout/all', 'POST /api/account/preferred-name', 'POST /api/account/delete', 'POST /api/account/email', 'GET /api/account/password',
+  'POST /api/managed/independent',
   'GET /api/account/passkeys',
   'POST /api/device-link/options', 'POST /api/device-link/verify', 'POST /api/pair/redeem',
   'GET /api/oidc/start', 'GET /api/oidc/callback', 'POST /api/oidc/app/redeem',
@@ -2696,7 +2805,66 @@ const MANAGED_ENTRY = new Set([
 ]);
 
 const readiness = readinessStore({ dir: DATA, write: atomicWrite, readPhysiology: healthsync.readinessSamples });
+const healthHttpsRequired = res => json(res, 403, {
+  error: 'HealthSync requires HTTPS', code: 'healthsync-https-required'
+}, { 'Cache-Control': 'no-store' });
+
 const routes = {
+  ...(ACCOUNT_POLICY ? {
+    'POST /api/managed/independent': async (req, res) => {
+      const user = readSession(req);
+      if (!user) return notSignedIn(res);
+      if (!['needs_coach', 'awaiting_reassignment', 'consent_withdrawn'].includes(managedAccess(user).state)) {
+        return json(res, 409, { error: 'account cannot transition', code: 'transition-unavailable' });
+      }
+      const body = await readBody(req);
+      if (!await proveOwner(req, res, user, body, 'independent-access')) return;
+      if (readSession(req) !== user || !['needs_coach', 'awaiting_reassignment', 'consent_withdrawn'].includes(managedAccess(user).state)) {
+        return json(res, 409, { error: 'account status changed', code: 'transition-unavailable' });
+      }
+      // An invalid yet active grant must end before access changes so it cannot return later.
+      const grant = org.managedGrant(user.id);
+      if (grant?.status === 'active') org.endGrant(grant.id, 'independent-transition');
+      user.independentAt = new Date().toISOString();
+      try { saveDb(); } catch (e) { delete user.independentAt; throw e; }
+      audit(req, 'managed.independent', { user });
+      json(res, 200, { user: publicUser(user) });
+    },
+    'GET /api/admin/account-rights': async (req, res) => {
+      const owner = requireOwner(req, res);
+      if (!owner) return;
+      const uid = new URL(req.url, ORIGIN).searchParams.get('uid');
+      const target = db.users.find(user => user.id === uid);
+      if (!target || !commercialAthlete(target)) return json(res, 404, { error: 'athlete not found' });
+      const now = Date.now();
+      const active = new Set(activeRights(target, now).map(right => right.id));
+      const nameOf = id => db.users.find(user => user.id === id)?.name || null;
+      const rights = (Array.isArray(target.rights) ? target.rights : []).map(right => ({
+        id: right.id, kind: right.kind, coachId: right.coachId || null, coach: nameOf(right.coachId),
+        startsAt: right.startsAt, endsAt: right.endsAt, createdAt: right.createdAt,
+        grantedBy: nameOf(right.actorId), reason: right.reason,
+        revokedAt: right.revokedAt || null, revokedBy: nameOf(right.revokedBy), revokeReason: right.revokeReason || null,
+        active: active.has(right.id)
+      })).sort((a, b) => b.createdAt - a.createdAt);
+      const coaches = db.users.filter(user => managedCoach(user.id)).map(({ id, name }) => ({ id, name }));
+      json(res, 200, { status: commercialStatus(target, now), rights, coaches }, { 'Cache-Control': 'private, no-store' });
+    },
+    'POST /api/admin/account-rights': async (req, res) => {
+      const owner = requireOwner(req, res);
+      if (!owner) return;
+      const body = await readBody(req);
+      if (!await proveManagedOwner(req, res, owner, body, 'account-rights')) return;
+      const target = db.users.find(user => user.id === body.uid && !user.disabled);
+      if (!target || !commercialAthlete(target)) return json(res, 404, { error: 'athlete not found' });
+      const previous = target.rights;
+      const result = updateRights({ previous, body, actorId: owner.id, coachAllowed: managedCoach });
+      if (!result) return json(res, 400, { error: 'invalid right or operation' });
+      target.rights = result.rights;
+      try { saveDb(); } catch (e) { target.rights = previous; throw e; }
+      audit(req, 'managed.rights.' + body.action, { user: owner, target: { id: target.id }, msg: result.id });
+      json(res, 200, { id: result.id });
+    }
+  } : {}),
   ...readinessRoutes({
     json, readBody, readSession, store: readiness,
     allowed: user => canUseManagedAccount(user) && (!MANAGED_ACCESS || managedAccess(user).role === 'athlete'),
@@ -2745,7 +2913,7 @@ const routes = {
     // that has no Coach. The key's absence is that answer.
     json(res, 200, {
     invite_only: INVITE_ONLY, allow_guest: ALLOW_GUEST, ...(MANAGED_ACCESS ? {
-        managed_access: true, ...(normalizeEmail(process.env.VANT_SUPPORT_EMAIL) ? { managed_support: normalizeEmail(process.env.VANT_SUPPORT_EMAIL) } : {})
+        managed_access: true, ...(ACCOUNT_POLICY ? { account_policy: true, registration_open: INVITE_ONLY || PUBLIC_SIGNUP } : {}), ...(normalizeEmail(process.env.VANT_SUPPORT_EMAIL) ? { managed_support: normalizeEmail(process.env.VANT_SUPPORT_EMAIL) } : {})
       } : {}),
       // Whether this request came with a session GET /api/me would accept (the same check). The
       // cookie is HttpOnly, so the app cannot look for itself: a guest's every start asked
@@ -2753,7 +2921,11 @@ const routes = {
       // `false` here the app does not ask. /api/me itself answers 401 as it always did: paired
       // phones, older apps and scripts read that status.
       signed_in: !!readSession(req),
-      ...(healthsync.enabled && readSession(req) ? {
+      ...(MANAGED_ACCESS && readSession(req) && (ACCOUNT_POLICY || scopedAccount(readSession(req))) ? {
+        account_benefits: publicBenefits(readSession(req))
+      } : {}),
+      ...(healthsync.historyAvailable() && readSession(req) ? { healthsync_history: true } : {}),
+      ...(healthsync.enabled && readSession(req) && premiumAvailable(readSession(req)) ? {
         healthsync: true,
         ...(contextualSyncForAll && healthsync.hasConnection(readSession(req).id)
           ? { asyncContextualSmartSync: true } : {}),
@@ -2773,12 +2945,12 @@ const routes = {
       // Public like the two flags above: the caps are not a secret, and the absence of the
       // block is how the app knows this server does not take photos and videos at all.
       ...(MEDIA_ON ? { media: mediaConfig(MEDIA_LIMITS) } : {}),
-      ...(readSession(req) ? { coach: coachConfig.publicConfig() } : {}),
+      ...(readSession(req) ? { coach: scopedAccount(readSession(req)) && !edaTrainingGrant(readSession(req).id) ? null : coachConfig.publicConfig() } : {}),
       // The community library: only to a session and only with LIBRARY=on.
-      ...(LIBRARY.on && readSession(req) ? { shared: publicLibraryConfig(LIBRARY, currentConsent('library')) } : {}),
+      ...(LIBRARY.on && readSession(req) && (!scopedAccount(readSession(req)) || edaTrainingGrant(readSession(req).id)) ? { shared: publicLibraryConfig(LIBRARY, currentConsent('library')) } : {}),
       // Which integrations this server offers (only to a session, like the Coach block). Absent
       // with INTEGRATIONS unset, which is how the app knows to show the server cards as off.
-      ...(readSession(req) && integrations.publicConfig() ? { integrations: integrations.publicConfig() } : {}),
+      ...(readSession(req) && premiumAvailable(readSession(req)) && integrations.publicConfig() ? { integrations: integrations.publicConfig() } : {}),
       // Trainers and studios (docs/TRAINERS.md): only to a session and only when on, so the app
       // shows no trace of the feature anywhere else.
       // `roles` decides whether the app shows the trainer dashboard; every route checks again anyway.
@@ -2877,6 +3049,7 @@ const routes = {
       }
     }
     const user = { id: c.uid, name: c.name, created: new Date().toISOString(), ...(c.email ? { email: c.email } : {}) };
+    if (PUBLIC_SIGNUP && !INVITE_ONLY) user.independentAt = user.created;
     if (invite) { user.invitedBy = invite.code; invite.usedBy = user.id; invite.usedAt = user.created; }
     claimFirstAdmin(req, user);
     db.users.push(user);
@@ -3081,6 +3254,7 @@ const routes = {
   'POST /api/watch/pair': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
+    if (!premiumAvailable(user)) return json(res, 403, { error: 'premium access required', code: 'premium-required' });
     const { code, exp } = createWatchCode(watchCodes, user.id);
     audit(req, 'auth.watch.pair', { user });
     json(res, 200, { code, exp });
@@ -3094,6 +3268,9 @@ const routes = {
       strikeAddress(req, 'watch');
       auditFail(req, 'auth.watch.fail', { ok: false, msg: 'code-invalid' });
       return json(res, 400, { error: 'invalid or expired code', code: 'pair-invalid' });
+    }
+    if (!canUseManagedAccount(user) || !premiumAvailable(user)) {
+      return json(res, 403, { error: 'watch pairing unavailable', code: 'premium-required' });
     }
     const { token, link } = createWatchLink(db, user.id, sessionVersion(user), text(body.name));
     saveDb();
@@ -3154,9 +3331,25 @@ const routes = {
     if (!link) return json(res, 401, { error: 'not paired', code: 'watch-unpaired' });
     const body = await readBody(req);
     const box = readBox(link.userId);
-    const accepted = pushEvents(box, body.events);
+    const current = watchLinkFor(req);
+    if (current !== link) return json(res, 401, { error: 'not paired', code: 'watch-unpaired' });
+    // The relay carries the athlete's own execution. Heart-rate samples are a separate import.
+    const user = db.users.find(candidate => candidate.id === link.userId);
+    const rejectedIds = new Set();
+    let events = body.events;
+    if (!premiumAvailable(user) && Array.isArray(events)) {
+      events = events.flatMap(event => {
+        if (event?.type === 'setHr') {
+          if (typeof event.id === 'string' && event.id.length > 0 && event.id.length <= 80) rejectedIds.add(event.id);
+          return [];
+        }
+        return [withoutWatchBiometrics(event)];
+      });
+    }
+    const accepted = pushEvents(box, events);
     if (accepted.length) writeBox(link.userId, box);
-    json(res, 200, { accepted, json: box.snapshot, at: box.snapAt });
+    json(res, 200, { accepted: [...new Set([...accepted, ...rejectedIds])],
+      ...(rejectedIds.size ? { rejectedSensorIds: [...rejectedIds] } : {}), json: box.snapshot, at: box.snapAt });
   },
 
   /* ---------- scoped tokens (tokens.js, docs/API_TOKENS.md) ---------- */
@@ -3357,11 +3550,15 @@ const routes = {
       if (!user) return notSignedIn(res);
       const state = readStateStrict(user.id);
       if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
-      let snapshots;
-      try { snapshots = exportReadiness(DATA, user.id); }
-      catch { return json(res, 503, { error: 'readiness temporarily unavailable' }); }
+      if (healthsync.hasStoredHistory() && !secureHealthTransport(req)) return healthHttpsRequired(res);
+      let snapshots, health;
+      try {
+        snapshots = exportReadiness(DATA, user.id);
+        health = healthsync.exportHistory(user.id);
+      }
+      catch { return json(res, 503, { error: 'account history temporarily unavailable' }); }
       json(res, 200, { user: publicUser(user), email: user.email || null, state: forClient(state), sharing: org.memberRecord(user.id),
-        ...(snapshots.length ? { readiness: snapshots } : {}) },
+        ...(snapshots.length ? { readiness: snapshots } : {}), ...(health ? { healthsync: health } : {}) },
         { 'Content-Disposition': 'attachment; filename="vant-account.json"', 'Cache-Control': 'no-store' });
     }
   } : {}),
@@ -3405,7 +3602,7 @@ const routes = {
     const workouts = Array.isArray(doc.workouts) ? doc.workouts : [];
     const done = workouts.some(w => w && w.d === date) || excusedOn(doc, date);
     let nudge = false;
-    try { nudge = !done && !!nudgeFor(doc, date); } catch { nudge = true; }   // unreadable: keep what the phone planned
+    try { nudge = !done && !(MANAGED_ACCESS && edaTrainingGrant(user.id)) && !!nudgeFor(doc, date); } catch { nudge = true; }   // unreadable: keep what the phone planned
     json(res, 200, { date, done, nudge, rev: doc._rev || 0 });
   },
 
@@ -3456,6 +3653,8 @@ const routes = {
         (body.baseRev != null && typeof body.baseWid === 'string' && cur?._wid && body.baseWid !== cur._wid)) {
       return json(res, 409, { error: 'conflict', rev: curRev, state: forClient(cur) });
     }
+    if (readSession(req) !== user) return notSignedIn(res);
+    if (!canUseManagedAccount(user)) return onboardingRequired(res);
     const done = commitState(user.id, cur, body.state, { overRead: body.baseRev != null && body.baseRev === curRev, stamped: body.stamped === true, athleteWrite: true });
     json(res, done.status, done.body);
   },
@@ -3625,6 +3824,7 @@ const routes = {
   'GET /api/admin/users': async (req, res) => {
     const admin = requireAdmin(req, res); if (!admin) return;
     const view = ADMIN_DATA_VIEW;
+    const rightsNow = ACCOUNT_POLICY && isOwner(admin) ? Date.now() : null;
     const users = db.users.map(u => {
       const S = readState(u.id) || {};
       const workouts = records(S.workouts);
@@ -3634,6 +3834,7 @@ const routes = {
         id: u.id, name: u.name, created: u.created || null,
         disabled: !!u.disabled, admin: isAdmin(u), owner: isOwner(u), invitedBy: u.invitedBy || null,
         workouts: workouts.length,
+        ...(rightsNow && commercialAthlete(u) ? { commercial: commercialStatus(u, rightsNow) } : {}),
         ...(view ? { lastWorkout: last ? last.d : null } : {}),
         lastSync: lastSyncOf(u, S),
         hasPush: db.subs.some(s => s.userId === u.id),
@@ -3895,6 +4096,10 @@ const routes = {
   }),
   ...dashboardRoutes({
     readiness: (uid, date) => coachReadiness(DATA, uid, date),
+    importedWorkouts: (uid, range, req) => {
+      if (healthsync.hasStoredHistory() && !secureHealthTransport(req)) throw new Error('HealthSync requires HTTPS');
+      return healthsync.trainingWorkouts(uid, range);
+    },
     json, readBody, audit, historySecret: SECRET, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,
     org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers, liveWorkout: livePresence, supervised: uid => trainerRolesOf(uid).supervised,
     state: { read: uid => readStateCached(uid), write: writeStateAs },
@@ -4008,7 +4213,12 @@ const server = http.createServer(async (req, res) => {
   if (lu) { key = req.method + ' /api/admin/users/{uid}/sharing'; req.targetUid = lu[1]; }
   const handler = routes[key];
   if (!handler) return json(res, 404, { error: 'not found' });
+  if (Object.hasOwn(healthsync.routes, key) && (healthsync.enabled || healthsync.historyAvailable()) &&
+      !secureHealthTransport(req)) return healthHttpsRequired(res);
   if (OIDC_ONLY_SIGNUPS.has(key) && oidcOnlyRefused(res, null)) return;
+  if (ACCOUNT_POLICY && !INVITE_ONLY && !PUBLIC_SIGNUP && OIDC_ONLY_SIGNUPS.has(key)) {
+    return json(res, 403, { error: 'public registration is closed', code: 'registration-closed' });
+  }
   if (!csrfOk(req, key)) {
     // A Bearer that does not verify and no cookie beside it: nothing ambient is in play, the caller
     // is simply not signed in. That is the paired app once its token is revoked or expired, and it
@@ -4033,6 +4243,15 @@ const server = http.createServer(async (req, res) => {
     req.managedEntry = MANAGED_ENTRY.has(key);
     req.managedSession = user;
     if (user && !canUseManagedAccount(user) && !req.managedEntry) return onboardingRequired(res);
+    if (user && scopedAccount(user) && !edaTrainingGrant(user.id) && url.pathname.startsWith('/api/coach/') && key !== 'POST /api/coach/forget') {
+      return json(res, 403, { error: 'coach AI is unavailable for this account', code: 'coach-unavailable' });
+    }
+    if (user && scopedAccount(user) && !edaTrainingGrant(user.id) && url.pathname.startsWith('/api/shared')) {
+      return json(res, 403, { error: 'community unavailable for this account', code: 'community-unavailable' });
+    }
+    if (user && !premiumAvailable(user) && premiumRoute(url.pathname, key)) {
+      return json(res, 403, { error: 'premium access required', code: 'premium-required' });
+    }
     if (user && key.split(' ')[1].startsWith('/api/trainer') && !managedCoach(user.id)) {
       return json(res, 403, { error: 'coach access required', code: 'not-trainer' });
     }

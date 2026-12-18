@@ -18,7 +18,6 @@ import { OCCURRENCE_FIELD } from './occurrence-log.js';
  *             POST /api/sharing/inbox/answer take or leave a suggestion or an offer, dismiss a notice
  *             POST /api/sharing/inbox/seen   mark as seen
  *             POST /api/sharing/undo         undo one change a trainer made
- *             GET  /api/sharing/preview      exactly what one connection sees of me
  *
  * Reads are projections (projections.js), writes are whitelisted ops (ops.js) written through the
  * server's own sync path (`state.write`, the stamps of PUT /api/data). Every check is permissions.js,
@@ -42,7 +41,7 @@ const isISO = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Nu
 const isMap = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const UNDO_DAYS = 30;
 
-export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null, liveWorkout = () => false, supervised = () => false, historySecret, readiness = null }) {
+export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null, liveWorkout = () => false, supervised = () => false, historySecret, readiness = null, importedWorkouts = () => [] }) {
   const { guard, nameOf, person, gymCard, pausedWhy, consentBody, text, idOf } = helpers;
   const nowMs = () => Date.now();
   const workoutHistory = createWorkoutHistory(historySecret);
@@ -115,8 +114,19 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
   function triage(user, memberId, ops) {
     const apply = [], sugg = [], refused = [];
     let via = null, status = 404;
+    const eda = org.managedGrant(memberId)?.edaTraining;
+    const current = eda && perms.can(user, 'view', { memberId }, 'plans').ok ? state.read(memberId) : null;
     for (const o of ops) {
       const cat = OP_CATEGORY[o.op];
+      const routineOp = o.op === 'routine.put' || o.op === 'routine.remove';
+      const routine = eda && routineOp && o.id != null && Array.isArray(current?.routines)
+        ? current.routines.find(row => String(row?.id) === String(o.id)) : null;
+      if (routine &&
+        !['trainer', 'trainer-program'].includes(routine.origin?.kind)) {
+        refused.push(o);
+        status = 403;
+        continue;
+      }
       const a = perms.can(user, 'apply', { memberId }, cat);
       if (a.ok) { apply.push(o); via = via || a.via; continue; }
       const s = perms.can(user, 'suggest', { memberId }, cat);
@@ -255,6 +265,17 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
         leads: managed ? [] : roles.staff.filter(s => s.role === 'lead').map(s => ({ id: s.gymId, name: org.gym(s.gymId)?.name || '' })) });
     }),
 
+    'GET /api/trainer/member/access': guard('trainer.detail', async (req, res, user) => {
+      const q = query(req);
+      const member = userById(idOf(q.get('id')));
+      if (!member || member.disabled) return refuse(res, user, member?.id);
+      const category = q.get('category');
+      const allowed = category
+        ? perms.can(user, 'view', { memberId: member.id }, category).ok : access(user, member.id).any;
+      if (!allowed) return refuse(res, user, member.id);
+      return json(res, 200, { ok: true });
+    }),
+
     'GET /api/trainer/member': guard('trainer.detail', async (req, res, user) => {
       const q = query(req);
       const member = userById(idOf(q.get('id')));
@@ -310,7 +331,33 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       const before = isISO(q.get('before')) ? q.get('before') : null;
       const proj = project(S, acc.levels, { today, before, limit: Number(q.get('limit')) || 20, nutrition: nut,
         workoutPage: historyPage?.workouts });
-      addReadiness(proj, member.id, today);
+      const edaTraining = org.grant(acc.via.workouts)?.edaTraining === true;
+      if (!edaTraining) addReadiness(proj, member.id, today);
+      if (edaTraining && acc.levels.workouts !== 'off') {
+        // Only training data enters this projection. Exclude raw health samples and private notes.
+        const completed = new Set((Array.isArray(S?.workouts) ? S.workouts : []).map(workout => String(workout?.id)));
+        let synced = [];
+        try { synced = importedWorkouts(member.id, criteria || {}, req); }
+        catch { proj.activitiesUnavailable = true; }
+        proj.activities = Object.entries(S?.activities || {}).flatMap(([id, activity]) => {
+          if (!isISO(activity?.d) || !Number.isFinite(activity.min) || activity.min <= 0 ||
+            (criteria?.from && activity.d < criteria.from) || (criteria?.to && activity.d > criteria.to)) return [];
+          return [{ id, date: activity.d, minutes: activity.min, sport: text(activity.sport).slice(0, 24),
+            origin: activity.src === 'manual' ? 'personal' : 'imported' }];
+        });
+        const seen = new Set(proj.activities.map(activity => activity.id));
+        for (const activity of synced) {
+          // A confirmed HealthSync link identifies the same completed workout even across dates.
+          if (activity.completedWorkoutId != null && completed.has(String(activity.completedWorkoutId))) continue;
+          const id = 'healthsync:' + activity.id;
+          if (seen.has(id)) continue;
+          seen.add(id);
+          proj.activities.push({ id, date: activity.date, sport: text(activity.sport).slice(0, 24), origin: 'imported',
+            minutes: Number.isFinite(activity.start) && Number.isFinite(activity.end) && activity.end > activity.start
+              ? Math.max(1, Math.round((activity.end - activity.start) / 60000)) : null });
+        }
+        proj.activities.sort((a, b) => b.date.localeCompare(a.date));
+      }
       if (historyPage) {
         proj.history = historyPage.history;
         if (historyPage.workouts) proj.workouts = historyPage.workouts;
@@ -364,8 +411,26 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       }
       const S = state.read(member.id);
       const plan = occurrenceAccess(user, member.id);
-      const result = workoutAnalytics(S, { from, to, today, occurrenceContext: { trainerId: user.id, now: nowMs(),
+      const result = workoutAnalytics(S, { from, to, today, includeTrainingOrigins: org.grant(acc.via.workouts)?.edaTraining === true,
+        occurrenceContext: { trainerId: user.id, now: nowMs(),
         access: !!plan, editable: !!occurrenceAccess(user, member.id, 'apply'), live: plan ? liveWorkout(member.id) : null } });
+      if (org.grant(acc.via.workouts)?.edaTraining) {
+        const completed = new Set((Array.isArray(S?.workouts) ? S.workouts : []).map(workout => String(workout?.id)));
+        const hasUnmeasured = range => {
+          if (Object.values(S?.activities || {}).some(item =>
+            isISO(item?.d) && item.d >= range.from && item.d <= range.to && Number.isFinite(item.min) && item.min > 0)) return true;
+          try {
+            return importedWorkouts(member.id, range, req)
+              .some(item => item.completedWorkoutId == null || !completed.has(String(item.completedWorkoutId)));
+          } catch { return true; }
+        };
+        result.trainingLoad.unmeasuredActivities = hasUnmeasured({ from, to });
+        const comparison = result.trainingLoad.comparison;
+        if (comparison.status === 'available' &&
+            (result.trainingLoad.unmeasuredActivities || hasUnmeasured(comparison.range))) {
+          result.trainingLoad.comparison = { status: 'insufficient', range: comparison.range };
+        }
+      }
       if (plan) lookedAt(member.id, label(user), ['plans']);
       for (const category of ['workouts', 'metrics']) lookedAt(member.id, actorOf(user, acc.via[category]), [category]);
       json(res, 200, { athleteId: member.id, today, timeZone, dateBasis: 'stored-date',
@@ -831,18 +896,5 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       json(res, 200, { ok: true });
     }),
 
-    // "See what Marco sees": the very projection that connection gets, nothing rebuilt.
-    'GET /api/sharing/preview': guard('sharing.read', async (req, res, user) => {
-      const g = org.grant(idOf(query(req).get('grant')));
-      if (!g || g.memberId !== user.id || g.status === 'ended') return json(res, 404, { error: 'no such connection', code: 'no-grant' });
-      const levels = cleanScopes(g.scopes, g.kind === 'lead' ? 'view' : 'apply');
-      for (const c of CATEGORY_IDS) if (levels[c] !== 'off') levels[c] = 'view';
-      const today = todayOf(req);
-      const nut = levels.nutrition !== 'off' ? { status: nutrition ? nutrition.status(user.id) : 'not-linked' } : null;
-      const projection = project(state.read(user.id), levels, { today, nutrition: nut });
-      addReadiness(projection, user.id, today);
-      json(res, 200, { member: person(user.id), today, levels: cleanScopes(g.scopes, g.kind === 'lead' ? 'view' : 'apply'),
-        ...projection, comments: [], suggestions: [], changes: [] });
-    }),
   };
 }

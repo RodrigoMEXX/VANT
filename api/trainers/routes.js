@@ -107,7 +107,7 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
   };
   const canEnroll = (res, user) => {
     const state = managed.access(user).state;
-    if (['needs_coach', 'active_athlete', 'awaiting_reassignment', 'consent_withdrawn'].includes(state)) return true;
+    if (['independent', 'needs_coach', 'active_athlete', 'awaiting_reassignment', 'consent_withdrawn'].includes(state)) return true;
     json(res, 403, { error: 'this account cannot redeem a coach code', code: 'enrollment-unavailable' });
     return false;
   };
@@ -132,6 +132,7 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
         const lead = g.pairId ? grants.find(x => x.id === g.pairId) || null : null;
         return {
           id: g.id, status: g.status, paused: pausedWhy(g), scopes: g.scopes, since: g.created, updated: g.updated,
+          ...(g.edaTraining ? { edaTraining: true } : {}),
           trainer: person(g.granteeId), gym: g.gymId ? gymCard(g.gymId) : null,
           lead: lead ? { id: lead.id, status: lead.status, scopes: lead.scopes, paused: pausedWhy(lead) } : null
         };
@@ -156,7 +157,13 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
         if (org.needsTargetedCode(user.id) && c.memberId !== user.id) {
           return json(res, 409, { error: 'ask the owner to change your coach', code: 'assignment-locked' });
         }
-        return json(res, 200, { kind: 'trainer', trainer: person(c.ownerId), defaults: TRAINER_DEFAULTS, consent: { ...currentConsent('managedTrainer'), coachId: c.ownerId } });
+        const eda = managed.edaEnrollment || managed.access(user).state === 'independent';
+        if (eda && !managed.accredited(user, c.ownerId)) {
+          return json(res, 403, { error: 'EDA accreditation required', code: 'eda-accreditation-required' });
+        }
+        return json(res, 200, { kind: 'trainer', trainer: person(c.ownerId),
+          defaults: eda ? cleanScopes({ workouts: 'view', plans: 'apply', metrics: 'view' }) : TRAINER_DEFAULTS,
+          consent: { ...currentConsent(eda ? 'edaTraining' : 'managedTrainer'), coachId: c.ownerId } });
       }
       const c = lookupCode(req, res, user, body.code); if (!c) return;
       if (c.kind === 'gym') {
@@ -177,10 +184,15 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
     'POST /api/sharing/connect': guard('sharing.write', async (req, res, user) => {
       const body = await readBody(req);
       if (managed) {
-        if (!canEnroll(res, user) || !allowCodeAttempt(req, res, user) || !consentBody(res, body.consent, 'managedTrainer')) return;
+        const eda = managed.edaEnrollment || managed.access(user).state === 'independent';
+        if (!canEnroll(res, user) || !allowCodeAttempt(req, res, user) ||
+          !consentBody(res, body.consent, eda ? 'edaTraining' : 'managedTrainer')) return;
+        if (eda && !managed.accredited(user, body.consent.coachId)) {
+          return json(res, 403, { error: 'EDA accreditation required', code: 'eda-accreditation-required' });
+        }
         let result;
         try {
-          result = org.connectManaged({ memberId: user.id, typed: body.code, coachAllowed: managed.coach, coachId: body.consent?.coachId, lang: body.lang });
+          result = org.connectManaged({ memberId: user.id, typed: body.code, coachAllowed: managed.coach, coachId: body.consent?.coachId, lang: body.lang, edaTraining: eda });
         }
         catch (e) { if (e.code === 'code-invalid') codeFailed(req, user); throw e; }
         const { grant, repeated } = result;
@@ -220,6 +232,30 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
       json(res, 200, { ok: true });
     }),
 
+    ...(managed?.edaEnrollment ? {
+      'GET /api/managed/eda-consent': guard('sharing.read', async (req, res, user) => {
+        const grant = org.managedGrant(user.id);
+        if (!grant || grant.edaTraining || !managed.visibleGrant(grant) || !managed.accredited(user, grant.granteeId)) {
+          return json(res, 200, { consent: null });
+        }
+        json(res, 200, { consent: { ...currentConsent('edaTraining'), coachId: grant.granteeId, grantId: grant.id },
+          coach: person(grant.granteeId) });
+      }),
+      'POST /api/managed/eda-consent': guard('sharing.write', async (req, res, user) => {
+        const body = await readBody(req);
+        const grant = org.managedGrant(user.id);
+        if (!grant || !managed.visibleGrant(grant) || !managed.accredited(user, grant.granteeId) ||
+          grant.id !== body.consent?.grantId || grant.granteeId !== body.consent?.coachId) {
+          return json(res, 409, { error: 'EDA consent no longer available' });
+        }
+        if (!consentBody(res, body.consent, 'edaTraining')) return;
+        if (!grant.edaTraining) {
+          org.acceptEdaTraining(user.id, grant.id, body.lang);
+          audit(req, 'managed.eda.consent', { uid: user.id, target: { id: grant.granteeId } });
+        }
+        json(res, 200, { ok: true });
+      })
+    } : {}),
     'POST /api/sharing/update': guard('sharing.write', async (req, res, user) => {
       const body = await readBody(req);
       if (!consentBody(res, body.consent, managed ? 'managedTrainer' : 'trainer')) return;
@@ -227,6 +263,9 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
         const g = org.managedGrant(user.id);
         if (g?.id !== body.id) return json(res, 404, { error: 'no such connection' });
         const scopes = cleanScopes(body.scopes);
+        if (g.edaTraining && (scopes.workouts !== 'view' || scopes.plans !== 'apply' || scopes.metrics !== 'view')) {
+          return json(res, 409, { error: 'withdraw consent to end EDA training access', code: 'use-withdraw' });
+        }
         const levels = ['off', 'view', 'suggest', 'apply'];
         for (const key of CATEGORY_IDS) {
           if (levels.indexOf(scopes[key]) > levels.indexOf(TRAINER_DEFAULTS[key])) scopes[key] = TRAINER_DEFAULTS[key];
@@ -448,6 +487,9 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
         const g = org.managedGrant(user.id);
         if (g?.status === 'active') {
           org.endGrant(g.id, 'consent-withdrawn');
+          lapseSuggestions(user.id, [g.id]);
+          log.updateInbox(user.id, i => i.kind === 'offer' && i.status === 'open' && i.grantId === g.id,
+            { status: 'declined', answeredAt: Date.now() });
           audit(req, 'managed.consent.withdraw', { uid: user.id, target: { id: g.granteeId } });
         }
         json(res, 200, { ok: true });

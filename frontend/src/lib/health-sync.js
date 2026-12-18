@@ -101,6 +101,7 @@ const told = h => { listeners.forEach(cb => { try { cb(h) } catch { /* a closed 
  * Health Connect refused (the user took the permission back), 'unavailable' when it is gone.
  */
 export function syncHealth(S) {
+  if (!canUseWearables()) return Promise.resolve(cached)
   if (!MOBILE) return Promise.resolve(null)
   // Not read yet: initHealthSync reads it at launch and syncs then, which covers a save made
   // before that; the save path itself never waits on the file.
@@ -194,6 +195,7 @@ async function syncOnce(S, h) {
  * Health Connect is not there to ask.
  */
 export async function enableHealth(S) {
+  if (!canUseWearables()) return { ok: false, reason: 'premium-required' };
   const p = await plugin()
   if (!p) return { ok: false, reason: 'unsupported' }
   const st = await p.HC.status().catch(() => ({ status: 'unsupported' }))
@@ -234,7 +236,9 @@ export async function disableHealth({ removeWritten = false } = {}) {
 // Back in the foreground: a change synced from another device while the phone was away, or a
 // permission the user granted again in Health Connect's own settings, is picked up then.
 let started = false
-export function initHealthSync(getState, apply = null) {
+let canUseWearables = () => true
+export function initHealthSync(getState, apply = null, allowed = () => true) {
+  canUseWearables = allowed
   if (!MOBILE || started) return
   started = true
   applyRef = apply
@@ -300,6 +304,7 @@ const anyRead = h => !!(h && (h.readHr || h.readWeight || h.readBody || h.readVi
  * only, then reads once. Resolves with { ok, reason }; reason 'denied' when it was not granted.
  */
 export async function enableRead(kind, getState, { apply = null } = {}) {
+  if (!canUseWearables()) return { ok: false, reason: 'premium-required' }
   const p = await plugin()
   if (!p) return { ok: false, reason: 'unsupported' }
   const st = await p.HC.status().catch(() => ({ status: 'unsupported' }))
@@ -340,7 +345,7 @@ export async function disableRead(kind) {
  * `force`). The log changes only when something new came in.
  */
 export function readHealth(getState, { force = false, now = Date.now(), apply = null } = {}) {
-  if (!MOBILE || !cached || !anyRead(cached)) return Promise.resolve(cached)
+  if (!MOBILE || !canUseWearables() || !cached || !anyRead(cached)) return Promise.resolve(cached)
   if (!isOn(getState?.(), 'health')) return Promise.resolve(cached)   // paused with the Health module
   if (readRunning) return readRunning
   readRunning = readOnce(getState, force, now, apply || applyRef).finally(() => { readRunning = null })

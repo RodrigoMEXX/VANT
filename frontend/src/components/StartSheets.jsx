@@ -21,8 +21,9 @@ import MiniBodyMap from './MiniBodyMap.jsx'
 import WorkoutEffortChart, { effortColors } from './WorkoutEffortChart.jsx'
 import { CIRCUIT_FORMATS } from '../../../api/trainers/circuit-formats.js'
 import { circuitFormatCopy } from '../lib/circuit-format-copy.js'
+import TechniqueThumb from './TechniqueThumb.jsx'
 import { workoutPreviewBlocks } from '../lib/workout-structure.js'
-import { assignedSessionsOn, canStartSupervisedWorkout, completedAssignedWorkout, supervisedOf } from '../lib/supervised.js'
+import { assignedSessionsOn, canStartSupervisedWorkout, completedAssignedWorkout, complementaryOf, isAssignedRoutine, supervisedOf } from '../lib/supervised.js'
 import { editCompletedSession } from '../lib/session-edit.js'
 import { closeThenNav } from '../lib/nav.js'
 import { AssignedRequestStatus, assignedScheduleRequestSheet, useAssignedScheduleRequests } from './AssignedScheduleRequest.jsx'
@@ -137,11 +138,17 @@ function setsLine(entry, speedUnit, weightUnit) {
     const target = entry.target
     if (completionOnly) return completionSetDetails(target, i, weightUnit)
     const dose = !entry.sessionTarget && target.prescribedSets?.[i]
+    if (!entry.sessionTarget && !dose && (target.quickDose || target.quickCardio || target.quickRun)) {
+      const measure = target.quickCardio ? durationText(set.min * 60)
+        : set.m > 0 ? `${fmtNum(set.m)} m` : durationText(set.sec)
+      return [measure, set.w > 0 && `${fmtNum(set.w)} ${weightUnit}`, prescribedSetDetails(set)].filter(Boolean).join(' · ')
+    }
     if (!dose) {
       const label = setLabel(entry.id, set, target, speedUnit)
       const details = target.prescriptionKind === 'strength' && !entry.sessionTarget
         ? prescribedSetDetails({ targetRir: target.rir, restSec: target.restSec > 0 ? target.restSec : undefined })
-        : ''
+        : !entry.sessionTarget && ['time', 'distance'].includes(modeOf(target))
+          ? prescribedSetDetails({ targetRpe: target.targetRpe }) : ''
       return [label, details].filter(Boolean).join(' · ')
     }
     const mode = modeOf(target)
@@ -255,6 +262,7 @@ export function PreviewSession({ ids, date, supervised, canStart, close, st, req
             const color = colors.get(e.id)
             return <li key={e.id + ':' + i} className="lrow">
               {color && <span className="workout-preview-swatch" style={{ backgroundColor: color }} aria-hidden="true" />}
+              {!readOnly && <TechniqueThumb ex={ex} />}
               <span className="lrow-m">
                 <span className={'lrow-t ' + exerciseNameClass(ex)}>{exerciseNameFor(ex)}</span>
                 <span className="lrow-s">{dose || (prescriptionOnly ? '—' : t('Pick sets as you go'))}</span>
@@ -300,6 +308,19 @@ function Preview({ ids, iso, close, planned = false }) {
       : <Button variant="ghost" className="dim preview-action" icon="swap" onClick={() => { close(); startPickerSheet() }}>{t('Choose a different workout')}</Button>)}
   </>
 }
+function PersonalRoutinePreview({ id, close }) {
+  const st = useStore(s => s.S)
+  const allowed = useStore(complementaryOf)
+  if (!allowed || !st.routines.some(row => row.id === id && !isAssignedRoutine(row))) return null
+  return <>
+    <PreviewSession ids={[id]} st={st} close={close} />
+    <Button type="button" variant="ghost" onClick={close}>{t('Close')}</Button>
+  </>
+}
+
+export const personalRoutinePreviewSheet = id =>
+  ui().openSheet(close => <PersonalRoutinePreview id={id} close={close} />)
+
 export const previewSheet = (ids, { planned = false } = {}) => {
   if (supervisedOf(useStore.getState())) return startOrPreview(ids)
   return ui().openSheet(close => <Preview ids={[].concat(ids || [])} close={close} planned={planned} />)

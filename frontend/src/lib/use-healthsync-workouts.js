@@ -37,7 +37,7 @@ export async function readHealthWorkouts({ from, through, signal }) {
 }
 
 export function useHealthWorkouts({ from, through, enabled = true } = {}) {
-  const owner = useStore(s => enabled && s.config?.healthsync ? s.user?.id : null)
+  const owner = useStore(s => enabled && (s.config?.healthsync_history || s.config?.healthsync) ? s.user?.id : null)
   const [result, setResult] = useState(null)
   const [refresh, setRefresh] = useState(0)
   const key = owner ? JSON.stringify([owner, from, through]) : null

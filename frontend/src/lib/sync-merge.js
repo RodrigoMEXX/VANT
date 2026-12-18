@@ -152,7 +152,7 @@ export function unionByNeighbours(newer = [], older = [], key = x => x?.id) {
   return out.concat(keyless)
 }
 
-const workoutKey = w => (w?.id != null ? w.id : `${w?.d}|${w?.start}`)
+export const workoutKey = w => (w?.id != null ? w.id : `${w?.d}|${w?.start}`)
 
 /**
  * The photos and videos of a workout both copies have: `kept`'s list as it stands (its order,
@@ -1265,10 +1265,10 @@ export function highestStamp(S) {
 export function stampChange(prev, next, wall = Date.now()) {
   const now = Math.max(Number(wall) || 0, highestStamp(prev) + 1)
   if (!next || typeof next !== 'object') return now
-  const before = new Map(list(prev?.workouts).filter(w => w && w.id != null).map(w => [w.id, w]))
+  const before = new Map(list(prev?.workouts).filter(Boolean).map(w => [workoutKey(w), w]))
   for (const w of list(next.workouts)) {
-    if (!w || typeof w !== 'object' || w.id == null || w._ts == null) continue
-    const old = before.get(w.id)
+    if (!w || typeof w !== 'object' || w._ts == null) continue
+    const old = before.get(workoutKey(w))
     if (!old || w._ts === old._ts) continue
     // A save that changed nothing is not an edit: it keeps the stamp it had. Re-stamped, the
     // untouched copy outlived a removal made in between on another device and came back with

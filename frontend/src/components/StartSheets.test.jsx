@@ -12,7 +12,7 @@ import { todayISO, isoOf } from '../lib/format.js'
 const started = vi.hoisted(() => [])
 const menus = vi.hoisted(() => [])
 vi.mock('../sheets.jsx', () => ({ startFlow: (ids, opts) => started.push(opts?.lead ? { ids, lead: opts.lead.ex.map(x => x.id) } : ids), menuSheet: m => menus.push(m) }))
-import { plannedDayPreviewSheet, startPickerSheet, startOrPreview, previewSheet } from './StartSheets.jsx'
+import { plannedDayPreviewSheet, startPickerSheet, startOrPreview, previewSheet, personalRoutinePreviewSheet } from './StartSheets.jsx'
 import TabBar, { START_HOLD_MS } from './TabBar.jsx'
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {}, useLocation: () => ({ pathname: '/home' }) }))
@@ -145,6 +145,32 @@ describe('the preview (#976)', () => {
     expect(host.querySelector('.preview-list li').textContent).toContain('Duration unknown')
     expect(host.querySelector('.preview-list li').textContent).not.toContain('20 min')
     expect(host.querySelector('.workout-effort')).toBeNull()
+  })
+
+  it('shows the saved target in the personal preview and opens a technique-only sheet from its thumbnail', () => {
+    useStore.setState({ user: { id: 'synthetic', accountBenefits: { complementary: true } } })
+    act(() => useStore.getState().update(s => {
+      s.routines.push({ id: 'cardio', name: 'Personal cardio', ex: [{
+        id: '0685', mode: 'cardio', prescriptionKind: 'cardio', quickCardio: true,
+        sets: 2, min: 25, speed: 0, targetHrZone: 3, targetRpe: 7,
+      }] })
+    }))
+    personalRoutinePreviewSheet('cardio'); renderTop()
+    const row = host.querySelector('.preview-list li')
+    expect(row.textContent).toContain('Target zone 3')
+    expect(row.textContent).toContain('RPE 7')
+    expect(row.textContent).not.toContain('0 km/h')
+    const thumb = row.querySelector('button.routine-technique-thumb')
+    expect(thumb.getAttribute('aria-label')).toMatch(/^Show technique for /)
+    expect(thumb.querySelector('img')).not.toBeNull()
+    act(() => thumb.click())
+    expect(useUI.getState().sheets).toHaveLength(2)
+    renderTop()
+    expect(host.querySelector('h3').textContent).toMatch(/run/i)
+    expect(host.textContent).not.toContain('Add to my plan')
+    click('Close')
+    renderTop()
+    expect(host.querySelector('h3').textContent).toBe('Personal cardio')
   })
 
   it('can swap to another workout from the preview', () => {

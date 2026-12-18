@@ -20,6 +20,7 @@ COPY frontend/package.json frontend/package-lock.json* ./
 RUN npm ci --ignore-scripts
 COPY api/coach/core/ /app/api/coach/core/
 COPY api/trainers/circuit-formats.js api/trainers/metric-rules.js /app/api/trainers/
+COPY api/watch-biometric-policy.js /app/api/
 COPY frontend/ ./
 # Which build this is, shown in the app as "1.3.8+<build>" next to the version. Without it every
 # image built between two releases calls itself the same thing, and "which build are you running?"
@@ -100,6 +101,8 @@ ENV RESOLVER=127.0.0.11
 # front. Defined here too, not just in compose, so the template always renders for anyone
 # running the prebuilt image from their own compose file.
 ENV CF_CONNECTING_IP=""
+ENV VANT_TRUST_EDGE_HTTPS=0
+ENV VANT_HTTPS_PROXY_TOKEN=""
 # Subpath deployments behind a reverse proxy that does NOT strip its prefix: "/gym", no trailing
 # slash. Empty (the default) serves the app at the root exactly as before. A proxy that strips
 # the prefix needs nothing here — the app derives the API address from its own URL.

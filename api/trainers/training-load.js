@@ -44,6 +44,7 @@ function modality(entries) {
 
 export function aggregateTrainingLoad(rows, range, { duration, weekFor, source, includeSeries }) {
   const total = bucket();
+  const origins = new Map();
   const days = new Map(), weeks = new Map(), modalities = new Map();
   const sessions = [];
   const seen = new Set();
@@ -64,6 +65,10 @@ export function aggregateTrainingLoad(rows, range, { duration, weekFor, source, 
       source: report?.source ?? null, sessionTrainingLoad: load };
     observe(total, row);
     if (!includeSeries) continue;
+    if (workout.trainingOrigin) {
+      if (!origins.has(workout.trainingOrigin)) origins.set(workout.trainingOrigin, bucket());
+      observe(origins.get(workout.trainingOrigin), row);
+    }
     for (const [map, key] of [[days, row.date], [weeks, weekFor(row.date)], [modalities, row.modality]]) {
       if (!map.has(key)) map.set(key, bucket());
       observe(map.get(key), row);
@@ -91,6 +96,7 @@ export function aggregateTrainingLoad(rows, range, { duration, weekFor, source, 
     version: TRAINING_LOAD_VERSION, unit: 'AU', ...summaries, undated: source.coverage.undatedRecords,
     daily, weekly, modalities: [...modalities].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
       .map(([id, value]) => ({ id, ...summarize(value) })),
+    ...(origins.size ? { origins: Object.fromEntries([...origins].map(([id, values]) => [id, summarize(values)])) } : {}),
     sessions,
   };
 }

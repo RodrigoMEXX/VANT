@@ -31,6 +31,8 @@
 //
 // The phone apps only. Without a paired watch with the app on it, nothing is sent and nothing
 // arrives: the phone behaves exactly as before.
+import { withoutWatchBiometrics } from '../../../api/watch-biometric-policy.js'
+import { advancedOf } from './supervised.js'
 import { stripBidi } from './bidi.js'
 import { setBandsOf, bandText } from './bands.js'
 import { isOn } from './modules.js'
@@ -939,7 +941,15 @@ export function drainWatchEvents () {
         if (!p) continue
         try {
           const { events = [] } = (await p.WatchBridge.drain()) || {}
-          const done = applyEvents(events, getStateRef)
+          // A relay already checked newly received events server-side. Its pending queue
+          // may contain historical samples accepted while Premium was active.
+          const filterNative = p === native && !advancedOf(getStateRef())
+          const denied = filterNative ? events.filter(event => event?.type === 'setHr') : []
+          const execution = filterNative
+            ? events.filter(event => event?.type !== 'setHr').map(withoutWatchBiometrics)
+            : events
+          const done = applyEvents(execution, getStateRef)
+          done.push(...denied.map(event => event.id).filter(id => typeof id === 'string'))
           if (done.length) await getStateRef()?.saveNow?.()
           if (done.length) await p.WatchBridge.ack({ ids: done })
           all.push(...done)

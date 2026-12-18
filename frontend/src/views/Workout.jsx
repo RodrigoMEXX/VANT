@@ -1,4 +1,4 @@
-import { isAssignedActive, supervisedOf } from '../lib/supervised.js'
+import { complementaryOf, isAssignedActive, supervisedOf } from '../lib/supervised.js'
 import { workoutMediaSize } from '../lib/workout-media-size.js'
 import { approvedAlternatives, exerciseResolved, isSupervisedWorkout, updateSkipNote } from '../lib/supervised-workout.js'
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
@@ -27,7 +27,7 @@ import RepTimeFields from '../components/RepTimeFields.jsx'
 import { nameIn, said } from '../lib/a11y-name.js'
 import { api, beacon } from '../lib/api.js'
 import { pyramidRestFor, maxRecordAt, isPyramid, pyramidLabel } from '../lib/pyramid.js'
-import { completionSetDetails, prescribedSetDetails, intervalDistance } from '../lib/prescribed-set.js'
+import { completionSetDetails, prescribedSetDetails, intervalMeasure } from '../lib/prescribed-set.js'
 import { insertionIndexAfterCurrentUnit, nextUnfinishedUnit, setProgressHighWater, supersetFlowStep, restAfterSet, restOnRecheck, restSecFor, warmupRestSecFor, sideRestFor, ownSetRest, ownExerciseRest, stepUnitIndex, advanceAfterTimedRest, transitionRestFor, restKindAfter } from '../lib/supersetFlow.js'
 import Media from '../components/Media.jsx'
 import WorkoutScrollAnchor from '../components/WorkoutScrollAnchor.jsx'
@@ -85,7 +85,7 @@ import { SeasonDeco } from '../components/Seasonal.jsx'
 import { entryDbLoad, bellsIn, ownedWeightsFor, stepOwned } from '../lib/dumbbells.js'
 import { sessionGymView, gymsOf, activeGym, gymLabel, switchGym, reRoundOpenSets } from '../lib/gym-inventory.js'
 import { gymNoteFor } from '../lib/journal.js'
-import { exView, exUnitOf, viewEntry, inEntryUnit, shownWeight, withSessionExUnit } from '../lib/ex-unit.js'
+import { exView, exUnitOf, viewEntry, inEntryUnit, shownWeight, storedWeight, withSessionExUnit } from '../lib/ex-unit.js'
 import { setTrendOn, setTrendsFor, trendGlyph, trendLabel } from '../lib/set-trend.js'
 import { formulaOf } from '../lib/onerm.js'
 import { cues } from '../lib/spoken-cues.js'
@@ -546,7 +546,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
       title={t('Switch to {0}?', S.unit === 'kg' ? 'lb' : 'kg')}>{col.hd}<Icon name="swap" /></button>
     : col?.hd
   const cell = (s, i, col, cls) => (
-    <div className={'stp ' + cls + (wc.steppers ? '' : ' plain')} role="group" aria-label={inSet(s, i, col.hd)}>
+    <div className={'stp ' + cls + (wc.steppers ? '' : ' plain')} data-log-field={col.f} role="group" aria-label={inSet(s, i, col.hd)}>
       {wc.steppers && <button aria-label={inSet(s, i, nameIn(col.hd, t('Decrease')))} onClick={() => bump(s, i, col, -1)}><Icon name="minus" /></button>}
       <span className="val"><NumberField decimal={col.dec} nullable={col.opt} value={viewOf(col, valueOf(col, s)) ?? ''} aria-label={inSet(s, i, col.hd)}
         onChange={v => onField(i, col.f, col.store ? col.store(v) : v)} /></span>
@@ -870,7 +870,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
     setSide(i, side, col.f, Math.max(0, Math.round(((cur || 0) + dir * step) * 100) / 100))
   }
   const sideCell = (s, sd, i, side, col, cls) => (
-    <div className={'stp ' + cls + (wc.steppers ? '' : ' plain')} role="group" aria-label={inSet(s, i, col.hd, side)}>
+    <div className={'stp ' + cls + (wc.steppers ? '' : ' plain')} data-log-field={col.f} data-log-side={side} role="group" aria-label={inSet(s, i, col.hd, side)}>
       {wc.steppers && <button aria-label={inSet(s, i, nameIn(col.hd, t('Decrease')), side)} onClick={() => sideBump(i, side, col, -1)}><Icon name="minus" /></button>}
       <span className="val"><NumberField decimal={col.dec} value={sd[col.f] ?? ''} aria-label={inSet(s, i, col.hd, side)}
         onChange={v => setSide(i, side, col.f, v)} /></span>
@@ -955,7 +955,10 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   const intervalKind = cfg.prescriptionKind
   const intervalRow = (s, i) => {
     const label = t('Repetition completed')
-    const distance = intervalDistance(s, cfg, i)
+    const measure = intervalMeasure(s, cfg, i)
+    const details = (cfg.quickRun || cfg.quickDose) && [
+      s.w > 0 && `${fmtNum(s.w)} ${S.unit}`, prescribedSetDetails(s),
+    ].filter(Boolean).join(' · ')
     const timing = !!cfg.trackRepTime
     const startTiming = () => {
       if (s.done) {
@@ -968,7 +971,9 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
     return <div ref={el => onSetRowRef?.(i, el)} className={'setrow interval-setrow' + (s.done ? ' done' : '')}
       aria-current={activeSupersetSet === i ? 'step' : undefined}>
       <span className="n" aria-hidden="true">{setNumOf(s, i)}</span>
-      <span className="interval-complete-label">{distance && <strong className="interval-distance">{distance}</strong>}<span>{label}</span></span>
+      <span className="interval-complete-label">{measure && <strong className="interval-distance">{measure}</strong>}<span>{details || label}</span></span>
+      {cfg.quickRun && s.sec > 0 && s.targetReps === 1 && !editing && <button type="button" className="setgo"
+        aria-label={inSet(s, i, t('Start set'))} disabled={s.done || !!working} onClick={() => onStartTimed(i)}><Icon name="play" /></button>}
       {timing && s.done && <div className="interval-time-fields"><RepTimeFields count={s.targetReps} metres={s.m}
         kind={intervalKind} checked values={s.repTimes}
         onChange={value => onField(i, 'repTimes', value.length ? value : null)} /></div>}
@@ -978,7 +983,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   const plainRow = (s, i) => {
     if (!isWarmupRow(s) && ['running', 'sprint'].includes(cfg.prescriptionKind)) return intervalRow(s, i)
     return (
-    <div ref={el => onSetRowRef?.(i, el)} data-tour="set" aria-current={activeSupersetSet === i ? 'step' : undefined}
+    <div ref={el => onSetRowRef?.(i, el)} data-tour="set" data-log-entry={entryIdx} data-log-set={i} aria-current={activeSupersetSet === i ? 'step' : undefined}
       className={'setrow' + (s.done ? ' done' : '') + (col3 ? ' eff3' : '') + (timed ? ' timed' : '')}>
       <button type="button" className="n" aria-label={inEx(trendSay(i, failSay(s, setSay(s, i))))} aria-describedby={optsId} title={t('More')} onClick={() => openSetMenu(s, i)}>{setNumOf(s, i)}{failMark(s)}{tagMark(s)}{trendMark(i)}</button>
       {/* Both words sit in the pill's one grid cell (::before/::after, hidden), so Left and
@@ -1079,10 +1084,13 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
       <span>{entry.sessionTarget.by ? t('Today’s rows come from {0}. Your routine stays as it is.', entry.sessionTarget.by) : t('Today’s rows were planned for this day. Your routine stays as it is.')}</span></div>}
     {!completionOnly && planLine}
     {!completionOnly && refLine}
+    {!completionOnly && !cfg.quickRun && cfg.targetRir != null && !cfg.prescribedSets && <div className="exnote">
+      {t('aim for {0}', `RIR ${fmtNum(cfg.targetRir)}`)}
+    </div>}
     {guidance && onProgressionSettings && <button type="button" className={'progline' + (plan.kind === 'deload' ? ' warn' : '')}
       aria-label={inEx(t('Open exercise settings'))} onClick={onProgressionSettings}>
       <Icon name={plan.kind === 'up' ? 'arrowUp' : plan.kind === 'deload' || plan.prog?.deload ? 'arrowDown' : plan.kind === 'programme' ? 'calendar' : 'lightbulb'} />
-      <span><strong>{t(guidance.policyLabel)}</strong> · {t(...guidance.why)}{guidance.prog?.rpe != null && <> · {t('aim for {0}', (r => `${r.k} ${fmtNum(r.v)}`)(rpeAs(guidance.prog.rpe, effortOf(S))))}</>}</span>
+      <span><strong>{t(guidance.policyLabel)}</strong> · {t(...guidance.why)}{(guidance.prog?.rpe ?? cfg.targetRpe) != null && <> · {t('aim for {0}', (r => `${r.k} ${fmtNum(r.v)}`)(rpeAs(guidance.prog?.rpe ?? cfg.targetRpe, effortOf(S))))}</>}</span>
     </button>}
     {/* The skill ladder (lib/ladders.js): the next rung, and one tap to put it in the routine. */}
     {plan?.kind === 'ladder' && plan.next && EXIDX[plan.next] && <LadderNext entry={entry} next={plan.next} />}
@@ -1116,7 +1124,9 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
         const [spanStart, spanCount] = setSpanAt(entry.sets, i)
         const pairHead = spanCount === 2 && spanStart === i
         const pairTail = spanCount === 2 && spanStart !== i
-        const doseDetails = !warm && !pairTail && cfg.prescribedSets && prescribedSetDetails(s)
+        const plannedDose = cfg.prescribedSets || cfg.quickCardio || (cfg.quickDose && intervalKind !== 'sprint')
+        const doseDetails = !warm && !pairTail && (plannedDose ? prescribedSetDetails(s)
+          : !cfg.quickRun && (timed || distance) && !entry.sessionTarget && prescribedSetDetails({ targetRpe: cfg.targetRpe }))
         return <div key={i}>
           {isFirstWarmup && <div className="setph">{t('Warm-up')}</div>}
           {!warm && warmBefore && <div className="setsep" />}
@@ -1131,7 +1141,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
             // Unilateral set: the number sits beside a two-row L/R stack, each side logged and
             // ticked on its own (issue #60). Warm-ups split the same way as the work sets they
             // ramp toward, so a warm-up side set shows L/R too (#388).
-            <div ref={el => onSetRowRef?.(i, el)} aria-current={activeSupersetSet === i ? 'step' : undefined} className={'setrow-side' + (s.done ? ' done' : '')}>
+            <div ref={el => onSetRowRef?.(i, el)} data-log-entry={entryIdx} data-log-set={i} aria-current={activeSupersetSet === i ? 'step' : undefined} className={'setrow-side' + (s.done ? ' done' : '')}>
               <button type="button" className="n" aria-label={inEx(trendSay(i, failSay(s, warm ? t('Warm-up {0}', phaseNum) : t('Set {0}', phaseNum))))} aria-describedby={optsId} title={t('More')} onClick={() => openSetMenu(s, i)}>{phaseNum}{failMark(s)}{tagMark(s)}{trendMark(i)}</button>
               <div className="side-rows">
                 {sideRow(s, i, 'L', col1, col2, col3)}
@@ -2511,7 +2521,7 @@ function ActiveWorkout() {
   }
   // A tap that ticks a set whose weight or reps look mistyped (300 for 30, 8 for 80; see
   // lib/typo-check.js) asks first: what you tick becomes last time, the next target and maybe a
-  // PR. Fix it leaves the set unticked to correct; Log as typed ticks it. Only a tick by hand in
+  // PR. A unit correction leaves the set unticked for review. Only a tick by hand in
   // a live session: never an untick, a hold's timer, the watch, or a saved workout being edited.
   const checkedToggle = (idx, i, side, opts) => {
     // Held against the exercise's own numbers, in its own unit (#657).
@@ -2525,15 +2535,43 @@ function ActiveWorkout() {
       unit: st.unit, assisted: isAssisted(e.id), last: lastRowFor(last?.sets, e.sets, i, side),
     })
     if (!odd.length) return toggle(idx, i, side, opts)
-    const kg = v => fmtNum(v) + ' ' + st.unit
+    const weight = odd.find(item => item.f === 'w')
+    const nextUnit = weight?.suggestedUnit
+    const unitName = nextUnit === 'lb' ? t('Pounds (lb)') : t('Kilograms (kg)')
+    const load = v => fmtNum(v) + ' ' + st.unit
     const say = ({ f, typed, ref, low }) => f === 'w'
-      ? (low ? t('Weight: {0} is under a third of last time’s {1}.', kg(typed), kg(ref)) : t('Weight: {0} is more than twice your heaviest, {1}.', kg(typed), kg(ref)))
+      ? (low ? t('Weight: {0} is much lower than last time’s {1}.', load(typed), load(ref)) : t('Weight: {0} is more than twice your heaviest, {1}.', load(typed), load(ref)))
       : (low ? t('Reps: {0} is under a third of last time’s {1}.', typed, ref) : t('Reps: {0} is more than twice your most, {1}.', typed, ref))
     confirmSheet({
       title: t('Is that right?'),
-      message: odd.map(say).join(' '),
-      confirmText: t('Fix it'),
+      message: [...odd.map(say), ...(nextUnit === 'lb' ? [t('Could you be logging in pounds?')]
+        : nextUnit === 'kg' ? [t('Could you be logging in kilograms?')] : [])].join(' '),
+      confirmText: nextUnit ? t('Switch to {0}', unitName) : weight ? t('Edit weight') : t('Edit reps'),
       cancelText: t('Log as typed'),
+      onConfirm: () => {
+        if (nextUnit) {
+          update(state => {
+            const active = state.active, entry = active?.entries?.[idx], set = entry?.sets?.[i]
+            const current = side ? set?.sides?.[side] : set
+            if (active?.id !== A.id || entry?.id !== e.id || !current || current.done ||
+                exUnitOf(state, entry.id, active) !== st.unit ||
+                shownWeight(state, entry.id, current.w, active) !== weight.typed) return
+            active.exUnit = withSessionExUnit(active.exUnit, entry.id, nextUnit)
+            const corrected = storedWeight(state, entry.id, weight.typed, undefined, active)
+            const row = side ? setSideField(set, side, 'w', corrected) : { ...set, w: corrected }
+            entry.sets[i] = markWarmupEdited({ ...row, weightOrigin: WEIGHT_ORIGIN_MANUAL }, 'w')
+          }, true)
+          return
+        }
+        const live = useStore.getState().S.active
+        if (live?.id !== A.id) return
+        const row = [...document.querySelectorAll(`[data-log-entry="${idx}"][data-log-set="${i}"]`)]
+          .find(element => !element.closest('[inert]'))
+        const selector = `[data-log-field="${odd[0].f}"]` + (side ? `[data-log-side="${side}"]` : '')
+        const input = row?.querySelector(selector + ' input')
+        input?.focus()
+        input?.select()
+      },
       onCancel: () => toggle(idx, i, side, opts),
     })
   }
@@ -3089,10 +3127,12 @@ export function _resetHintQuiet() { lastTouchAt = 0 }
 export default function Workout() {
   const active = useStore(s => s.S.active)
   const supervised = useStore(supervisedOf)
+  const complementary = useStore(complementaryOf)
   const assignedActive = useStore(st => isAssignedActive(st.S))
   const update = useStore(st => st.update)
   if (supervised && !active) return <Navigate to="/plan" replace />
-  if (supervised && active && !active.supervised && !assignedActive && !active.editingWorkoutId) {
+  if (supervised && active && !active.supervised && !assignedActive && !active.editingWorkoutId &&
+    !(complementary && active.executionKind === 'additional' && !active.occurrence)) {
     return <section className="card">
       <h1>{t('Previous workout')}</h1>
       <p>{t('Discard this unassigned session to start your coach’s workout.')}</p>

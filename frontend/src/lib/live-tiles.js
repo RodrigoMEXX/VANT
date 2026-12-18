@@ -7,6 +7,7 @@
 // them with each set it may move on to; the session's (heart rate, volume, the gym) are about
 // now. A tile with nothing to say is left out (no heart rate without a source, no band on a set
 // without one) and the surface simply does not draw it.
+import { hrZone } from './heart-rate-zones.js'
 import { stripBidi } from './bidi.js'
 import { EXIDX } from './exercises.js'
 import { t } from './i18n.js'
@@ -26,6 +27,8 @@ import { sessionHistory } from './backfill.js'
 import { entryDbLoad } from './dumbbells.js'
 import { formulaOf } from './onerm.js'
 import { setBandsOf, bandText, bandsOf } from './bands.js'
+
+export { hrZone }
 
 export const TEXT_MAX = 40
 export const NOTE_MAX = 60
@@ -66,16 +69,6 @@ export function heartNow (A, live = null) {
     }
   }
   return best ? { bpm: best.bpm, src: best.src } : null
-}
-
-/** Heart-rate zone 1 to 5 by share of the age-predicted maximum (Tanaka), or null without a birth year. */
-export function hrZone (bpm, S, now = Date.now()) {
-  const year = Math.round(Number(S?.birthYear))
-  const age = new Date(now).getFullYear() - year
-  if (!(bpm > 0) || !(age >= 10 && age <= 100)) return null
-  const max = 208 - 0.7 * age
-  const p = bpm / max
-  return p >= 0.9 ? 5 : p >= 0.8 ? 4 : p >= 0.7 ? 3 : p >= 0.6 ? 2 : p >= 0.5 ? 1 : null
 }
 
 /** A rough running kcal for the session so far (strength training's MET for the time gone). */

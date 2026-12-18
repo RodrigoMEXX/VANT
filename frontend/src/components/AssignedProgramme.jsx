@@ -84,7 +84,7 @@ export function AssignedHome({ readinessBlocked = false }) {
   </div>
 }
 
-export function AssignedPlan() {
+export function AssignedPlan({ children }) {
   const S = useStore(state => state.S)
   const today = todayISO()
   const programme = assignedProgramme(S, today)
@@ -104,5 +104,6 @@ export function AssignedPlan() {
       </section>
     </> : <p className="card muted">{t('Your coach has not assigned a programme yet.')}</p>}
     <AssignedScheduleRequests />
+    {children}
   </div>
 }

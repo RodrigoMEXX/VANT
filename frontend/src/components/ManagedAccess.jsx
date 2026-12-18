@@ -3,6 +3,7 @@ import { api } from '../lib/api.js'
 import { hideBoot } from '../lib/boot.js'
 import { MOBILE, shareExport } from '../lib/mobile.js'
 import { useStore } from '../store/useStore.js'
+import { useUI } from '../store/useUI.js'
 import BrandLogo from './BrandLogo.jsx'
 import { DeleteAccountSheet } from './DeleteAccount.jsx'
 import { looksLikeEmail, ProveOwner } from './PasswordAuth.jsx'
@@ -15,6 +16,7 @@ const messages = {
   'assignment-locked': 'Pide al Owner un código de reasignación para tu cuenta.',
   'code-invalid': 'El código no está disponible. Pide uno vigente a tu coach.',
   'consent-outdated': 'El consentimiento cambió. Consulta el código de nuevo.',
+  'eda-accreditation-required': 'Solicita al Owner la acreditación del vínculo EDA con este coach.',
   'email-taken': 'Ese correo ya está en uso.',
   'email-invalid': 'Escribe un correo válido.',
 }
@@ -60,8 +62,9 @@ export function CoachCodeForm({ onLinked }) {
       onChange={e => { setCode(e.target.value.toUpperCase()); setPreview(null); setError(null) }} />
     {preview && <div className="card small" style={{ marginTop: 12 }}>
       <p>Coach asignado: <strong>{preview.trainer.name}</strong>.</p>
-      <p>Le autorizas a consultar tus entrenamientos, métricas y peso, y a sugerirte planes. Puedes ajustar los permisos o retirar tu consentimiento en cualquier momento.</p>
-      <details><summary>Texto del consentimiento</summary><p>{preview.consent.text}</p></details>
+      {preview.consent.kind === 'edaTraining'
+        ? <p>{preview.consent.text}</p>
+        : <details open><summary>Texto del consentimiento</summary><p>{preview.consent.text}</p></details>}
     </div>}
     {error && <p role="alert" className="small">{error}</p>}
     <Button type="submit" variant="primary" disabled={busy || !code.trim()} style={{ marginTop: 12 }}>
@@ -89,7 +92,25 @@ function CompleteEmail({ refresh }) {
   </>
 }
 
+function IndependentTransition({ refresh, report }) {
+  const [status, setStatus] = useState(null)
+  useEffect(() => {
+    let live = true
+    api('/api/account/password').then(value => { if (live) setStatus(value) }).catch(error => { if (live) report(error) })
+    return () => { live = false }
+  }, [])
+  return <details className="card small">
+    <summary>Usar mi cuenta de forma independiente</summary>
+    <p>Conservarás tus rutinas y tu historial. Confirma tu identidad para continuar sin coach.</p>
+    {status ? <ProveOwner passkey={status.passkeys > 0} password={status.set}
+      submitText="Continuar sin coach" explain={readable}
+      onProof={async proof => { await post('/api/managed/independent', proof); await refresh() }} />
+      : <p role="status">Comprobando métodos de verificación…</p>}
+  </details>
+}
+
 function AccessPage({ user, access, connection, refresh }) {
+  const accountPolicy = useStore(s => s.config?.account_policy)
   const support = useStore(s => s.config?.managed_support)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState(null)
@@ -118,6 +139,8 @@ function AccessPage({ user, access, connection, refresh }) {
         <CoachCodeForm onLinked={refresh} />
       </>}
     </section>
+    {accountPolicy && connection === 'verified' && ['needs_coach', 'awaiting_reassignment', 'consent_withdrawn'].includes(state) &&
+      <IndependentTransition refresh={refresh} report={report} />}
     <Button onClick={refresh} disabled={connection === 'loading'}>Actualizar acceso</Button>
     <details className="card small">
       <summary>Ayuda, privacidad y baja</summary>
@@ -133,8 +156,14 @@ function AccessPage({ user, access, connection, refresh }) {
   </main>
 }
 
+function canTrainOffline(user) {
+  return user?.managedAccess?.role === 'athlete' && user.managedAccess.required === false &&
+    useStore.getState().ownsDeviceCopy(user.id)
+}
+
 export function ManagedSession({ user, children }) {
-  const [connection, setConnection] = useState('loading')
+  const [connection, setConnection] = useState(() => navigator.onLine === false && canTrainOffline(user) ? 'offline' : 'loading')
+  const denied = useRef(false)
   const request = useRef(0)
   async function refresh() {
     const token = ++request.current
@@ -142,22 +171,43 @@ export function ManagedSession({ user, children }) {
     try {
       const { user: verified } = await api('/api/me', { cache: 'no-store' })
       if (!current()) return
-      if (verified?.id !== user.id || !verified.managedAccess) throw new Error('managed status unavailable')
+      if (verified?.id !== user.id || !verified.managedAccess) {
+        denied.current = true
+        setConnection('error')
+        return
+      }
+      denied.current = verified.managedAccess.required !== false
       const store = useStore.getState()
-      const unlocked = store.user.managedAccess?.required && !verified.managedAccess.required
+      const oldAccess = store.user.managedAccess
+      if (denied.current || (oldAccess?.role && oldAccess.role !== verified.managedAccess.role)) useUI.getState().closeAll()
+      const unlocked = oldAccess?.required && !verified.managedAccess.required
+      const accessChanged = oldAccess?.state !== verified.managedAccess.state ||
+        oldAccess?.coach?.id !== verified.managedAccess.coach?.id
       store.updateManagedUser(verified)
-      if (unlocked) await store.refreshConfig()
+      if (unlocked || accessChanged) await store.refreshConfig()
       if (!current()) return
       setConnection('verified')
       if (unlocked) store.syncNow().catch(() => {})
     } catch (e) {
       if (!current()) return
-      if (e?.status === 401) useStore.getState().setUser(null)
-      setConnection('error')
+      if (e?.status === 401 || e?.status === 403) {
+        denied.current = true
+        useUI.getState().closeAll()
+        useStore.getState().setUser(null)
+      }
+      const network = [502, 503, 504].includes(e?.status) || (e?.status == null &&
+        (navigator.onLine === false || e instanceof TypeError || ['network', 'timeout'].includes(e?.code)))
+      const offline = network && !denied.current && canTrainOffline(useStore.getState().user)
+      if (!offline && user.managedAccess?.role !== 'athlete') useUI.getState().closeAll()
+      setConnection(offline ? 'offline' : 'error')
     }
   }
   useEffect(() => {
-    const offline = () => { request.current++; setConnection('error') }
+    const offline = () => {
+      const allowed = !denied.current && canTrainOffline(useStore.getState().user)
+      if (!allowed && user.managedAccess?.role !== 'athlete') useUI.getState().closeAll()
+      setConnection(allowed ? 'offline' : 'error')
+    }
     const visible = () => { if (document.visibilityState === 'visible') refresh() }
     hideBoot()
     refresh()
@@ -175,6 +225,6 @@ export function ManagedSession({ user, children }) {
       document.removeEventListener('visibilitychange', visible)
     }
   }, [user.id])
-  if (connection === 'verified' && user.managedAccess?.required === false) return children
+  if ((connection === 'verified' || connection === 'offline') && user.managedAccess?.required === false) return children
   return <><AccessPage user={user} access={user.managedAccess} connection={connection} refresh={refresh} /><Modals /><Toast /></>
 }

@@ -2,7 +2,7 @@
 // are written by the trainer routes, and may also be downloaded by clients predating supervision.
 import { isDeepStrictEqual } from 'node:util';
 import { memberISODate } from './ops.js';
-import { OCCURRENCE_FIELD, matchesPrescription, occurrenceForWorkout } from './occurrence-log.js';
+import { OCCURRENCE_FIELD, matchesPrescription, occurrenceForWorkout, workoutKey } from './occurrence-log.js';
 
 const list = v => Array.isArray(v) ? v : [];
 const map = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
@@ -87,9 +87,18 @@ function currentPlan(S, now) {
   return { ...S, programme: { ...S.programme, appliedWeek: day.number }, week: days, scheduleMode: 'week', rotation: null, queue: null };
 }
 
-export function protectSupervisedState(cur, next, supervised, now = Date.now()) {
+export function isAssignedRoutine(routine) {
+  return routine?.origin?.kind === 'trainer' || routine?.origin?.kind === 'trainer-program';
+}
+
+export function protectSupervisedState(cur, next, supervised, now = Date.now(), { complementary = false, keepAssigned = false } = {}) {
   const stored = supervised && cur ? currentPlan(cur, now) : (cur || {});
-  const keys = supervised ? [...PLAN, ...INTERNAL] : INTERNAL;
+  const keys = supervised ? [...PLAN, ...INTERNAL].filter(key => !complementary || !['routines', 'customEx'].includes(key)) : INTERNAL;
+  const assigned = new Map(list(stored.routines).filter(isAssignedRoutine).map(r => [String(r.id), r]));
+  const assignedExerciseIds = new Set([...assigned.values()].flatMap(routine => list(routine.ex).flatMap(exercise =>
+    [exercise?.id, ...list(exercise?.approvedAlternatives)].filter(id => id != null).map(String))));
+  const personal = new Set(list(next.routines).filter(r => r?.id != null && !isAssignedRoutine(r) &&
+    !assigned.has(String(r.id))).map(r => String(r.id)));
   let changed = false;
   function restore(target, key, value) {
     if (value === undefined && !Object.hasOwn(target, key)) return;
@@ -97,27 +106,59 @@ export function protectSupervisedState(cur, next, supervised, now = Date.now()) 
     if (value === undefined) delete target[key]; else target[key] = structuredClone(value);
     changed = true;
   }
+  if (keepAssigned) {
+    const incoming = Array.isArray(next.routines) ? next.routines : list(stored.routines);
+    const own = new Map(incoming.filter(r => r?.id != null && !isAssignedRoutine(r) && !assigned.has(String(r.id)))
+      .map(r => [String(r.id), r]));
+    // Preserve order, sources and units on assigned content even if the client edits the mixed list.
+    const assignmentCopies = asUnit([...assigned.values()], stored.unit, next.unit === 'kg' || next.unit === 'lb' ? next.unit : stored.unit);
+    const protectedRoutines = new Map(assignmentCopies.map(r => [String(r.id), r]));
+    const order = new Set([...list(stored.routines), ...incoming].filter(r => r?.id != null).map(r => String(r.id)));
+    restore(next, 'routines', [...order].map(id => protectedRoutines.get(id) || own.get(id)).filter(Boolean));
+    if (complementary || !supervised) {
+      const exercises = new Map(list(next.customEx ?? stored.customEx).filter(ex => ex?.id != null).map(ex => [String(ex.id), ex]));
+      for (const ex of list(stored.customEx)) {
+        if (ex?.id != null && assignedExerciseIds.has(String(ex.id))) exercises.set(String(ex.id), ex);
+      }
+      if (stored.customEx !== undefined || next.customEx !== undefined) restore(next, 'customEx', [...exercises.values()]);
+    }
+    if (!supervised) {
+      const archived = Object.entries(map(stored.programmes)).filter(([, program]) => program?.src?.kind === 'trainer-program');
+      if (archived.length) restore(next, 'programmes', { ...map(next.programmes), ...Object.fromEntries(archived) });
+    }
+  }
   if (supervised && next.unit !== 'kg' && next.unit !== 'lb' && stored.unit) restore(next, 'unit', stored.unit);
   if (supervised && cur) {
-    const keyFor = w => w?.id ?? `${w?.d}|${w?.start}`;
-    const old = new Map(list(stored.workouts).map(w => [keyFor(w), w]));
+    const old = new Map(list(stored.workouts).map(w => [workoutKey(w), w]));
     const kept = new Map();
+    const personalLog = row => row && row.supervised !== true && !row.occurrence && !row.scheduledDate &&
+      [row.routineId, ...list(row.routineIds)].every(id => !assigned.has(String(id)));
     for (const w of list(next.workouts)) {
-      if (!w || kept.has(keyFor(w))) continue;
-      const earlier = old.get(keyFor(w));
+      if (!w || kept.has(workoutKey(w))) continue;
+      const earlier = old.get(workoutKey(w));
+      const ids = Array.isArray(w.routineIds) ? w.routineIds : [w.routineId];
+      const own = (Array.isArray(w.routineIds) ? w.routineIds : [w.routineId]).filter(id => id != null);
+      if (complementary && personalLog(w) && (earlier ? personalLog(earlier) : w.executionKind === 'additional') &&
+        (w.id != null || Number.isFinite(w.start)) && validDate(w.d) &&
+        (w.routineId == null || w.routineId === own[0]) &&
+        own.every(id => personal.has(String(id)) || [earlier?.routineId, ...list(earlier?.routineIds)].includes(id) ||
+          list(stored.routines).some(r => String(r?.id) === String(id) && !isAssignedRoutine(r)))) {
+        const { assignedPlanCarry: _clientValue, ...workout } = w;
+        kept.set(workoutKey(w), workout);
+        continue;
+      }
       if (earlier) {
         const sameStructure = earlier.d === w.d && earlier.scheduledDate === w.scheduledDate && earlier.routineId === w.routineId &&
           isDeepStrictEqual(earlier.routineIds, w.routineIds) &&
           list(earlier.entries).length === list(w.entries).length &&
           list(earlier.entries).every((e, ix) => e?.id === w.entries[ix]?.id &&
             e?.prescribedId === w.entries[ix]?.prescribedId && list(e?.sets).length === list(w.entries[ix]?.sets).length);
-        if (sameStructure) {
+        if (sameStructure && (!complementary || personalLog(earlier) === personalLog(w))) {
           const { assignedPlanCarry: _clientValue, ...workout } = w;
-          kept.set(keyFor(w), earlier.assignedPlanCarry ? { ...workout, assignedPlanCarry: true } : workout);
-        } else kept.set(keyFor(w), earlier);
+          kept.set(workoutKey(w), earlier.assignedPlanCarry ? { ...workout, assignedPlanCarry: true } : workout);
+        } else kept.set(workoutKey(w), earlier);
         continue;
       }
-      const ids = Array.isArray(w.routineIds) ? w.routineIds : [w.routineId];
       const id = ids[0];
       const scheduledDate = w.scheduledDate || w.d;
       const day = assignedDay(stored, scheduledDate);
@@ -133,7 +174,7 @@ export function protectSupervisedState(cur, next, supervised, now = Date.now()) 
       if (!validDate(w.d) || ids.length !== 1 || !routine || (w.routineId != null && w.routineId !== id)) continue;
       if (matchesPrescription(w.entries, routine.ex)) {
         const { assignedPlanCarry: _clientValue, ...workout } = w;
-        kept.set(keyFor(w), { ...workout, supervised: true, ...((occurrence || previous) && !currentRoutine ? { assignedPlanCarry: true } : {}) });
+        kept.set(workoutKey(w), { ...workout, supervised: true, ...((occurrence || previous) && !currentRoutine ? { assignedPlanCarry: true } : {}) });
       }
     }
     for (const [key, w] of old) if (!kept.has(key)) kept.set(key, w);
@@ -149,7 +190,12 @@ export function protectSupervisedState(cur, next, supervised, now = Date.now()) 
   for (const field of ['edited', 'deleted', 'undone', 'resetIds']) {
     const before = map(stored[field]), after = map(next[field]);
     for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-      if (!protectedStamp(key, keys)) continue;
+      const routineId = key.startsWith('routines.') ? key.slice('routines.'.length) : null;
+      const exerciseId = key.startsWith('customEx.') ? key.slice('customEx.'.length) : null;
+      const protectedPersonalCollections = keepAssigned && ((routineId && assigned.has(routineId)) ||
+        (exerciseId && assignedExerciseIds.has(exerciseId)) || key === 'routines' || key === 'customEx' ||
+        (!supervised && key === 'programmes'));
+      if (!protectedStamp(key, keys) && !protectedPersonalCollections) continue;
       if (!next[field] || next[field] !== after) next[field] = after;
       restore(after, key, before[key]);
     }

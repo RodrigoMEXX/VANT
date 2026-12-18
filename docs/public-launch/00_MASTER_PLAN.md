@@ -18,13 +18,13 @@
 |---|---|
 | [01. Auditoría integral](01_FULL_AUDIT.md) | Revisión y pruebas locales realizadas; evidencia operativa y física pendiente |
 | [02. Inventario](02_FEATURE_INVENTORY.md) | Documentado con evidencia y límites de validación |
-| [03. Backlog](03_BACKLOG.md) | Priorizado; ejecución pendiente de autorización |
+| [03. Backlog](03_BACKLOG.md) | VANT-002 con primera ronda física en staging y correcciones de acceso offline, derechos Owner y rutinas. Editor rápido adaptable validado en staging. Ajustes de cardio, técnica y acceso al editor completo con reprueba dirigida pendiente. Apertura pendiente |
 | [04. Estándar de calidad](04_QUALITY_STANDARD.md) | Criterios y medición definidos; aceptación pendiente |
 | [05. Pruebas con atletas](05_BETA_TESTING.md) | Plan preparado; reclutamiento y pruebas pendientes |
 | [06. Control presupuestario](06_BUDGET_CONTROL.md) | Límite establecido; consumo, cargos y capacidad pendientes |
 | [07. Autorización del lanzamiento](07_LAUNCH_CHECKLIST.md) | Checklist preparada; puertas operativas y aprobación pendientes |
 
-La primera tarea será VANT-001, identificación de producción y preparación de la reconciliación con preservación de todo el trabajo. La autorización actual cubre análisis, planificación y documentación.
+VANT-001 cerró con la rama compartida protegida en el SHA aprobado. VANT-002 se desarrolla como candidato cerrado, con evidencia y pendientes en [VANT-002](VANT-002_IMPLEMENTACION.md).
 
 ## Objetivo y restricciones
 
@@ -250,3 +250,5 @@ No iniciar cambios de código hasta completar los primeros cuatro pasos y obtene
 ## Estado inicial del plan y limitaciones históricas
 
 La versión inicial se redactó antes de auditar el repositorio. El informe vinculado arriba registra la evidencia posterior. La versión efectiva de producción, los costos actuales y el cumplimiento de las métricas siguen pendientes de validación. Las metas y tamaños de beta se mantienen como propuestas.
+
+La aceptación operativa de recuperación queda en VANT-007 y es requisito de apertura pública. El ensayo local de VANT-002 comprobó compatibilidad al arrancar con archivos posteriores al corte. VANT-007 debe verificar la conciliación efectiva de esas escrituras y revocaciones en todos los almacenes y validar HTTPS en la pareja web/API.

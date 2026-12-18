@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { DAYN, DAYS, weekOrder, weekStartOf, uid, exCount, routineCount, todayISO, fmtDate } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
 import { nameIn, said } from '../lib/a11y-name.js'
 import {
-  dayAssignSheet, starterPlanSheet, confirmSheet, menuSheet,
+  dayAssignSheet, starterPlanSheet, confirmSheet, menuSheet, startFlow,
   planHasRoutines, exportPlanFile, printWholePlan, importPlanFile,
 } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
@@ -36,7 +36,8 @@ import { groupRoutines, folderOpen, setFolderOpen, folderOf } from '../lib/routi
 import { isFavRoutine } from '../lib/routine-favs.js'
 import { routineFromWorkoutSheet } from '../components/RoutineFromWorkout.jsx'
 import { routineSources } from '../lib/session-routines.js'
-import { supervisedOf } from '../lib/supervised.js'
+import { complementaryOf, isAssignedRoutine, preservesAssignedOf, supervisedOf, usesPersonalRoutineDraft } from '../lib/supervised.js'
+import { personalRoutinePreviewSheet } from '../components/StartSheets.jsx'
 import { AssignedPlan } from '../components/AssignedProgramme.jsx'
 
 // Plan has two views (v1.3.11): Schedule (how you train, and when) and Routines (what you
@@ -140,7 +141,30 @@ let flashSeq = 0
 
 export default function Plan() {
   const supervised = useStore(supervisedOf)
-  return supervised ? <AssignedPlan /> : <PersonalPlan />
+  const complementary = useStore(complementaryOf)
+  return supervised ? <AssignedPlan>{complementary && <ComplementaryPlan />}</AssignedPlan> : <PersonalPlan />
+}
+
+function ComplementaryPlan() {
+  const nav = useNavigate()
+  const S = useStore(s => s.S)
+  const update = useStore(s => s.update)
+  const { state } = useLocation()
+  const routines = S.routines.filter(routine => !isAssignedRoutine(routine))
+  return <details className="card" open={state?.personal === true || undefined}>
+    <summary>{t('Personal routines')}</summary>
+    <div className="list">
+      {routines.map(routine => <div key={routine.id} className="row">
+        <Button variant="ghost" onClick={() => menuSheet({ title: routine.name, items: [
+          { icon: 'list', label: t('Preview routine'), onClick: () => personalRoutinePreviewSheet(routine.id) },
+          { icon: 'note', label: t('Edit routine'), onClick: () => nav('/plan/r/' + encodeURIComponent(routine.id)) },
+          { icon: 'play', label: t('Repeat routine'), disabled: !!S.active || !routine.ex.length,
+            onClick: () => startFlow([routine.id], { complementary: true }) },
+        ] })}>{routine.name}</Button>
+      </div>)}
+      <Button variant="ghost" icon="plus" onClick={() => newRoutine(update, nav)}>{t('New routine')}</Button>
+    </div>
+  </details>
 }
 
 function PersonalPlan() {
@@ -151,7 +175,9 @@ function PersonalPlan() {
   const coachMode = useStore(s => s.coachLocal?.mode)
   const user = useStore(s => s.user)
   const fileRef = useRef(null)
-  const [view, setViewState] = useState(readView)
+  const independent = user?.managedAccess?.state === 'independent'
+  const preserveAssigned = useStore(preservesAssignedOf)
+  const [view, setViewState] = useState(() => independent && !S.workouts.length ? 'routines' : readView())
   const setView = v => {
     setViewState(v)
     try { localStorage.setItem(PLAN_VIEW_KEY, v) } catch { /* private mode: the view just isn't remembered */ }
@@ -192,6 +218,7 @@ function PersonalPlan() {
       <SeasonDeco spot="header-bats" />
       <div><h1>{t('Plan')}</h1><div className="sub">{mode === 'rotation' ? t('Your routines in a loop') : t('Your weekly routine')}</div></div>
       <div className="hdr-actions">
+        {independent && !S.active && <Button size="sm" variant="tinted" icon="play" onClick={() => startFlow([])}>{t('Freestyle')}</Button>}
         {showCoach && <Button size="sm" variant="tinted" icon="sparkles" onClick={() => nav('/coach')}>{t('Coach')}</Button>}
         <button className="iconbtn" data-tour="plan-menu" onClick={openMenu} aria-label={t('Plan options')} title={t('Plan options')}><Icon name="share" /></button>
       </div>
@@ -203,7 +230,8 @@ function PersonalPlan() {
       <Icon name="calendar" /><span className="grow">{S.programmes?.[S.programme?.id]?.name || t('Programme')}</span><span className="tag acc">{progChip}</span>
     </button>}
     {view === 'routines'
-      ? <Routines S={S} update={update} nav={nav} />
+      ? <Routines S={preserveAssigned ? { ...S, routines: S.routines.filter(routine => !isAssignedRoutine(routine)) } : S}
+        update={update} nav={nav} />
       : <Schedule S={S} update={update} nav={nav} mode={mode} />}
   </div>
 }
@@ -213,6 +241,7 @@ function PersonalPlan() {
 // An empty routine, opened in its editor. From the Routines tab's header, and from the Schedule's
 // empty state: "Build my own plan" on Home lands there, and it said "Make one" without a way to.
 function newRoutine(update, nav) {
+  if (usesPersonalRoutineDraft(useStore.getState())) return nav('/plan/r/new')
   const r = { id: uid(), name: t('New routine'), emoji: DEFAULT_GLYPH, ex: [] }
   update(s => { s.routines.push(r) })
   nav('/plan/r/' + r.id)

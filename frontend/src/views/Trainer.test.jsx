@@ -27,6 +27,7 @@ vi.mock('../store/useUI.js', () => {
   const snap = () => ({ toast: m => mocks.toasts.push(m), openSheet: render => mocks.sheets.push(render) })
   const useUI = selector => selector ? selector(snap()) : snap()
   useUI.getState = snap
+  useUI.setState = patch => { if (patch.sheets) mocks.sheets.splice(0) }
   return { useUI }
 })
 vi.mock('react-router-dom', () => ({
@@ -169,6 +170,20 @@ describe('one member', () => {
     expect(host.textContent).toContain('from Marco')
     expect(host.textContent).toContain('Assign a routine')
   })
+  it('clears the open workouts and sheets when membership access is revoked', async () => {
+    mocks.params = { id: 'u_lea' }
+    const host = render(<TrainerPage />)
+    await settle()
+    await click(byText(host, 'Workouts'))
+    expect(host.textContent).toContain('Push A')
+    mocks.sheets.push('existing coach sheet')
+    mocks.answers['/api/trainer/member/access'] = () => { throw Object.assign(new Error('ended'), { status: 403 }) }
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    expect(host.textContent).not.toContain('Push A')
+    expect(host.querySelector('[role=alert]')).toBeTruthy()
+    expect(mocks.sheets).toHaveLength(0)
+  })
+
   it('hides Performance when metrics or workouts are not shared', async () => {
     mocks.params = { id: 'u_lea' }
     const profile = mocks.answers['/api/trainer/member']

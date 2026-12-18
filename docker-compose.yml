@@ -58,6 +58,8 @@ services:
       # the activity log records. Cloudflare users set CF_CONNECTING_IP='$http_cf_connecting_ip'
       # in .env, single quotes included, or Compose expands it to an empty string.
       - CF_CONNECTING_IP=${CF_CONNECTING_IP:-}
+      - VANT_TRUST_EDGE_HTTPS=${VANT_TRUST_EDGE_HTTPS:-0}
+      - VANT_HTTPS_PROXY_TOKEN=${VANT_HTTPS_PROXY_TOKEN:-}
       # Subpath deployments behind a proxy that passes its prefix through ("/gym", no trailing
       # slash). Empty serves the app at the site root, which is what it has always done; a proxy
       # that strips the prefix needs nothing set (docs/SELF_HOSTING.md §5).

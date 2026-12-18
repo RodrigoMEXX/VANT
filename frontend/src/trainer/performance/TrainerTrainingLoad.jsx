@@ -43,7 +43,7 @@ export default function TrainerTrainingLoad({ model, days, onInspect }) {
       <p>{t('Internal load uses recorded minutes × athlete-reported Session RPE.')}</p>
     </div>
     <dl className="tr-performance-metrics">
-      <div><dt>{t(model.status === 'subtotal' ? 'Observed load subtotal' : 'Accumulated internal load')}</dt>
+      <div><dt>{t(model.status === 'subtotal' || model.unmeasuredActivities ? 'Observed load subtotal' : 'Accumulated internal load')}</dt>
         <dd>{load(model.load)}</dd>
         {model.load == null && <small>{t('No recorded value')}</small>}
         <small>{samples(model)}</small>
@@ -56,6 +56,13 @@ export default function TrainerTrainingLoad({ model, days, onInspect }) {
         <small>{t('{0} of {1} sessions rated', model.evaluated, model.recorded)}</small>
       </div>
     </dl>
+    {model.unmeasuredActivities && <p className="small muted">{t('Some activities have no comparable training load and are excluded.')}</p>}
+    {model.origins && <dl className="tr-performance-metrics">
+      {[['prescribed', 'Prescribed workouts'], ['additional', 'Complementary training'], ['unclassified', 'Unclassified workouts']].map(([key, label]) => {
+        const row = model.origins[key]
+        return row && <div key={key}><dt>{t(label)}</dt><dd>{load(row.load)}</dd><small>{samples(row)}</small></div>
+      })}
+    </dl>}
     {model.recorded === 0 && <p className="small muted">{t('No sessions in this range to assess.')}</p>}
     {model.recorded > 0 && model.observed === 0 && <p className="small muted">{t('Load requires both an effort rating and a valid duration.')}</p>}
     {model.observed > 0 && timeline.length > 0 && <div className="tr-load-trend">

@@ -6,6 +6,7 @@ import BrandLogo from '../components/BrandLogo.jsx'
 import Icon from '../components/Icon.jsx'
 import { DEFAULT_ACCENT, NEW_ACCENT } from '../lib/accent.js'
 import { t } from '../lib/i18n.js'
+import { useMemberAccess } from './use-member-access.js'
 import { showsDashboard } from '../lib/trainer-api.js'
 import { useStore } from '../store/useStore.js'
 import TrainerPageHeader from './TrainerPageHeader.jsx'
@@ -152,6 +153,12 @@ function AssignedProgramRoute() {
   const location = useLocation()
   const navigate = useNavigate()
   const query = new URLSearchParams(location.search)
+  const [revokedId, setRevokedId] = useState(null)
+  useMemberAccess(id, () => {
+    useUI.setState({ sheets: [] })
+    setRevokedId(id)
+  }, { category: 'plans', enabled: revokedId !== id })
+  if (revokedId === id) return <p role="alert">{t('This athlete is no longer shared.')}</p>
   const athlete = location.state?.athlete || { member: { id, name: location.state?.athleteName } }
   const openAssignment = details => useUI.getState().openSheet(close =>
     <AthleteProgramSheet athlete={details} close={close} openDraft={programId =>

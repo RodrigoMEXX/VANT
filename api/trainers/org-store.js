@@ -214,7 +214,7 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row', failClo
     /** The live code a typed one stands for, or null. Never says why it is not good. */
     findCode,
     managedCode,
-    connectManaged({ memberId, typed, coachAllowed, coachId, lang }) {
+    connectManaged({ memberId, typed, coachAllowed, coachId, lang, edaTraining = false }) {
       return mutate(o => {
         const current = managedGrant(memberId);
         const norm = normalizeCode(typed);
@@ -229,10 +229,28 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row', failClo
         for (const g of o.grants) if (g.memberId === memberId) endGrant(o, g, 'managed-reassigned');
         const g = { id: id('gr_'), memberId, kind: 'trainer', granteeId: c.ownerId, gymId: null,
           scopes: cleanScopes(TRAINER_DEFAULTS), status: 'active', created: now(), updated: now(), managed: true, codeId: c.id };
-        g.consentId = addConsent(o, consentRecord({ kind: 'managedTrainer', memberId, subjectId: g.id, scopes: g.scopes, lang, now: now() })).id;
+        if (edaTraining) {
+          g.edaTraining = true;
+          g.scopes = cleanScopes({ workouts: 'view', plans: 'apply', metrics: 'view' });
+        }
+        g.consentId = addConsent(o, consentRecord({ kind: edaTraining ? 'edaTraining' : 'managedTrainer', memberId, subjectId: g.id, scopes: g.scopes, lang, now: now() })).id;
         o.grants.push(g);
         c.uses++;
         return { grant: g, repeated: false };
+      });
+    },
+    acceptEdaTraining(memberId, grantId, lang) {
+      return mutate(o => {
+        const grant = o.grants.find(g => g.id === grantId && g.memberId === memberId);
+        if (!grant || grant.status !== 'active' || !grant.managed) throw new OrgError(404, 'no-grant', 'no such connection');
+        if (grant.edaTraining) return grant;
+        grant.edaTraining = true;
+        // Keep previously consented categories; the new consent covers only training scopes.
+        grant.scopes = cleanScopes({ ...grant.scopes, workouts: 'view', plans: 'apply', metrics: 'view' });
+        grant.consentId = addConsent(o, consentRecord({ kind: 'edaTraining', memberId, subjectId: grant.id,
+          scopes: cleanScopes({ workouts: 'view', plans: 'apply', metrics: 'view' }), lang, now: now() })).id;
+        grant.updated = now();
+        return grant;
       });
     },
     revokeCode(ownerId, codeId) {
@@ -370,8 +388,10 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row', failClo
         for (const x of [g, pair]) {
           if (!x || x.status === 'ended') continue;
           x.updated = now();
-          for (const c of o.consents) if (c.subjectId === x.id && !c.revokedAt) c.revokedAt = now();
-          x.consentId = addConsent(o, consentRecord({ kind: x.managed ? 'managedTrainer' : 'trainer', memberId, subjectId: x.id, scopes: x.scopes, lang, now: now() })).id;
+          for (const c of o.consents) if (c.subjectId === x.id && c.kind !== 'edaTraining' && !c.revokedAt) c.revokedAt = now();
+          const rec = addConsent(o, consentRecord({ kind: x.managed ? 'managedTrainer' : 'trainer',
+            memberId, subjectId: x.id, scopes: x.scopes, lang, now: now() }));
+          if (!x.edaTraining) x.consentId = rec.id;
         }
         return { grant: g, pair };
       });

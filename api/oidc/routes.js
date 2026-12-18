@@ -247,6 +247,7 @@ export function oidcRoutes(d) {
         user.oidc = identity(claims);
         audit(req, 'auth.oidc.link', { user, msg: 'email' });
       } else if (verdict.kind === 'create') {
+        if (d.canCreate && !d.canCreate()) return finishError(res, flow, 'invite');
         const profile = identity(claims);
         if (d.managed && (!profile.email || d.emailTaken(profile.email))) {
           audit(req, 'auth.oidc.denied', { ok: false, msg: 'email-required-or-conflict' });
