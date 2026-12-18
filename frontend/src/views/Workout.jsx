@@ -27,7 +27,7 @@ import RepTimeFields from '../components/RepTimeFields.jsx'
 import { nameIn, said } from '../lib/a11y-name.js'
 import { api, beacon } from '../lib/api.js'
 import { pyramidRestFor, maxRecordAt, isPyramid, pyramidLabel } from '../lib/pyramid.js'
-import { completionSetDetails, prescribedSetDetails, intervalDistance } from '../lib/prescribed-set.js'
+import { completionSetDetails, prescribedSetDetails, intervalMeasure } from '../lib/prescribed-set.js'
 import { insertionIndexAfterCurrentUnit, nextUnfinishedUnit, setProgressHighWater, supersetFlowStep, restAfterSet, restOnRecheck, restSecFor, warmupRestSecFor, sideRestFor, ownSetRest, ownExerciseRest, stepUnitIndex, advanceAfterTimedRest, transitionRestFor, restKindAfter } from '../lib/supersetFlow.js'
 import Media from '../components/Media.jsx'
 import WorkoutScrollAnchor from '../components/WorkoutScrollAnchor.jsx'
@@ -955,7 +955,8 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   const intervalKind = cfg.prescriptionKind
   const intervalRow = (s, i) => {
     const label = t('Repetition completed')
-    const distance = intervalDistance(s, cfg, i)
+    const measure = intervalMeasure(s, cfg, i)
+    const details = cfg.quickRun && prescribedSetDetails(s)
     const timing = !!cfg.trackRepTime
     const startTiming = () => {
       if (s.done) {
@@ -968,7 +969,9 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
     return <div ref={el => onSetRowRef?.(i, el)} className={'setrow interval-setrow' + (s.done ? ' done' : '')}
       aria-current={activeSupersetSet === i ? 'step' : undefined}>
       <span className="n" aria-hidden="true">{setNumOf(s, i)}</span>
-      <span className="interval-complete-label">{distance && <strong className="interval-distance">{distance}</strong>}<span>{label}</span></span>
+      <span className="interval-complete-label">{measure && <strong className="interval-distance">{measure}</strong>}<span>{details || label}</span></span>
+      {cfg.quickRun && s.sec > 0 && s.targetReps === 1 && !editing && <button type="button" className="setgo"
+        aria-label={inSet(s, i, t('Start set'))} disabled={s.done || !!working} onClick={() => onStartTimed(i)}><Icon name="play" /></button>}
       {timing && s.done && <div className="interval-time-fields"><RepTimeFields count={s.targetReps} metres={s.m}
         kind={intervalKind} checked values={s.repTimes}
         onChange={value => onField(i, 'repTimes', value.length ? value : null)} /></div>}
@@ -1079,6 +1082,9 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
       <span>{entry.sessionTarget.by ? t('Today’s rows come from {0}. Your routine stays as it is.', entry.sessionTarget.by) : t('Today’s rows were planned for this day. Your routine stays as it is.')}</span></div>}
     {!completionOnly && planLine}
     {!completionOnly && refLine}
+    {!completionOnly && !cfg.quickRun && cfg.targetRir != null && !cfg.prescribedSets && <div className="exnote">
+      {t('aim for {0}', `RIR ${fmtNum(cfg.targetRir)}`)}
+    </div>}
     {guidance && onProgressionSettings && <button type="button" className={'progline' + (plan.kind === 'deload' ? ' warn' : '')}
       aria-label={inEx(t('Open exercise settings'))} onClick={onProgressionSettings}>
       <Icon name={plan.kind === 'up' ? 'arrowUp' : plan.kind === 'deload' || plan.prog?.deload ? 'arrowDown' : plan.kind === 'programme' ? 'calendar' : 'lightbulb'} />

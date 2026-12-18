@@ -76,3 +76,25 @@ describe('exercise picker type filter', () => {
     expect(isOn(chipByText(host, 'yoga'))).toBe(true)
   })
 })
+
+it('keeps the floating confirmation and count across picker modes, and returns only selected exercises', () => {
+  const onConfirmSelection = vi.fn()
+  exercisePicker(null, { onConfirmSelection })
+  const host = renderTop()
+  const confirm = () => host.querySelector('button[aria-label="Confirm exercise selection"]')
+  const count = () => host.querySelector('.picker-selection-status').textContent
+  expect(confirm().disabled).toBe(true)
+  expect(count()).toBe('Selected: 0')
+  const first = host.querySelector('.list button.item-open')
+  const chosenName = first.querySelector('.tt').textContent
+  act(() => first.click())
+  expect(confirm().disabled).toBe(false)
+  expect(count()).toBe('Selected: 1')
+  const toggle = text => [...host.querySelectorAll('button')].find(button => button.textContent.trim() === text)
+  act(() => toggle('By muscle').click())
+  expect(count()).toBe('Selected: 1')
+  act(() => confirm().click())
+  expect(onConfirmSelection).toHaveBeenCalledTimes(1)
+  const [selection] = onConfirmSelection.mock.calls[0]
+  expect(selection.map(item => exerciseNameText(item).toLowerCase())).toEqual([chosenName.toLowerCase()])
+})

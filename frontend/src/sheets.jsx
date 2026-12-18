@@ -2115,12 +2115,17 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
     setSelection(items => items.some(item => item.id === exercise.id)
       ? items.filter(item => item.id !== exercise.id) : [...items, exercise])
   }
-  const confirmSelection = onConfirmSelection && <div className="row between" style={{ marginBlock: 8 }}>
-    <span className="small" role="status">{exCount(selection.length)}</span>
-    <Button variant="primary" size="sm" disabled={!selection.length} onClick={() => { close(); onConfirmSelection(selection) }}>
-      {t('Confirm exercise selection')}
-    </Button>
-  </div>
+  const confirmSelection = onConfirmSelection && <>
+    <div className="picker-glass-spacer" aria-hidden="true" />
+    <div className="picker-glass-anchor">
+      <span className="picker-selection-status" role="status">{t('Selected: {0}', fmtNum(selection.length))}</span>
+      <button type="button" className="picker-glass" aria-label={t('Confirm exercise selection')}
+        disabled={!selection.length} onClick={() => { close(); onConfirmSelection(selection) }}>
+        <Icon name="check" aria-hidden="true" />
+        {selection.length > 0 && <span className="picker-glass-count" aria-hidden="true">{fmtNum(selection.length)}</span>}
+      </button>
+    </div>
+  </>
   // The name opens the config sheet, stretched over the row; the quick add is its sibling (card dismiss pass).
   const pickRow = e => <div key={e.id} className="item tap-host">
         <Thumb ex={e} /><button type="button" className="grow item-open tap-main" onClick={() => pick(e)} aria-pressed={onConfirmSelection ? selection.some(item => item.id === e.id) : undefined}><span className={`tt ${exerciseNameClass(e)}`}>{isFav(st, e.id) && <Icon name="starFill" className="fav-star" />}{exerciseNameFor(e)}</span><span className="ss capitalize">{t(MUSCLE_NAME[e.tg] || e.tg || e.bp)} · {t(e.eq)}</span></button>
@@ -2141,15 +2146,14 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
     <div className="row between" style={{ marginBottom: 10 }}><h3>{title || t('Add exercise')}</h3>
       <Button size="sm" variant="ghost" onClick={() => setByMuscle(false)}>{t('All')}</Button>
     </div>
-    {confirmSelection}
     <MuscleExplorer onPick={pick} pickIcon={quickIcon} />
+    {confirmSelection}
   </>
 
   return <>
     <div className="row between" style={{ marginBottom: 10 }}><h3>{title || t('Add exercise')}</h3>
       <Button size="sm" variant="tinted" icon="figureStrength" onClick={() => setByMuscle(true)}>{t('By muscle')}</Button>
     </div>
-    {confirmSelection}
     {likeEx && <p className="small dim" style={{ margin: '0 0 12px' }}>{t('Replacing {0}', exerciseNameFor(likeEx))}</p>}
     {like && profiles.length > 0 && <div className="sect-b" style={{ marginBottom: 12 }}>
       <SelectRow icon="house" title={t('Gym')} value={profiles.some(p => p.id === profile?.id) ? profile.id : ''}
@@ -2224,6 +2228,7 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
       {similar.map(pickRow)}
     </div>
     {remaining.length > shown && <><div style={{ height: 8 }} /><Button ref={moreRef} onClick={() => setShown(s => s + 50)}>{t('Show more')}</Button></>}
+    {confirmSelection}
   </>
 }
 // `title` names what the pick is for when it is not an add — the routine editor's Replace (#110).
@@ -2738,7 +2743,16 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, close, routine, i
   })
   // Back in the profile's unit, a number shown and left alone kept exactly as it was stored.
   const saveAs = out => onSave(storedTarget(useStore.getState().S, ex.id, {
-    ...out, ...(out.mode === 'reps' && seedStored?.targetRpe != null && { targetRpe: seedStored.targetRpe }),
+    ...out,
+    ...(seedStored.quickRun != null && !['distance', 'time'].includes(out.mode) && { quickRun: false }),
+    ...(seedStored.quickRun === false && ['distance', 'time'].includes(out.mode) && { quickRun: false }),
+    ...(out.mode === 'reps' && seedStored.targetRir != null && { targetRir: seedStored.targetRir }),
+    ...((out.mode === 'reps' || (seedStored.quickRun && ['distance', 'time'].includes(out.mode))) &&
+      seedStored.targetRpe != null && { targetRpe: seedStored.targetRpe }),
+    ...(seedStored.quickRun && ['distance', 'time'].includes(out.mode) && {
+      quickRun: true, prescriptionKind: 'running', reps: seedStored.reps,
+      ...(seedStored.pace && { pace: seedStored.pace }),
+    }),
   }, seedStored))
   const save = () => {
     if (progressionStepInvalid) return

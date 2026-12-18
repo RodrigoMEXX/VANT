@@ -107,3 +107,10 @@ La reprueba física sigue pendiente. El entorno conserva su volumen anterior y e
 
 - La alerta de peso alto en kg ofrece cambiar a libras. Cuando el valor en lb parece haber sido tecleado en kg, ofrece cambiar a kilogramos. El cambio conserva el número tecleado en la nueva unidad del ejercicio, corrige solo la serie y deja el registro pendiente de confirmación.
 - El editor personal permite modificar en línea las series, repeticiones, carga y RPE objetivo. El editor completo sigue disponible para opciones avanzadas, como pirámides y circuitos. Las rutinas prescritas quedan fuera de estos recorridos.
+
+#### Editor rápido adaptable y confirmación flotante
+
+- Fuerza permite editar series, repeticiones, carga y un objetivo RIR o RPE. Carrera permite editar series, repeticiones, distancia en metros o duración en segundos y un objetivo RPE o ritmo en min/km. El catálogo orienta el formato inicial y el atleta puede corregirlo para ejercicios personalizados.
+- La dosis de carrera se conserva al abrir la sesión y al guardar ajustes compatibles desde el editor completo. Las rutinas previas conservan su configuración hasta que se edita la dosis. Los bloques avanzados siguen usando el editor completo.
+- El selector permite desplazar el contenido detrás de un botón circular de confirmación con contador, contraste por tema y alternativa sólida. Las comprobaciones locales cubrieron 101 pruebas dirigidas, el build y la posición en Chrome al inicio, durante el desplazamiento y al final de la lista.
+- Reprueba física dirigida. Guarda fuerza con RIR 0 y después RPE 8. Abre una carrera de 4 series con 3 repeticiones de 500 m a 4:30 min/km y otra configurada por tiempo y RPE. Reabre el editor para comprobar las dosis. Selecciona varios ejercicios en ambas vistas, desplaza la lista y confirma en tema claro y oscuro desde las PWA de iOS y Android.

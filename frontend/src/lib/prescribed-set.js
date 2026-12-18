@@ -6,6 +6,7 @@ export function prescribedSetDetails(set) {
   if (set.targetReps != null) details.push(tn('{0} rep', '{0} reps', set.targetReps))
   if (set.targetRir != null) details.push(`RIR ${fmtNum(set.targetRir)}`)
   if (set.targetRpe != null) details.push(`RPE ${fmtNum(set.targetRpe)}`)
+  if (set.pace) details.push(`${set.pace} min/km`)
   if (set.intensityPct != null) details.push(t('{0}% intensity', fmtNum(set.intensityPct)))
   if (set.velocityLossPct != null) details.push(t('{0}% velocity loss', fmtNum(set.velocityLossPct)))
   if (set.restSec != null) details.push(set.restSec ? t('{0} rest', `${fmtNum(set.restSec)} s`) : t('No rest timer'))
@@ -23,4 +24,10 @@ export function intervalDistance(set, target, index) {
   const metres = [set?.m, target?.prescribedSets?.[index]?.m, target?.m]
     .find(value => typeof value === 'number' && Number.isFinite(value) && value > 0)
   return metres == null ? null : `${fmtNum(metres)} m`
+}
+
+export function intervalMeasure(set, target, index) {
+  const distance = intervalDistance(set, target, index)
+  if (distance || !target?.quickRun || !(set.sec > 0)) return distance
+  return `${fmtNum(set.sec)} s`
 }

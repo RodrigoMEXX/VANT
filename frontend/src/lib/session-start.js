@@ -16,6 +16,7 @@ import { isDeloadDay, deloadSets } from './deload-cycle.js'
 import { todayISO } from './format.js'
 import { exConverted, exView, viewTarget, storedTarget, storedRow } from './ex-unit.js'
 import { warmupSource, warmupModeOf, withWarmupBlock } from './warmup-ramp.js'
+import { quickRunSets } from './quick-routine-dose.js'
 import { withSessionTarget } from './session-targets.js'
 
 /**
@@ -99,13 +100,18 @@ export function buildPlannedEntry(stored, cfg, routine, opts) {
   return inExUnit(stored, cfg, (st, c) => planEntry(st, c, routine, opts))
 }
 
-function prescribedEntry(cfg) {
+function prescribedEntry(cfg, doses = cfg.prescribedSets.slice(0, 20)) {
   const mode = modeOf(cfg)
-  const sets = cfg.prescribedSets.slice(0, 20).map(set => {
+  const sets = doses.map(set => {
     const { r, sec, m, ...dose } = set || {}
     const row = { w: 0, ...dose, done: false }
-    if (mode === 'time') row.sec = sec ?? 45
-    else if (mode === 'distance') {
+    if (mode === 'time') {
+      row.sec = sec ?? 45
+      if (cfg.quickRun) {
+        delete row.w
+        row.targetReps = r ?? 1
+      }
+    } else if (mode === 'distance') {
       row.m = m ?? 20
       if (cfg.prescriptionKind === 'running') delete row.w
       if (['sprint', 'running'].includes(cfg.prescriptionKind) && r != null) row.targetReps = r
@@ -135,6 +141,7 @@ function planEntry(stored, cfg, routine, { noProg = false, supervised = false } 
     return { target: { ...cfg, sets: sets.length }, plan: { policy: 'off', kind: 'off' }, sets }
   }
   if (Array.isArray(cfg.prescribedSets) && cfg.prescribedSets.length) return prescribedEntry(cfg)
+  if (!supervised && cfg.quickRun === true) return prescribedEntry(cfg, quickRunSets(cfg))
   if (supervised) {
     // The basic strength rows from older coach programs did not carry explicit per-set doses.
     // Read the prescribed config, including a percentage target if present, without letting

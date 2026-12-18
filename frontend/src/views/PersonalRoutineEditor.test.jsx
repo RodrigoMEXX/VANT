@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest'
 import PersonalRoutineEditor from './PersonalRoutineEditor.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { exercisePicker, confirmSheet } from '../sheets.jsx'
+import { buildSessionEntries } from '../lib/session-start.js'
 import { exOr } from '../lib/exercises.js'
 
 vi.mock('../lib/api.js', () => ({ api: vi.fn(async () => ({})) }))
@@ -76,5 +77,79 @@ it('opens the full editor for the exact personal routine', async () => {
     await act(async () => root.render(<MemoryRouter><PersonalRoutineEditor id="personal" /><Path /></MemoryRouter>))
     act(() => click(el, 'Open full editor'))
     expect(el.querySelector('output').textContent).toBe('/plan/r/personal?editor=full')
+  } finally { await act(async () => root.unmount()); el.remove() }
+})
+
+function select(el, label, value) {
+  const input = el.querySelector(`select[aria-label="${label}"]`)
+  input.value = value
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+it('saves RIR zero without RPE and starts a running session with the exact interval dose', async () => {
+  const S = structuredClone(fixture)
+  S.routines[1].ex[0].targetRpe = 8
+  useStore.setState({ S, user: { id: 'athlete', managedAccess: { role: 'athlete' }, accountBenefits: {} } })
+  const el = document.createElement('div')
+  document.body.append(el)
+  const root = createRoot(el)
+  try {
+    await act(async () => root.render(<MemoryRouter><PersonalRoutineEditor id="personal" /></MemoryRouter>))
+    act(() => select(el, 'Intensity scale', 'rir'))
+    act(() => select(el, 'Target RIR (0–10)', '0'))
+    act(() => click(el, 'Add exercise'))
+    const [, picker] = exercisePicker.mock.calls.at(-1)
+    act(() => picker.onConfirmSelection([exOr('0685')]))
+    expect(el.querySelector('select[aria-label="Measure intervals by"]')).toBeTruthy()
+    act(() => select(el, 'Measure intervals by', 'distance'))
+    const run = el.querySelectorAll('li')[1]
+    act(() => {
+      type(run, 'Sets', '4')
+      type(run, 'Reps', '3')
+      type(run, 'Distance (m)', '500')
+    })
+    act(() => select(run, 'Running target', 'pace'))
+    act(() => type(run, 'Pace (min/km)', '4:30'))
+    await act(async () => click(el, 'Apply changes'))
+    const routine = saved().routines[1]
+    expect(routine.ex[0]).toHaveProperty('targetRir', 0)
+    expect(routine.ex[0]).not.toHaveProperty('targetRpe')
+    expect(routine.ex[1]).toMatchObject({ mode: 'distance', sets: 4, reps: 3, m: 500, pace: '4:30' })
+    expect(routine.ex[1]).not.toHaveProperty('sec')
+    expect(routine.ex[1]).not.toHaveProperty('targetRpe')
+    const [strength, intervals] = buildSessionEntries(saved(), routine)
+    expect(strength.target.targetRir).toBe(0)
+    expect(intervals.sets).toEqual(Array.from({ length: 4 }, () => ({ m: 500, targetReps: 3, pace: '4:30', done: false })))
+    expect(saved().routines[0]).toEqual(S.routines[0])
+  } finally { await act(async () => root.unmount()); el.remove() }
+})
+
+it('adapts a legacy running entry on edit, saving time and RPE without touching its history', async () => {
+  const S = structuredClone(fixture)
+  S.routines[1].ex = [{ id: '0685', sets: 1, min: 12, speed: 10 }]
+  useStore.setState({ S, user: { id: 'athlete', managedAccess: { role: 'athlete' }, accountBenefits: {} } })
+  const el = document.createElement('div')
+  document.body.append(el)
+  const root = createRoot(el)
+  try {
+    await act(async () => root.render(<MemoryRouter><PersonalRoutineEditor id="personal" /></MemoryRouter>))
+    expect(el.querySelector('input[aria-label="Time (s)"]').value).toBe('720')
+    expect(el.querySelector('input[aria-label="Pace (min/km)"]').value).toBe('6:00')
+    expect(saved().routines[1].ex[0]).not.toHaveProperty('quickRun')
+    act(() => select(el, 'Running target', 'rpe'))
+    act(() => {
+      select(el, 'Target RPE (6–10)', '7')
+      type(el, 'Time (s)', '90')
+      type(el, 'Sets', '2')
+      type(el, 'Reps', '5')
+    })
+    await act(async () => click(el, 'Apply changes'))
+    const routine = saved().routines[1]
+    expect(routine.ex[0]).toMatchObject({ mode: 'time', sets: 2, reps: 5, sec: 90, targetRpe: 7 })
+    expect(routine.ex[0]).not.toHaveProperty('pace')
+    expect(routine.ex[0]).not.toHaveProperty('min')
+    const [intervals] = buildSessionEntries(saved(), routine)
+    expect(intervals.sets).toEqual(Array.from({ length: 2 }, () => ({ sec: 90, targetReps: 5, targetRpe: 7, done: false })))
+    expect(saved().workouts).toEqual(S.workouts)
   } finally { await act(async () => root.unmount()); el.remove() }
 })
