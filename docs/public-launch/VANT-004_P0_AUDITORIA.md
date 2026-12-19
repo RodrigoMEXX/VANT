@@ -31,6 +31,10 @@ La prueba original recuperó las 8 repeticiones a 42 kg después de reabrir. El 
 
 Staging web recibió `990041e40` en `0da33412-165c-4c87-97a2-ebaed068e79e`. Su API conserva el despliegue sintético `d6d8a8d8-f7fa-4c74-9394-a92effc0abd5` y el volumen existente. P0 abierto hasta verificar en los dispositivos y registrar el resultado.
 
+## Estado de aceptación física
+
+Rodrigo confirmó que las pruebas de acceso offline en iPhone pasaron. El P1 de acceso queda cerrado en el backlog. No se recibieron resultados específicos para fallos de almacenamiento, actualización durante sesión, conciliación entre dispositivos o reloj. El P0 y QS-03 permanecen abiertos.
+
 ## Protocolo físico
 
 Solo en [Railway Staging](https://vant-stg-web-vant-002-staging.up.railway.app/), con una cuenta sintética y el mismo usuario en iPhone y Mac.
