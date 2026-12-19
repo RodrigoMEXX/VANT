@@ -90,4 +90,4 @@ Rodrigo confirmó que pudo registrar y guardar un entrenamiento en producción t
 
 La consulta original con Python `urllib` volvió a recibir 403 con código Cloudflare 1010. Cloudflare rechazó la firma de ese cliente automatizado. Las comprobaciones habituales del dominio respondieron correctamente. [Cloudflare, error 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/)
 
-El P0 queda cerrado en producción. El cierre formal de VANT-004 queda preparado a falta de la autorización final para fusionar PR05. [Alcance de VANT-005](03_BACKLOG.md#alcance-preparado-de-vant-005)
+El P0 queda cerrado en producción. Rodrigo autorizó la fusión y el cierre formal. PR05 se integró en 089ab6c7d8552e82fe0a74f671aaec056ca3f4af. VANT-004 queda cerrado. [Alcance de VANT-005](03_BACKLOG.md#alcance-preparado-de-vant-005)
