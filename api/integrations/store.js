@@ -125,7 +125,7 @@ export function createStore({ dir, key, now = Date.now }) {
       save(uid, list.filter(x => x.id !== id));
       return true;
     },
-    removeUser(uid) { cache.delete(uid); try { fs.unlinkSync(fileOf(uid)); } catch { /* none */ } },
+    removeUser(uid) { cache.delete(uid); fs.rmSync(fileOf(uid), { force: true }); },
     /** One more line in the connection's log, the oldest dropping out past LOG_MAX. */
     log(uid, id, entry) {
       return api.update(uid, id, r => { r.log = [...r.log, logEntry(entry, now())].slice(-LOG_MAX); });

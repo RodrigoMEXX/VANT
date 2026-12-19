@@ -31,7 +31,7 @@ export function deleteAccountError(e) {
   }
   if (e?.data?.code || e?.status === 429) return passwordError(e)
   if (e?.status == null && e?.name && e.name !== 'TypeError' && e.name !== 'Error') return t('Your passkey could not be confirmed.')
-  return t('Couldn’t delete the account. Nothing was removed.')
+  return t('Could not confirm the account deletion. Contact support if you can no longer sign in.')
 }
 
 export function DeleteAccountSheet({ close, exportBackup, exportBackupZip, hasMedia, done }) {
@@ -52,9 +52,11 @@ export function DeleteAccountSheet({ close, exportBackup, exportBackupZip, hasMe
     setStep('confirm')
   }
   const remove = async proof => {
-    await useStore.getState().deleteAccount(typed.trim(), proof)
+    const result = await useStore.getState().deleteAccount(typed.trim(), proof)
     close()
-    useUI.getState().toast(t('Your account is gone. Thanks for every rep.'))
+    useUI.getState().toast(t(result?.deletion === 'pending'
+      ? 'Account deletion is pending. The server will retry. Contact support for status.'
+      : 'Your account is gone. Thanks for every rep.'))
     done?.()
   }
   // The phone app cannot hold a passkey for your server (its own origin is not the server's), so

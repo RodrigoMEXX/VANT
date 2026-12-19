@@ -905,6 +905,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Ok' }
+        '202':
+          description: Cleanup pending. The server retries automatically. The response lists pending and completed stores.
         '400':
           description: '`confirm-name`: the name is missing or is not this account''s.'
           content:
@@ -3904,6 +3906,8 @@ paths:
                 properties:
                   ok: { type: boolean, const: true }
                   id: { type: string }
+        '202':
+          description: Cleanup pending. The server retries automatically. The response lists pending and completed stores.
         '400':
           description: Your own account, the last admin, or the owner.
           content:

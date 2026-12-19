@@ -316,11 +316,11 @@ const codeGuard = createCodeGuard();
 // way: loadDb falls back to it. A copy of the version being replaced, as it used to be, lost
 // whatever the last save wrote (a profile just created) when db.json was later found unreadable.
 // A write cut short leaves the previous db.json.bak whole (temporary file and rename).
-function saveDb() {
+function saveDb({ requireBackup = false } = {}) {
   const text = JSON.stringify(db, null, 2);
   atomicWrite(dbFile, text, 0o600);
   try { atomicWrite(dbFile + '.bak', text, 0o600); }
-  catch (e) { console.error('db.json.bak could not be written', e.message); }
+  catch (e) { if (requireBackup) throw e; console.error('db.json.bak could not be written', e.message); }
 }
 // Flushed before and after the rename (durable.js): a host reset must not bring back the file
 // the client was told had been replaced.
@@ -1761,40 +1761,83 @@ async function removeEmail(req, res, user, body) {
   json(res, 200, { ok: true, email: null });
 }
 
-// Everything of an account, gone for good: the user record, their passkeys, push subscriptions,
-// device links and live presence, and outside db.json their training history, any Coach
-// credential and their photos and videos. The admin's delete and the account's own both end here.
-function removeAccount(u) {
-  healthsync.removeUser(u.id);
-  db.users = db.users.filter(x => x.id !== u.id);
-  db.creds = (db.creds || []).filter(c => c.userId !== u.id);
-  db.subs = (db.subs || []).filter(x => x.userId !== u.id);
-  dropDeviceLinks(db, u.id);
-  dropWatchLinks(db, u.id);
-  dropWatchCodes(watchCodes, u.id);
-  revokeTokens(db, u.id);
-  presence.delete(u.id);
-  // The training history and any Coach credential of theirs, both outside db.json.
-  try { fs.unlinkSync(stateFile(u.id)); } catch { /* already gone */ }
-  try { fs.unlinkSync(watchFile(u.id)); } catch { /* never had a watch */ }
-  try { removeReadiness(DATA, u.id); } catch (e) { console.error('readiness: account data removal failed', e.code); }
-  try { coachConfig.clearProfileAuth(u.id); } catch { /* nothing stored */ }
-  // The Coach's own record of them: plans waiting for a yes, the job history, the cohort switch.
-  try { coachJobs.removeUser(u.id); } catch (e) { console.error('coach: could not remove the record of', u.id, e.message); }
-  // Their photos and videos — the one place a profile's folder under uploads/ is removed.
-  try { MEDIA.removeUser(u.id); } catch (e) { console.error('media: could not remove uploads of', u.id, e.message); }
-  // Their integrations: connections, sealed secrets and anything still waiting to be sent.
-  try { integrations.removeUser(u.id); } catch (e) { console.error('integrations: could not remove', u.id, e.message); }
-  try { removeGreetings(DATA, u.id); } catch (e) { console.error('greetings: could not remove', u.id, e.message); }
-  // Their grants, consents, roles and sharing log; as a trainer their name leaves members' logs.
+// Persist the revoked account and its deletion work together. Until both account
+// files contain the revocation, do not touch any of the other stores.
+const accountCleanup = {
+  healthsync: uid => healthsync.removeUser(uid),
+  profile: uid => {
+    stateCache.delete(uid);
+    stateSummaries.delete(uid);
+    fs.rmSync(stateFile(uid), { force: true });
+  },
+  watch: uid => fs.rmSync(watchFile(uid), { force: true }),
+  readiness: uid => removeReadiness(DATA, uid),
+  coach: uid => {
+    fs.rmSync(coachConfig.profileAuthFile(uid), { force: true });
+    coachJobs.removeUser(uid);
+  },
+  media: uid => MEDIA.removeUser(uid),
+  integrations: uid => integrations.removeUser(uid),
+  greetings: uid => removeGreetings(DATA, uid),
+  sharing: uid => {
+    const members = org.get().grants.filter(g => g.kind === 'trainer' && g.granteeId === uid).map(g => g.memberId);
+    shareLog.anonymize([...new Set(members.filter(id => id !== uid))], uid);
+    shareLog.remove(uid);
+    org.removeUser(uid);
+  },
+  library: uid => library.removeUser(uid)
+};
+
+function resumeAccountDeletion(job) {
+  const result = () => ({
+    ok: true, deletion: job.pending.length ? 'pending' : 'complete',
+    stores: Object.fromEntries(['accounts', ...Object.keys(accountCleanup)].map(name =>
+      [name, job.pending.includes(name) ? 'pending' : 'complete']))
+  });
   try {
-    const members = org.removeUser(u.id);
-    shareLog.remove(u.id);
-    shareLog.anonymize(members, u.id);
-  } catch (e) { console.error('org: could not remove', u.id, e.message); }
-  // What they shared with the server stops being shared; copies others took stay theirs.
-  try { library.removeUser(u.id); } catch (e) { console.error('library: could not withdraw items of', u.id, e.message); }
-  saveDb();
+    saveDb({ requireBackup: true });
+  } catch (e) {
+    console.error('account deletion: could not persist revocation', job.uid, e.code);
+    job.pending = [...new Set(['accounts', ...job.pending])];
+    return result();
+  }
+
+  const pending = job.pending;
+  job.pending = pending.filter(name => {
+    if (name === 'accounts') return false;
+    try { accountCleanup[name](job.uid); return false; }
+    catch (e) { console.error('account deletion: cleanup pending', job.uid, name, e.code); return true; }
+  });
+  const jobs = db.accountDeletions;
+  if (!job.pending.length) db.accountDeletions = jobs.filter(row => row !== job);
+  try { saveDb({ requireBackup: true }); }
+  catch (e) {
+    console.error('account deletion: could not record cleanup', job.uid, e.code);
+    db.accountDeletions = jobs;
+    job.pending = pending;
+  }
+  if (!job.pending.length) audit({ headers: {} }, 'account.cleanup.complete', { uid: job.uid });
+  return result();
+}
+
+function removeAccount(u) {
+  const uid = u.id;
+  const job = { uid, pending: ['accounts', ...Object.keys(accountCleanup)] };
+  (db.accountDeletions ||= []).push(job);
+  db.users = db.users.filter(x => x.id !== uid);
+  db.creds = (db.creds || []).filter(c => c.userId !== uid);
+  db.subs = (db.subs || []).filter(x => x.userId !== uid);
+  dropDeviceLinks(db, uid);
+  dropWatchLinks(db, uid);
+  dropWatchCodes(watchCodes, uid);
+  for (const [key, value] of pairings) if (value.uid === uid) pairings.delete(key);
+  revokeTokens(db, uid);
+  presence.delete(uid);
+  return resumeAccountDeletion(job);
+}
+
+function retryAccountDeletions() {
+  for (const job of db.accountDeletions || []) resumeAccountDeletion(job);
 }
 
 const passwordRoutes = {
@@ -3200,9 +3243,9 @@ const routes = {
     // Everything above awaited: the session may have ended, and another admin may have left.
     if (readSession(req) !== user) return json(res, 401, { error: 'not signed in' });
     if (lastAdmin()) return refuseLastAdmin();
-    removeAccount(user);
+    const result = removeAccount(user);
     audit(req, 'auth.account.delete', { user, msg: proof });
-    json(res, 200, { ok: true }, { 'Set-Cookie': clearCookie });
+    json(res, result.deletion === 'complete' ? 200 : 202, result, { 'Set-Cookie': clearCookie, 'Cache-Control': 'no-store' });
   },
 
   // Mobile app pairing: called from an already signed-in browser tab (Settings → "Pair the
@@ -3963,10 +4006,10 @@ const routes = {
       if (!db.users.includes(u)) return json(res, 404, { error: 'no such user' });
     }
     const name = u.name;
-    removeAccount(u);
+    const result = removeAccount(u);
     // Logged with the name, because the id is about to mean nothing to anyone reading this back.
     audit(req, 'admin.user.delete', { user: admin, msg: name });
-    json(res, 200, { ok: true, id: u.id });
+    json(res, result.deletion === 'complete' ? 200 : 202, { ...result, id: u.id }, { 'Cache-Control': 'no-store' });
   },
 
   // Appoint or remove an admin. Owner only, never on themselves, and not for an admin named in
@@ -4298,6 +4341,8 @@ server.headersTimeout = 60000;
 // port that was actually bound: with PORT=0 the OS picks one, and a caller that did not choose it
 // (the tests spawn the server that way, and so does anyone running two instances on one box) has
 // no other way to learn it.
+retryAccountDeletions();
+setInterval(retryAccountDeletions, 60_000).unref();
 server.listen({ port: PORT, host: process.env.BIND_HOST || undefined }, () => console.log(`gym-api on :${server.address().port} (rpID=${RP_ID}, origin=${ORIGIN})`));
 
 // The server's own command for a locked-out owner or admin (#584, recover.js): asked over a local

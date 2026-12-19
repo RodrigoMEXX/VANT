@@ -78,16 +78,16 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row', failClo
       }
     }
   }
-  function save() {
+  function save(requireBackup = false) {
     if (!file) return;
     const text = JSON.stringify(org);
     atomicWrite(file, text, 0o600);
-    try { atomicWrite(file + '.bak', text, 0o600); } catch (e) { console.error('org.json.bak could not be written', e.message); }
+    try { atomicWrite(file + '.bak', text, 0o600); } catch (e) { if (requireBackup) throw e; console.error('org.json.bak could not be written', e.message); }
   }
   // Every change goes through here: on a throw nothing is written and the copy in memory is put back.
-  function mutate(fn) {
+  function mutate(fn, requireBackup = false) {
     const before = JSON.stringify(org);
-    try { const out = fn(org); save(); return out; }
+    try { const out = fn(org); save(requireBackup); return out; }
     catch (e) { org = JSON.parse(before); throw e; }
   }
 
@@ -441,7 +441,7 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row', failClo
         o.codes = o.codes.filter(c => c.ownerId !== uid);
         touched.delete(uid);
         return [...touched];
-      });
+      }, true);
     },
 
     /** OIDC (api/oidc/routes.js applyRoles): bring the roles a sign-in's group claims grant in line, touching only rows
