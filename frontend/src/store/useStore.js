@@ -1983,10 +1983,23 @@ export const useStore = create((set, get) => {
       return !!uid && uid === get().user?.id && readOwner() === uid && savedIsMine()
     },
 
+    // Cached access applies only to this athlete's settled, owned device copy.
+    canTrainOffline(uid) {
+      const access = get().user?.managedAccess
+      if (access?.role !== 'athlete' || access.required !== false ||
+          adoptHold || logoutOwed() || !get().ownsDeviceCopy(uid)) return false
+      try {
+        const cached = JSON.parse(localStorage.getItem('gym_user'))
+        return cached?.id === uid && cached.managedAccess?.role === 'athlete' && cached.managedAccess.required === false
+      } catch { return false }
+    },
+
     updateManagedUser(user) {
       if (get().user?.id !== user.id || !user.managedAccess) return
       if (JSON.stringify(get().user) === JSON.stringify(user)) return
-      localStorage.setItem('gym_user', JSON.stringify(user))
+      // Apply a live denial even when the browser refuses to update its cached grant.
+      try { localStorage.setItem('gym_user', JSON.stringify(user)) }
+      catch { try { localStorage.removeItem('gym_user') } catch { /* access still changes in memory */ } }
       set({ user })
     },
 
@@ -2514,6 +2527,12 @@ export const useStore = create((set, get) => {
       // refuse — the only way the switch reaches someone already inside is here, on their next
       // boot. Ending the session needs a positive `allow_guest: false`; see lib/guest.js for why
       // an unreachable server must not be allowed to lock anyone out (#42).
+      if (!linkCode && !window.location.search && navigator.onLine === false &&
+          get().canTrainOffline(get().user?.id)) {
+        failed(new TypeError('Offline'), { pending: owes() })
+        finishBoot()
+        return
+      }
       const cfg = await get().loadConfig()
       if (!guestAllowed(cfg)) get().setGuest(false)
       // A sign-out that could not reach the server: finish it first. Still unanswered, the
@@ -2566,7 +2585,7 @@ export const useStore = create((set, get) => {
         // same account merges it (adoptProfile). A later reload still says so while that copy
         // owes its account changes — the user is gone by then, the owner and the copy are not —
         // unless whoever is here chose to go on as a guest.
-        if (e.status === 401) {
+        if (e.status === 401 || e.status === 403) {
           const kept = !!get().user || (!get().isGuest() && !!localStorage.getItem('gym_owner') && owes())
           get().setUser(null)
           if (kept) failed(e, { pending: owes() })
