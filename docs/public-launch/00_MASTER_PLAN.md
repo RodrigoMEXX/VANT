@@ -18,13 +18,13 @@
 |---|---|
 | [01. Auditoría integral](01_FULL_AUDIT.md) | Revisión y pruebas locales realizadas; evidencia operativa y física pendiente |
 | [02. Inventario](02_FEATURE_INVENTORY.md) | Documentado con evidencia y límites de validación |
-| [03. Backlog](03_BACKLOG.md) | VANT-002 con primera ronda física en staging y correcciones de acceso offline, derechos Owner y rutinas. Editor rápido adaptable validado en staging. Ajustes de cardio, técnica y acceso al editor completo con reprueba dirigida pendiente. Apertura pendiente |
+| [03. Backlog](03_BACKLOG.md) | VANT-002 integrado. VANT-003 con validación física aprobada, pendiente de aprobación para integración. Apertura pública pendiente |
 | [04. Estándar de calidad](04_QUALITY_STANDARD.md) | Criterios y medición definidos; aceptación pendiente |
 | [05. Pruebas con atletas](05_BETA_TESTING.md) | Plan preparado; reclutamiento y pruebas pendientes |
 | [06. Control presupuestario](06_BUDGET_CONTROL.md) | Límite establecido; consumo, cargos y capacidad pendientes |
 | [07. Autorización del lanzamiento](07_LAUNCH_CHECKLIST.md) | Checklist preparada; puertas operativas y aprobación pendientes |
 
-VANT-001 cerró con la rama compartida protegida en el SHA aprobado. VANT-002 se desarrolla como candidato cerrado, con evidencia y pendientes en [VANT-002](VANT-002_IMPLEMENTACION.md).
+VANT-001 estableció la rama protegida. VANT-002 se integró en esa rama mediante el [PR #2](https://github.com/RodrigoMEXX/VANT/pull/2). El [backlog](03_BACKLOG.md#cierre-de-integración-de-vant-002) conserva la evidencia de cierre y las puertas pendientes de apertura.
 
 ## Objetivo y restricciones
 

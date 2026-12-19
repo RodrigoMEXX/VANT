@@ -2306,6 +2306,9 @@ const passkeyRoutes = {
     // (verify below). The lost devices' passkeys are what fill it.
     if (link.kind !== 'recovery' && passkeyCount(user) >= MAX_PASSKEYS) return json(res, 409, LIMIT);
     const options = await moreOptions(user);
+    // A recovery code may be redeemed on an authenticator that still holds this
+    // account's passkey. Allow it to create a replacement for the same user handle.
+    if (link.kind === 'recovery') options.excludeCredentials = [];
     const cid = putChallenge({ challenge: options.challenge, uid: user.id, kind: 'link', lh: link.h });
     json(res, 200, { cid, options, id: user.id, name: user.name, ...(link.kind === 'recovery' ? { recovery: true } : {}) });
   },

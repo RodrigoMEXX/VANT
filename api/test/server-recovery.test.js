@@ -85,6 +85,7 @@ test('an admin makes a recovery code on an instance without password sign-in; it
 
   const { opt, done } = await redeem(h, made.body.code.toLowerCase().replace(/-/g, ' '), fresh);
   assert.equal(opt.body.recovery, true);
+  assert.deepEqual(opt.body.options.excludeCredentials, [], 'recovery permits an existing authenticator');
   assert.equal(opt.body.name, 'Ana');
   assert.equal(done.status, 200);
   assert.equal(done.body.user.id, 'u1');
