@@ -33,7 +33,7 @@ Staging web recibió `990041e40` en `0da33412-165c-4c87-97a2-ebaed068e79e`. Su A
 
 ## Estado de aceptación física
 
-Rodrigo confirmó que las pruebas de acceso offline en iPhone pasaron. El P1 de acceso queda cerrado en el backlog. Rodrigo también confirmó la comprobación de Alex en Chrome con Atleta EDA, una sesión Freestyle, 8 × 42 kg y 6 × 35 kg, 14 repeticiones y 546 kg, conservados tras recargar. Quedan sin evidencia física específica los fallos de almacenamiento, la actualización durante sesión, las ediciones simultáneas y el reloj. El P0 y QS-03 permanecen abiertos.
+Rodrigo confirmó que las pruebas de acceso offline en iPhone pasaron. El P1 de acceso queda cerrado en el backlog. Rodrigo también confirmó la comprobación de Alex en Chrome con Atleta EDA, una sesión Freestyle, 8 × 42 kg y 6 × 35 kg, 14 repeticiones y 546 kg, conservados tras recargar. Rodrigo confirmó que la prueba 2 de fallo total terminó satisfactoriamente, con la sesión en el historial. Quedan sin evidencia física específica el fallo principal por separado, la actualización durante sesión, las ediciones simultáneas y el reloj. El P0 y QS-03 permanecen abiertos.
 
 ## Protocolo físico
 
@@ -54,9 +54,9 @@ La rama separada `codex/vant-004-staging-diagnostics` añade [VANT Diagnóstico]
 
 Pasaron 52 comprobaciones dirigidas de PR05, incluidas conciliación, carreras con eventos del reloj y lectura de caché. La comprobación del diagnóstico confirmó el aislamiento de claves, los dos modos de fallo y la restauración de escrituras. La experiencia de guardado y exportación en WebKit y el cambio de controlador de una PWA instalada conservan su prueba física.
 
-### Resultado parcial en iPhone
+### Prueba 2 aceptada en iPhone
 
-Rodrigo informó que el único paso que falló en la prueba de fallo total fue encontrar la sesión en el historial tras «Restablecer y reintentar». Ese control vuelve a guardar el borrador activo. El historial se actualiza con una confirmación posterior en «Finalizar». Queda por confirmar si esta segunda finalización se completó durante la prueba física. La prueba automatizada del flujo de finalización confirmó que, al restablecer la escritura y finalizar otra vez, la sesión y las series se guardan una sola vez. El P0 sigue abierto.
+Rodrigo informó que el único paso que falló en la prueba de fallo total fue encontrar la sesión en el historial tras «Restablecer y reintentar». Ese control vuelve a guardar el borrador activo. El historial se actualiza con una confirmación posterior en «Finalizar». Rodrigo confirmó después que el paso pendiente salió bien. La prueba 2 de fallo total, reintento, finalización e historial queda aceptada en iPhone. La prueba automatizada del flujo de finalización confirmó que, al restablecer la escritura y finalizar otra vez, la sesión y las series se guardan una sola vez. El P0 sigue abierto.
 
 ### Coordinación con Alex
 

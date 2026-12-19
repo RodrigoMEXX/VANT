@@ -35,7 +35,7 @@ La diferencia está en la base de PR06. Su `ManagedSession` entra en error al re
 
 **Sincronización física aceptada el 19 de diciembre.** Rodrigo confirmó la comprobación realizada por Alex en Railway Staging. La cuenta sintética Atleta EDA registró una única sesión Freestyle con press de banca de 8 × 42 kg y 6 × 35 kg. Chrome en escritorio conservó una sesión, las dos series, 14 repeticiones y 546 kg tras recargar. No repetir esta comprobación salvo cambios que la invaliden.
 
-**Pendientes.** El P0 continúa abierto hasta verificar en iPhone la recuperación ante fallo de almacenamiento y el comportamiento cuando también falla el respaldo. La actualización de PWA durante sesión activa, la conciliación de ediciones simultáneas y los eventos de reloj siguen sin evidencia física específica. [Protocolo P0](VANT-004_P0_AUDITORIA.md#protocolo-físico)
+**Pendientes.** Rodrigo confirmó en iPhone que la prueba 2 de fallo total, reintento y finalización terminó satisfactoriamente. El P0 continúa abierto hasta completar la evidencia física pendiente para el fallo principal por separado y evaluar sus demás criterios. La actualización de PWA durante sesión activa, la conciliación de ediciones simultáneas y los eventos de reloj siguen sin evidencia física específica. [Protocolo P0](VANT-004_P0_AUDITORIA.md#protocolo-físico)
 
 
 ### Cierre de integración de VANT-002
