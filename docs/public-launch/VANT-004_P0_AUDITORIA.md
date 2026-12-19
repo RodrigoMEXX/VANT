@@ -47,3 +47,21 @@ Solo en [Railway Staging](https://vant-stg-web-vant-002-staging.up.railway.app/)
 ## Despliegue y reversión
 
 Tras autorización de producción, vuelve a cotejar los IDs activos y los SHA. Construye el PR aprobado y despliega solo la web sobre la API verificada. Comprueba el SHA servido, el inicio de sesión, la recuperación offline y los totales antes de aceptar. Para revertir, exporta primero cualquier borrador que dependa del respaldo y comprueba que la escritura principal funciona. Vuelve al despliegue web `07ddfdb4-8e37-447b-8798-e5e922f47d35` o a una compilación de su SHA exacto. Mantén la API y su volumen. En Staging, la referencia web anterior es `b5a4530b-3a2c-47bc-91ad-205ae8b4bc00` y la rama anterior es `codex/vant-003`.
+
+## Diagnóstico temporal en Staging
+
+La rama separada `codex/vant-004-staging-diagnostics` añade [VANT Diagnóstico](https://vant-stg-web-vant-002-staging.up.railway.app/vant-qa/) con un perfil demo, claves de almacenamiento propias y alcance de service worker limitado a esa ruta. Los botones simulan el rechazo de la escritura principal y del respaldo. La prueba de actualización cambia el service worker de A a B bajo demanda. Ambos workers cargan el mismo código de producto, lo que permite aislar el cambio de controlador durante una sesión. Al terminar la validación se restaura la fuente web ordinaria de Staging y se retira la ruta de diagnóstico. Ninguno de los PR incluye la herramienta.
+
+Pasaron 52 comprobaciones dirigidas de PR05, incluidas conciliación, carreras con eventos del reloj y lectura de caché. La comprobación del diagnóstico confirmó el aislamiento de claves, los dos modos de fallo y la restauración de escrituras. La experiencia de guardado y exportación en WebKit y el cambio de controlador de una PWA instalada conservan su prueba física.
+
+### Coordinación con Alex
+
+Usar la web habitual de Staging, en la raíz, y la cuenta de prueba Atleta EDA. La ruta de diagnóstico tiene un perfil local independiente. La sincronización iPhone → Chrome del 19 de diciembre queda aceptada.
+
+1. Alex anota el recuento inicial de historial y espera a que el iPhone tenga la misma revisión. Ambos quedan sin red. Alex registra una sesión sintética en Chrome y el iPhone registra otra con una marca y un peso distintos.
+2. Alex reconecta Chrome y confirma su sesión. El iPhone reconecta después. Alex comprueba ambas identidades, series y totales. Tras una recarga deben seguir apareciendo exactamente una vez.
+3. La conciliación de revisiones y el tratamiento de eventos duplicados del reloj ya tienen pruebas automatizadas. El ensayo de enlace de un reloj real solo acredita el transporte físico y su cola tras desconectar y reconectar. Es aplicable cuando el canal del reloj forma parte de la aceptación, con reloj y enlace de prueba disponibles.
+
+### Compatibilidad independiente de PR06
+
+Producción conserva los IDs activos `07ddfdb4-8e37-447b-8798-e5e922f47d35` (web) y `24bbf833-faf4-4689-8bca-515216cd4c12` (API), asociados a la base `79d93488`. En el candidato `990041e40` se verificó la compilación. Su diferencia con la base se limita al frontend. Seis comprobaciones de revisión e historial aprobaron con la API de esa base y datos sintéticos, complementando las 120 pruebas dirigidas registradas. La aceptación de acceso y sincronización de PR05 se conserva en su propio candidato. La compatibilidad automatizada de PR06 queda comprobada para esa pareja. La aceptación física sigue pendiente.
