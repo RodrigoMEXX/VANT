@@ -415,6 +415,19 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const doImport = async ev => {
     const f = ev.target.files[0]; if (!f) return
     ev.target.value = ''
+    if (/\.json$/i.test(f.name)) {
+      const draft = await f.text().then(JSON.parse).catch(() => null)
+      if (draft?.format === 'vant-workout-draft-v1') {
+        confirmSheet({
+          title: t('Restore workout draft?'), confirmText: t('Restore'),
+          onConfirm: () => {
+            if (useStore.getState().restoreWorkoutRecovery(draft)) nav('/workout')
+            else toast(t('The draft could not be restored. Check the account, current workout and device storage.'))
+          },
+        })
+        return
+      }
+    }
     let read
     try {
       const { readBackupFile } = await import('../lib/backup-media.js')

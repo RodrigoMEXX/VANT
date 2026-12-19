@@ -567,6 +567,8 @@ let rerunSoon = false
 export const RERUN_MS = 250
 // How often an event's action threw (this run of the page).
 const failedTries = new Map()
+// Kept only in this process until the profile commit succeeds. The watch owns the queued event.
+const awaitingStorage = new WeakMap()
 export const POISON_TRIES = 3
 let handlers = null      // the workout screen's: setDone, finish, discard
 let appHandlers = null   // the app's: start
@@ -574,9 +576,12 @@ const readList = key => { try { const v = JSON.parse(localStorage.getItem(key));
 const readApplied = () => readList(APPLIED_KEY)
 const writeApplied = ids => { try { localStorage.setItem(APPLIED_KEY, JSON.stringify(ids.slice(-APPLIED_MAX))) } catch { /* the queue's ack is what counts */ } }
 const readSeen = () => readList(SEEN_KEY)
-const noteSeen = (seen, wid) => {
+const noteSeen = (seen, wid, write = true) => {
   if (!wid || seen.includes(wid)) return
   seen.push(wid)
+  if (write) persistSeen(seen)
+}
+const persistSeen = seen => {
   try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen.slice(-SEEN_MAX))) } catch { /* only a guard */ }
 }
 /** The ids of the events applied here lately, newest last: the watch's outbox lets go of them. */
@@ -719,6 +724,15 @@ function applyEach (events, getState, now = Date.now()) {
   const applied = readApplied()
   const seen = readSeen()
   const done = []
+  const blocked = getState()?.workoutStorage
+  if (blocked) return done
+  const pending = awaitingStorage.get(getState)
+  // Same process after a retry: the set is already part of the just-committed profile.
+  if (pending && pending.owner === getState()?.user?.id) {
+    applied.push(pending.id)
+    if (pending.seen) noteSeen(seen, pending.seen)
+  }
+  awaitingStorage.delete(getState)
   // The workouts whose start is in this very queue and not applied yet: what belongs to them
   // waits for it, whatever its age. And those something waited for in this run: when their start
   // is applied later in the same run (it came after them), one more drain follows by itself.
@@ -737,7 +751,7 @@ function applyEach (events, getState, now = Date.now()) {
     // A workout finished on the phone while the watch was away: its later ticks still count.
     const saved = !ours && ev.wid && Array.isArray(S?.workouts) ? S.workouts.find(w => w && w.id === ev.wid) : null
     const wid = typeof ev.wid === 'string' && ev.wid ? ev.wid : null
-    if (ours && wid) noteSeen(seen, wid)
+    if (ours && wid) noteSeen(seen, wid, false)
     // A workout the watch started whose start has not got here yet (it overtook it, or the start is
     // still on its way): the event waits in the queue, unacknowledged, until it has. Not forever:
     // after two days (or for a workout this phone met and let go of) it is meaningless.
@@ -766,7 +780,7 @@ function applyEach (events, getState, now = Date.now()) {
           if (wid && waited.has(wid)) rerunSoon = true
           appHandlers.start(Array.isArray(ev.routineIds) ? ev.routineIds : [], { id: wid, start: num(ev.at), ...(okBw(ev.bw) ? { bw: num(ev.bw) } : {}) })
         }
-        if (wid && (!A || A.id === wid)) noteSeen(seen, wid)
+        if (wid && (!A || A.id === wid)) noteSeen(seen, wid, false)
         // A workout already running on the phone is kept; one with the watch's id is this one.
       } else if (ev.type === 'setDone' && saved) {
         if (!appHandlers) break
@@ -861,6 +875,15 @@ function applyEach (events, getState, now = Date.now()) {
       failedTries.set(ev.id, n)
       if (n < POISON_TRIES) { rerunSoon = true; break }
     }
+    const stateAfter = getState()
+    const awaitingFinish = (ev.type === 'discard' || (ev.type === 'finish' && !staleWatchFinish(A, ev))) && ours &&
+      stateAfter?.S?.active === A && stateAfter?.workoutStorage !== undefined
+    if (stateAfter?.workoutStorage) {
+      if (!awaitingFinish) awaitingStorage.set(getState, { id: ev.id, owner: stateAfter.user?.id, seen: seen.includes(wid) ? wid : null })
+      break
+    }
+    if (awaitingFinish) break
+    if (wid && seen.includes(wid)) persistSeen(seen)
     // Applied, or meaningless now (another workout, a set that is gone): either way it is done.
     applied.push(ev.id)
     done.push(ev.id)
@@ -939,6 +962,9 @@ export function drainWatchEvents () {
         if (!p) continue
         try {
           const { events = [] } = (await p.WatchBridge.drain()) || {}
+          const status = getStateRef()?.workoutStorage
+          if (status === 'conflict') continue
+          if (status || awaitingStorage.has(getStateRef)) await getStateRef()?.saveNow?.()
           const done = applyEvents(events, getStateRef)
           if (done.length) await getStateRef()?.saveNow?.()
           if (done.length) await p.WatchBridge.ack({ ids: done })
@@ -1293,6 +1319,7 @@ async function runLink (p, { useStore, useUI }, { health = true, clips: withClip
   const offStore = useStore.subscribe((s, prev) => {
     // Boot done: what the watch sent meanwhile is applied now, and the watch hears the real state.
     if (s.ready && !prev.ready) { drainWatchEvents(); schedule() }
+    if (!s.workoutStorage && prev.workoutStorage) drainWatchEvents()
     if (s.S === prev.S) return
     // Not while the store boots (its first copy replaces an empty one).
     if (s.ready !== false && prev.ready !== false && !givingIds) {

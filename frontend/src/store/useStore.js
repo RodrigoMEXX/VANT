@@ -1,3 +1,4 @@
+import { draftDatabase, draftKey } from '../lib/workout-draft-storage.js'
 import { cachedSupervised, isSupervised, rememberSupervised } from '../lib/supervised.js'
 import { create } from 'zustand'
 import { unlink as unlinkNutrition } from '../lib/sister-nutrition.js'
@@ -695,7 +696,7 @@ export const useStore = create((set, get) => {
     if (readWid() === seenWid || !savedIsMine()) return null
     const theirs = readSaved()
     if (!theirs) return null
-    const touched = JSON.stringify(prev?.active ?? null) !== JSON.stringify(S?.active ?? null)
+    const touched = !!get().workoutStorage || JSON.stringify(prev?.active ?? null) !== JSON.stringify(S?.active ?? null)
     const merged = joinTabs(S, theirs, touched)
     return sameCopy(merged, S) ? null : merged
   }
@@ -713,12 +714,84 @@ export const useStore = create((set, get) => {
     if (hasData(S)) keepAside(S, t('This device, before signing in'), staleUid).catch(() => {})
     return true
   }
-  const persist = (S, push = true, stamp = true) => {
-    if (sandbox) { set({ S }); return }
-    if (refuseStale(S)) return
+  // A recovery record is applicable only over the exact local profile revision it came from.
+  // Drafts stay device-local and are never sent as account history.
+  let recoveryCopy, recoveryWrite = Promise.resolve(), recoveryToken, recoveryVersion = 0
+  const recoveryBase = () => {
+    const saved = JSON.parse(localStorage.getItem(KEY) || 'null')
+    return JSON.stringify([readWid(), saved?._ts, saved?.unit, saved?.active])
+  }
+  const readRecovery = key => {
+    try { return JSON.parse(localStorage.getItem(key) || 'null') } catch { return null }
+  }
+  const stageRecovery = (S, base) => {
+    const key = draftKey(seenOwner)
+    const token = recoveryToken ??= globalThis.crypto.randomUUID()
+    const copy = { base, token, owner: seenOwner, version: ++recoveryVersion, active: S.active, unit: S.unit }
+    recoveryCopy = copy
+    set({ workoutStorage: 'pending' })
+    const updateStatus = status => {
+      if (recoveryCopy === copy && draftKey(readOwner()) === key) set({ workoutStorage: status })
+    }
+    const owns = old => !old || old.token === token
+    try {
+      if (!owns(readRecovery(key))) throw new Error('Another draft is pending')
+      localStorage.setItem(key, JSON.stringify(copy))
+      updateStatus('backup')
+      return
+    } catch { /* Retry through the independent browser storage API. */ }
+    recoveryWrite = recoveryWrite.then(async () => {
+      if (recoveryCopy !== copy) return
+      try {
+        const stored = await draftDatabase(key, old => owns(old) ? copy : undefined)
+        updateStatus(stored ? 'backup' : 'failed')
+      } catch { updateStatus('failed') }
+    })
+  }
+  const clearRecovery = owner => {
+    const key = draftKey(owner)
+    const token = recoveryToken
+    if (!token) return
+    recoveryCopy = undefined
+    recoveryToken = undefined
+    try {
+      if (readRecovery(key)?.token === token) localStorage.removeItem(key)
+    } catch { /* A stale copy cannot replace a newer primary record. */ }
+    recoveryWrite = recoveryWrite.then(() => draftDatabase(key, old => old?.token === token ? null : undefined)).catch(() => {})
+  }
+  const restoreWorkoutDraft = async () => {
+    if (MOBILE || DEMO) return
+    const owner = readOwner()
+    const key = draftKey(owner)
+    const before = get().S
+    const local = readRecovery(key)
+    const disk = await draftDatabase(key).catch(() => null)
+    if (readOwner() !== owner || get().S !== before) return
+    const records = [local, disk].filter(Boolean)
+    if (!records.length) return
+    let base
+    try { base = recoveryBase() } catch { /* keep for export */ }
+    const candidates = records.filter(record => base !== undefined && record.base === base)
+      .sort((a, b) => b.version - a.version)
+    // Different copies can both be valid after concurrent tabs. Never choose one for the user.
+    const copy = candidates[0]
+    if (!copy || candidates.some(record => record.token !== copy.token && JSON.stringify(record.active) !== JSON.stringify(copy.active))) {
+      set({ workoutStorage: 'conflict', workoutRecoveryCopies: records })
+      return
+    }
+    recoveryVersion = copy.version
+    recoveryToken = copy.token
+    recoveryCopy = copy
+    set({ workoutStorage: 'backup' })
+    persist({ ...before, active: carryActive(copy, before) }, false)
+  }
+  const persist = (S, push = true, stamp = true, requirePrimary = false) => {
+    if (sandbox) { set({ S }); return true }
+    if (refuseStale(S)) return false
     const { base, owed } = metaOf()   // the copy being replaced; the new one stands where it stood
     const joined = joinSaved(S, get()?.S)
     if (joined) S = joined
+    if (get().workoutStorage === 'conflict' && requirePrimary) return false
     // A join holds another tab's changes, which this copy then owes the server too.
     if (stamp || joined) S._ts = Math.max(Date.now(), (base?.ts || 0) + 1, Number(S._ts) || 0)
     // Every copy that enters the store — an edit, a pull, an adoption, a restored backup — has its
@@ -727,33 +800,49 @@ export const useStore = create((set, get) => {
     S.customEx = healCustomEx(S.customEx)
     registerCustom(S.customEx)
     registerExerciseAliases(S.exAliases, S.exShownName)
-    // A refused write used to take the change with it — Finish looked like it simply did
-    // nothing. The copy is kept in memory either way and marked as owed to the server, so a
-    // signed-in device still gets it there; and it is said out loud once, because a change that
-    // is not on the device is the one thing the screen cannot show on its own.
-    let saved = true
+    const previous = get()?.S
+    const workoutMoved = previous?.active !== S.active || previous?.workouts !== S.workouts
+    // The profile write is the commit point. Ancillary sync markers must not turn a successful
+    // profile write into a failure or make a stale profile appear current after restart.
+    saveMarker(base)
+    let saved = false
     try {
-      // The marker goes first: a tab that loads the copy in between gets an older base than the
-      // copy's, which costs one merge at worst — never a newer one, which would lose data.
-      saveMarker(base)
       localStorage.setItem(KEY, stateJson(S))
-      localStorage.setItem(WID_OWNER_KEY, seenOwner || '')
-      const wid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
-      localStorage.setItem(WID_KEY, wid)
-      seenWid = wid
-      seenOwner = readOwner()
-      toldNoRoom = false
-      if (storeLag) { storeLag = false; saveMarker(base) }   // the saved copy is this one again
-    } catch (e) {
-      saved = false
+      saved = true
+    } catch {
       storeLag = true
-      try { localStorage.removeItem(SYNC_KEY) } catch { /* nothing to take back */ }
-      if (!toldNoRoom) {
+      try { localStorage.removeItem(SYNC_KEY) } catch { /* unavailable */ }
+      if (workoutMoved || requirePrimary || recoveryCopy) {
+        if (!MOBILE && !requirePrimary && S.active && readOwner() === seenOwner && get().workoutStorage !== 'conflict') {
+          let base
+          try { base = recoveryBase() } catch { /* leave export available */ }
+          stageRecovery(S, base)
+        } else if (!get().workoutStorage) {
+          set({ workoutStorage: 'failed' })
+        }
+      } else if (!toldNoRoom) {
         toldNoRoom = true
         import('./useUI.js')
-          .then(({ useUI }) => useUI.getState().toast(t('This device is out of storage: the change is not saved on it. Signed in, it still goes to the server.')))
+          .then(({ useUI }) => useUI.getState().toast(t('This device could not save your changes.')))
           .catch(() => {})
       }
+      if (requirePrimary) return false
+    }
+    if (saved) {
+      try {
+        localStorage.setItem(WID_OWNER_KEY, seenOwner || '')
+        const wid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+        localStorage.setItem(WID_KEY, wid)
+        seenWid = wid
+        seenOwner = readOwner()
+        if (storeLag) { storeLag = false; saveMarker(base) }
+      } catch {
+        storeLag = true
+        saveMarker(null)
+      }
+      toldNoRoom = false
+      clearRecovery(seenOwner)
+      if (get().workoutStorage !== 'conflict') set({ workoutStorage: null })
     }
     meta.set(S, { base, owed: owed || !saved || (!!joined && storedOwed()) })
     if (!saved) saveOwed(true)
@@ -761,7 +850,6 @@ export const useStore = create((set, get) => {
     // to the file at once rather than after the usual wait. localStorage alone is not enough there:
     // the WebView writes it to disk on its own schedule, and an app killed within that moment (or
     // iOS ending it in the background before the page's timers run again) lost the last set.
-    const workoutMoved = MOBILE && JSON.stringify(get()?.S?.active ?? null) !== JSON.stringify(S.active ?? null)
     set({ S })
     // A copy that replaces the last one wholesale and keeps an older stamp — adopted from the
     // server — goes to the file at once. Until it does, the file holds the copy it replaced,
@@ -770,10 +858,11 @@ export const useStore = create((set, get) => {
     if (push && get().user) {
       // Before boot has pulled, the copy in hand may be older than the server's: a push now
       // would carry it with a stale (or no) baseRev. It waits for finishBoot.
-      if (!get().ready) { pushPending = true; return }
+      if (!get().ready) { pushPending = true; return saved }
       clearTimeout(pushTm)
       pushTm = setTimeout(() => get().pushState(), 1500)
     }
+    return saved
   }
   // Boot's last step: from here on changes push, and one made during boot goes now.
   const finishBoot = (extra = {}) => {
@@ -825,7 +914,10 @@ export const useStore = create((set, get) => {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkRev() })
   window.addEventListener('focus', () => checkRev())
   window.addEventListener('pageshow', e => { if (e.persisted) checkRev() })
-  window.addEventListener('online', () => checkRev(true))   // also retries a push that failed offline
+  window.addEventListener('online', () => {
+    if (['failed', 'backup'].includes(get().workoutStorage)) get().retryWorkoutStorage()
+    checkRev(true)
+  })   // also retries a push that failed offline
   onAppActive(() => checkRev())
   schedulePoll()
 
@@ -900,7 +992,7 @@ export const useStore = create((set, get) => {
       confirmed(S)
       // Back from offline with changes that were waiting: say so once — the banner that promised
       // "syncs when you're back online" has just kept its word.
-      if (offlineChanges) {
+      if (offlineChanges && !get().workoutStorage) {
         offlineChanges = false
         import('./useUI.js').then(({ useUI }) => useUI.getState().toast(t('Back online and synced with the server.'))).catch(() => {})
       }
@@ -943,6 +1035,7 @@ export const useStore = create((set, get) => {
   // same applies to the file mirror — backgrounding is often the last thing before the OS
   // kills the app.
   const flush = () => {
+    if (get().workoutStorage === 'failed' || get().workoutStorage === 'backup') get().retryWorkoutStorage()
     if (MOBILE && saveTm) nativePersist(true)
     if (pushTm) {
       clearTimeout(pushTm)
@@ -951,6 +1044,11 @@ export const useStore = create((set, get) => {
     }
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush() })
+  window.addEventListener('beforeunload', event => {
+    if (!['failed', 'pending'].includes(get().workoutStorage)) return
+    event.preventDefault()
+    event.returnValue = ''
+  })
   window.addEventListener('pagehide', flush)   // Safari kills the home-screen app without a visibilitychange at times
   // The phone app: Capacitor's own "going to the background" too, in case the WebView's
   // visibilitychange comes late or not at all before iOS suspends the page.
@@ -1069,7 +1167,13 @@ export const useStore = create((set, get) => {
     const theirs = readSaved()
     if (!theirs) return
     const mine = get().S
-    const merged = joinTabs(mine, theirs, false)
+    const protectingDraft = !!get().workoutStorage && !!mine.active
+    if (protectingDraft && theirs.active && JSON.stringify(theirs.active) !== JSON.stringify(mine.active)) {
+      set({ workoutStorage: 'conflict', workoutRecoveryCopies: [{ active: mine.active, unit: mine.unit, owner: seenOwner },
+        { active: theirs.active, unit: theirs.unit, owner: seenOwner }] })
+      return
+    }
+    const merged = joinTabs(mine, theirs, protectingDraft)
     seenWid = wid
     if (sameCopy(merged, mine)) return
     if (sameCopy(merged, theirs)) {
@@ -1514,6 +1618,40 @@ export const useStore = create((set, get) => {
 
   return {
     S: S0,
+    workoutStorage: null,
+    workoutRecoveryCopies: [],
+    dismissWorkoutRecovery() {
+      const key = draftKey(readOwner())
+      const tokens = new Set(get().workoutRecoveryCopies.map(copy => copy.token).filter(Boolean))
+      try {
+        if (tokens.has(readRecovery(key)?.token)) localStorage.removeItem(key)
+      } catch { return false }
+      // Clear only the records the user explicitly reviewed, never another tab's newer copy.
+      recoveryWrite = recoveryWrite.then(async () => {
+        try { await draftDatabase(key, old => tokens.has(old?.token) ? null : undefined) } catch { /* unavailable */ }
+      })
+      set({ workoutStorage: null, workoutRecoveryCopies: [] })
+      return true
+    },
+    restoreWorkoutDraft,
+    retryWorkoutStorage() {
+      if (get().workoutStorage === 'conflict') return false
+      return persist({ ...get().S }, true, false)
+    },
+    exportWorkoutRecovery(index = 0) {
+      const source = get().workoutRecoveryCopies[index] ?? get().S
+      return { format: 'vant-workout-draft-v1', owner: Object.hasOwn(source, 'owner') ? source.owner : readOwner(), active: source.active, unit: source.unit }
+    },
+    restoreWorkoutRecovery(file) {
+      const { active, unit, owner } = file
+      const S = get().S
+      if (owner !== readOwner() || S.active || !active || typeof active.id !== 'string' ||
+        active.editingWorkoutId || !Number.isFinite(active.start) || !['kg', 'lb'].includes(unit) ||
+        !Array.isArray(active.entries) || active.entries.some(entry =>
+          !entry || !Array.isArray(entry.sets) || entry.sets.some(set => !set || typeof set !== 'object')) ||
+        S.workouts.some(workout => workout.id === active.id)) return false
+      return get().update(s => { s.active = carryActive(file, s) }, false, true)
+    },
     user: user0,
     ready: false,
     // The connection as the screens show it — see statusOf above for every field.
@@ -1570,9 +1708,11 @@ export const useStore = create((set, get) => {
     // over from somewhere that keeps its own copy until told (the watch's and the Live Activity's
     // queues) waits for this before it lets go of it.
     saveNow() {
+      const issue = get().workoutStorage
+      if ((storeLag || issue) && !get().retryWorkoutStorage()) throw new Error('Workout not saved')
       return MOBILE ? nativePersist(true) : Promise.resolve()
     },
-    update(mut, push = true) {
+    update(mut, push = true, requirePrimary = false) {
       const prev = get().S
       // Under test, every change proves it left the previous state as it was: the draft shares
       // whatever the producer did not touch, so a write into one of those would change history.
@@ -1592,7 +1732,7 @@ export const useStore = create((set, get) => {
       // (lib/sync-merge.js stampChange).
       S._ts = stampChange(prev, S, Date.now())
       if (prevJson !== null && JSON.stringify(prev) !== prevJson) throw new Error('update(): the previous state was changed in place')
-      persist(S, push)
+      const saved = persist(S, push, true, requirePrimary || (!!prev.active && !S.active))
       // A photo or video added to a workout is a change worth the day's backup too: the one
       // finishing wrote went before the finish screen's pictures (autoBackupNow). Not a removal,
       // nor a workout deleted: the day's copy then still holds what was taken off, as a backup should.
@@ -1600,6 +1740,7 @@ export const useStore = create((set, get) => {
         clearTimeout(backupTm)
         backupTm = setTimeout(() => { backupTm = null; get().autoBackupNow() }, AUTO_BACKUP_SOON_MS)
       }
+      return saved
     },
     // An edit of a saved workout (lib/session-edit.js) is saved or dropped like any other change:
     // the store's own sync takes it to the server, and a conflict on the way is settled by
@@ -1607,14 +1748,14 @@ export const useStore = create((set, get) => {
     // is written, and the editor stays open with the edits.
     saveHistoryEdit() {
       let saved = null
-      get().update(S => { saved = saveWorkoutEdit(S) })
+      if (!get().update(S => { saved = saveWorkoutEdit(S) }, true, true)) throw new Error('Workout not saved')
       return saved
     },
-    discardHistoryEdit() { get().update(S => { S.active = null }) },
+    discardHistoryEdit() { return get().update(S => { S.active = null }, true, true) },
     // An edit that took out every set deletes the workout rather than saving it empty.
     deleteHistoryEdit() {
       let removed = false
-      get().update(S => { removed = deleteEditedWorkout(S) })
+      if (!get().update(S => { removed = deleteEditedWorkout(S) }, true, true)) return false
       return removed
     },
     // Settings → unit. `convert` walks every stored weight into the new unit (lib/units.js); off,
@@ -2210,6 +2351,7 @@ export const useStore = create((set, get) => {
 
     // Boot: ask the server who we are, then pull.
     async boot() {
+      if (!MOBILE) await restoreWorkoutDraft()
       // Mobile build: no backend by default — restore from the file mirror (the durable copy;
       // localStorage may have been evicted since the last run) and go straight in. Unless this
       // device was paired to a server ("connect to my server" mode, lib/remote.js), in which
