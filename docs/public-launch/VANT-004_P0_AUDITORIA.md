@@ -54,6 +54,10 @@ La rama separada `codex/vant-004-staging-diagnostics` añade [VANT Diagnóstico]
 
 Pasaron 52 comprobaciones dirigidas de PR05, incluidas conciliación, carreras con eventos del reloj y lectura de caché. La comprobación del diagnóstico confirmó el aislamiento de claves, los dos modos de fallo y la restauración de escrituras. La experiencia de guardado y exportación en WebKit y el cambio de controlador de una PWA instalada conservan su prueba física.
 
+### Resultado parcial en iPhone
+
+Rodrigo informó que el único paso que falló en la prueba de fallo total fue encontrar la sesión en el historial tras «Restablecer y reintentar». Ese control vuelve a guardar el borrador activo. El historial se actualiza con una confirmación posterior en «Finalizar». Queda por confirmar si esta segunda finalización se completó durante la prueba física. La prueba automatizada del flujo de finalización confirmó que, al restablecer la escritura y finalizar otra vez, la sesión y las series se guardan una sola vez. El P0 sigue abierto.
+
 ### Coordinación con Alex
 
 Usar la web habitual de Staging, en la raíz, y la cuenta de prueba Atleta EDA. La ruta de diagnóstico tiene un perfil local independiente. La sincronización iPhone → Chrome del 19 de diciembre queda aceptada.
