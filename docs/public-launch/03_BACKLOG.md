@@ -30,3 +30,5 @@ Rodrigo confirmó que sus pruebas físicas en iPhone en VANT Staging fueron sati
 ### Validación de VANT-003
 
 La regresión de Login y las suites de contraseña, passkeys y acceso gestionado aprobaron 68 pruebas de frontend. Aprobaron también 50 pruebas de API con datos sintéticos y el build de la PWA. QS-02/B-01 queda pendiente en Railway Staging con autenticadores reales. El ensayo debe cubrir alta, inicio, cancelación, pérdida de acceso, recuperación y primer entrenamiento persistido. Railway registra consumo facturable al ejecutar los servicios de staging. El despliegue queda pendiente de verificar cobertura sin cargo incremental.
+
+VF-008. Rodrigo aprobó en iPhone el selector, Face ID, inicio, cancelación y recuperación con historial y cierre de sesiones anteriores. Con una passkey anterior aún presente, el autenticador rechazó crear otra por la lista de exclusión. El candidato permite crear una credencial durante recuperación con código válido, sin cambiar la verificación ni el consumo del código. Pendiente repetir en iPhone con la passkey conservada y perdida, y verificar si el autenticador reemplaza la anterior.
