@@ -3,11 +3,21 @@
 // numbers, and it opens the same picture sheet as History's "Share as image".
 import { submitWorkoutMetrics } from './test/finish-workout-metrics.jsx'
 import React, { act } from 'react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { finishWorkoutNow, workoutDetailSheet } from './sheets.jsx'
+
+let failWorkoutWrites = false
+const setItem = Storage.prototype.setItem
+const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key, value) {
+  if (failWorkoutWrites && (key === 'gym_state_v1' || key.startsWith('gym_workout_recovery:'))) {
+    throw new DOMException('test quota', 'QuotaExceededError')
+  }
+  return setItem.call(this, key, value)
+})
+afterAll(() => storage.mockRestore())
 
 const clone = v => JSON.parse(JSON.stringify(v))
 const mounted = []
@@ -109,4 +119,30 @@ it('keeps the required effort editable on the same record from history', async (
   const [updated] = useStore.getState().S.workouts
   expect(updated).toMatchObject({ id: initial.id, start: initial.start, end: initial.end, sessionRpe: { value: 6 } })
   expect(useStore.getState().S.workouts).toHaveLength(1)
+})
+
+it('retries the draft after total storage failure and saves it exactly once on explicit finish', async () => {
+  const initial = useStore.getState().S.active
+  failWorkoutWrites = true
+  try {
+    act(() => useStore.getState().update(state => { state.active.entries[0].sets[0].w = 42 }, false))
+    await vi.waitFor(() => expect(useStore.getState().workoutStorage).toBe('failed'))
+    act(() => finishWorkoutNow())
+    submitWorkoutMetrics()
+    expect(useStore.getState().S.active.id).toBe(initial.id)
+    expect(useStore.getState().S.workouts).toEqual([])
+  } finally {
+    failWorkoutWrites = false
+  }
+
+  expect(useStore.getState().retryWorkoutStorage()).toBe(true)
+  const read = () => JSON.parse(localStorage.getItem('gym_state_v1'))
+  expect(read().active.id).toBe(initial.id)
+  expect(read().workouts).toEqual([])
+
+  act(() => finishWorkoutNow())
+  submitWorkoutMetrics()
+  expect(read().active).toBeNull()
+  expect(read().workouts).toHaveLength(1)
+  expect(read().workouts[0]).toMatchObject({ id: initial.id, entries: [{ sets: [{ w: 42, r: 5, done: true }] }] })
 })
