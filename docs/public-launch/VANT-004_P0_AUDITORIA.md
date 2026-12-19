@@ -1,0 +1,45 @@
+# VANT-004 · Auditoría del P0 de persistencia
+
+Corte 19 de diciembre de 2026. Base de lanzamiento `5b8c18aec`; prueba sintética conservada en `frontend/src/store/useStore.quota.test.jsx`. No se han escrito cuentas ni datos de producción o staging.
+
+## Causa y ciclo
+
+- Cada edición pasa por `update` y `persist`: se intenta escribir el estado completo en `gym_state_v1`. Si la escritura falla, se conserva el estado nuevo en memoria, se invalida el marcador y se muestra un toast temporal que afirma que, autenticado, llegará al servidor. Esa afirmación no es válida para la sesión activa: `commitState` elimina `active` antes de escribir. Cerrar la PWA descarta los cambios que solo estaban en memoria.
+- La finalización transforma el borrador en entrenamiento terminado y luego muestra un resumen de éxito sin comprobar que la escritura local haya tenido éxito. `autoBackupNow` no protege la PWA web. En la ruta de eventos de reloj, `drainWatchEvents` hace `ack` después de `saveNow`, que en web resuelve incondicionalmente; hay riesgo de confirmar eventos sin copia persistida. Es una conclusión del código; esta ruta no se reprodujo físicamente.
+- Al iniciar, `loadState` recupera localStorage. En red, el cliente conserva su `active` local al adoptar o combinar el estado remoto. Entrenamientos terminados usan revisión condicional, 409 y unión, y VANT-002 conserva el rechazo 422 y la copia recuperable ante ciertas pérdidas en conciliación. La actualización del service worker aplaza la recarga visible si hay sesión, pero no convierte memoria en almacenamiento duradero.
+- Una excepción en localStorage no prueba necesariamente falta de espacio; también puede ser denegación o indisponibilidad. Tampoco es posible garantizar conservación si todos los almacenes persistentes fallan y el proceso se termina: debe advertirse sin afirmar que se guardó.
+
+## Comprobación de producción de solo lectura
+
+El 19 de diciembre, el HTML público de `https://app.trainvant.com/` referenciaba `assets/useStore-aQdk5T4I.js`, SHA-256 `758770e059b489b6e5ac65438c00030f9d4f5b10efe70fdb879b0b18ff8adde1`. El paquete descargado contiene el mismo mensaje y conserva el estado en memoria tras la excepción. El último SHA de web/API documentado para producción, `79d93488f271ac6f79ee772e819c5e6c5df0c46f` al 17 de diciembre, contiene esa ruta y elimina `active` en API. En el corte inicial faltaba confirmar la revisión de API. La verificación posterior de Railway figura más abajo. Por tanto hay evidencia directa del defecto en el cliente público y evidencia histórica del comportamiento del servidor, no una prueba de pérdida en datos reales ni una identificación actual de toda la pareja de despliegues.
+
+## Alternativas y propuesta de hotfix independiente
+
+1. Reintentar localStorage y mantener un estado de fallo explícito mientras no se confirme la escritura. Es compatible con el almacenamiento actual, pero no resuelve un bloqueo persistente o una cuota agotada.
+2. Un respaldo transaccional en IndexedDB podría conservar un borrador pequeño cuando falla la escritura del perfil completo; ya existe soporte IndexedDB para medios. Es asíncrono, puede estar bloqueado, compartir cuota o ser desalojado, y requiere identidad de cuenta, secuenciación entre pestañas, verificación de transacción y recuperación sin sobrescrituras. No debe contarse como guardado hasta confirmar el commit, ni sustituir automáticamente un estado más reciente.
+3. Enviar borradores al servidor supondría cambiar el contrato de datos y los conflictos entre dispositivos; requiere diseño y validación propios. No resuelve trabajo offline ni almacenamiento inaccesible, por lo que no constituye por sí solo un hotfix suficiente.
+
+Hotfix propuesto sobre una rama independiente desde el SHA de producción verificado en el momento de ejecutarlo: informar de forma persistente cuando exista estado solo en memoria; permitir reintento y exportación explícita de la copia en memoria; impedir mostrar éxito de finalización o confirmar eventos de reloj mientras no se haya confirmado una copia recuperable; conservar identidad, versión y datos anteriores y comprobar la recuperación tras reinicio. Un respaldo IndexedDB se incorporaría solo tras demostrar atomicidad y límites en iOS y dos pestañas. No borrar ni sustituir datos de usuario al liberar espacio. No desplegar sin autorización expresa.
+
+Pruebas requeridas: fallo al escribir cada clave y transacción, fallo conjunto de ambos almacenes, interrupción antes y después de confirmación, cierre/reapertura, actualización, cuentas y pestañas distintas, reintento e idempotencia de cola de reloj, finalización, reconexión 409/422 y sesiones concurrentes; repetir físicamente en iPhone y Mac con cuentas sintéticas. Registrar SHA, volumen, estado del worker, cuentas sintéticas y pareja web/API de staging antes de cualquier despliegue. Riesgos: retraso de UI y señales de estado; reintentos duplicados; selección incorrecta de copia; interrupción de relojes y rollback que no entienda registros nuevos. Rollback: preservar primero el estado de ambos dispositivos y servidor, verificar compatibilidad y volver a la pareja web/API previa identificada; nunca restaurar un respaldo antiguo sobre escrituras posteriores sin conciliación.
+
+## Corrección y validación
+
+Railway confirmó web `07ddfdb4-8e37-447b-8798-e5e922f47d35` y API `24bbf833-faf4-4689-8bca-515216cd4c12` activos en `79d93488f271ac6f79ee772e819c5e6c5df0c46f`. El hotfix web `990041e40` parte de ese SHA. VANT-004 recibió el parche en `fc7c7b99c`, con las validaciones de VANT-002 intactas. [PR05](https://github.com/RodrigoMEXX/VANT/pull/5)
+
+La prueba original recuperó las 8 repeticiones a 42 kg después de reabrir. El escenario de fallo total conservó la sesión en memoria, deshabilitó la finalización efectiva y mantuvo los eventos sin confirmar hasta recuperar la escritura. Pasaron 120 pruebas dirigidas del hotfix, cuatro de API y 143 en VANT-004. Chrome real recuperó la transacción de IndexedDB tras recargar y preservó la copia anterior al abortar otra. Se usa un respaldo de tamaño acotado y se espera el cierre de la transacción de IndexedDB cuando se necesita. iOS puede denegar o desalojar ambos almacenes y suspender el proceso antes de que la transacción termine. [Política de almacenamiento de WebKit](https://webkit.org/blog/14403/updates-to-storage-policy/)
+
+Staging web recibió `990041e40` en `0da33412-165c-4c87-97a2-ebaed068e79e`. Su API conserva el despliegue sintético `d6d8a8d8-f7fa-4c74-9394-a92effc0abd5` y el volumen existente. P0 abierto hasta verificar en los dispositivos y registrar el resultado.
+
+## Protocolo físico
+
+Solo en [Railway Staging](https://vant-stg-web-vant-002-staging.up.railway.app/), con una cuenta sintética y el mismo usuario en iPhone y Mac.
+
+1. Abre VANT en el iPhone desde la pantalla de inicio. Inicia una sesión, desconecta la red y registra una serie de 8 × 42 kg y otra de 6 × 35 kg. Cierra la PWA y vuelve a abrirla sin red. Comprueba las dos series.
+2. Mantén la sesión activa al comprobar la actualización de la PWA. Al volver a primer plano, verifica que el entrenamiento sigue activo. Finaliza estando sin conexión. Reconecta y verifica en Mac un solo entrenamiento, 14 repeticiones y 546 kg de volumen para un ejercicio estándar sin multiplicadores. Repite la sincronización y vuelve a comparar.
+3. Con ambos dispositivos sin red, termina una sesión distinta en cada uno. Reconecta el Mac primero y luego el iPhone. Las dos sesiones deben aparecer una vez. Con un reloj de prueba, repite un evento de serie tras reconectar y verifica que el historial permanece igual.
+4. En una sesión sintética bajo el inspector de Safari, simula primero el rechazo de la clave `gym_state_v1`. Tras confirmar el respaldo, reabre y coteja las series. Luego fuerza también el rechazo de `gym_workout_recovery:*` e IndexedDB. El aviso debe persistir, Finalizar debe dejar la sesión abierta y Exportar debe ofrecer el borrador. Restablece el almacenamiento, usa Reintentar y verifica una única finalización. Si perdiste el estado en memoria, importa el JSON por Ajustes con la misma cuenta y sin un entrenamiento activo.
+
+## Despliegue y reversión
+
+Tras autorización de producción, vuelve a cotejar los IDs activos y los SHA. Construye el PR aprobado y despliega solo la web sobre la API verificada. Comprueba el SHA servido, el inicio de sesión, la recuperación offline y los totales antes de aceptar. Para revertir, exporta primero cualquier borrador que dependa del respaldo y comprueba que la escritura principal funciona. Vuelve al despliegue web `07ddfdb4-8e37-447b-8798-e5e922f47d35` o a una compilación de su SHA exacto. Mantén la API y su volumen. En Staging, la referencia web anterior es `b5a4530b-3a2c-47bc-91ad-205ae8b4bc00` y la rama anterior es `codex/vant-003`.

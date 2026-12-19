@@ -4691,7 +4691,7 @@ export function saveWorkoutEdits(onExit = () => nav('/history')) {
       message: t('No sets are left in this workout, so there is nothing to save. Delete it from your history?') + mediaGoesToo(editedRecord(S())),
       confirmText: t('Delete workout'), cancelText: t('Keep editing'), danger: true,
       onConfirm: () => {
-        useStore.getState().deleteHistoryEdit()
+        if (!useStore.getState().deleteHistoryEdit()) return
         useUI.getState().stopRest()
         useUI.getState().stopWork()
         useStore.getState().autoBackupNow()
@@ -4726,7 +4726,7 @@ export function exitWorkoutEdit(onExit = () => nav('/history')) {
   const leave = () => {
     // A stale prompt's Don't save must not throw away whatever is in S.active by now.
     if (!S().active?.editingWorkoutId) { done(); return }
-    useStore.getState().discardHistoryEdit()
+    if (useStore.getState().discardHistoryEdit() === false) return
     useUI.getState().stopRest()
     useUI.getState().stopWork()
     done()
@@ -4918,8 +4918,7 @@ function doFinishWorkout({ end: endAt, auto } = {}) {
   const active = S().active
   if (!active || active.editingWorkoutId) return
   if (auto) {
-    saveFinishedWorkout({ endAt, auto })
-    return
+    return saveFinishedWorkout({ endAt, auto })
   }
   const now = Date.now()
   const end = finishTime(active, endAt, now)
@@ -4950,6 +4949,10 @@ function saveFinishedWorkout({ endAt, auto, now = Date.now(), rpe, minutes }) {
   const st = S()
   const A = st.active
   if (!A) return
+  if (!A.backfill && A.id != null && st.workouts.some(workout => workout.id === A.id)) {
+    toast(t('This workout is already in your history. Export your draft before discarding it.'))
+    return false
+  }
   const past = !!A.backfill
   // A workout logged into the past is held against the history before it, the way an edit of a
   // saved one is (rebuildPrHistory, below): it gains a badge it leads with, and a later session
@@ -4975,11 +4978,11 @@ function saveFinishedWorkout({ endAt, auto, now = Date.now(), rpe, minutes }) {
   // it is taken below, with the save, and the saved workout does not carry it.
   if (Array.isArray(w.circuits)) w.circuits = withoutAdvances(w.circuits)
   // Ended by itself: said on the summary and in History, and Reopen kept here for 24 hours.
-  if (autoEnded) { w.autoEnded = auto === 'left' ? 'left' : 'idle'; saveReopen(reopenRecord(st, A, w, { reason: w.autoEnded })) }
+  if (autoEnded) w.autoEnded = auto === 'left' ? 'left' : 'idle'
   // Read before the session is gone: the summary offers these to their routines (#592).
   const additions = past || supervised(A) ? [] : routineAdditions(A, st.routines)
   let shown = w
-  update(s => {
+  const saved = update(s => {
     if (past) {
       // Its start and end are in the past; the stamp says when it was logged, which is what a
       // merge after a reset elsewhere asks of it (lib/sync-merge.js sinceReset).
@@ -5004,7 +5007,9 @@ function saveFinishedWorkout({ endAt, auto, now = Date.now(), rpe, minutes }) {
     // A rotation pass this app manages starts its next pass the moment the last session lands
     // (lib/rotation.js). A planner's queue is left alone: it completes and waits for its writer.
     refillAfter(s, w)
-  })
+  }, true, true)
+  if (saved === false) return false
+  if (autoEnded) saveReopen(reopenRecord(st, A, w, { reason: w.autoEnded }))
   useStore.getState().autoBackupNow()
   useUI.getState().stopRest()
   // A hold still counting (a plank left unchecked, then Finish early) goes with the workout, as
