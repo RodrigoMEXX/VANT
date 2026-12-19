@@ -52,9 +52,13 @@ startNativeKeyboard()
 // The daily-form check-in feeds the automatic deload suggestion (lib/deload-cycle.js).
 registerDailyFormSource()
 
+const stagingDiagnostics = import.meta.env.VITE_STAGING_DIAGNOSTICS === '1'
+if (stagingDiagnostics) import('./lib/staging-diagnostics.js').then(m => m.showStagingDiagnostics(useStore))
+
 // Not in the mobile build: the native shell already serves everything from disk.
 if (!MOBILE && 'serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+  const workerScript = stagingDiagnostics && localStorage.getItem('vant_qa_worker') === 'B' ? 'sw-update.js' : 'sw.js'
+  navigator.serviceWorker.register(workerScript, { updateViaCache: 'none' }).then(reg => {
     const standalone = () => !!navigator.standalone || matchMedia('(display-mode: standalone)').matches
     const safe = () => !useStore.getState().S?.active && !useStore.getState().workoutStorage && !(useUI.getState().sheets || []).length && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')
     let changed = false

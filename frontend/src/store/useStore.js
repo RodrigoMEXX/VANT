@@ -760,7 +760,7 @@ export const useStore = create((set, get) => {
     recoveryWrite = recoveryWrite.then(() => draftDatabase(key, old => old?.token === token ? null : undefined)).catch(() => {})
   }
   const restoreWorkoutDraft = async () => {
-    if (MOBILE || DEMO) return
+    if (MOBILE || (DEMO && import.meta.env.VITE_STAGING_DIAGNOSTICS !== '1')) return
     const owner = readOwner()
     const key = draftKey(owner)
     const before = get().S

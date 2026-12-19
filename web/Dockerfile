@@ -27,6 +27,8 @@ COPY frontend/ ./
 # cannot be answered from the phone. Unset, the app reports package.json's version as before.
 ARG APP_BUILD=""
 RUN APP_BUILD="$APP_BUILD" npm run build
+RUN VITE_DEMO=1 VITE_STAGING_DIAGNOSTICS=1 VITE_UMAMI_SRC= VITE_UMAMI_ID= \
+    npm run build -- --outDir /app/vant-qa && node scripts/staging-qa/package.mjs /app/vant-qa
 
 FROM nginxinc/nginx-unprivileged:1-alpine
 # Same reason as in api/Dockerfile: alpine fixes land faster than the nginx image is rebuilt.
@@ -83,6 +85,7 @@ COPY --chmod=755 web/05-check-base-path.sh /docker-entrypoint.d/
 RUN sed -i 's/\r$//' /docker-entrypoint.d/05-check-base-path.sh
 USER 101
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
+COPY --from=build /app/vant-qa /usr/share/nginx/html/vant-qa
 # The exercise stills and animations, 180 px, licensed from Gym visual for openGym only: see
 # catalogue/media/NOTICE.md. They ship inside the image; nothing is downloaded at start-up.
 COPY catalogue/media/ /usr/share/nginx/html/exercise-media/
