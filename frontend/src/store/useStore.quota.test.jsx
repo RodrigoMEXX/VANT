@@ -72,3 +72,17 @@ describe('a full storage never lets the marker run ahead of the saved copy', () 
     expect(srv.doc.restSec).toBe(45)
   })
 })
+
+describe('VANT-004: interrupted offline workout', () => {
+  it('recovers the last completed set after local storage refuses an update', async () => {
+    let m = await openApp()
+    const active = { id: 'synthetic-session', entries: [{ id: 'synthetic-exercise', sets: [{ reps: 8, weight: 42, done: true }] }] }
+    m.useStore.getState().update(s => { s.active = { ...active, entries: [] } }, false)
+    full = true
+    m.useStore.getState().update(s => { s.active = active }, false)
+    expect(m.useStore.getState().S.active).toEqual(active)
+    full = false
+    m = await openApp()
+    expect(m.useStore.getState().S.active).toEqual(active)
+  })
+})
