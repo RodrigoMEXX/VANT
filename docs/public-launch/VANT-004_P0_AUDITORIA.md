@@ -33,7 +33,7 @@ Staging web recibió `990041e40` en `0da33412-165c-4c87-97a2-ebaed068e79e`. Su A
 
 ## Estado de aceptación física
 
-Rodrigo confirmó que las pruebas de acceso offline en iPhone pasaron. El P1 de acceso queda cerrado en el backlog. Rodrigo también confirmó la comprobación de Alex en Chrome con Atleta EDA, una sesión Freestyle, 8 × 42 kg y 6 × 35 kg, 14 repeticiones y 546 kg, conservados tras recargar. Rodrigo confirmó que la prueba 2 de fallo total terminó satisfactoriamente, con la sesión en el historial. Rodrigo confirmó que también pasó la prueba de fallo del almacenamiento principal. La remediación del P0 está aceptada en Staging. La actualización durante sesión, las ediciones simultáneas y el reloj permanecen pendientes en VANT-004 y QS-03. La corrección de producción sigue pendiente.
+Rodrigo confirmó que las pruebas de acceso offline en iPhone pasaron. El P1 de acceso queda cerrado en el backlog. Rodrigo también confirmó la comprobación de Alex en Chrome con Atleta EDA, una sesión Freestyle, 8 × 42 kg y 6 × 35 kg, 14 repeticiones y 546 kg, conservados tras recargar. Rodrigo confirmó que la prueba 2 de fallo total terminó satisfactoriamente, con la sesión en el historial. Rodrigo confirmó que también pasó la prueba de fallo del almacenamiento principal. La remediación del P0 está aceptada en Staging. Rodrigo aprobó después todas las pruebas físicas pendientes de VANT-004, incluidas la actualización durante sesión y la conciliación de ediciones simultáneas. La corrección de producción sigue pendiente.
 
 ## Protocolo físico
 
@@ -69,3 +69,14 @@ Usar la web habitual de Staging, en la raíz, y la cuenta de prueba Atleta EDA. 
 ### Compatibilidad independiente de PR06
 
 Producción conserva los IDs activos `07ddfdb4-8e37-447b-8798-e5e922f47d35` (web) y `24bbf833-faf4-4689-8bca-515216cd4c12` (API), asociados a la base `79d93488`. En el candidato `990041e40` se verificó la compilación. Su diferencia con la base se limita al frontend. Seis comprobaciones de revisión e historial aprobaron con la API de esa base y datos sintéticos, complementando las 120 pruebas dirigidas registradas. La aceptación de acceso y sincronización de PR05 se conserva en su propio candidato. La compatibilidad automatizada de PR06 queda comprobada para esa pareja. La aceptación física sigue pendiente.
+
+
+## Revisión final
+
+Con la validación física aprobada, la auditoría reprodujo un caso adicional en el flujo de reloj. Si hay un conflicto de recuperación, el reloj podía marcar una serie como aplicada aunque la escritura siguiera fallando. El mismo parche de ambas ramas conserva el evento en cola hasta resolver el conflicto, y la regresión comprueba que la serie se guarda al reanudar. La auditoría no dejó un P0/P1 reproducido abierto en los candidatos revisados. Pasaron 67 pruebas dirigidas de PR05, 63 de PR06 y cinco con la API de la base de producción. Ambos builds pasaron sin la ruta de diagnóstico, sus controles ni el segundo worker. La exposición del defecto original en producción se mantiene registrada hasta desplegar y verificar PR06.
+
+Secuencia sujeta a autorización expresa:
+
+1. Revalidar las revisiones activas, los checks y el alcance de los disparadores de Railway. La pareja comprobada de producción usa el SHA base de PR06, `79d93488f271ac6f79ee772e819c5e6c5df0c46f`.
+2. Integrar PR06 hacia `pilot` y desplegar el hotfix web sobre la API activa. Confirmar el artefacto servido, el acceso y las comprobaciones operativas del hotfix. Mantener identificada la web anterior para rollback y preservar cualquier borrador antes de revertir.
+3. Integrar PR05 hacia `codex/vant-public-launch`. Lleva el mismo ajuste de persistencia y conserva VF-006. Restablecer en Staging la fuente web del candidato ordinario y verificar que ya no se sirve la herramienta temporal. El lanzamiento público requiere su propia autorización.

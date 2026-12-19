@@ -35,7 +35,7 @@ La diferencia está en la base de PR06. Su `ManagedSession` entra en error al re
 
 **Sincronización física aceptada el 19 de diciembre.** Rodrigo confirmó la comprobación realizada por Alex en Railway Staging. La cuenta sintética Atleta EDA registró una única sesión Freestyle con press de banca de 8 × 42 kg y 6 × 35 kg. Chrome en escritorio conservó una sesión, las dos series, 14 repeticiones y 546 kg tras recargar. No repetir esta comprobación salvo cambios que la invaliden.
 
-**Pendientes.** Rodrigo confirmó en iPhone que la prueba 2 de fallo total, reintento y finalización terminó satisfactoriamente. Rodrigo confirmó también que la prueba del fallo principal por separado pasó en iPhone. La actualización de PWA durante sesión activa, la conciliación de ediciones simultáneas y los eventos de reloj siguen sin evidencia física específica. [Protocolo P0](VANT-004_P0_AUDITORIA.md#protocolo-físico)
+**Validación física aprobada.** Rodrigo confirmó que todas las pruebas físicas pendientes pasaron, incluidas la actualización de la PWA durante una sesión activa y la conciliación de cambios simultáneos entre dispositivos. El fallo principal y el fallo total ya estaban aceptados. El cierre en producción sigue sujeto al despliegue autorizado. [Protocolo P0](VANT-004_P0_AUDITORIA.md#protocolo-físico)
 
 
 ### Cierre de integración de VANT-002
@@ -49,3 +49,10 @@ Rodrigo confirmó que sus pruebas físicas en iPhone en VANT Staging fueron sati
 La regresión de Login y las suites de contraseña, passkeys y acceso gestionado aprobaron 68 pruebas de frontend. Aprobaron también 50 pruebas de API con datos sintéticos y el build de la PWA. Después de VF-008 aprobaron 50 pruebas de API y 63 de frontend.
 
 Rodrigo confirmó en iPhone el selector, Face ID, inicio, cancelación y recuperación con historial y cierre de sesiones anteriores. Tras la corrección de VF-008 en el candidato `cea64c87`, confirmó que toda la reprueba física funcionó correctamente. El código de recuperación mantiene su validación, consumo único e invalidación previa de sesiones. El comportamiento de otros autenticadores y dispositivos queda sujeto a la matriz física de lanzamiento. Rodrigo aprobó la fusión y el [PR #3](https://github.com/RodrigoMEXX/VANT/pull/3) se integró en `e91ac828`. La validación física de otros dispositivos continúa en la matriz de lanzamiento.
+
+
+### Alcance preparado de VANT-005
+
+- **Autorización y consentimiento.** En Staging, usar dos atletas, dos coaches, Owner y una sesión sin autenticar. Verificar aislamiento en API y UI. Probar que el coach autorizado asigna, el atleta consiente y ejecuta, y la revocación corta acceso y limpia las vistas. Probar intentos fuera del vínculo autorizado y reautenticación de acciones sensibles del Owner.
+- **Privacidad y salud.** Inventariar perfil, entrenamientos, consentimientos, salud, adjuntos y copias. Probar exportación y baja sintéticas, detallar la cobertura dato por dato, comprobar retención y canal de atención, y resolver con el responsable los límites de exportación completa de HealthSync y adjuntos binarios señalados en AUD-05.
+- **Salida.** Aceptar QS-04 y B-02/B-05 con trazas sintéticas y sin P0/P1 en alcance. Verificar revocaciones y grants después de revertir. Una exposición confirmada activa el procedimiento de pausa de QS-01. [Estándar](04_QUALITY_STANDARD.md) · [Pruebas beta](05_BETA_TESTING.md) · [AUD-05](01_FULL_AUDIT.md#hallazgos-y-prioridades)
