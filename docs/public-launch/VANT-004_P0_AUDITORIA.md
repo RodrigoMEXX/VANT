@@ -33,7 +33,7 @@ Staging web recibió `990041e40` en `0da33412-165c-4c87-97a2-ebaed068e79e`. Su A
 
 ## Estado de aceptación física
 
-Rodrigo confirmó que las pruebas de acceso offline en iPhone pasaron. El P1 de acceso queda cerrado en el backlog. No se recibieron resultados específicos para fallos de almacenamiento, actualización durante sesión, conciliación entre dispositivos o reloj. El P0 y QS-03 permanecen abiertos.
+Rodrigo confirmó que las pruebas de acceso offline en iPhone pasaron. El P1 de acceso queda cerrado en el backlog. Rodrigo también confirmó la comprobación de Alex en Chrome con Atleta EDA, una sesión Freestyle, 8 × 42 kg y 6 × 35 kg, 14 repeticiones y 546 kg, conservados tras recargar. Quedan sin evidencia física específica los fallos de almacenamiento, la actualización durante sesión, las ediciones simultáneas y el reloj. El P0 y QS-03 permanecen abiertos.
 
 ## Protocolo físico
 

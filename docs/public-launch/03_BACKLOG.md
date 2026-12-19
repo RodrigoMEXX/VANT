@@ -33,7 +33,10 @@ La diferencia está en la base de PR06. Su `ManagedSession` entra en error al re
 
 **Política.** Ante modo avión o un fallo de transporte, solo un atleta previamente autorizado puede usar los entrenamientos, programas y rutinas de su copia local. La cuenta en memoria, el acceso almacenado y el titular de la copia deben coincidir. Un cierre de sesión pendiente o una adopción sin resolver impide esta vía. Una denegación de sesión 401/403, una cuenta distinta o un permiso revocado corta el acceso al conocerse, conservando el perfil con su titular. Coach y Owner requieren verificación. Al reconectar se consulta `/api/me` sin caché y se activa la sincronización existente con sus revisiones y controles de servidor. Una revocación remota puede conocerse cuando vuelve la conexión.
 
-**Escenarios de integridad pendientes de evidencia específica.** Con una cuenta sintética de Staging, abre la PWA instalada en iPhone y deja iniciada la sesión. Activa modo avión. Abre rutinas y programas, inicia un entrenamiento y registra series con carga y repeticiones. Cierra y reabre todavía sin red. Retoma, finaliza y coteja el historial local. Reconecta y comprueba la sincronización automática en Mac, con una sola sesión y los mismos datos. Repite con una cuenta denegada de prueba y verifica que bloquea al recibir la denegación. Mantén el P0 abierto para sus pruebas específicas de fallo de almacenamiento. [Protocolo P0](VANT-004_P0_AUDITORIA.md#protocolo-físico)
+**Sincronización física aceptada el 19 de diciembre.** Rodrigo confirmó la comprobación realizada por Alex en Railway Staging. La cuenta sintética Atleta EDA registró una única sesión Freestyle con press de banca de 8 × 42 kg y 6 × 35 kg. Chrome en escritorio conservó una sesión, las dos series, 14 repeticiones y 546 kg tras recargar. No repetir esta comprobación salvo cambios que la invaliden.
+
+**Pendientes.** El P0 continúa abierto hasta verificar en iPhone la recuperación ante fallo de almacenamiento y el comportamiento cuando también falla el respaldo. La actualización de PWA durante sesión activa, la conciliación de ediciones simultáneas y los eventos de reloj siguen sin evidencia física específica. [Protocolo P0](VANT-004_P0_AUDITORIA.md#protocolo-físico)
+
 
 ### Cierre de integración de VANT-002
 
