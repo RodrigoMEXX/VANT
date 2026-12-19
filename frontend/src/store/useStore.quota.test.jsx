@@ -40,14 +40,15 @@ async function openApp() {
 }
 
 let full = false
+let backupFull = false
 const realSet = Storage.prototype.setItem
 // (spied before the first write: happy-dom keeps the method a storage first used)
 vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (k, v) {
-  if (full && k === 'gym_state_v1') throw new DOMException('quota', 'QuotaExceededError')
+  if ((full && k === 'gym_state_v1') || (backupFull && k.startsWith('gym_workout_recovery:'))) throw new DOMException('quota', 'QuotaExceededError')
   return realSet.call(this, k, v)
 })
 beforeEach(() => {
-  localStorage.clear(); full = false
+  localStorage.clear(); full = false; backupFull = false
   localStorage.setItem('gym_owner', 'u1')
 })
 afterEach(() => { localStorage.clear() })
@@ -83,6 +84,55 @@ describe('VANT-004: interrupted offline workout', () => {
     expect(m.useStore.getState().S.active).toEqual(active)
     full = false
     m = await openApp()
+    await m.useStore.getState().restoreWorkoutDraft()
     expect(m.useStore.getState().S.active).toEqual(active)
   })
+  it('keeps the draft and blocks finalization and watch acknowledgement when both stores fail', async () => {
+    const { useStore } = await openApp()
+    const active = { id: 'offline-finish', entries: [{ id: 'lift', sets: [{ done: true, w: 20, r: 6 }] }] }
+    full = backupFull = true
+    useStore.getState().update(s => { s.active = active }, false)
+    await vi.waitFor(() => expect(useStore.getState().workoutStorage).toBe('failed'))
+    const finish = () => useStore.getState().update(s => {
+      s.workouts.push({ id: active.id, entries: active.entries })
+      s.active = null
+    }, false, true)
+    expect(finish()).toBe(false)
+    expect(useStore.getState().S.active).toEqual(active)
+    expect(useStore.getState().S.workouts).toEqual([])
+    expect(useStore.getState().exportWorkoutRecovery().active).toEqual(active)
+    await expect(Promise.resolve().then(() => useStore.getState().saveNow())).rejects.toThrow('Workout not saved')
+    full = backupFull = false
+    expect(useStore.getState().retryWorkoutStorage()).toBe(true)
+    expect(finish()).toBe(true)
+    expect(useStore.getState().workoutStorage).toBeNull()
+    expect(ids(JSON.parse(localStorage.getItem('gym_state_v1')))).toEqual([active.id])
+  })
+
+})
+
+it('offers a conflicting recovery copy without overwriting the newer profile or exposing it to another account', async () => {
+  let m = await openApp()
+  const first = { id: 'first', start: 1, entries: [] }
+  const latest = { id: 'latest', start: 2, entries: [] }
+  m.useStore.getState().update(s => { s.active = first }, false)
+  full = true
+  m.useStore.getState().update(s => { s.active.entries = [{ id: 'lift', sets: [{ done: true, w: 55, r: 5 }] }] }, false)
+  expect(m.useStore.getState().workoutStorage).toBe('backup')
+  full = false
+  const original = JSON.parse(localStorage.getItem('gym_state_v1'))
+  localStorage.setItem('gym_state_v1', JSON.stringify({ ...original, active: latest, _ts: original._ts + 1 }))
+  localStorage.setItem('gym_state_wid', 'other-tab')
+  m = await openApp()
+  await m.useStore.getState().restoreWorkoutDraft()
+  expect(m.useStore.getState().workoutStorage).toBe('conflict')
+  expect(m.useStore.getState().S.active).toEqual(latest)
+  const exported = m.useStore.getState().exportWorkoutRecovery()
+  expect(exported.active.entries[0].sets[0]).toEqual({ done: true, w: 55, r: 5 })
+  expect(m.useStore.getState().restoreWorkoutRecovery(exported)).toBe(false)
+  localStorage.setItem('gym_owner', 'u2')
+  m = await openApp()
+  await m.useStore.getState().restoreWorkoutDraft()
+  expect(m.useStore.getState().workoutStorage).toBeNull()
+  expect(m.useStore.getState().restoreWorkoutRecovery(exported)).toBe(false)
 })
