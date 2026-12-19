@@ -29,11 +29,11 @@ Railway confirmó web `07ddfdb4-8e37-447b-8798-e5e922f47d35` y API `24bbf833-faf
 
 La prueba original recuperó las 8 repeticiones a 42 kg después de reabrir. El escenario de fallo total conservó la sesión en memoria, deshabilitó la finalización efectiva y mantuvo los eventos sin confirmar hasta recuperar la escritura. Pasaron 120 pruebas dirigidas del hotfix, cuatro de API y 143 en VANT-004. Chrome real recuperó la transacción de IndexedDB tras recargar y preservó la copia anterior al abortar otra. Se usa un respaldo de tamaño acotado y se espera el cierre de la transacción de IndexedDB cuando se necesita. iOS puede denegar o desalojar ambos almacenes y suspender el proceso antes de que la transacción termine. [Política de almacenamiento de WebKit](https://webkit.org/blog/14403/updates-to-storage-policy/)
 
-Staging web recibió `990041e40` en `0da33412-165c-4c87-97a2-ebaed068e79e`. Su API conserva el despliegue sintético `d6d8a8d8-f7fa-4c74-9394-a92effc0abd5` y el volumen existente. P0 abierto hasta verificar en los dispositivos y registrar el resultado.
+Staging web recibió `990041e40` en `0da33412-165c-4c87-97a2-ebaed068e79e`. Su API conserva el despliegue sintético `d6d8a8d8-f7fa-4c74-9394-a92effc0abd5` y el volumen existente. La remediación fue aceptada posteriormente en iPhone en el diagnóstico de Staging. Producción sigue pendiente de autorización y verificación.
 
 ## Estado de aceptación física
 
-Rodrigo confirmó que las pruebas de acceso offline en iPhone pasaron. El P1 de acceso queda cerrado en el backlog. Rodrigo también confirmó la comprobación de Alex en Chrome con Atleta EDA, una sesión Freestyle, 8 × 42 kg y 6 × 35 kg, 14 repeticiones y 546 kg, conservados tras recargar. Rodrigo confirmó que la prueba 2 de fallo total terminó satisfactoriamente, con la sesión en el historial. Quedan sin evidencia física específica el fallo principal por separado, la actualización durante sesión, las ediciones simultáneas y el reloj. El P0 y QS-03 permanecen abiertos.
+Rodrigo confirmó que las pruebas de acceso offline en iPhone pasaron. El P1 de acceso queda cerrado en el backlog. Rodrigo también confirmó la comprobación de Alex en Chrome con Atleta EDA, una sesión Freestyle, 8 × 42 kg y 6 × 35 kg, 14 repeticiones y 546 kg, conservados tras recargar. Rodrigo confirmó que la prueba 2 de fallo total terminó satisfactoriamente, con la sesión en el historial. Rodrigo confirmó que también pasó la prueba de fallo del almacenamiento principal. La remediación del P0 está aceptada en Staging. La actualización durante sesión, las ediciones simultáneas y el reloj permanecen pendientes en VANT-004 y QS-03. La corrección de producción sigue pendiente.
 
 ## Protocolo físico
 
@@ -56,7 +56,7 @@ Pasaron 52 comprobaciones dirigidas de PR05, incluidas conciliación, carreras c
 
 ### Prueba 2 aceptada en iPhone
 
-Rodrigo informó que el único paso que falló en la prueba de fallo total fue encontrar la sesión en el historial tras «Restablecer y reintentar». Ese control vuelve a guardar el borrador activo. El historial se actualiza con una confirmación posterior en «Finalizar». Rodrigo confirmó después que el paso pendiente salió bien. La prueba 2 de fallo total, reintento, finalización e historial queda aceptada en iPhone. La prueba automatizada del flujo de finalización confirmó que, al restablecer la escritura y finalizar otra vez, la sesión y las series se guardan una sola vez. El P0 sigue abierto.
+Rodrigo informó que el único paso que falló en la prueba de fallo total fue encontrar la sesión en el historial tras «Restablecer y reintentar». Ese control vuelve a guardar el borrador activo. El historial se actualiza con una confirmación posterior en «Finalizar». Rodrigo confirmó después que el paso pendiente salió bien. La prueba 2 de fallo total, reintento, finalización e historial queda aceptada en iPhone. La prueba automatizada del flujo de finalización confirmó que, al restablecer la escritura y finalizar otra vez, la sesión y las series se guardan una sola vez. La remediación del P0 queda aceptada en Staging; el hotfix de producción sigue pendiente de autorización.
 
 ### Coordinación con Alex
 
