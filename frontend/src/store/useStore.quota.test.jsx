@@ -136,3 +136,27 @@ it('offers a conflicting recovery copy without overwriting the newer profile or 
   expect(m.useStore.getState().workoutStorage).toBeNull()
   expect(m.useStore.getState().restoreWorkoutRecovery(exported)).toBe(false)
 })
+
+it('keeps a watch set queued until a recovery conflict has been cleared', async () => {
+  const { useStore } = await openApp()
+  const { applyEvents, ackedIds, bindWatchActions, _resetWatchSync } = await import('../lib/watch-sync.js')
+  const active = { id: 'conflicted', entries: [{ id: '0025', sets: [{ done: false, w: 20, r: 6 }] }] }
+  useStore.getState().update(s => { s.active = active }, false)
+  useStore.setState({ workoutStorage: 'conflict' })
+  full = true
+  const event = { id: 'queued-set', wid: active.id, exId: '0025', entryIdx: 0, setIdx: 0, type: 'setDone', w: 20, r: 6 }
+  const getState = useStore.getState
+  bindWatchActions({ setDone: () => getState().update(s => { s.active.entries[0].sets[0].done = true }, false) })
+  try {
+    expect(applyEvents([event], getState)).toEqual([])
+    expect(ackedIds()).not.toContain(event.id)
+    expect(JSON.parse(localStorage.getItem('gym_state_v1')).active.entries[0].sets[0].done).toBe(false)
+
+    full = false
+    expect(getState().dismissWorkoutRecovery()).toBe(true)
+    expect(applyEvents([event], getState)).toEqual([event.id])
+    expect(JSON.parse(localStorage.getItem('gym_state_v1')).active.entries[0].sets[0].done).toBe(true)
+  } finally {
+    _resetWatchSync()
+  }
+})

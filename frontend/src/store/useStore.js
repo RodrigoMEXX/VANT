@@ -1708,8 +1708,8 @@ export const useStore = create((set, get) => {
     // over from somewhere that keeps its own copy until told (the watch's and the Live Activity's
     // queues) waits for this before it lets go of it.
     saveNow() {
-      if (get().workoutStorage && get().workoutStorage !== 'conflict' && !get().retryWorkoutStorage()) throw new Error('Workout not saved')
-      if (storeLag && get().workoutStorage === 'conflict') throw new Error('Workout not saved')
+      const issue = get().workoutStorage
+      if ((storeLag || issue) && !get().retryWorkoutStorage()) throw new Error('Workout not saved')
       return MOBILE ? nativePersist(true) : Promise.resolve()
     },
     update(mut, push = true, requirePrimary = false) {

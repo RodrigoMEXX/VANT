@@ -725,7 +725,7 @@ function applyEach (events, getState, now = Date.now()) {
   const seen = readSeen()
   const done = []
   const blocked = getState()?.workoutStorage
-  if (blocked && blocked !== 'conflict') return done
+  if (blocked) return done
   const pending = awaitingStorage.get(getState)
   // Same process after a retry: the set is already part of the just-committed profile.
   if (pending && pending.owner === getState()?.user?.id) {
@@ -878,7 +878,7 @@ function applyEach (events, getState, now = Date.now()) {
     const stateAfter = getState()
     const awaitingFinish = (ev.type === 'discard' || (ev.type === 'finish' && !staleWatchFinish(A, ev))) && ours &&
       stateAfter?.S?.active === A && stateAfter?.workoutStorage !== undefined
-    if (stateAfter?.workoutStorage && stateAfter.workoutStorage !== 'conflict') {
+    if (stateAfter?.workoutStorage) {
       if (!awaitingFinish) awaitingStorage.set(getState, { id: ev.id, owner: stateAfter.user?.id, seen: seen.includes(wid) ? wid : null })
       break
     }
@@ -963,7 +963,8 @@ export function drainWatchEvents () {
         try {
           const { events = [] } = (await p.WatchBridge.drain()) || {}
           const status = getStateRef()?.workoutStorage
-          if (status && status !== 'conflict') await getStateRef()?.saveNow?.()
+          if (status === 'conflict') continue
+          if (status || awaitingStorage.has(getStateRef)) await getStateRef()?.saveNow?.()
           const done = applyEvents(events, getStateRef)
           if (done.length) await getStateRef()?.saveNow?.()
           if (done.length) await p.WatchBridge.ack({ ids: done })
