@@ -29,11 +29,11 @@ Railway confirmó web `07ddfdb4-8e37-447b-8798-e5e922f47d35` y API `24bbf833-faf
 
 La prueba original recuperó las 8 repeticiones a 42 kg después de reabrir. El escenario de fallo total conservó la sesión en memoria, deshabilitó la finalización efectiva y mantuvo los eventos sin confirmar hasta recuperar la escritura. Pasaron 120 pruebas dirigidas del hotfix, cuatro de API y 143 en VANT-004. Chrome real recuperó la transacción de IndexedDB tras recargar y preservó la copia anterior al abortar otra. Se usa un respaldo de tamaño acotado y se espera el cierre de la transacción de IndexedDB cuando se necesita. iOS puede denegar o desalojar ambos almacenes y suspender el proceso antes de que la transacción termine. [Política de almacenamiento de WebKit](https://webkit.org/blog/14403/updates-to-storage-policy/)
 
-Staging web recibió `990041e40` en `0da33412-165c-4c87-97a2-ebaed068e79e`. Su API conserva el despliegue sintético `d6d8a8d8-f7fa-4c74-9394-a92effc0abd5` y el volumen existente. La remediación fue aceptada posteriormente en iPhone en el diagnóstico de Staging. Producción sigue pendiente de autorización y verificación.
+Staging web recibió `990041e40` en `0da33412-165c-4c87-97a2-ebaed068e79e`. Su API conserva el despliegue sintético `d6d8a8d8-f7fa-4c74-9394-a92effc0abd5` y el volumen existente. La remediación fue aceptada posteriormente en iPhone en el diagnóstico de Staging. El resultado posterior de producción figura en el cierre de este informe.
 
 ## Estado de aceptación física
 
-Rodrigo confirmó que las pruebas de acceso offline en iPhone pasaron. El P1 de acceso queda cerrado en el backlog. Rodrigo también confirmó la comprobación de Alex en Chrome con Atleta EDA, una sesión Freestyle, 8 × 42 kg y 6 × 35 kg, 14 repeticiones y 546 kg, conservados tras recargar. Rodrigo confirmó que la prueba 2 de fallo total terminó satisfactoriamente, con la sesión en el historial. Rodrigo confirmó que también pasó la prueba de fallo del almacenamiento principal. La remediación del P0 está aceptada en Staging. Rodrigo aprobó después todas las pruebas físicas pendientes de VANT-004, incluidas la actualización durante sesión y la conciliación de ediciones simultáneas. La corrección de producción sigue pendiente.
+Rodrigo confirmó que las pruebas de acceso offline en iPhone pasaron. El P1 de acceso queda cerrado en el backlog. Rodrigo también confirmó la comprobación de Alex en Chrome con Atleta EDA, una sesión Freestyle, 8 × 42 kg y 6 × 35 kg, 14 repeticiones y 546 kg, conservados tras recargar. Rodrigo confirmó que la prueba 2 de fallo total terminó satisfactoriamente, con la sesión en el historial. Rodrigo confirmó que también pasó la prueba de fallo del almacenamiento principal. La remediación del P0 está aceptada en Staging. Rodrigo aprobó después todas las pruebas físicas pendientes de VANT-004, incluidas la actualización durante sesión y la conciliación de ediciones simultáneas. La corrección de producción se verificó después del despliegue de PR06.
 
 ## Protocolo físico
 
@@ -56,7 +56,7 @@ Pasaron 52 comprobaciones dirigidas de PR05, incluidas conciliación, carreras c
 
 ### Prueba 2 aceptada en iPhone
 
-Rodrigo informó que el único paso que falló en la prueba de fallo total fue encontrar la sesión en el historial tras «Restablecer y reintentar». Ese control vuelve a guardar el borrador activo. El historial se actualiza con una confirmación posterior en «Finalizar». Rodrigo confirmó después que el paso pendiente salió bien. La prueba 2 de fallo total, reintento, finalización e historial queda aceptada en iPhone. La prueba automatizada del flujo de finalización confirmó que, al restablecer la escritura y finalizar otra vez, la sesión y las series se guardan una sola vez. La remediación del P0 queda aceptada en Staging; el hotfix de producción sigue pendiente de autorización.
+Rodrigo informó que el único paso que falló en la prueba de fallo total fue encontrar la sesión en el historial tras «Restablecer y reintentar». Ese control vuelve a guardar el borrador activo. El historial se actualiza con una confirmación posterior en «Finalizar». Rodrigo confirmó después que el paso pendiente salió bien. La prueba 2 de fallo total, reintento, finalización e historial queda aceptada en iPhone. La prueba automatizada del flujo de finalización confirmó que, al restablecer la escritura y finalizar otra vez, la sesión y las series se guardan una sola vez. La remediación del P0 queda aceptada en Staging; el hotfix se verificó posteriormente en producción.
 
 ### Coordinación con Alex
 
@@ -73,10 +73,21 @@ Producción conserva los IDs activos `07ddfdb4-8e37-447b-8798-e5e922f47d35` (web
 
 ## Revisión final
 
-Con la validación física aprobada, la auditoría reprodujo un caso adicional en el flujo de reloj. Si hay un conflicto de recuperación, el reloj podía marcar una serie como aplicada aunque la escritura siguiera fallando. El mismo parche de ambas ramas conserva el evento en cola hasta resolver el conflicto, y la regresión comprueba que la serie se guarda al reanudar. La auditoría no dejó un P0/P1 reproducido abierto en los candidatos revisados. Pasaron 67 pruebas dirigidas de PR05, 63 de PR06 y cinco con la API de la base de producción. Ambos builds pasaron sin la ruta de diagnóstico, sus controles ni el segundo worker. La exposición del defecto original en producción se mantiene registrada hasta desplegar y verificar PR06.
+Con la validación física aprobada, la auditoría reprodujo un caso adicional en el flujo de reloj. Si hay un conflicto de recuperación, el reloj podía marcar una serie como aplicada aunque la escritura siguiera fallando. El mismo parche de ambas ramas conserva el evento en cola hasta resolver el conflicto, y la regresión comprueba que la serie se guarda al reanudar. La auditoría no dejó un P0/P1 reproducido abierto en los candidatos revisados. Pasaron 67 pruebas dirigidas de PR05, 63 de PR06 y cinco con la API de la base de producción. Ambos builds pasaron sin la ruta de diagnóstico, sus controles ni el segundo worker. La exposición original en producción se dio por resuelta tras la verificación de PR06.
 
 Secuencia sujeta a autorización expresa:
 
 1. Revalidar las revisiones activas, los checks y el alcance de los disparadores de Railway. La pareja comprobada de producción usa el SHA base de PR06, `79d93488f271ac6f79ee772e819c5e6c5df0c46f`.
 2. Integrar PR06 hacia `pilot` y desplegar el hotfix web sobre la API activa. Confirmar el artefacto servido, el acceso y las comprobaciones operativas del hotfix. Mantener identificada la web anterior para rollback y preservar cualquier borrador antes de revertir.
 3. Integrar PR05 hacia `codex/vant-public-launch`. Lleva el mismo ajuste de persistencia y conserva VF-006. Restablecer en Staging la fuente web del candidato ordinario y verificar que ya no se sirve la herramienta temporal. El lanzamiento público requiere su propia autorización.
+
+
+## Cierre del P0 en producción
+
+PR06 se integró en `pilot` con `b8227bde503cc8d476d7bad36bea5545888f8c20`. Railway confirmó web `2552bc61-13a8-4b70-be2b-b9aa77a8650f` y API `e94cc53b-c8bb-4664-8145-c150f1fed2ff` activos en ese SHA. La fusión reconstruyó ambos servicios. La comparación con `79d93488` acredita que el código de API y empaquetado web quedó intacto.
+
+Rodrigo confirmó que pudo registrar y guardar un entrenamiento en producción tras el despliegue. En HTTPS, la portada, el service worker y `/api/config` dieron 200. Las rutas privadas `/api/me` y `/api/data/rev` dieron 401 sin sesión. Los paquetes públicos de almacenamiento y reloj contienen el hotfix. En esas comprobaciones y en la prueba funcional no se observaron regresiones críticas.
+
+La consulta original con Python `urllib` volvió a recibir 403 con código Cloudflare 1010. Cloudflare rechazó la firma de ese cliente automatizado. Las comprobaciones habituales del dominio respondieron correctamente. [Cloudflare, error 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/)
+
+El P0 queda cerrado en producción. El cierre formal de VANT-004 queda preparado a falta de la autorización final para fusionar PR05. [Alcance de VANT-005](03_BACKLOG.md#alcance-preparado-de-vant-005)
