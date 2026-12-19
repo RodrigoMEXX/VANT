@@ -18,7 +18,7 @@
 |---|---|
 | [01. Auditoría integral](01_FULL_AUDIT.md) | Revisión y pruebas locales realizadas; evidencia operativa y física pendiente |
 | [02. Inventario](02_FEATURE_INVENTORY.md) | Documentado con evidencia y límites de validación |
-| [03. Backlog](03_BACKLOG.md) | VANT-002 integrado. VANT-003 en reprueba física por VF-008. Apertura pública pendiente |
+| [03. Backlog](03_BACKLOG.md) | VANT-002 integrado. VANT-003 con validación física aprobada, pendiente de aprobación para integración. Apertura pública pendiente |
 | [04. Estándar de calidad](04_QUALITY_STANDARD.md) | Criterios y medición definidos; aceptación pendiente |
 | [05. Pruebas con atletas](05_BETA_TESTING.md) | Plan preparado; reclutamiento y pruebas pendientes |
 | [06. Control presupuestario](06_BUDGET_CONTROL.md) | Límite establecido; consumo, cargos y capacidad pendientes |
