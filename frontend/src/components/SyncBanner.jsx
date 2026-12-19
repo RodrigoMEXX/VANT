@@ -1,3 +1,4 @@
+import WorkoutStorageWarning from './WorkoutStorageWarning.jsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
@@ -70,6 +71,7 @@ export function useConnectionTrouble() {
 }
 
 export default function SyncBanner() {
+  const storageIssue = useStore(s => s.workoutStorage)
   const nav = useNavigate()
   const on = useStore(s => showsConnection(s.S))
   const local = useStore(s => showsLocalLine(s.S))
@@ -77,7 +79,7 @@ export default function SyncBanner() {
   const conn = useConnection()
   const { view, user, status } = conn
   const quiet = view?.tone === 'quiet'
-  const show = conn.show && on && (!quiet || local)
+  const show = (storageIssue || conn.show) && (storageIssue || on) && (storageIssue || !quiet || local)
   const row = useRef(null)
 
   useLayoutEffect(() => {
@@ -89,8 +91,9 @@ export default function SyncBanner() {
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null
     ro?.observe(el)
     return () => { ro?.disconnect(); root.style.removeProperty('--conn') }
-  }, [show])
+  }, [show, storageIssue])
 
+  if (storageIssue) return <WorkoutStorageWarning row={row} />
   if (!show) return null
   const act = {
     retry: () => { syncNowWithToast() },

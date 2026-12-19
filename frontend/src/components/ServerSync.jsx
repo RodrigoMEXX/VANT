@@ -113,7 +113,7 @@ export const actionLabel = view => (view.label !== undefined ? view.label : ({ r
 export async function syncNowWithToast() {
   const sync = await useStore.getState().syncNow()
   const view = connectionView(sync)
-  if (view) toast(view.line)
+  if (view && !useStore.getState().workoutStorage) toast(view.line)
   return sync
 }
 

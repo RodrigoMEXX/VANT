@@ -56,7 +56,7 @@ registerDailyFormSource()
 if (!MOBILE && 'serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
     const standalone = () => !!navigator.standalone || matchMedia('(display-mode: standalone)').matches
-    const safe = () => !useStore.getState().S?.active && !(useUI.getState().sheets || []).length && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')
+    const safe = () => !useStore.getState().S?.active && !useStore.getState().workoutStorage && !(useUI.getState().sheets || []).length && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')
     let changed = false
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!standalone()) return
