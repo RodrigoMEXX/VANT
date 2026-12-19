@@ -55,11 +55,11 @@ export function createLibraryStore({ dir, now = Date.now, catalogue = loadCatalo
   if (!block.hashes || typeof block.hashes !== 'object') block = { v: 1, hashes: {} };
   const byId = new Map(doc.items.map(i => [i.id, i]));
 
-  function save() {
+  function save(strict = false) {
     ensure(dir);
     const text = JSON.stringify(doc);
     atomicWrite(itemsFile, text, 0o600);
-    try { atomicWrite(itemsFile + '.bak', text, 0o600); } catch (e) { log.error('items.json.bak could not be written', e.message); }
+    try { atomicWrite(itemsFile + '.bak', text, 0o600); } catch (e) { if (strict) throw e; log.error('items.json.bak could not be written', e.message); }
   }
   function saveBlock() { ensure(dir); atomicWrite(blockFile, JSON.stringify(block), 0o600); }
 
@@ -89,7 +89,7 @@ export function createLibraryStore({ dir, now = Date.now, catalogue = loadCatalo
       return it;
     },
     /** Many changes, one write. */
-    batch(fn) { const r = fn(doc.items); save(); return r; },
+    batch(fn, strict = false) { const r = fn(doc.items); save(strict); return r; },
 
     blocked: hash => catalogue.has(hash) || !!block.hashes[hash],
     fromCatalogue: hash => catalogue.has(hash),
@@ -124,8 +124,8 @@ export function createLibraryStore({ dir, now = Date.now, catalogue = loadCatalo
     drop(hash) {
       const f = files.get(hash);
       if (!f) return false;
+      fs.rmSync(pathOf(hash, f.ext), { force: true });
       files.delete(hash);
-      try { fs.unlinkSync(pathOf(hash, f.ext)); } catch { /* gone */ }
       return true;
     },
     /** Bytes of the files a person's items name (removed ones excepted), each file once. */

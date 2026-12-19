@@ -312,7 +312,7 @@ export function libraryRoutes(deps) {
         if ((it.importers || []).includes(uid)) it.importers = it.importers.filter(x => x !== uid);
         if ((it.reports || []).some(r => r.by === uid)) it.reports = it.reports.map(r => (r.by === uid ? { ...r, by: null } : r));
       }
-    });
+    }, true);
     // A file someone else shared too (the same bytes) stays for their item.
     const held = new Set();
     for (const it of store.all()) if (it.owner !== uid && it.status !== 'removed') for (const h of it.media || []) held.add(h);

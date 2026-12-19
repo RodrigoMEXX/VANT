@@ -19,6 +19,7 @@
  * The OAuth kind (Strava, PR #478, next) adds authorizeUrl(uid, state) and callback(query) for a
  * GET /api/integrations/oauth/callback route, and refresh(reveal) for an expired token; the
  * store, the sealing, the outbox and the log are already the ones it will use. */
+import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createStore } from './store.js';
@@ -281,7 +282,8 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
     },
 
     removeUser(uid) {
-      if (!store) return;
+      if (!store && !fs.existsSync(dir)) return;
+      ensure();
       store.removeUser(uid);
       outbox.dropUser(uid);
     },

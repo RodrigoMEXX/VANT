@@ -39,7 +39,7 @@ import {
   dropWatchLinks, boxOf, putSnapshot, pushEvents, queuedEvents, ackEvents
 } from './watch-relay.js';
 import { startAdminSocket } from './admin-socket.js';
-import { createMediaStore, mediaLimits, mediaConfig, MediaError, HASH_RE } from './media.js';
+import { createMediaStore, mediaLimits, mediaConfig, MediaError, HASH_RE, referencedHashes } from './media.js';
 import { effectiveRoutineId } from './queue.js';
 import { stampPut, highestStamp, keepUnknown } from './sync-stamps.js';
 import { atomicWrite as durableWrite } from './durable.js';
@@ -3603,7 +3603,12 @@ const routes = {
         health = healthsync.exportHistory(user.id);
       }
       catch { return json(res, 503, { error: 'account history temporarily unavailable' }); }
+      const attachments = [...referencedHashes(state)].map(hash => {
+        const file = MEDIA.file(user.id, hash);
+        return { hash, availableOnServer: !!file, ...(file ? { mime: file.mime, size: file.size } : {}) };
+      });
       json(res, 200, { user: publicUser(user), email: user.email || null, state: forClient(state), sharing: org.memberRecord(user.id),
+        attachments: { contents: 'manifest-only', files: attachments },
         ...(snapshots.length ? { readiness: snapshots } : {}), ...(health ? { healthsync: health } : {}) },
         { 'Content-Disposition': 'attachment; filename="vant-account.json"', 'Cache-Control': 'no-store' });
     }
