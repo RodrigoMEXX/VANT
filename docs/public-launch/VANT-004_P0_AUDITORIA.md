@@ -1,0 +1,26 @@
+# VANT-004 · Auditoría del P0 de persistencia
+
+Corte 19 de diciembre de 2026. Base de lanzamiento `5b8c18aec`; prueba sintética conservada en `frontend/src/store/useStore.quota.test.jsx`. No se han escrito cuentas ni datos de producción o staging.
+
+## Causa y ciclo
+
+- Cada edición pasa por `update` y `persist`: se intenta escribir el estado completo en `gym_state_v1`. Si la escritura falla, se conserva el estado nuevo en memoria, se invalida el marcador y se muestra un toast temporal que afirma que, autenticado, llegará al servidor. Esa afirmación no es válida para la sesión activa: `commitState` elimina `active` antes de escribir. Cerrar la PWA descarta los cambios que solo estaban en memoria.
+- La finalización transforma el borrador en entrenamiento terminado y luego muestra un resumen de éxito sin comprobar que la escritura local haya tenido éxito. `autoBackupNow` no protege la PWA web. En la ruta de eventos de reloj, `drainWatchEvents` hace `ack` después de `saveNow`, que en web resuelve incondicionalmente; hay riesgo de confirmar eventos sin copia persistida. Es una conclusión del código; esta ruta no se reprodujo físicamente.
+- Al iniciar, `loadState` recupera localStorage. En red, el cliente conserva su `active` local al adoptar o combinar el estado remoto. Entrenamientos terminados usan revisión condicional, 409 y unión, y VANT-002 conserva el rechazo 422 y la copia recuperable ante ciertas pérdidas en conciliación. La actualización del service worker aplaza la recarga visible si hay sesión, pero no convierte memoria en almacenamiento duradero.
+- Una excepción en localStorage no prueba necesariamente falta de espacio; también puede ser denegación o indisponibilidad. Tampoco es posible garantizar conservación si todos los almacenes persistentes fallan y el proceso se termina: debe advertirse sin afirmar que se guardó.
+
+## Comprobación de producción de solo lectura
+
+El 19 de diciembre, el HTML público de `https://app.trainvant.com/` referenciaba `assets/useStore-aQdk5T4I.js`, SHA-256 `758770e059b489b6e5ac65438c00030f9d4f5b10efe70fdb879b0b18ff8adde1`. El paquete descargado contiene el mismo mensaje y conserva el estado en memoria tras la excepción. El último SHA de web/API documentado para producción, `79d93488f271ac6f79ee772e819c5e6c5df0c46f` al 17 de diciembre, contiene esa ruta y elimina `active` en API. No se verificó la revisión de API desplegada actualmente: Railway CLI no está disponible en este entorno. Por tanto hay evidencia directa del defecto en el cliente público y evidencia histórica del comportamiento del servidor, no una prueba de pérdida en datos reales ni una identificación actual de toda la pareja de despliegues.
+
+## Alternativas y propuesta de hotfix independiente
+
+1. Reintentar localStorage y mantener un estado de fallo explícito mientras no se confirme la escritura. Es compatible con el almacenamiento actual, pero no resuelve un bloqueo persistente o una cuota agotada.
+2. Un respaldo transaccional en IndexedDB podría conservar un borrador pequeño cuando falla la escritura del perfil completo; ya existe soporte IndexedDB para medios. Es asíncrono, puede estar bloqueado, compartir cuota o ser desalojado, y requiere identidad de cuenta, secuenciación entre pestañas, verificación de transacción y recuperación sin sobrescrituras. No debe contarse como guardado hasta confirmar el commit, ni sustituir automáticamente un estado más reciente.
+3. Enviar borradores al servidor supondría cambiar el contrato de datos y los conflictos entre dispositivos; requiere diseño y validación propios. No resuelve trabajo offline ni almacenamiento inaccesible, por lo que no constituye por sí solo un hotfix suficiente.
+
+Hotfix propuesto sobre una rama independiente desde el SHA de producción verificado en el momento de ejecutarlo: informar de forma persistente cuando exista estado solo en memoria; permitir reintento y exportación explícita de la copia en memoria; impedir mostrar éxito de finalización o confirmar eventos de reloj mientras no se haya confirmado una copia recuperable; conservar identidad, versión y datos anteriores y comprobar la recuperación tras reinicio. Un respaldo IndexedDB se incorporaría solo tras demostrar atomicidad y límites en iOS y dos pestañas. No borrar ni sustituir datos de usuario al liberar espacio. No desplegar sin autorización expresa.
+
+Pruebas requeridas: fallo al escribir cada clave y transacción, fallo conjunto de ambos almacenes, interrupción antes y después de confirmación, cierre/reapertura, actualización, cuentas y pestañas distintas, reintento e idempotencia de cola de reloj, finalización, reconexión 409/422 y sesiones concurrentes; repetir físicamente en iPhone y Mac con cuentas sintéticas. Registrar SHA, volumen, estado del worker, cuentas sintéticas y pareja web/API de staging antes de cualquier despliegue. Riesgos: retraso de UI y señales de estado; reintentos duplicados; selección incorrecta de copia; interrupción de relojes y rollback que no entienda registros nuevos. Rollback: preservar primero el estado de ambos dispositivos y servidor, verificar compatibilidad y volver a la pareja web/API previa identificada; nunca restaurar un respaldo antiguo sobre escrituras posteriores sin conciliación.
+
+No hay corrección implementada ni candidato validado. P0 abierto; PR05 y despliegue a staging siguen pendientes.

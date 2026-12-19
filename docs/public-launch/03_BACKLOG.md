@@ -23,7 +23,7 @@ Evidencia de origen en la [auditoría](01_FULL_AUDIT.md), funcionalidades en el 
 
 ### VANT-004 · incidente de integridad en prueba sintética
 
-Base `5b8c18aec`. La prueba `frontend/src/store/useStore.quota.test.jsx`, «VANT-004: interrupted offline workout», reproduce una serie visible en memoria que no reaparece tras reabrir cuando `localStorage` rechaza la escritura. El borrador activo no se almacena en el servidor. No se ha observado pérdida en cuentas reales. P0 abierto: no ejecutar escrituras de prueba afectadas en staging ni dar por aceptada la integridad hasta corregir y verificar la recuperación segura. La prueba se conserva intencionalmente fallida como evidencia. Pendientes corrección, PR05, despliegue candidato y validación física.
+Base `5b8c18aec`. La prueba `frontend/src/store/useStore.quota.test.jsx`, «VANT-004: interrupted offline workout», reproduce una serie visible en memoria que no reaparece tras reabrir cuando `localStorage` rechaza la escritura. El borrador activo no se almacena en el servidor. No se ha observado pérdida en cuentas reales. P0 abierto: no ejecutar escrituras de prueba afectadas en staging ni dar por aceptada la integridad hasta corregir y verificar la recuperación segura. La prueba se conserva intencionalmente fallida como evidencia. Auditoría de producción de solo lectura, alternativas y propuesta de hotfix en [VANT-004](VANT-004_P0_AUDITORIA.md). Pendientes corrección, PR05, despliegue candidato y validación física.
 
 ### Cierre de integración de VANT-002
 
