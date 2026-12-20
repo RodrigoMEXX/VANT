@@ -15,6 +15,7 @@ import { dateLocale } from '../lib/i18n-core.js'
 import { api, webauthnOK, passkeyAssertion, passwordLogin, passwordRegister, passwordResetRedeem } from '../lib/api.js'
 import { askAddDeviceData } from '../sheets.jsx'
 import { Row, Button } from './ui.jsx'
+import { ProfilePhotoEditor } from './Avatar.jsx'
 import { MOBILE } from '../lib/mobile.js'
 import { oidcOn, oidcLabel, startWebSignIn } from '../lib/oidc.js'
 
@@ -177,7 +178,8 @@ export function PreferredNameSheet({ user, close, editing = false }) {
     finally { setBusy(false) }
   }
   return <form onSubmit={save}>
-    <h3>{t('What should we call you?')}</h3>
+    <h3>{t(editing ? 'Edit profile' : 'What should we call you?')}</h3>
+    {editing && <ProfilePhotoEditor name={value || user.name} />}
     <p className="muted small">{t('We use this name in your greeting and reminders.')}</p>
     <input className="input" value={name} autoComplete="nickname" onChange={event => setName(event.target.value)}
       aria-label={t('Preferred name')} aria-describedby="preferred-name-limit" aria-invalid={tooLong || undefined} />

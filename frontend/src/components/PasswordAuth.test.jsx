@@ -237,12 +237,27 @@ describe('PasswordRegisterForm', () => {
     expect(mocks.setUser).toHaveBeenCalledWith({ id: 'u9', name: 'Cleo', preferredName: 'Clecita' })
   })
 
+  it('opens the native image picker directly from Edit profile without submitting the name', () => {
+    const user = { id: 'u9', name: 'Cleo', preferredName: 'Roy' }
+    mocks.setUser(user)
+    const host = mount(<PreferredNameSheet user={user} close={vi.fn()} editing />)
+    const file = host.querySelector('[data-avatar-input]')
+    expect(file?.accept).toBe('image/*')
+    const pick = vi.spyOn(file, 'click').mockImplementation(() => {})
+    const control = [...host.querySelectorAll('button')].find(b => b.textContent === 'Choose a photo')
+    expect(control?.type).toBe('button')
+    act(() => control.click())
+    expect(pick).toHaveBeenCalledOnce()
+    expect(mocks.calls).toHaveLength(0)
+    expect(host.textContent).not.toMatch(/Waiting to sync|Synced across devices/)
+  })
+
   it('edits the existing alias and never sends a name longer than ten characters', async () => {
     const close = vi.fn()
     const user = { id: 'u9', name: 'Nombre Completo', preferredName: 'Roy' }
     mocks.setUser(user)
     const host = mount(<PreferredNameSheet user={user} close={close} editing />)
-    const input = host.querySelector('input')
+    const input = host.querySelector('input[autocomplete=nickname]')
     expect(input.value).toBe('Roy')
     type(input, 'AlexandraGM')
     expect(host.querySelector('button[type=submit]').disabled).toBe(true)

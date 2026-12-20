@@ -3655,6 +3655,7 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .sp-avatar.av-lg{width:96px;height:96px;font-size:2.625rem}
 .sp-avatar.av-lg.av-preset{font-size:2.875rem}
 .lrow.av-edit{justify-content:center;padding-block:16px 12px}
+.av-profile-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-bottom:12px}
 .av-edit-face{position:relative;border:0;padding:0;background:none;border-radius:50%;cursor:pointer;color:inherit;
   transition:transform var(--fast)}
 .av-edit-face:active{transform:scale(var(--press-scale-sm))}
