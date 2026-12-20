@@ -51,3 +51,7 @@ No se registraron versiones del sistema ni del navegador en el reporte físico. 
 - Atleta EDA sintético: inició sesión con contraseña, abrió Inicio con calendario y navegó a Ejercicios. Abrió **3/4 Sit-Up** desde el catálogo: la demostración entregó video de 180 px, listo para reproducir, y avanzó de 2.706 a 3.000 s. No se modificaron rutinas existentes.
 - Coach sintético: inició sesión y abrió Inicio de entrenador y Programas. La lista de programas renderizó; no se modificó ninguna asignación.
 - Estos resultados acreditan acceso y reproducción en escritorio, no instalación de escritorio ni persistencia de un ejercicio agregado a una rutina. La conciliación de una sesión finalizada sin red en Android con el historial de escritorio sigue pendiente de prueba física; no se sustituye con emulación. QS-05 permanece abierto. No hubo despliegue, fusión ni cambios en producción.
+
+## Conciliación Android → escritorio
+
+20 dic 2026. Tras la prueba física de Rodrigo en Android, un perfil aislado de Chrome en macOS inició sesión en la misma cuenta EDA sintética de Staging. El calendario contabilizó **una sola sesión** el 20 de diciembre. En Estadísticas, el detalle de **Freestyle** mostró **Barbell Bench Press** con **20 kg × 5, 25 kg × 7 y 25 kg × 7**, tres series y **450 kg** de volumen. Las dos series prescritas están presentes; la tercera coincide con el recuento reportado por Rodrigo. Se verificó la lectura desde otro dispositivo, no se creó ni modificó una sesión desde escritorio. No se repitieron las demás pruebas físicas.
