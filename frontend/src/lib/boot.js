@@ -1,10 +1,5 @@
 import { registerPlugin } from '@capacitor/core'
 
-// The HTML overlay starts before React and is removed only after bootstrap resolves.
-export function bootWait(elapsed, reduced) {
-  return reduced || !Number.isFinite(elapsed) ? 0 : Math.max(0, 1200 - elapsed)
-}
-
 // The JS bundle has started, but the protected view is waiting for the access decision.
 export function holdBootForAccess() {
   const boot = document.getElementById('boot')
@@ -18,15 +13,15 @@ export function hideBoot() {
   if (!boot || boot.dataset.leaving) return
   boot.dataset.leaving = '1'
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
-  const elapsed = performance.now()
-  const wait = bootWait(elapsed, reduced)
-  setTimeout(() => {
-    boot.className = 'out'
-    setTimeout(() => {
-      boot.remove()
-      document.getElementById('root')?.removeAttribute('inert')
-    }, reduced ? 0 : 220)
-  }, wait)
+  const remove = () => {
+    boot.remove()
+    document.getElementById('root')?.removeAttribute('inert')
+  }
+  if (reduced) { remove(); return }
+  // Begin the exit when access is resolved, even if the logo is still appearing.
+  // Keep the fallback matched to the inline transition in index.html.
+  boot.className = 'out'
+  setTimeout(remove, 220)
 }
 
 // The phone's own launch screen stays up until the page has painted the boot screen, so the
