@@ -43,3 +43,11 @@
 | Cerrar y reabrir sin red después de una apertura en línea; reconectar | Aprobado | Aprobado |
 
 No se registraron versiones del sistema ni del navegador en el reporte físico. No se solicitó guardar otra sesión en móvil en ese protocolo. Quedan sin acreditar aquí la persistencia y conciliación específicas de Android descritas en el paso 4 de la matriz completa, y las comprobaciones autenticadas de escritorio del paso 2. Se conserva la evidencia aceptada de VANT-004; no se marca QS-05 como cerrado.
+
+## Comprobaciones autenticadas de escritorio
+
+20 dic 2026, Chrome 159 en macOS, perfil aislado. Railway confirmó Web y API de Staging en SUCCESS con `ea9363ebf74c206c427eef31dc8fe96a08c2f79c`.
+
+- Atleta EDA sintético: inició sesión con contraseña, abrió Inicio con calendario y navegó a Ejercicios. Abrió **3/4 Sit-Up** desde el catálogo: la demostración entregó video de 180 px, listo para reproducir, y avanzó de 2.706 a 3.000 s. No se modificaron rutinas existentes.
+- Coach sintético: inició sesión y abrió Inicio de entrenador y Programas. La lista de programas renderizó; no se modificó ninguna asignación.
+- Estos resultados acreditan acceso y reproducción en escritorio, no instalación de escritorio ni persistencia de un ejercicio agregado a una rutina. La conciliación de una sesión finalizada sin red en Android con el historial de escritorio sigue pendiente de prueba física; no se sustituye con emulación. QS-05 permanece abierto. No hubo despliegue, fusión ni cambios en producción.
