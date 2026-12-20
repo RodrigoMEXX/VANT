@@ -18,7 +18,10 @@ export function ManagedOwnerAction({ title, endpoint, body, close, reload, dange
   const commit = async proof => {
     const response = await api(endpoint, { method: 'POST', body: JSON.stringify({ ...body, ...proof }) })
     reload()
-    if (response.code) setIssued(response)
+    if (response.deletion === 'pending') {
+      useUI.getState().toast('La baja sigue pendiente. El servidor reintentará la eliminación.')
+      close()
+    } else if (response.code) setIssued(response)
     else close()
   }
   return <>

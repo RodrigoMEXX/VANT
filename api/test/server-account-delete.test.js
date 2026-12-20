@@ -54,16 +54,23 @@ async function startServer(t, { users: which = ['admin', 'user'], env = {} } = {
       pending: { id: 'j1', plan: { routines: [{ name: 'Secret plan' }] } },
     }));
   }
-  const child = spawn(process.execPath, ['server.js'], {
+  const boot = () => spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', PASSWORD_LOGIN: '1', AUDIT_LOG: '1', ...env },
   });
   const h = { api: '', log: '', dataDir };
-  child.stdout.on('data', d => h.log += d);
-  child.stderr.on('data', d => h.log += d);
+  let child;
+  h.boot = async () => {
+    h.log = '';
+    child = boot();
+    child.stdout.on('data', d => h.log += d);
+    child.stderr.on('data', d => h.log += d);
+    h.port = await boundPort(child, () => h.log);
+    h.api = 'http://127.0.0.1:' + h.port;
+  };
+  h.stop = () => new Promise(resolve => { child.once('exit', resolve); child.kill('SIGTERM'); });
   t.after(() => { child.kill('SIGKILL'); fs.rmSync(dataDir, { recursive: true, force: true }); });
-  h.port = await boundPort(child, () => h.log);
-  h.api = `http://127.0.0.1:${h.port}`;
+  await h.boot();
   h.del = async (uid, body) => {
     const r = await fetch(`${h.api}/api/account/delete`, { method: 'POST', headers: as(uid), body: JSON.stringify(body) });
     return { status: r.status, body: await r.json(), cookie: r.headers.get('set-cookie') || '' };
@@ -78,7 +85,9 @@ test('removes the account and everything attached to it, and ends the session', 
   const h = await startServer(t);
   const res = await h.del(USER, { name: 'Mallory', current: GOOD });
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { ok: true });
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.deletion, 'complete');
+  assert.ok(Object.values(res.body.stores).every(status => status === 'complete'));
   assert.match(res.cookie, /gymsid=;.*Max-Age=0/, 'the session cookie is cleared');
 
   const db = h.db();
@@ -244,4 +253,39 @@ test('with password sign-in off, a password proves nothing', async t => {
   assert.equal(res.status, 403);
   assert.equal(res.body.code, 'passkey-required');
   assert.equal(h.db().users.length, 2);
+});
+
+test('a failed store leaves deletion pending, revokes the session and retries after restart', async t => {
+  const h = await startServer(t);
+  const watch = path.join(h.dataDir, 'watch-' + USER + '.json');
+  fs.mkdirSync(watch);
+  const pending = await h.del(USER, { name: 'Mallory', current: GOOD });
+  assert.equal(pending.status, 202);
+  assert.equal(pending.body.deletion, 'pending');
+  assert.equal(pending.body.stores.watch, 'pending');
+  assert.equal(pending.body.stores.profile, 'complete');
+  assert.equal((await fetch(h.api + '/api/me', { headers: as(USER) })).status, 401);
+  assert.equal((await fetch(h.api + '/api/me', { headers: as(ADMIN) })).status, 200);
+  const backup = JSON.parse(fs.readFileSync(path.join(h.dataDir, 'db.json.bak'), 'utf8'));
+  assert.deepEqual(backup.accountDeletions, [{ uid: USER, pending: ['watch'] }]);
+  await h.stop();
+  fs.rmdirSync(watch);
+  fs.writeFileSync(watch, '{}');
+  await h.boot();
+  assert.equal(fs.existsSync(watch), false);
+  assert.deepEqual(h.db().accountDeletions, []);
+  assert.equal((await fetch(h.api + '/api/me', { headers: as(USER) })).status, 401);
+  assert.equal(h.audit().filter(row => row.ev === 'account.cleanup.complete' && row.uid === USER).length, 1);
+});
+
+test('an unavailable account backup prevents confirming deletion', async t => {
+  const h = await startServer(t);
+  const backup = path.join(h.dataDir, 'db.json.bak');
+  fs.rmSync(backup, { force: true });
+  fs.mkdirSync(backup);
+  const result = await h.del(USER, { name: 'Mallory', current: GOOD });
+  assert.equal(result.status, 503);
+  assert.equal(result.body.code, 'deletion-record-unavailable');
+  assert.equal(result.body.stores.accounts, 'pending');
+  assert.equal(fs.existsSync(path.join(h.dataDir, 'state-' + USER + '.json')), true);
 });

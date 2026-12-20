@@ -732,3 +732,75 @@ test('VANT-002 historical transition is retryable if the profile store cannot co
   assert.equal((await withdrawn.call(member.id, 'GET', '/api/me')).body.user.managedAccess.state, 'consent_withdrawn');
   assert.equal((await convert(withdrawn)).body.user.managedAccess.state, 'independent');
 });
+
+test('VANT-005: managed accounts and exports stay within the authenticated subject', async t => {
+  const current = 'Synthetic-Owner-VANT005-Passphrase';
+  const hash = await hashPassword(current);
+  const users = USERS.map(user => ({
+    ...user, email: user.id + '@example.test',
+    ...(user.owner ? { pw: { h: hash } } : {})
+  }));
+  const markers = { u_lea: 'athlete-a-workout', u_tim: 'athlete-b-workout' };
+  const hashes = { u_lea: 'a'.repeat(64), u_tim: 'b'.repeat(64) };
+  const snapshots = Object.fromEntries(Object.entries(markers).map(([uid, id]) => [
+    'state-' + uid + '.json',
+    JSON.stringify({ workouts: [{ id, name: id, entries: [], media: [{ hash: hashes[uid] }] }] })
+  ]));
+  const { call, dataDir } = await start(t, {
+    VANT_MANAGED_ACCESS: '1', VANT_ACCOUNT_POLICY: '1', PASSWORD_LOGIN: '1'
+  }, users, snapshots);
+  const get = (actor, route) => call(actor, 'GET', route);
+  const post = (actor, route, body) => call(actor, 'POST', route, body);
+  await askAdminSocket({ cmd: 'bootstrap-owner', id: 'u_admin' }, { env: { DATA_DIR: dataDir } });
+
+  const pairs = [['u_marco', 'u_lea'], ['u_lena', 'u_tim']];
+  for (const [coach, athlete] of pairs) {
+    assert.equal((await post('u_admin', '/api/admin/user/trainer', { id: coach, free: true, current })).status, 200);
+    assert.equal((await post('u_admin', '/api/admin/account-rights', {
+      uid: athlete, coachId: coach, action: 'grant', kind: 'eda', reason: 'eda-active', current
+    })).status, 200);
+    const issued = await post(coach, '/api/trainer/codes', {});
+    assert.equal(issued.status, 200);
+    const { code } = issued.body;
+    const preview = await post(athlete, '/api/sharing/code', { code });
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    const { consent } = preview.body;
+    assert.equal((await post(athlete, '/api/sharing/connect', { code, consent })).status, 200);
+  }
+
+  const mediaDir = path.join(dataDir, 'uploads', 'u_lea');
+  fs.mkdirSync(mediaDir, { recursive: true });
+  fs.writeFileSync(path.join(mediaDir, hashes.u_lea + '.png'), Buffer.from('synthetic-media'));
+  for (const [coach, athlete] of pairs) {
+    const other = pairs.find(pair => pair[1] !== athlete)[1];
+    assert.equal((await get(coach, '/api/trainer/member/access?id=' + athlete)).status, 200);
+    assert.equal((await get(coach, '/api/trainer/member/access?id=' + other)).status, 404);
+    assert.equal((await get(coach, '/api/trainer/member/access?id=' + athlete + '&category=photos')).status, 403);
+    assert.equal((await get('u_admin', '/api/trainer/member/access?id=' + athlete)).status, 404);
+    const exported = await get(athlete, '/api/managed/export');
+    assert.equal(exported.status, 200);
+    assert.equal(exported.headers.get('cache-control'), 'no-store');
+    assert.equal(exported.body.user.id, athlete);
+    assert.deepEqual(exported.body.state.workouts.map(workout => workout.id), [markers[athlete]]);
+    assert.deepEqual(exported.body.attachments, {
+      contents: 'manifest-only', files: athlete === 'u_lea'
+        ? [{ hash: hashes[athlete], availableOnServer: true, mime: 'image/png', size: 15 }]
+        : [{ hash: hashes[athlete], availableOnServer: false }]
+    });
+    assert.ok(!JSON.stringify(exported.body).includes(markers[other]));
+    assert.ok(exported.body.sharing.consents.every(row => row.memberId === athlete));
+  }
+  assert.equal((await get(null, '/api/managed/export')).status, 401);
+  assert.equal((await get(null, '/api/trainer/member/access?id=u_lea')).status, 401);
+  assert.equal((await get('u_lea', '/api/managed/export/media?hash=' + hashes.u_tim)).status, 404);
+  assert.equal((await get(null, '/api/managed/export/media?hash=' + hashes.u_lea)).status, 401);
+  assert.equal((await post('u_lea', '/api/managed/withdraw', {})).status, 200);
+  const revoked = await get('u_marco', '/api/trainer/member/access?id=u_lea');
+  assert.equal(revoked.status, 403);
+  assert.equal(revoked.body.code, 'not-shared');
+  assert.equal((await get('u_lena', '/api/trainer/member/access?id=u_tim')).status, 200);
+  assert.equal((await get('u_lea', '/api/managed/export')).body.state.workouts[0].id, markers.u_lea);
+  const own = await get('u_lea', '/api/managed/export/media?hash=' + hashes.u_lea);
+  assert.equal(own.status, 200);
+  assert.match(own.headers.get('cache-control'), /no-store/);
+});

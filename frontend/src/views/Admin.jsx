@@ -97,7 +97,10 @@ function UserDetail({ id, viewerOwner, onChanged, close, managed, commercial }) 
   const doDelete = () => {
     if (managed) return confirmManaged('Eliminar la cuenta de ' + u.name, '/api/admin/user/delete', {}, true)
     api('/api/admin/user/delete', { method: 'POST', body: JSON.stringify({ id: u.id }) })
-      .then(() => { toast('Account deleted'); onChanged(); close() })
+      .then(result => {
+        toast(result.deletion === 'pending' ? 'Account deletion pending' : 'Account deleted')
+        onChanged(); close()
+      })
       .catch(e => toast(e.message))
   }
   const setDisabled = disabled => {

@@ -108,12 +108,12 @@ export function createShareLog({ dir, maxEntries = 5000, keepDays = 365, undoDay
     /** Account deleted: the member's own log goes with them. */
     remove(uid) {
       cache.delete(uid);
-      try { fs.unlinkSync(file(uid)); } catch { /* never had one */ }
+      fs.rmSync(file(uid), { force: true });
     },
     /** A trainer or lead deleted their account: their name leaves every log it is in (design 10.4.4). */
     anonymize(memberIds, actorId) {
       for (const uid of memberIds) {
-        const doc = read(uid);
+        const doc = structuredClone(read(uid));
         let changed = false;
         for (const e of [...doc.log, ...doc.inbox, ...doc.undo]) {
           for (const k of ['actor', 'peer', 'from', 'by']) {

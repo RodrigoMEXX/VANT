@@ -26,12 +26,13 @@ const errStyle = { color: 'var(--red)', marginTop: 10 }
 // way the other proved changes word them; a passkey prompt that failed on this device says so.
 export function deleteAccountError(e) {
   switch (e?.data?.code) {
+    case 'deletion-record-unavailable': return t('Could not confirm the account deletion. Contact support if you can no longer sign in.')
     case 'confirm-name': return t('That is not your account name.')
     case 'last-admin': return t('You’re the only admin here, and other profiles still use this server. Make someone else an admin first.')
   }
   if (e?.data?.code || e?.status === 429) return passwordError(e)
   if (e?.status == null && e?.name && e.name !== 'TypeError' && e.name !== 'Error') return t('Your passkey could not be confirmed.')
-  return t('Couldn’t delete the account. Nothing was removed.')
+  return t('Could not confirm the account deletion. Contact support if you can no longer sign in.')
 }
 
 export function DeleteAccountSheet({ close, exportBackup, exportBackupZip, hasMedia, done }) {
@@ -52,9 +53,11 @@ export function DeleteAccountSheet({ close, exportBackup, exportBackupZip, hasMe
     setStep('confirm')
   }
   const remove = async proof => {
-    await useStore.getState().deleteAccount(typed.trim(), proof)
+    const result = await useStore.getState().deleteAccount(typed.trim(), proof)
     close()
-    useUI.getState().toast(t('Your account is gone. Thanks for every rep.'))
+    useUI.getState().toast(t(result?.deletion === 'pending'
+      ? 'Account deletion is pending. The server will retry. Contact support for status.'
+      : 'Your account is gone. Thanks for every rep.'))
     done?.()
   }
   // The phone app cannot hold a passkey for your server (its own origin is not the server's), so
