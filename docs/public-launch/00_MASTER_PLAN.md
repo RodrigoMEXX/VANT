@@ -236,6 +236,11 @@ Ruta propuesta: `docs/public-launch/`.
 
 El Master Plan define las reglas; los siete documentos asociados conservan los resultados y el seguimiento. Evitar duplicar información. Referenciar identificadores de hallazgos, funcionalidades y tareas.
 
+## Deuda operativa diferida
+
+- **VANT-007:** QA aprobado de forma definitiva para los ensayos realizados; fase documental cerrada en el PR #14 en borrador. El [registro de cierre y deuda](VANT-007_CIERRE_FASE.md) conserva métricas, commits y las pruebas OP-01 a OP-06 con procedimiento, criterios y costos. RPO de 24 h y RTO de 4 h no están demostrados. Retomar en fase avanzada con autorización separada, antes de abrir registro público (VANT-011, QS-07/B-07).
+- **Siguiente ticket:** [VANT-008 · PWA física y compatibilidad](VANT-008_PREPARACION.md), preparado, no iniciado. No requiere completar VANT-007 para preparar la matriz; no autoriza despliegues ni pruebas automáticamente.
+
 ## Orden de ejecución
 
 1. Auditar el estado real de VANT.

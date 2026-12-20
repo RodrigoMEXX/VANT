@@ -19,7 +19,7 @@
 | Pendiente | Guardar, retomar y sincronizar una sesión sin pérdida ni duplicados. Historial y totales coherentes | VANT-004 · QS-03 |
 | Pendiente | Aislamiento por rol, revocación, exportación, baja, retención y tratamiento de datos de salud verificados | VANT-005 · QS-04 |
 | Pendiente | Revisión AGPL del código heredado y evidencia sobre el código fuente correspondiente al artefacto | VANT-006 · QS-08 |
-| Pendiente | Restauración y conciliación coordinadas en todos los almacenes. Entrenamientos y revocaciones posteriores al respaldo conservados. Compatibilidad web/API, HTTPS, volumen, capacidad y gasto verificados | VANT-007 · QS-07 |
+| Pendiente operativo; QA aprobado | Restauración y conciliación coordinadas en todos los almacenes. Entrenamientos y revocaciones posteriores al respaldo conservados. Compatibilidad web/API, HTTPS, volumen, capacidad y gasto verificados | [VANT-007 · QS-07/B-07](VANT-007_CIERRE_FASE.md#deuda-operativa-diferida) |
 | Pendiente | Instalación, actualización y recuperación en iOS/Android y uso en escritorio; calidad visual, accesibilidad y métricas verificadas | VANT-008/009 · QS-05/06 |
 | Pendiente | El entrenamiento manual se mantiene operativo ante ausencia o revocación de una integración | VANT-010 · QS-09 |
 | Pendiente | Betas autorizadas completadas, incidencias y resultados de activación, retención y asistencia revisados | VANT-011 · B-01 a B-08 |
