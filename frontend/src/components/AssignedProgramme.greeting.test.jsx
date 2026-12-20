@@ -15,5 +15,6 @@ it('renders an authenticated supervised athlete home', () => {
   useStore.setState({ user: { id: 'test-athlete', name: 'Atleta Demo' } })
   act(() => root.render(<AssignedHome />))
   expect(host.querySelector('h1').textContent).toBe('Atleta Demo')
+  expect(host.querySelector('.home-greeting-container').children).toHaveLength(1)
   expect(host.textContent).toContain('Today')
 })

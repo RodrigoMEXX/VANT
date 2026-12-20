@@ -155,31 +155,40 @@ export function PasswordSignInSheet({ close, onPasskey }) {
 }
 export const openPasswordSignIn = onPasskey => ui().openSheet(close => <PasswordSignInSheet close={close} onPasskey={onPasskey} />)
 
-function PreferredNameSheet({ user, close }) {
-  const [name, setName] = useState(user.name || '')
+const PREFERRED_NAME_LIMIT = 10
+const preferredNameValue = value => value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim()
+
+export function PreferredNameSheet({ user, close, editing = false }) {
+  const [name, setName] = useState(() => user.preferredName || (length(user.name?.trim()) <= PREFERRED_NAME_LIMIT ? user.name || '' : ''))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const value = preferredNameValue(name)
+  const tooLong = length(value) > PREFERRED_NAME_LIMIT
   const save = async event => {
     event.preventDefault()
-    if (!name.trim() || busy) return
+    if (!value || tooLong || busy) return
     setBusy(true); setError('')
     try {
-      const result = await api('/api/account/preferred-name', { method: 'POST', body: JSON.stringify({ name: name.trim() }) })
-      if (useStore.getState().user?.id && useStore.getState().user.id !== user.id) return
+      const result = await api('/api/account/preferred-name', { method: 'POST', body: JSON.stringify({ name: value }) })
+      if (useStore.getState().user?.id !== user.id) return
       useStore.getState().setUser(result.user)
       close()
-    } catch { setError('No se pudo guardar. Inténtalo de nuevo.') }
+    } catch { setError(t('Could not save. Try again.')) }
     finally { setBusy(false) }
   }
   return <form onSubmit={save}>
-    <h3>¿Cómo quieres que te llamemos?</h3>
-    <p className="muted small">Usaremos este nombre en tu saludo y avisos.</p>
-    <input className="input" value={name} maxLength={40} onChange={event => setName(event.target.value)} aria-label="Nombre preferido" />
+    <h3>{t('What should we call you?')}</h3>
+    <p className="muted small">{t('We use this name in your greeting and reminders.')}</p>
+    <input className="input" value={name} autoComplete="nickname" onChange={event => setName(event.target.value)}
+      aria-label={t('Preferred name')} aria-describedby="preferred-name-limit" aria-invalid={tooLong || undefined} />
+    <p id="preferred-name-limit" className="small" style={tooLong ? errStyle : undefined}>{t('Up to {0} characters.', PREFERRED_NAME_LIMIT)}</p>
     {error && <p role="alert" className="small" style={errStyle}>{error}</p>}
     <div style={{ height: 12 }} />
-    <Button type="submit" variant="primary" disabled={busy || !name.trim()}>Continuar</Button>
+    <Button type="submit" variant="primary" disabled={busy || !value || tooLong}>{editing ? t('Save') : t('Continue')}</Button>
   </form>
 }
+
+export const openPreferredName = user => ui().openSheet(close => <PreferredNameSheet user={user} close={close} editing />)
 
 /* The password half of creating a profile. Name and invite code are the caller's state, so
    switching between passkey and password on the sign-up sheet keeps what was typed. */

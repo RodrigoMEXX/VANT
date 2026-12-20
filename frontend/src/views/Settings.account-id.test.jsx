@@ -12,6 +12,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const mocks = vi.hoisted(() => {
   const state = { S: null, user: null, MOBILE: false }
   state.toast = vi.fn()
+  state.openSheet = vi.fn()
   state.snapshot = () => ({
     S: state.S, user: state.user, coachLocal: null,
     sync: { status: 'ok', offline: false, pending: false, auth: false, lastError: null, lastSynced: Date.now(), server: 'https://gym.example.com' },
@@ -27,7 +28,7 @@ vi.mock('../store/useStore.js', () => {
   return { useStore, DEF: { reminder: { time: '17:30' } }, hasData: () => false }
 })
 vi.mock('../store/useUI.js', () => {
-  const snap = () => ({ toast: (...a) => mocks.toast(...a), openSheet: vi.fn() })
+  const snap = () => ({ toast: (...a) => mocks.toast(...a), openSheet: mocks.openSheet })
   const useUI = selector => selector ? selector(snap()) : snap()
   useUI.getState = snap
   return { useUI }
@@ -72,6 +73,7 @@ beforeEach(() => {
   mocks.user = { id: ID, name: 'andi' }
   mocks.MOBILE = false
   mocks.toast.mockClear()
+  mocks.openSheet.mockClear()
   writeText = vi.fn(() => Promise.resolve())
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
 })
@@ -115,6 +117,16 @@ describe('Settings → Account ID', () => {
       expect(execCommand).toHaveBeenCalledWith('copy')
       expect(mocks.toast).toHaveBeenCalledWith('Account ID copied')
     } finally { delete document.execCommand }
+  })
+
+  it('opens the preferred name editor under Edit profile', () => {
+    mocks.user = { id: ID, name: 'Nombre Completo', preferredName: 'Roy' }
+    const page = mount(<Settings page="account" />)
+    const row = [...page.querySelectorAll('.lrow')].find(r => r.querySelector('.lrow-t')?.textContent === 'Edit profile')
+    expect(row.textContent).toContain('Roy')
+    act(() => row.click())
+    const editor = mount(mocks.openSheet.mock.calls[0][0](() => {}))
+    expect(editor.querySelector('input').value).toBe('Roy')
   })
 
   it('a guest has no account and no id', () => {

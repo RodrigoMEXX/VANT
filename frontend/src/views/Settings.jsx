@@ -80,7 +80,7 @@ import BackupFolderRow, { useBackupFolder, autoBackupSubtitle } from '../compone
 import AppIconRow from '../components/AppIconRow.jsx'
 import { AnimationQualityRow } from '../components/Animations.jsx'
 import { ServerSyncSection, KeptChangesRows, leaveServer, connectServer, passkeySignIn } from '../components/ServerSync.jsx'
-import { passwordOn, PasswordRow, openPasswordSignIn, openPasswordRegister } from '../components/PasswordAuth.jsx'
+import { passwordOn, PasswordRow, openPasswordSignIn, openPasswordRegister, openPreferredName } from '../components/PasswordAuth.jsx'
 import { usePasskeys, PasskeysRow, DeviceLinkRow, openDeviceLinkRedeem, PairSheet } from '../components/Passkeys.jsx'
 import { OidcRow } from '../components/OidcAccount.jsx'
 import { DeleteAccountRow } from '../components/DeleteAccount.jsx'
@@ -1400,7 +1400,11 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
     account: () => <>
       {/* The profile picture (lib/avatar.js): every mode but the demo, kept like any other photo. */}
-      {!DEMO && <AvatarSection name={user?.name || null} signedIn={!!user} />}
+      {!DEMO && <AvatarSection name={user?.preferredName || user?.name || null} signedIn={!!user} />}
+      {user && !DEMO && <Section>
+        <Row icon="personCircle" title={t('Edit profile')} subtitle={t('Preferred name')} value={user.preferredName || user.name}
+          accessory="chevron" onClick={() => openPreferredName(user)} />
+      </Section>}
       {/* The server: which one, which account, how that stands, "Sync now". A paired phone's
           Admin and Disconnect sit in the same block; a browser's account rows follow in their own. */}
       {user && !DEMO && <ServerSyncSection>
@@ -1530,13 +1534,13 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
   // The account card: who this is, and the one line that matters about it.
   const acct = DEMO ? { title: t('Demo'), sub: t('Example data, only in this browser.') }
     : user ? {
-      title: user.name || t('Account'),
+      title: user.preferredName || user.name || t('Account'),
       sub: sync && sync.status && sync.status !== 'ok' ? t('Sync needs a look') : MOBILE ? t('Synced with your server') : t('Account, devices and sync'),
     }
     : MOBILE ? { title: t('This phone'), sub: t('All data stays on this phone') }
     : { title: t('Guest'), sub: t('Your data lives on this device. Sign in to sync.') }
   // The face: one's own picture (components/Avatar.jsx), else the name's first letter, else the icon.
-  const faceName = user && !DEMO ? (String(user.name || '').trim() || '?') : null
+  const faceName = user && !DEMO ? (String(user.preferredName || user.name || '').trim() || '?') : null
   const nav = useNavigate()
   // Only while the server offers the Coach (the flag every Coach screen reads): on a box without
   // it the admin dashboard has no Coach card to land on.

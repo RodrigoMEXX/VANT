@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { DAYS, fmtDate, isoOf, todayISO, weekDayOffset, weekStartOf } from '../lib/format.js'
-import { dateLocale, t, tn } from '../lib/i18n.js'
+import { t, tn } from '../lib/i18n.js'
 import { assignedProgramme, assignedSessionsOn } from '../lib/supervised.js'
 import { streakInfo } from '../lib/streak.js'
 import { isOn } from '../lib/modules.js'
@@ -70,7 +70,7 @@ export function AssignedHome({ readinessBlocked = false }) {
 
   return <div className="narrow">
     <div className="hdr">
-      <div className="home-greeting-container">{user ? <Greeting user={user} training={assignedSessionsOn(S, today).length > 0} /> : <h1>VANT</h1>}<div className="sub">{new Date().toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
+      <div className="home-greeting-container">{user ? <Greeting user={user} training={assignedSessionsOn(S, today).length > 0} /> : <h1>VANT</h1>}</div>
       <div className="home-header-actions">
         {streak && <button type="button" className="home-streak" aria-label={t('{0} week streak', streak.current)} onClick={() => nav('/stats')}>
           <span className="streak-flame-wrap" aria-hidden="true"><StreakFlame lit={streak.current > 0} /></span>

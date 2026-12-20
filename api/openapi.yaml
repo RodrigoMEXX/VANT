@@ -233,10 +233,10 @@ paths:
               type: object
               required: [name]
               properties:
-                name: { type: string, minLength: 1, maxLength: 40 }
+                name: { type: string, minLength: 1, maxLength: 10 }
       responses:
         '200': { description: Updated session user. }
-        '400': { description: Name is required. }
+        '400': { description: Name is empty or exceeds ten characters. }
         '401': { description: Not signed in. }
   /api/health:
     get:

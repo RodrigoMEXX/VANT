@@ -2931,8 +2931,9 @@ const routes = {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
-    const name = typeof body.name === 'string' ? body.name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 40) : '';
+    const name = typeof body.name === 'string' ? body.name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim() : '';
     if (!name) return json(res, 400, { error: 'name required' });
+    if ([...name].length > 10) return json(res, 400, { error: 'preferred name exceeds 10 characters' });
     user.preferredName = name;
     saveDb();
     json(res, 200, { user: publicUser(user) });

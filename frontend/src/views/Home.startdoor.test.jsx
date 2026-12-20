@@ -49,6 +49,7 @@ describe('Home — the way to the Start screen when a plan already owns today', 
   it('offers the door on a planned day, where the Start button would start the plan', () => {
     setS(); mount()
     expect(door()).toBeTruthy()
+    expect(host.querySelector('.home-greeting-container').children).toHaveLength(1)
   })
 
   it('opens the start picker (#930) without starting anything', () => {

@@ -2,7 +2,7 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { passwordError, PasswordSignInSheet, PasswordRegisterForm, PasswordRow, PasswordSheet, EmailSheet, looksLikeEmail } from './PasswordAuth.jsx'
+import { passwordError, PasswordSignInSheet, PasswordRegisterForm, PasswordRow, PasswordSheet, PreferredNameSheet, EmailSheet, looksLikeEmail } from './PasswordAuth.jsx'
 import { normalizeEmail } from '../../../api/password.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -30,7 +30,7 @@ const mocks = vi.hoisted(() => {
   })
   state.snapshot = () => ({
     S: {}, config: { password_login: true },
-    setUser: state.setUser, adoptProfile: state.adoptProfile, pushState: state.pushState, pullState: state.pullState,
+    user: state.setUser.mock.lastCall?.[0] || null, setUser: state.setUser, adoptProfile: state.adoptProfile, pushState: state.pushState, pullState: state.pullState,
   })
   return state
 })
@@ -229,12 +229,31 @@ describe('PasswordRegisterForm', () => {
     expect(mocks.pullState).toHaveBeenCalled()
     expect(mocks.toast).toHaveBeenCalledWith('Welcome, Cleo')
     const preference = mount(mocks.sheets.at(-1).render(() => {}))
-    expect(preference.textContent).toContain('¿Cómo quieres que te llamemos?')
+    expect(preference.textContent).toContain('What should we call you?')
     type(preference.querySelector('input'), 'Clecita')
     mocks.answers['POST /api/account/preferred-name'] = { user: { id: 'u9', name: 'Cleo', preferredName: 'Clecita' } }
     await submit(preference)
     expect(mocks.calls).toContainEqual({ path: '/api/account/preferred-name', method: 'POST', body: { name: 'Clecita' } })
     expect(mocks.setUser).toHaveBeenCalledWith({ id: 'u9', name: 'Cleo', preferredName: 'Clecita' })
+  })
+
+  it('edits the existing alias and never sends a name longer than ten characters', async () => {
+    const close = vi.fn()
+    const user = { id: 'u9', name: 'Nombre Completo', preferredName: 'Roy' }
+    mocks.setUser(user)
+    const host = mount(<PreferredNameSheet user={user} close={close} editing />)
+    const input = host.querySelector('input')
+    expect(input.value).toBe('Roy')
+    type(input, 'AlexandraGM')
+    expect(host.querySelector('button[type=submit]').disabled).toBe(true)
+    await submit(host)
+    expect(mocks.calls).toHaveLength(0)
+    type(input, 'AlexandraG')
+    mocks.answers['POST /api/account/preferred-name'] = { user: { id: 'u9', name: 'Nombre Completo', preferredName: 'AlexandraG' } }
+    await submit(host)
+    expect(mocks.calls).toEqual([{ path: '/api/account/preferred-name', method: 'POST', body: { name: 'AlexandraG' } }])
+    expect(mocks.setUser).toHaveBeenCalledWith({ id: 'u9', name: 'Nombre Completo', preferredName: 'AlexandraG' })
+    expect(close).toHaveBeenCalledOnce()
   })
 
   it('takes an optional e-mail, checks its shape here, and says when another profile has it', async () => {

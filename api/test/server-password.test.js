@@ -653,5 +653,11 @@ test('preferred name is saved for the signed-in profile without changing its sig
   assert.equal(result.body.user.name, 'Ana');
   assert.equal(result.body.user.preferredName, 'Anita');
   assert.equal(h.db().users.find(u => u.id === 'u1').preferredName, 'Anita');
+  const atLimit = await h.req('POST', '/api/account/preferred-name', { cookie, body: { name: '  AlexandraG  ' } });
+  assert.equal(atLimit.status, 200);
+  assert.equal(atLimit.body.user.preferredName, 'AlexandraG');
+  const tooLong = await h.req('POST', '/api/account/preferred-name', { cookie, body: { name: 'AlexandraGM' } });
+  assert.equal(tooLong.status, 400);
+  assert.equal(h.db().users.find(u => u.id === 'u1').preferredName, 'AlexandraG');
   assert.equal((await h.req('POST', '/api/account/preferred-name', { body: { name: 'Other' } })).status, 401);
 });
