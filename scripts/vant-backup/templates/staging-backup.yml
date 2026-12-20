@@ -1,0 +1,38 @@
+name: VANT-007 synthetic Staging backup
+"on":
+  workflow_dispatch:
+# Activation requires a separate change and authorization. Proposed schedule:
+# schedule: [{cron: '17 0,12 * * *'}]  # UTC, on private default branch only
+permissions:
+  contents: read
+concurrency:
+  group: vant007-staging-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.repository == 'RodrigoMEXX/vant-ops' && github.ref == 'refs/heads/main' && vars.QA_BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install distro-signed rclone
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends rclone
+      - name: Fetch sealed export and verify Drive readback
+        env:
+          QA_EXPORT_URL: https://vant-stg-web-vant-002-staging.up.railway.app/api/ops/vant007/export
+          QA_EXPORT_TOKEN: ${{ secrets.QA_EXPORT_TOKEN }}
+          QA_DRIVE_RCLONE_CONFIG: ${{ secrets.QA_DRIVE_RCLONE_CONFIG }}
+          QA_DRIVE_FOLDER_ID: ${{ vars.QA_DRIVE_FOLDER_ID }}
+        run: |
+          set -eu
+          umask 077
+          test -n "$QA_EXPORT_TOKEN" && test -n "$QA_DRIVE_RCLONE_CONFIG"
+          export RCLONE_CONFIG="$(mktemp "$RUNNER_TEMP/vant007-config.XXXXXXXX")"
+          trap 'rm -f "$RCLONE_CONFIG"' EXIT
+          printf '%s' "$QA_DRIVE_RCLONE_CONFIG" > "$RCLONE_CONFIG"
+          unset QA_DRIVE_RCLONE_CONFIG
+          python3 operations.py run

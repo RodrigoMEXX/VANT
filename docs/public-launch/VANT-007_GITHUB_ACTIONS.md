@@ -32,3 +32,5 @@ No se elige el repositorio público solo para evitar minutos: las ejecuciones so
 3. Custodiar la clave de recuperación age y el respaldo separado de la clave de HealthSync, confirmar que el operador autorizado las puede obtener sin la Mac y aprobar el ensayo sin datos reales con fallos y tiempos completos. Revisar el dictamen resultante y autorizar explícitamente extracción real, programación y puesta en marcha en pasos distintos.
 
 **Todo sigue sin activar:** ningún acceso nuevo, secreto, captura de producción, gasto, despliegue o fusión.
+
+Continuación: [candidato de implementación y validación](VANT-007_IMPLEMENTACION.md).
