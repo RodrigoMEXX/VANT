@@ -777,6 +777,11 @@ h4.sec{
 }
 .home-streak .streak-flame-wrap{font-size:var(--fs-title3)}
 .vant-account-header{align-items:center}
+.vant-account-sticky{position:sticky;top:calc(var(--sat) + var(--conn));height:0;z-index:15;pointer-events:none}
+.vant-account-sticky>span{display:block;text-align:center;padding:12px var(--pad);font-weight:700;
+  background:var(--bg);background:color-mix(in srgb,var(--bg) 94%,transparent);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+:root:has(.vant-account-sticky>span){scroll-padding-top:calc(var(--sat) + var(--conn) + 46px)}
 .vant-account-profile .sp-avatar{width:52px;height:52px;flex:0 0 52px;font-size:var(--fs-title2)}
 
 /* ------------------------------------------------------------ week strip -- */

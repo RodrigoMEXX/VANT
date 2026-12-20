@@ -122,7 +122,6 @@ const Library = lazyView(() => import('./views/Library.jsx'))
 const Muscles = lazyView(() => import('./views/Muscles.jsx'))
 // The community library of the server (views/Community.jsx): only with LIBRARY=on and the module on.
 const Community = lazyView(() => import('./views/Community.jsx'))
-const Account = lazyView(() => import('./views/Account.jsx'))
 const SettingsRoute = lazyView(() => import('./views/Settings.jsx').then(m => ({ default: m.SettingsRoute })))
 // The app tour's overlay (components/Tour.jsx): fetched when it opens, never before.
 const loadTour = () => import('./components/Tour.jsx')
@@ -453,8 +452,8 @@ function Shell() {
       {!supervised && <Route path="/connect/:id" element={<Connect />} />}
       {/* Use your subscription: openGym as a connector in Claude, ChatGPT or Gemini (sub-connect-146). */}
       {!supervised && <Route path="/assistants" element={<Assistants />} />}
-      <Route path="/account" element={<Account />} />
-      <Route path="/settings" element={<SettingsRoute />} />
+      <Route path="/account" element={<SettingsRoute />} />
+      <Route path="/settings" element={<Navigate to="/account" replace />} />
       <Route path="/settings/:page" element={<SettingsRoute />} />
       {/* The Coach screens gate themselves on the instance config; the routes exist whenever the
           AI Coach module is on, so a deep link from a notification lands somewhere sane rather

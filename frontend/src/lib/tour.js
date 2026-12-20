@@ -63,16 +63,15 @@ export const STEPS = [
   { id: 'stats-body', route: '/stats', anchor: 'stats-body', when: c => c.balance, optional: true },
   { id: 'stats-records', route: '/stats', anchor: 'stats-records', when: c => c.workouts, optional: true },
   { id: 'go-home', route: '/stats', anchor: 'tab-account', go: '/account' },
-  { id: 'go-settings', route: '/account', anchor: 'settings-gear', go: '/settings' },
   // Top to bottom, as the Settings screen lists them (#1105).
-  { id: 'units', route: '/settings', anchor: 'settings-units' },
-  { id: 'look', route: '/settings', anchor: 'settings-look' },
-  { id: 'data', route: '/settings', anchor: 'settings-data' },
+  { id: 'look', route: '/account', anchor: 'settings-look' },
+  { id: 'units', route: '/account', anchor: 'settings-units' },
+  { id: 'data', route: '/account', anchor: 'settings-data' },
   { id: 'done', route: null, anchor: null },
 ]
 
 const routineOf = c => c.S?.routines?.find(r => r.id === c.made)
-const inSettings = c => /^\/settings(\/|$)/.test(c.path || '')
+const inSettings = c => c.path === '/account' || /^\/settings(\/|$)/.test(c.path || '')
 const scheduled = c => c.has('plan-week') || c.has('plan-loop-add')
 
 // Build your first plan: a real routine, built in a copy (sandbox 'plan') so that quitting halfway
@@ -140,18 +139,17 @@ const EDIT = [
 // Export & import: where the data goes in and out. Only pointing: nothing here runs an export.
 const BACKUP = [
   { id: 'b-intro', route: null, anchor: null },
-  { id: 'b-up', route: null, anchor: 'sp-back', go: '/settings', skip: c => !/^\/settings\/./.test(c.path || '') },
+  { id: 'b-up', route: null, anchor: 'sp-back', go: '/account', skip: c => !/^\/settings\/./.test(c.path || '') },
   { id: 'b-go-home', route: null, anchor: 'tab-account', go: '/account', skip: inSettings },
-  { id: 'b-go-settings', route: null, anchor: 'settings-gear', go: '/settings' },
-  { id: 'b-data', route: '/settings', anchor: 'settings-data', go: '/settings/data' },
+  { id: 'b-data', route: '/account', anchor: 'settings-data', go: '/settings/data' },
   { id: 'b-export', route: '/settings/data', anchor: 'data-export' },
   { id: 'b-csv', route: '/settings/data', anchor: 'data-csv' },
   { id: 'b-auto', route: '/settings/data', anchor: 'data-auto', optional: true },
   { id: 'b-health', route: '/settings/data', anchor: 'data-health', optional: true },
   { id: 'b-import', route: '/settings/data', anchor: 'data-import' },
   { id: 'b-apps', route: '/settings/data', anchor: 'data-apps' },
-  { id: 'b-up2', route: '/settings/data', anchor: 'sp-back', go: '/settings' },
-  { id: 'b-sync', route: '/settings', anchor: 'settings-account' },
+  { id: 'b-up2', route: '/settings/data', anchor: 'sp-back', go: '/account' },
+  { id: 'b-sync', route: '/account', anchor: 'settings-account' },
   { id: 'b-done', route: null, anchor: null },
 ]
 

@@ -10,10 +10,11 @@ import { bindUI } from '../components/ui.jsx'
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const mocks = vi.hoisted(() => {
-  const state = { S: null, MOBILE: false, user: null }
+  const state = { S: null, MOBILE: false, user: null, supervised: false }
   state.snapshot = () => ({
     S: state.S,
     user: state.user,
+    supervisedLive: state.supervised,
     update: mut => {
       const next = structuredClone(state.S)
       mut(next)
@@ -64,6 +65,7 @@ beforeEach(() => {
   }
   mocks.MOBILE = false
   mocks.user = null
+  mocks.supervised = false
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -129,4 +131,30 @@ describe('guest footers', () => {
     act(() => root.render(<Settings page="account" />))
     expect(footers().filter(f => f.includes('Guest mode'))).toHaveLength(1)
   })
+})
+
+describe('unified Account root', () => {
+  it('shows profile, search and training settings together without an intermediate back button', () => {
+    mocks.user = { id: 'athlete', name: 'Rodrigo', preferredName: 'Roy' }
+    act(() => root.render(<Settings />))
+    expect(host.querySelector('h1').textContent).toBe('Account')
+    expect(host.querySelector('.sp-back')).toBeNull()
+    expect(host.querySelector('.vant-account-profile').textContent).toContain('Roy')
+    expect(host.querySelector('.sp-search input')).not.toBeNull()
+    expect(host.querySelector('[data-tour="settings-workout"]')).not.toBeNull()
+    expect(host.querySelector('[data-tour="settings-data"]')).not.toBeNull()
+    expect(host.querySelectorAll('button[data-tour="settings-signout"]')).toHaveLength(1)
+  })
+  it('keeps supervised settings limited to their existing pages', () => {
+    mocks.user = { id: 'eda', preferredName: 'Roy' }
+    mocks.supervised = true
+    act(() => root.render(<Settings />))
+    expect(host.querySelector('[data-tour="settings-workout"]')).toBeNull()
+    expect(host.querySelector('[data-tour="settings-plan"]')).toBeNull()
+    expect(host.querySelector('[data-tour="settings-about"]')).toBeNull()
+    expect(host.querySelector('[data-tour="settings-integrations"]')).toBeNull()
+    expect(host.querySelector('[data-tour="settings-data"]')).not.toBeNull()
+    expect(host.querySelector('[data-tour="settings-account"]')).not.toBeNull()
+  })
+
 })

@@ -29,8 +29,8 @@ import Tour, { _setAnchorWait } from './Tour.jsx'
 
 const clone = o => JSON.parse(JSON.stringify(o))
 const ANCHORS = ['today', 'start', 'plan-mode', 'plan-views', 'plan-menu', 'lib-search', 'lib-filters', 'set', 'tick', 'swipe', 'workout-more', 'finish', 'stats-tiles',
-  'settings-look', 'settings-units', 'settings-data', 'tab-home', 'tab-plan', 'tab-stats', 'tab-account', 'plan-library', 'settings-gear']
-const TABS = { 'tab-home': '/home', 'tab-plan': '/plan', 'tab-stats': '/stats', 'tab-account': '/account', 'plan-library': '/library', 'settings-gear': '/settings' }
+  'settings-look', 'settings-units', 'settings-data', 'tab-home', 'tab-plan', 'tab-stats', 'tab-account', 'plan-library']
+const TABS = { 'tab-home': '/home', 'tab-plan': '/plan', 'tab-stats': '/stats', 'tab-account': '/account', 'plan-library': '/library' }
 let root, host, where, tapped, made
 function Screens({ skip = [] }) {
   const nav = useNavigate()
@@ -266,12 +266,8 @@ describe('the ways between screens', () => {
     await settle(300)
     expect(step()).toBe('go-home')
     await click(anchor('tab-account'))
-    expect(step()).toBe('go-settings')
     expect(where).toBe('/account')
-    await click(anchor('settings-gear'))
-    expect(where).toBe('/settings')
-    // top to bottom, as the screen lists them since #1105: Units & language comes before Look & Home
-    expect(step()).toBe('units')
+    expect(step()).toBe('look')
   })
 })
 

@@ -33,7 +33,7 @@ beforeEach(async () => {
   originalS = useStore.getState().S
   useStore.setState({ S: JSON.parse(JSON.stringify(DEF)) })
   localStorage.setItem('gym_guest', '1')   // a guest: the app itself, no sign-in screen
-  window.location.hash = '#/settings'
+  window.location.hash = '#/account'
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
   scrolls = []
   window.scrollTo = vi.fn((x, y) => { scrolls.push([x, y]); Object.defineProperty(window, 'scrollY', { configurable: true, value: y }) })
@@ -51,15 +51,21 @@ afterEach(() => {
 })
 
 describe('the page underneath an edge swipe back', () => {
+  it('keeps bookmarks to the old root working without showing an intermediate screen', async () => {
+    await go('#/settings')
+    expect(window.location.hash).toBe('#/account')
+    expect(pages().map(p => p.dataset.path)).toEqual(['/account'])
+  })
+
   it('is the page the back button goes to, at its scroll position, inert and hidden', async () => {
     await scrolledTo(420)
     await go('#/settings/units')
     expect(pages().map(p => p.dataset.path)).toEqual(['/settings/units'])
     const back = document.querySelector('#app [data-back]')
-    expect(back.getAttribute('data-back')).toBe('/settings')
+    expect(back.getAttribute('data-back')).toBe('/account')
 
-    send({ path: '/settings' })
-    expect(pages().map(p => p.dataset.path)).toEqual(['/settings/units', '/settings'])
+    send({ path: '/account' })
+    expect(pages().map(p => p.dataset.path)).toEqual(['/settings/units', '/account'])
     const u = under()
     expect(u.getAttribute('aria-hidden')).toBe('true')
     expect(u.hasAttribute('inert')).toBe(true)
@@ -71,10 +77,10 @@ describe('the page underneath an edge swipe back', () => {
   it('becomes the page when the swipe lands: the same element, no second mount, back where it was scrolled', async () => {
     await scrolledTo(420)
     await go('#/settings/units')
-    send({ path: '/settings' })
+    send({ path: '/account' })
     const u = under()
     const marker = u.querySelector('.page-in > *')
-    send({ commit: '/settings' })
+    send({ commit: '/account' })
     await act(async () => { document.querySelector('#app > .page:not(.under) [data-back]').click() })
     expect(pages()).toEqual([u])                         // kept, not mounted again
     expect(u.querySelector('.page-in > *')).toBe(marker)  // its content too
@@ -90,7 +96,7 @@ describe('the page underneath an edge swipe back', () => {
   it('a cancelled swipe takes it away and leaves the page as it was', async () => {
     await go('#/settings/units')
     const top = pages()[0]
-    send({ path: '/settings' })
+    send({ path: '/account' })
     expect(under()).not.toBeNull()
     send({ path: null })
     expect(pages()).toEqual([top])
@@ -100,8 +106,8 @@ describe('the page underneath an edge swipe back', () => {
   it('a back that lands somewhere else drops it, and that page mounts as usual', async () => {
     await go('#/settings/units')
     send({ path: '/stats' })
-    await go('#/settings')
-    expect(pages().map(p => p.dataset.path)).toEqual(['/settings'])
+    await go('#/account')
+    expect(pages().map(p => p.dataset.path)).toEqual(['/account'])
     expect(under()).toBeNull()
   })
 })

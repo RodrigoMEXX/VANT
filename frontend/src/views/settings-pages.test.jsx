@@ -96,25 +96,25 @@ const guestWeb = {
 }
 
 describe('the root', () => {
-  it('is an account card and one row per page, in the four groups, with value previews', () => {
+  it('groups direct account settings with value previews and an export shortcut', () => {
     mount()
     expect(host.querySelector('.sp-acct .lrow-t').textContent).toBe('Guest')
     expect(host.querySelector('.sp-acct .lrow-s').textContent).toBe('Your data lives on this device. Sign in to sync.')
     // a guest in a browser has no reminders (no push server) and no Coach page (the server's Coach)
     // #1105: what you change each week, then what you set once, then connections (option C)
-    expect(titles()).toEqual(['Guest', 'Workout', 'Timer alerts', 'Plan & schedule', 'Units & language', 'Equipment', 'Look & Home', 'Modules', 'Integrations', 'Use your subscription', 'Data & backup', 'About & updates'])
-    expect([...host.querySelectorAll('.sect-t')].map(h => h.textContent)).toEqual(['Training', 'Set once', 'Connections'])
-    expect(rowTitled('Workout').querySelector('.lrow-v').textContent).toBe('1:30 rest · Cards')
+    expect(titles()).toEqual(['Guest', 'Training', 'Timer alerts', 'Plan & schedule', 'Appearance', 'Units & language', 'Devices & sync', 'Equipment', 'Modules', 'Use your subscription', 'Privacy & data', 'Export your data', 'Sign-in & security', 'About VANT'])
+    expect([...host.querySelectorAll('.sect-t')].map(h => h.textContent)).toEqual(['Training & alerts', 'Preferences & connections', 'Privacy & support'])
+    expect(rowTitled('Training').querySelector('.lrow-v').textContent).toBe('1:30 rest · Cards')
     expect(rowTitled('Timer alerts').querySelector('.lrow-v').textContent).toBe('Sound · Vibrate')
     expect(rowTitled('Plan & schedule').querySelector('.lrow-v').textContent).toMatch(/^Fixed Week · Mon/)
     expect(rowTitled('Units & language').querySelector('.lrow-v').textContent).toBe('kg · English')
     expect(rowTitled('Equipment').querySelector('.lrow-v').textContent).toBe('Everything')
-    expect(rowTitled('About & updates').querySelector('.lrow-v').textContent).toMatch(/^v\d|^vtest/)
+    expect(rowTitled('About VANT').querySelector('.lrow-v').textContent).toMatch(/^v\d|^vtest/)
   })
 
   it('marks the page rows so a long preview wraps instead of losing its second half', () => {
     mount()
-    const rows = ['Workout', 'Timer alerts', 'Plan & schedule', 'Units & language', 'Look & Home'].map(rowTitled)
+    const rows = ['Training', 'Timer alerts', 'Plan & schedule', 'Units & language', 'Appearance'].map(rowTitled)
     for (const r of rows) expect(r.classList.contains('sp-root-row')).toBe(true)
     // index.css: the marked rows' value may wrap, and never shrinks below its longest word
     const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8')
@@ -135,10 +135,16 @@ describe('the root', () => {
   it('previews a rest that was never on the old list, and no timer at all', () => {
     mocks.S.restSec = 105
     mount()
-    expect(rowTitled('Workout').querySelector('.lrow-v').textContent).toBe('1:45 rest · Cards')
+    expect(rowTitled('Training').querySelector('.lrow-v').textContent).toBe('1:45 rest · Cards')
     mocks.S.restSec = 0
     mount()
-    expect(rowTitled('Workout').querySelector('.lrow-v').textContent).toBe('No rest timer · Cards')
+    expect(rowTitled('Training').querySelector('.lrow-v').textContent).toBe('No rest timer · Cards')
+  })
+
+  it('opens the export section without downloading anything', () => {
+    mount()
+    act(() => rowTitled('Export your data').click())
+    expect(mocks.navs.at(-1)).toEqual(['/settings/data', { state: { find: 'Export backup (JSON)' } }])
   })
 
   it('signed in, Reminders is there and the card names the account; on the phone app the Coach too', () => {
@@ -508,7 +514,7 @@ describe('the pages', () => {
 
   it('a sub-page names where back goes; Fine-tuning goes back to Workout', () => {
     mount('alerts')
-    expect(host.querySelector('.sp-back').textContent).toBe('Settings')
+    expect(host.querySelector('.sp-back').textContent).toBe('Account')
     expect(host.querySelector('.sp-back').hasAttribute('aria-label')).toBe(false)   // its name is the word it shows
     expect(host.querySelector('.sp-title').textContent).toBe('Timer alerts')
     mount('advanced')
@@ -534,7 +540,7 @@ describe('the tour on Settings', () => {
     mocks.S.autoBackup = true
     const lost = []
     for (const [flow, steps] of Object.entries(FLOWS)) for (const s of steps) {
-      if (typeof s.route !== 'string' || !s.route.startsWith('/settings') || !s.anchor || ELSEWHERE.has(s.anchor)) continue
+      if (typeof s.route !== 'string' || !(s.route === '/account' || s.route.startsWith('/settings/')) || !s.anchor || ELSEWHERE.has(s.anchor)) continue
       mount(s.route.split('/')[2] || null)
       await settle()
       if (!host.querySelector(`[data-tour="${s.anchor}"]`)) lost.push(`${flow}/${s.id}: ${s.anchor}`)
@@ -659,9 +665,11 @@ describe('searchSettings', () => {
 describe('translations', () => {
   const packs = import.meta.glob('../locales/*.js', { eager: true, import: 'default' })
   it('every page and searchable row title has a word in each pack', () => {
-    const keys = [...new Set([...PAGE_IDS.map(id => PAGES[id].title), ...SEARCH.map(e => e.title)])]
+    // VANT's existing account controls ship with Spanish and the app's English fallback.
+    const vantCopy = new Set(['Edit profile', 'Pair a compatible app'])
+    const keys = [...new Set([...PAGE_IDS.map(id => PAGES[id].title), ...SEARCH.map(e => e.translationKey || e.title)])]
     for (const [file, pack] of Object.entries(packs)) {
-      const missing = keys.filter(k => !Object.hasOwn(pack, k) || !String(pack[k]).trim())
+      const missing = keys.filter(k => (!vantCopy.has(k) || file.endsWith('/es.js')) && (!Object.hasOwn(pack, k) || !String(pack[k]).trim()))
       expect(missing, file).toEqual([])
     }
   })

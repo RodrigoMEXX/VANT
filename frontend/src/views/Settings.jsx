@@ -33,7 +33,9 @@ import { confirmBackupImport } from '../components/backup-restore.js'
 import { WebDavRow } from '../components/WebDavBackup.jsx'
 import { StreakIconRows } from '../components/StreakIconPicker.jsx'
 import { StreakRuleRow, StreakExcuseRow } from '../components/StreakRule.jsx'
-import { PinnedBadges } from '../components/Streak.jsx'
+import { PinnedBadges, StreakFlame } from '../components/Streak.jsx'
+import { streakInfo } from '../lib/streak.js'
+import { calendarSheet } from '../sheets.jsx'
 import { DeloadRows } from '../components/DeloadCard.jsx'
 import { deleteWorkoutsSheet } from '../components/DeleteWorkouts.jsx'
 import { CheckinReminderRow } from '../components/CheckinReminder.jsx'
@@ -155,8 +157,8 @@ export function SettingsRoute() {
   const apiTokens = useStore(s => !!s.config?.api_tokens)
   const ctx = { user: useStore(s => s.user), mobile: MOBILE, offline: offlineBuild(), demo: DEMO, trainers, apiTokens, ios: MOBILE && platformNow() !== 'android', android: MOBILE && platformNow() !== 'ios', mod: id => isOn({ modules, checkIn }, id) }
   const supervised = useStore(supervisedOf)
-  if (page && supervised && !ATHLETE_SETTINGS.includes(page)) return <Navigate to="/settings" replace />
-  if (page && (!PAGES[page] || !pageVisible(PAGES[page].parent || page, ctx) || !pageVisible(page, ctx))) return <Navigate to="/settings" replace />
+  if (page && supervised && !ATHLETE_SETTINGS.includes(page)) return <Navigate to="/account" replace />
+  if (page && (!PAGES[page] || !pageVisible(PAGES[page].parent || page, ctx) || !pageVisible(page, ctx))) return <Navigate to="/account" replace />
   if (page === 'coach') return <Navigate to="/coach/setup" replace />
   return <Settings key={page || 'root'} page={page || null} find={loc.state?.find || null} via={loc.state?.via || null} entryKey={loc.key} />
 }
@@ -548,7 +550,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   // Back the way you came when there is a way (the browser's back, Android's back, this button
   // all do the same); a page opened from a link with nothing behind it goes up to its parent.
   const back = () => {
-    const up = PAGES[page]?.parent ? '/settings/' + PAGES[page].parent : '/settings'
+    const up = PAGES[page]?.parent ? '/settings/' + PAGES[page].parent : '/account'
     if ((window.history.state?.idx || 0) > 0) nav(-1)
     else nav(up, { replace: true })
   }
@@ -1376,7 +1378,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           apiCommit: config?.source_commit,
         })
         return (
-          <div className="dim small sp-version">
+      <div className="dim small sp-version">
             VANT {__VANT_VERSION__} · {t('free & open source (AGPL v3)')}<br />
             {src.links.map(link => (
               <Fragment key={link.key}>
@@ -1484,10 +1486,10 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     const parent = PAGES[page].parent
     return <div className="narrow" ref={body}>
       <div className="sp-nav">
-        {/* Named by what it says ("Settings", "Workout"), so a voice command for the visible
+        {/* Named by what it says ("Account", "Workout"), so a voice command for the visible
             word finds it; the chevron is hidden from assistive tech. */}
-        <button className="sp-back" data-tour="sp-back" data-back={((window.history.state?.idx || 0) > 0 ? pathBefore() : null) || (parent ? '/settings/' + parent : '/settings')} onClick={back}>
-          <Icon name="chevronLeft" /><span>{parent ? t(PAGES[parent].title) : t('Settings')}</span>
+        <button className="sp-back" data-tour="sp-back" data-back={((window.history.state?.idx || 0) > 0 ? pathBefore() : null) || (parent ? '/settings/' + parent : '/account')} onClick={back}>
+          <Icon name="chevronLeft" /><span>{parent ? t(PAGES[parent].title) : t('Account')}</span>
         </button>
         <h1 className="sp-title">{t(supervised && page === 'trainer' ? 'My coach' : PAGES[page].title)}</h1>
       </div>
@@ -1495,95 +1497,91 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     </div>
   }
 
-  if (supervised) return <div className="narrow">
-    <div className="sp-nav">
-      <button className="sp-back" data-back="/account" onClick={() => nav('/account')}><Icon name="chevronLeft" />{t('Account')}</button>
-    </div>
-    <h1 className="sp-root-title">{t('Settings')}</h1>
-    <Section footer={`VANT ${__VANT_VERSION__}`}>
-      {[
-        ['account', 'Account', 'person'],
-        ['trainer', 'My coach', 'coachCap'],
-        ['units', 'Language & units', 'globe'],
-        ['look', 'Appearance', 'palette'],
-        ['alerts', 'Timer alerts', 'timer'],
-        ['reminders', 'Reminders', 'bell'],
-        ...(config?.healthsync && user ? [['integrations', 'Integrations', 'plug']] : []),
-        ['data', 'Export data', 'share'],
-      ].filter(([id]) => pageVisible(id, ctx)).map(([id, title, icon]) =>
-        <Row key={id} icon={icon} title={t(title)} accessory="chevron" onClick={() => nav('/settings/' + id)} />)}
-    </Section>
-  </div>
-
-  /* ---------------- the root ---------------- */
+  const restricted = supervised
+    ? ATHLETE_SETTINGS.filter(id => id !== 'integrations' || (config?.healthsync && user))
+    : null
   return <SettingsRoot ctx={ctx} preview={preview} open={open} user={user} sync={sync} entryKey={entryKey}
-    home={() => nav('/account')} go={(hit) => {
+    restricted={restricted} streak={on('motivation') ? streakInfo(S).current : null}
+    signOut={user && !DEMO && !MOBILE ? signOutHere : null} go={(hit) => {
       if (hit.page === 'coach') { nav('/coach/setup'); return }
       if (hit.route) { nav(hit.route); return }
       nav('/settings/' + hit.page, hit.isPage ? undefined : { state: hit.via ? { find: hit.title, via: hit.via } : { find: hit.title } })
     }} />
 }
 
-function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
-  // The router's key for this history entry, taken once. From the router rather than
-  // window.history: drawn under an edge swipe back the page is the entry before the current one.
+const ROOT_TITLES = {
+  workout: 'Training', look: 'Appearance', integrations: 'Devices & sync',
+  data: 'Privacy & data', about: 'About VANT', account: 'Sign-in & security',
+}
+
+function SettingsRoot({ ctx, preview, open, user, sync, go, entryKey, restricted, streak, signOut }) {
   const [key] = useState(() => (entryKey && entryKey !== 'default' && entryKey !== 'back-preview' ? entryKey : window.history.state?.key || null))
   const [q, setQ] = useState(() => (key && lastQuery.key === key ? lastQuery.q : ''))
   const set = v => { lastQuery = { q: v, key }; setQ(v) }
-  const hits = q.trim() ? searchSettings(q, ctx) : null
-  // The account card: who this is, and the one line that matters about it.
-  const acct = DEMO ? { title: t('Demo'), sub: t('Example data, only in this browser.') }
-    : user ? {
-      title: user.preferredName || user.name || t('Account'),
-      sub: sync && sync.status && sync.status !== 'ok' ? t('Sync needs a look') : MOBILE ? t('Synced with your server') : t('Account, devices and sync'),
-    }
-    : MOBILE ? { title: t('This phone'), sub: t('All data stays on this phone') }
-    : { title: t('Guest'), sub: t('Your data lives on this device. Sign in to sync.') }
-  // The face: one's own picture (components/Avatar.jsx), else the name's first letter, else the icon.
-  const faceName = user && !DEMO ? (String(user.preferredName || user.name || '').trim() || '?') : null
+  const visible = id => (restricted ? restricted.includes(id) : id !== 'trainer') && onRoot(id, ctx)
+  const title = id => t(id === 'trainer' && restricted ? 'My coach' : ROOT_TITLES[id] || PAGES[id].title)
+  const hits = q.trim() ? searchSettings(q, { ...ctx, accountTitle: title }).filter(h => !restricted || (restricted.includes(h.page) && !h.route)) : null
+  const name = DEMO ? t('Demo') : user?.preferredName || user?.name || t(MOBILE ? 'This phone' : 'Guest')
   const nav = useNavigate()
-  // Only while the server offers the Coach (the flag every Coach screen reads): on a box without
-  // it the admin dashboard has no Coach card to land on.
   const config = useStore(s => s.config)
-  const adminCoach = !MOBILE && !DEMO && !!user?.admin && coachAvailable(config, user) && (!ctx.mod || ctx.mod('coach'))
+  const adminCoach = !restricted && !MOBILE && !DEMO && !!user?.admin && coachAvailable(config, user) && ctx.mod('coach')
+  const pendingSync = sync?.status && sync.status !== 'ok'
+  const heading = useRef(null)
+  const [compactTitle, setCompactTitle] = useState(false)
+  useEffect(() => {
+    if (!heading.current || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => {
+      setCompactTitle(!entry.isIntersecting && entry.boundingClientRect.bottom <= 0)
+    })
+    observer.observe(heading.current)
+    return () => observer.disconnect()
+  }, [])
   return <div className="narrow">
-    <div className="sp-nav">
-      <button className="sp-back" data-back="/account" onClick={home}><Icon name="chevronLeft" /><span>{t('Account')}</span></button>
+    <div className="vant-account-sticky" aria-hidden="true">{compactTitle && <span>{t('Account')}</span>}</div>
+    <div className="hdr vant-account-header" ref={heading}>
+      <h1>{t('Account')}</h1>
+      {streak != null && <button type="button" className="home-streak" aria-label={t('{0} week streak', streak)}
+        aria-haspopup={!restricted ? 'dialog' : undefined} onClick={() => restricted ? nav('/stats') : calendarSheet()}>
+        <span className="streak-flame-wrap" aria-hidden="true"><StreakFlame lit={streak > 0} /></span><span>{streak}</span>
+      </button>}
     </div>
-    <h1 className="sp-root-title">{t('Settings')}</h1>
+    {!hits && <Section className="vant-account-card">
+      <button type="button" className="lrow tap sp-acct vant-account-profile" onClick={() => user && !DEMO ? openPreferredName(user) : open('account')}>
+        <AvatarFace name={user && !DEMO ? name : null} />
+        <span className="lrow-m"><span className="lrow-t">{name}</span><span className="lrow-s">{t(DEMO ? 'Example data, only in this browser.' : user ? 'Edit profile' : MOBILE ? 'All data stays on this phone' : 'Your data lives on this device. Sign in to sync.')}</span></span>
+        {ctx.mod('motivation') && <PinnedBadges />}
+        <Icon name="chevronRight" className="lrow-c" />
+      </button>
+    </Section>}
     <div className="sp-search">
       <SearchField value={q} onChange={e => set(e.target.value)} onClear={() => set('')}
-        placeholder={t('Search…')} aria-label={t('Search settings')} inputMode="search" enterKeyHint="search" autoComplete="off" />
+        placeholder={t('Search Account')} aria-label={t('Search Account')} inputMode="search" enterKeyHint="search" autoComplete="off" />
     </div>
     {hits ? (hits.length ? <Section title={tn('{0} result', '{0} results', hits.length)}>
       {hits.slice(0, 40).map(h => (
         <Row key={h.page + ':' + h.title} icon={h.icon} iconTint={h.tint} title={h.label} subtitle={h.trail} accessory="chevron" onClick={() => go(h)} />
       ))}
     </Section> : <div className="sp-empty">{t('No setting matches “{0}”.', q.trim())}</div>) : <>
-      <Section>
-        <button className="lrow tap sp-acct" data-tour="settings-account" onClick={() => open('account')}>
-          <AvatarFace name={faceName} />
-          <span className="lrow-m"><span className="lrow-t">{acct.title}</span><span className="lrow-s">{acct.sub}</span></span>
-          {/* Badges pinned to the profile (lib/levels.js), from Stats → Week streak → Level. */}
-          {ctx.mod('motivation') && <PinnedBadges />}
-          <Icon name="chevronRight" className="lrow-c" />
-        </button>
-      </Section>
-      {ROOT_GROUPS.map(g => ({ ...g, ids: g.ids.filter(id => onRoot(id, ctx)) })).filter(g => g.ids.length).map(g => (
-        <Section key={g.ids[0]} title={g.title && t(g.title)}>
-          {g.ids.map(id => <Row key={id} icon={PAGES[id].icon} iconTint={PAGES[id].tint} title={t(PAGES[id].title)}
-            value={preview[id]?.() || null} accessory="chevron" onClick={() => open(id)} className="sp-root-row" tour={'settings-' + id} />)}
+      {ROOT_GROUPS.map(g => ({ ...g, ids: g.ids.filter(visible) })).filter(g => g.ids.length || (g.title === 'Preferences & connections' && adminCoach)).map(g => (
+        <Section key={g.title} title={g.title && t(g.title)}>
+          {g.ids.map(id => <Fragment key={id}>
+            <Row icon={PAGES[id].icon} iconTint={PAGES[id].tint} title={title(id)}
+              subtitle={id === 'account' && pendingSync ? t('Sync needs a look') : undefined} value={preview[id]?.() || null} accessory="chevron" onClick={() => open(id)} className="sp-root-row" tour={'settings-' + id} />
+            {id === 'data' && <Row icon="download" iconTint="var(--purple)" title={t('Export your data')} accessory="chevron"
+              onClick={() => go({ page: 'data', title: 'Export backup (JSON)' })} />}
+          </Fragment>)}
           {/* The phone app sets up its own Coach on the Coach page in Connections; in a hosted app the
               Coach is the server's, set up by an admin on the admin dashboard. Its admins get the
               same row, in the same place, straight to that card; nobody else has anything to set. */}
-          {g.title === 'Connections' && adminCoach && <Row icon={PAGES.coach.icon} iconTint={PAGES.coach.tint} title={t(PAGES.coach.title)}
+          {g.title === 'Preferences & connections' && adminCoach && <Row icon={PAGES.coach.icon} iconTint={PAGES.coach.tint} title={t(PAGES.coach.title)}
             value={t('Admin')} accessory="chevron" onClick={() => nav('/admin', { state: { section: 'coach' } })} className="sp-root-row" />}
           {/* Claude, ChatGPT or Gemini on the plan people already pay for, with openGym as their
               connector (views/Assistants.jsx). Everywhere but the offline build and the demo. */}
-          {g.title === 'Connections' && !DEMO && !ctx.offline && <Row icon="chat" iconTint="var(--acc)" title={t('Use your subscription')}
+          {g.title === 'Preferences & connections' && !restricted && !DEMO && !ctx.offline && <Row icon="chat" iconTint="var(--acc)" title={t('Use your subscription')}
             accessory="chevron" onClick={() => nav('/assistants')} className="sp-root-row" />}
         </Section>
       ))}
+      {signOut && <Section><Row icon="signOut" title={t('Sign out')} danger tour="settings-signout" accessory="chevron" onClick={signOut} /></Section>}
       <div className="dim small sp-version">VANT {__VANT_VERSION__}</div>
     </>}
   </div>
