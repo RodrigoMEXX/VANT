@@ -89,6 +89,8 @@ No asignar estados definitivos sin evidencia. Registrar las limitaciones por pla
 
 ## 03. Backlog único y priorizado
 
+VANT-005 quedó técnicamente aceptado para el candidato `31809c52` e integrado solo en `codex/vant-public-launch` mediante el [PR #8](https://github.com/RodrigoMEXX/VANT/pull/8), commit [`8a9ea6a6`](https://github.com/RodrigoMEXX/VANT/commit/8a9ea6a627004f36ce4362ddd2ee10c801159a02). La validación cubrió B-02 (aislamiento y revocación) y la parte técnica de B-05 (exportación, adjuntos, ZIP de cuenta restringida y baja). **B-05 operativo sigue abierto**: VANT-011 bloquea el lanzamiento público hasta configurar `VANT_SUPPORT_EMAIL` con el correo oficial de privacidad y verificar el canal. Sin despliegue a `pilot` ni producción.
+
 Toda mejora o corrección deberá estar registrada en una única fuente de verdad.
 
 | Prioridad | Criterio | Política |
