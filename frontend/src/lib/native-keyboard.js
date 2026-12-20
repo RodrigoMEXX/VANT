@@ -42,7 +42,7 @@ function scrollsVertically(el, win) {
    enough that `el` sits above the keyboard. Only that one scroller moves: scrollIntoView would
    walk every ancestor and, with the layout viewport still full height, think the field visible.
    Returns the distance scrolled, 0 when the field was already clear. */
-export function revealAboveKeyboard(el, win = typeof window !== 'undefined' ? window : null) {
+export function revealAboveKeyboard(el, win = typeof window !== 'undefined' ? window : null, anchor = null) {
   if (!el || !win || typeof el.getBoundingClientRect !== 'function') return 0
   const doc = win.document
   let scroller = el.parentElement
@@ -58,6 +58,7 @@ export function revealAboveKeyboard(el, win = typeof window !== 'undefined' ? wi
     bottom = Math.min(bottom, s.bottom - MARGIN)
     top = Math.max(top, s.top + MARGIN)
   }
+  if (anchor && !page && scroller.contains(anchor)) bottom = Math.min(bottom, anchor.getBoundingClientRect().top - MARGIN)
   let delta = 0
   if (r.bottom > bottom) delta = r.bottom - bottom
   // A tall field (a textarea) keeps its top on screen rather than its foot.

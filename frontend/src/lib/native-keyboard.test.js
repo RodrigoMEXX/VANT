@@ -86,6 +86,17 @@ describe('keeping the focused field above the keyboard', () => {
     expect(input.getBoundingClientRect().bottom).toBeLessThanOrEqual(579 - 16)
   })
 
+  it('clears the Freestyle action rail even when the field is already above the keyboard', () => {
+    setKeyboard(336)
+    const { sheet, input } = sheetWithField(490, 200, 379)
+    const rail = document.createElement('div')
+    rail.getBoundingClientRect = () => rect(500, 79)
+    sheet.appendChild(rail)
+    expect(revealAboveKeyboard(input)).toBe(0)
+    expect(revealAboveKeyboard(input, window, rail)).toBe(50)
+    expect(input.getBoundingClientRect().bottom).toBe(484)
+  })
+
   it('leaves a field that is already clear alone', () => {
     setKeyboard(336)
     const { sheet, input } = sheetWithField(260, 200, 379)

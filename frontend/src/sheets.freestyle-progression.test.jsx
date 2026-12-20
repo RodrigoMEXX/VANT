@@ -22,6 +22,7 @@ const mounted = []
 function render(sheet) {
   const host = document.createElement('div')
   document.body.appendChild(host)
+  host.className = 'sheet'
   const root = createRoot(host)
   mounted.push([root, host])
   act(() => root.render(sheet.render(() => useUI.getState().closeSheet(sheet.id))))
@@ -41,6 +42,37 @@ describe('the exercise sheet in a freestyle workout', () => {
     document.body.innerHTML = ''
   })
   afterEach(() => { act(() => { mounted.splice(0).forEach(([root, host]) => { root.unmount(); host.remove() }) }) })
+
+  it('anchors one native action that immediately confirms the seed only once', () => {
+    const save = vi.fn()
+    exConfigSheet(ex, null, save, null, null, { sets: 2, reps: 8, weight: 60, mode: 'reps' }, null, 'Add to this workout', { freestyle: 'add' })
+    const host = render(useUI.getState().sheets.at(-1))
+    const buttons = [...host.querySelectorAll('button')].filter(b => b.textContent === 'Add to this workout')
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0].closest('.picker-action-anchor.freestyle-add-action')).not.toBeNull()
+    expect(buttons[0].classList.contains('primary')).toBe(true)
+    expect(buttons[0].disabled).toBe(false)
+    expect(save).not.toHaveBeenCalled()
+    act(() => { buttons[0].click(); buttons[0].click() })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ sets: 2, reps: 8, weight: 60 }))
+  })
+
+  it.each([{ mode: 'time', sec: 30 }, { mode: 'distance', m: 25 }])(
+    'preserves the default $mode target when added without edits', target => {
+      const save = vi.fn()
+      exConfigSheet(ex, null, save, null, null, { sets: 2, ...target }, null, 'Add to this workout', { freestyle: 'add' })
+      const host = render(useUI.getState().sheets.at(-1))
+      act(() => host.querySelector('.freestyle-add-action button').click())
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ sets: 2, ...target }))
+    },
+  )
+
+  it('does not float the action in the routine editor or a mid-session edit', () => {
+    for (const opts of [{}, { freestyle: 'edit' }]) {
+      expect(open({}, opts).querySelector('.freestyle-add-action')).toBeNull()
+    }
+  })
 
   it('adding one: says freestyle repeats last time, and offers no rule it would not apply', () => {
     const host = open({ prog: 'double', repsMin: 6 }, { freestyle: 'add' })

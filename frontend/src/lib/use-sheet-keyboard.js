@@ -30,43 +30,44 @@ export function sheetKeyboardInsets(win) {
    for a sheet that stands on the keyboard (a `.kb-lift` inside it, see index.css) and holds more
    than one field: the second field is under the keys until the sheet scrolls, and left to iOS,
    it scrolls the pinned page instead. */
-export function useSheetKeyboard(inputRef, enabled = true, { reveal = false } = {}) {
+export function useSheetKeyboard(inputRef, enabled = true, { reveal = false, avoidAnchor = false } = {}) {
   const sync = useCallback(() => {
     const input = inputRef.current
     const sheet = input?.closest?.('.sheet')
-    const viewport = typeof window !== 'undefined' ? window.visualViewport : null
-    if (!sheet || !viewport) return
+    if (!sheet || typeof window === 'undefined') return
     const { bottomInset, visualHeight } = sheetKeyboardInsets(window)
     sheet.style.setProperty('--picker-keyboard-bottom', `${bottomInset}px`)
     sheet.style.setProperty('--picker-visual-height', `${visualHeight}px`)
     if (!reveal) return
     const active = typeof document !== 'undefined' ? document.activeElement : null
-    if (active && active !== sheet && sheet.contains(active)) {
+    if (active && active !== sheet && sheet.contains(active) && (!avoidAnchor || !input.contains(active))) {
       // After the sheet has taken its new bottom and height.
       const raf = window.requestAnimationFrame || (f => setTimeout(f, 16))
-      raf(() => { if (document.activeElement === active) revealAboveKeyboard(active, window) })
+      raf(() => { if (document.activeElement === active) revealAboveKeyboard(active, window, avoidAnchor ? input : null) })
     }
-  }, [inputRef, reveal])
+  }, [inputRef, reveal, avoidAnchor])
 
   useEffect(() => {
     if (!enabled) return
     const viewport = typeof window !== 'undefined' ? window.visualViewport : null
-    if (!viewport) return
+    const sheet = inputRef.current?.closest?.('.sheet')
+    if (!viewport && !avoidAnchor) return
     sync()
-    viewport.addEventListener('resize', sync)
-    viewport.addEventListener('scroll', sync)
+    viewport?.addEventListener('resize', sync)
+    viewport?.addEventListener('scroll', sync)
+    if (avoidAnchor) sheet?.addEventListener('focusin', sync)
     window.addEventListener(NATIVE_KEYBOARD_EVENT, sync)
     return () => {
-      viewport.removeEventListener('resize', sync)
-      viewport.removeEventListener('scroll', sync)
+      viewport?.removeEventListener('resize', sync)
+      viewport?.removeEventListener('scroll', sync)
+      if (avoidAnchor) sheet?.removeEventListener('focusin', sync)
       window.removeEventListener(NATIVE_KEYBOARD_EVENT, sync)
       // The sheet element outlives this input when the sheet swaps content, so leave it
       // the way we found it rather than pinning a stale keyboard inset on it.
-      const sheet = inputRef.current?.closest?.('.sheet')
       sheet?.style.removeProperty('--picker-keyboard-bottom')
       sheet?.style.removeProperty('--picker-visual-height')
     }
-  }, [enabled, sync, inputRef])
+  }, [enabled, sync, inputRef, avoidAnchor])
 
   // Hand back as onFocus so the first measurement happens as the keyboard opens, before
   // the visualViewport events land (on iOS they can arrive a frame late).
