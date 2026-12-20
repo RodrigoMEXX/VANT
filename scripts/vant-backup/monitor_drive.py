@@ -1,14 +1,9 @@
-"""Independent QA monitor; invoke on a different scheduler. No scheduler installed."""
-import argparse
+"""Operator-only retention inventory. Never grant this access to the monitor."""
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
-import tempfile
-from urllib.parse import urlsplit
-from urllib.request import Request, build_opener
-from operations import NAME, TARGET, NoRedirect, monitor, prune_plan, utcnow
+from operations import NAME, TARGET, prune_plan, utcnow
 
 def inventory():
     read_env=os.environ["QA_DRIVE_FOLDER_ID"]
@@ -38,50 +33,10 @@ def inventory():
     by_id={n:names[n][0]["ID"] for n in objects if names[n][0].get("ID")}
     return receipts,objects,by_id
 
-def alert(status, state):
-    previous=state.read_text().strip() if state.is_file() else ""
-    if previous==status:
-        return
-    if status!="ok" or previous in ("warning","critical","unavailable"):
-        url=os.environ["QA_ALERT_WEBHOOK"]
-        parsed=urlsplit(url)
-        if parsed.scheme!="https" or not parsed.hostname or parsed.username or parsed.password or parsed.fragment:
-            raise ValueError("require a dedicated HTTPS alert webhook")
-        message={"warning":"VANT QA: último respaldo verificado tiene 18 h o más.",
-                 "critical":"VANT QA: 24 h sin respaldo verificado o no existe una copia válida.",
-                 "unavailable":"VANT QA: el monitor no puede verificar Google Drive.",
-                 "ok":"VANT QA: respaldo verificado nuevamente dentro del objetivo."}[status]
-        req=Request(url,data=json.dumps({"text":message}).encode(),headers={"Content-Type":"application/json"})
-        with build_opener(NoRedirect).open(req,timeout=10) as response:
-            if not 200<=response.status<300:
-                raise ValueError("alert not accepted")
-    with tempfile.NamedTemporaryFile(mode="w",dir=state.parent,delete=False) as tmp:
-        filename=tmp.name
-        tmp.write(status+"\n")
-    os.replace(filename,state)
-
 if __name__=="__main__":
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode",choices=["check","retention-plan"])
-    parser.add_argument("--state",type=Path)
-    args=parser.parse_args()
-    os.umask(0o077)
-    if args.mode=="check" and not args.state:
-        parser.error("persistent --state is required")
     try:
         receipts,objects,ids=inventory()
-        now=utcnow()
-        status=monitor(receipts,objects,now)
-        if args.mode=="retention-plan":
-            print(json.dumps([{"object":name,"drive_id":ids[name]}
-                              for name in prune_plan(receipts,objects,now) if name in ids]))
-            raise SystemExit(0)
+        print(json.dumps([{"object":name,"drive_id":ids[name]}
+                          for name in prune_plan(receipts,objects,utcnow()) if name in ids]))
     except Exception:
-        if args.mode=="retention-plan":
-            raise SystemExit("Drive unavailable; no deletion candidates") from None
-        status="unavailable"
-    try:
-        alert(status,args.state)
-    except Exception:
-        raise SystemExit("Alert or state write failed; retry from independent scheduler") from None
-    print(status)
+        raise SystemExit("Drive unavailable; no deletion candidates") from None

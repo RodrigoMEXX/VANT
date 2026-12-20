@@ -35,3 +35,5 @@ Son estimaciones, no cargos observados. Drive comparte su capacidad con Gmail y 
 5. Los objetivos de 24 h/4 h no están demostrados. Sobre 45 min de descarga, 0.5/1/2 GB requieren al menos 1.5/3.0/6.0 Mbps sostenidos sin sobrecarga. Medir acceso al segundo equipo, transferencia, restauración completa y reconciliación. Si no se puede comprobar una revocación o preservar datos posteriores, no reabrir; mantener el backup posterior o los registros de reconciliación como fuente independiente.
 
 El runbook de emergencia sigue en [Respaldo Drive](VANT-007_RESPALDO_DRIVE.md). El repositorio privado de operaciones es `RodrigoMEXX/vant-ops`.
+
+Configuración QA actual: [OAuth, custodia y monitor sin Drive](VANT-007_QA_OAUTH.md).
