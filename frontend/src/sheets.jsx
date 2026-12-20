@@ -2677,6 +2677,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, close, routine, i
   // config it opened with and the one it saves are in the profile's.
   const floatAdd = !existing && !routine && freestyle === 'add'
   const footerRef = useRef(null)
+  const configRef = useRef(null)
   const submitted = useRef(false)
   useSheetKeyboard(footerRef, floatAdd, { reveal: true, avoidAnchor: true })
   const live = useStore(s => s.S)
@@ -2892,6 +2893,11 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, close, routine, i
           <h3 className={exerciseNameClass(ex)}>{exerciseNameFor(ex)}</h3>
           <FavButton id={ex.id} />
         </div>}
+    {floatAdd && <Button type="button" variant="plain" trailingIcon="chevronDown" className="freestyle-config-jump" onClick={() => {
+      const config = configRef.current
+      config?.focus({ preventScroll: true })
+      config?.scrollIntoView({ block: 'start', inline: 'nearest' })
+    }}>{t('Exercise settings')}</Button>}
     <Media ex={ex} notes={c.notes} />
     {/* The same tags the exercise detail sheet shows, secondaries included: choosing what goes
         into a plan is exactly when "what else does this hit" matters, and until now that was
@@ -2911,7 +2917,8 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, close, routine, i
       })}
     </div>
     {descFor(ex) && <div className="exnote">{descFor(ex)}</div>}
-    <div style={{ marginBottom: 14 }}>
+    <div ref={floatAdd ? configRef : undefined} tabIndex={floatAdd ? -1 : undefined}
+      role={floatAdd ? 'group' : undefined} aria-label={floatAdd ? t('Exercise settings') : undefined} style={{ marginBottom: 14 }}>
       <Segmented className="seg-range" value={mode} onChange={setMode}
         options={[...(cardioEx ? [{ value: 'cardio', label: t('Cardio') }] : []), { value: 'reps', label: t('Reps') }, { value: 'time', label: t('Time') }, { value: 'distance', label: t('Distance') }]} />
     </div>

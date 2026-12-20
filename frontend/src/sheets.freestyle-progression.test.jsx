@@ -58,6 +58,20 @@ describe('the exercise sheet in a freestyle workout', () => {
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ sets: 2, reps: 8, weight: 60 }))
   })
 
+  it('offers a shortcut near the exercise name to focus the configuration without adding', () => {
+    const save = vi.fn()
+    exConfigSheet(ex, null, save, null, null, { sets: 2, reps: 8, weight: 60, mode: 'reps' }, null, 'Add to this workout', { freestyle: 'add' })
+    const host = render(useUI.getState().sheets.at(-1))
+    const shortcut = [...host.querySelectorAll('button')].find(b => b.textContent.trim() === 'Exercise settings')
+    const mode = host.querySelector('.seg-range')
+    expect(shortcut).toBeDefined()
+    expect(shortcut.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    act(() => shortcut.click())
+    expect(document.activeElement).toBe(mode.parentElement)
+    expect(save).not.toHaveBeenCalled()
+    expect(host.querySelector('.freestyle-add-action button').disabled).toBe(false)
+  })
+
   it.each([{ mode: 'time', sec: 30 }, { mode: 'distance', m: 25 }])(
     'preserves the default $mode target when added without edits', target => {
       const save = vi.fn()

@@ -2372,15 +2372,14 @@ body.no-tabbar #timer.countin{box-shadow:inset 0 var(--hair) 0 var(--acc),0 -10p
 .sheet:has(.freestyle-add-action){
   scroll-padding-block-end:calc(4.8rem + var(--sab));
 }
-.freestyle-add-action{
-  --freestyle-rail-bottom:calc(20px + var(--sab));
-  inset-block-end:calc(-1 * var(--freestyle-rail-bottom));
-  background:var(--bg-el);
-  padding-block:8px var(--freestyle-rail-bottom);
-  margin-block-end:calc(-1 * var(--freestyle-rail-bottom));
+/* Float the button over the same scrolling sheet, without painting a footer. The final
+   in-flow position still leaves enough room to scroll the last field above the action. */
+.freestyle-add-action{pointer-events:none}
+.freestyle-add-action .btn{pointer-events:auto}
+.btn.freestyle-config-jump{
+  width:auto;min-height:44px;padding:0 8px;margin-inline-start:-8px;
+  margin-block:-8px 4px;font-weight:600;
 }
-:root[data-theme="light"] .freestyle-add-action{background:var(--bg)}
-:root[data-native-kb] .freestyle-add-action{--freestyle-rail-bottom:20px}
 .picker-glass-spacer{height:calc(74px + var(--sab));pointer-events:none}
 .picker-glass{
   --glass-solid:#1fd1c2;--glass-tint:rgba(31,209,194,.92);--glass-stroke:rgba(225,255,250,.65);
