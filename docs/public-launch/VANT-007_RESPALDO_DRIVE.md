@@ -27,3 +27,5 @@
 5. Solo tras comprobar salud, lecturas/escrituras, permisos y conciliación en aislamiento, solicita autorización del Owner para cambiar tráfico o volumen. Registra RTO desde el incidente hasta la reapertura segura, y el intervalo entre el corte recuperado y el incidente como RPO observado.
 
 **Bloqueos para activar:** confirmar trabajador externo existente y su disponibilidad (sin cargo), almacenamiento/transferencia efectivos, custodia independiente del Owner y procedimiento autorizado de captura en Railway. Ensayar agenda y alarmas en varios cortes sin datos reales, verificar paso de relevo a otro equipo y repetir el cronometraje end-to-end en un entorno permitido. No se fusiona este PR ni se inicia nada automáticamente con estos archivos.
+
+Evaluación del ejecutor sin Mac: [dictamen de GitHub Actions](VANT-007_GITHUB_ACTIONS.md).
