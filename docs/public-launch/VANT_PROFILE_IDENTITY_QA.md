@@ -12,3 +12,10 @@ The server bounds size, verifies JPEG/WebP container/frame headers and permitted
 - Actual Staging: MEDIA_UPLOADS, config media.avatar, DATA_DIR mount/quota and state plus file after an API restart. Use synthetic identities and media.
 - Synthetic export/import, account deletion, restore in quarantine and reconciliation of newer state/org revocations before enabling access. Personal ZIP restore does not replace VANT-007 volume and permission reconciliation.
 - At the hard size ceiling, one active copy per 100/1,000/10,000 accounts is 3.125/31.25/312.5 MiB before filesystem overhead, pending/replaced copies, and backups. Egress depends on view activity and cache-free coach refreshes. Reuse does not ensure zero incremental cost.
+
+## Evidence from this candidate
+
+- Synthetic API: current coach grants/revocation, independent media scopes, unknown/invalid image content, 32 KiB cap, account isolation, stale synchronization after removal.
+- Local API lifecycle: confirmed the same image bytes after restarting against the original synthetic data directory; removal clears status and the normal sweep removes the detached file. This is **not** a Railway restart or VANT-007 restore.
+- Frontend targeted: 56 tests across Avatar, sharing scope parity, media synchronization and Trainer, and a successful production build. The unrelated OpenAPI coverage check still reports the existing undocumented managed export-media route.
+- On the existing Staging baseline (`c984c2a5`), verified `DATA_DIR=/data`, a volume separate from production, `media.avatar=true`, and 200 MB general media quota. No deployment in this verification. Cost assumptions and evidence are in the PR.
