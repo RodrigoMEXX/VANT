@@ -223,6 +223,9 @@ function PersonalPlan() {
         <button className="iconbtn" data-tour="plan-menu" onClick={openMenu} aria-label={t('Plan options')} title={t('Plan options')}><Icon name="share" /></button>
       </div>
     </div>
+    <button type="button" className="prog-strip plan-library-link" data-tour="plan-library" onClick={() => nav('/library')}>
+      <Icon name="dumbbell" /><span className="grow">{t('Exercise library')}</span><Icon name="chevronRight" />
+    </button>
     <input ref={fileRef} type="file" accept="application/json,.json" onChange={pickFile} hidden />
     <Segmented className="plan-views" tour="plan-views" value={view} onChange={setView}
       options={[{ value: 'schedule', label: t('Schedule') }, { value: 'routines', label: t('Routines') }]} />

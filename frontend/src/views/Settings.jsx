@@ -1497,7 +1497,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
   if (supervised) return <div className="narrow">
     <div className="sp-nav">
-      <button className="sp-back" data-back="/home" onClick={() => nav('/home')} aria-label={t('Home')}><Icon name="chevronLeft" />{t('Home')}</button>
+      <button className="sp-back" data-back="/account" onClick={() => nav('/account')}><Icon name="chevronLeft" />{t('Account')}</button>
     </div>
     <h1 className="sp-root-title">{t('Settings')}</h1>
     <Section footer={`VANT ${__VANT_VERSION__}`}>
@@ -1517,7 +1517,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
   /* ---------------- the root ---------------- */
   return <SettingsRoot ctx={ctx} preview={preview} open={open} user={user} sync={sync} entryKey={entryKey}
-    home={() => nav('/home')} go={(hit) => {
+    home={() => nav('/account')} go={(hit) => {
       if (hit.page === 'coach') { nav('/coach/setup'); return }
       if (hit.route) { nav(hit.route); return }
       nav('/settings/' + hit.page, hit.isPage ? undefined : { state: hit.via ? { find: hit.title, via: hit.via } : { find: hit.title } })
@@ -1548,7 +1548,7 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
   const adminCoach = !MOBILE && !DEMO && !!user?.admin && coachAvailable(config, user) && (!ctx.mod || ctx.mod('coach'))
   return <div className="narrow">
     <div className="sp-nav">
-      <button className="sp-back" data-back="/home" onClick={home} aria-label={t('Home')}><Icon name="chevronLeft" /><span>{t('Home')}</span></button>
+      <button className="sp-back" data-back="/account" onClick={home}><Icon name="chevronLeft" /><span>{t('Account')}</span></button>
     </div>
     <h1 className="sp-root-title">{t('Settings')}</h1>
     <div className="sp-search">

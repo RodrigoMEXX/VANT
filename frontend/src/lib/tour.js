@@ -48,7 +48,7 @@ export const STEPS = [
   { id: 'plan-views', route: '/plan', anchor: 'plan-views' },
   { id: 'plan-body', route: '/plan', anchor: 'plan-body', when: c => c.plannedDays, optional: true },
   { id: 'plan-menu', route: '/plan', anchor: 'plan-menu' },
-  { id: 'go-library', route: '/plan', anchor: 'tab-library', go: '/library' },
+  { id: 'go-library', route: '/plan', anchor: 'plan-library', go: '/library' },
   { id: 'lib-search', route: '/library', anchor: 'lib-search' },
   { id: 'lib-filters', route: '/library', anchor: 'lib-filters' },
   { id: 'start', route: '/library', anchor: 'start', intercept: true },
@@ -62,8 +62,8 @@ export const STEPS = [
   { id: 'stats', route: '/stats', anchor: 'stats-tiles' },
   { id: 'stats-body', route: '/stats', anchor: 'stats-body', when: c => c.balance, optional: true },
   { id: 'stats-records', route: '/stats', anchor: 'stats-records', when: c => c.workouts, optional: true },
-  { id: 'go-home', route: '/stats', anchor: 'tab-home', go: '/home' },
-  { id: 'go-settings', route: '/home', anchor: 'settings-gear', go: '/settings' },
+  { id: 'go-home', route: '/stats', anchor: 'tab-account', go: '/account' },
+  { id: 'go-settings', route: '/account', anchor: 'settings-gear', go: '/settings' },
   // Top to bottom, as the Settings screen lists them (#1105).
   { id: 'units', route: '/settings', anchor: 'settings-units' },
   { id: 'look', route: '/settings', anchor: 'settings-look' },
@@ -103,7 +103,7 @@ const PLAN = [
 const madeEx = c => (c.S?.customEx?.length || 0) > (c.entry.customEx || 0)
 const CUSTOM = [
   { id: 'c-intro', route: null, anchor: null },
-  { id: 'c-go', route: null, anchor: 'tab-library', go: '/library' },
+  { id: 'c-go', route: '/plan', anchor: 'plan-library', go: '/library' },
   { id: 'c-new', route: '/library', anchor: 'lib-new', open: true, until: c => c.sheets > 0 },
   { id: 'c-name', route: '/library', anchor: 'cx-name', open: true, sheet: true, lost: c => !c.sheets, back: 'c-new' },
   { id: 'c-bp', route: '/library', anchor: 'cx-bp', open: true, sheet: true, lost: c => !c.sheets, back: 'c-new' },
@@ -141,7 +141,7 @@ const EDIT = [
 const BACKUP = [
   { id: 'b-intro', route: null, anchor: null },
   { id: 'b-up', route: null, anchor: 'sp-back', go: '/settings', skip: c => !/^\/settings\/./.test(c.path || '') },
-  { id: 'b-go-home', route: null, anchor: 'tab-home', go: '/home', skip: inSettings },
+  { id: 'b-go-home', route: null, anchor: 'tab-account', go: '/account', skip: inSettings },
   { id: 'b-go-settings', route: null, anchor: 'settings-gear', go: '/settings' },
   { id: 'b-data', route: '/settings', anchor: 'settings-data', go: '/settings/data' },
   { id: 'b-export', route: '/settings/data', anchor: 'data-export' },

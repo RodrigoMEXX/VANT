@@ -38,6 +38,13 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove() })
 
 describe('Plan with no routines', () => {
+  it('opens the exercise library from Plan', () => {
+    act(() => root.render(<Plan />))
+    const link = host.querySelector('[data-tour=plan-library]')
+    expect(link.textContent).toContain('Exercise library')
+    act(() => link.click())
+    expect(mocks.nav).toHaveBeenCalledWith('/library')
+  })
   it('offers New routine right in the empty state, and it opens the new routine\'s editor', () => {
     act(() => root.render(<Plan />))
     const empty = host.querySelector('.plan-empty')

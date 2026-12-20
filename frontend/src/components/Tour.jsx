@@ -52,7 +52,7 @@ const COPY = {
   stats: () => [t('Your numbers'), t('Workouts, streaks and everything you’ve lifted. It fills up as you train.')],
   'stats-body': () => [t('Body map'), t('See which muscles got the work and which still need rest. Tap one for details.')],
   'stats-records': () => [t('Records'), t('Pick an exercise to see its best sets, estimated max and where it’s heading.')],
-  'go-home': () => [t('Settings are on Home'), t('Head back to Home first. Tap it.')],
+  'go-home': () => [t('Settings are in Account'), t('Tap Account to continue.')],
   'go-settings': () => [t('The gear'), t('Everything you can tweak hides behind this little gear. Tap it.')],
   look: () => [t('Make it yours'), t('Theme, accent colour and what Home shows.')],
   units: () => [t('Units & language'), t('Kilos or pounds, and the language you like best.')],
@@ -104,7 +104,7 @@ const COPY = {
 
   'b-intro': () => [t('Export & import'), t('Where your data goes in and out. We only point, nothing runs until you tap it yourself.')],
   'b-up': () => [t('Up one level'), t('Tap back to Settings.')],
-  'b-go-home': () => [t('Settings are on Home'), t('Head back to Home first. Tap it.')],
+  'b-go-home': () => [t('Settings are in Account'), t('Tap Account to continue.')],
   'b-go-settings': () => [t('The gear'), t('Everything you can tweak hides behind this little gear. Tap it.')],
   'b-data': () => [t('Data & backup'), t('Tap it.')],
   'b-export': () => [t('Back it all up'), t('One file with everything. Keep it somewhere safe, Import backup brings it back.')],

@@ -25,7 +25,6 @@ import { workoutsLeft } from '../lib/week-left.js'
 import { WeeklySetsHomeLine } from '../components/WeeklySets.jsx'
 import { RecapHomeCard } from '../components/Recap.jsx'
 import { scheduleModeOf } from '../lib/rotation.js'
-import { useConnectionTrouble } from '../components/SyncBanner.jsx'
 import { Button } from '../components/ui.jsx'
 import { tappable } from '../lib/use-sheet-keyboard.js'
 import { glyphOf } from '../lib/glyphs.js'
@@ -56,8 +55,6 @@ function PersonalHome({ readinessBlocked }) {
   const user = useStore(s => s.user)
   const server = useStore(s => s.sync?.server)
   const advanced = useStore(advancedOf)
-  // The banner switched off and the sync stuck: a dot on the gear (Settings → Show connection status).
-  const trouble = useConnectionTrouble()
   const [weekOffset, setWeekOffset] = useState(0)
 
   const today = new Date()
@@ -164,9 +161,8 @@ function PersonalHome({ readinessBlocked }) {
   const splitDay = apartSessions.length > 1
 
   return <div className="narrow">
-    <div className="hdr">
+    <div className="hdr vant-home-header">
       <SeasonDeco spot="header-bats" />
-      <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
       <div className="home-greeting-container">{user ? <Greeting user={user} training={todayRoutines.length > 0} /> : <h1>VANT</h1>}</div>
       <div className="home-header-actions">
         {on('motivation') && <button type="button" className="home-streak" aria-label={t('{0} week streak', streak.current)}

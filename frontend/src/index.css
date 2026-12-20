@@ -767,13 +767,17 @@ h4.sec{
   .exmedia .gifhint,.exmedia .giftoggle{background:rgba(0,0,0,.8)}
 }
 
+.vant-home-header{align-items:center}
+.vant-home-header > .home-header-actions{align-self:center}
 .home-header-actions{display:flex;align-self:flex-start;align-items:center;gap:6px;flex:none}
 .home-streak{
   display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:44px;min-height:44px;
-  padding:0 9px;border:1px solid var(--label-4);border-radius:14px;background:var(--surface);
+  padding:0 2px;border:0;background:none;
   color:var(--label);font-weight:650;font-variant-numeric:tabular-nums;
 }
 .home-streak .streak-flame-wrap{font-size:var(--fs-title3)}
+.vant-account-header{align-items:center}
+.vant-account-profile .sp-avatar{width:52px;height:52px;flex:0 0 52px;font-size:var(--fs-title2)}
 
 /* ------------------------------------------------------------ week strip -- */
 .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}

@@ -69,14 +69,13 @@ export function AssignedHome({ readinessBlocked = false }) {
   const streak = isOn(S, 'motivation') ? streakInfo(S, today) : null
 
   return <div className="narrow">
-    <div className="hdr">
+    <div className="hdr vant-home-header">
       <div className="home-greeting-container">{user ? <Greeting user={user} training={assignedSessionsOn(S, today).length > 0} /> : <h1>VANT</h1>}</div>
       <div className="home-header-actions">
         {streak && <button type="button" className="home-streak" aria-label={t('{0} week streak', streak.current)} onClick={() => nav('/stats')}>
           <span className="streak-flame-wrap" aria-hidden="true"><StreakFlame lit={streak.current > 0} /></span>
           <span>{streak.current}</span>
         </button>}
-        <button type="button" className="iconbtn" data-tour="settings-gear" aria-label={t('Settings')} onClick={() => nav('/settings')}><Icon name="gear" /></button>
       </div>
     </div>
     <AssignedWeek week={week} today={today} />

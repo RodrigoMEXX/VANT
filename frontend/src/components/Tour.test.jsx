@@ -29,8 +29,8 @@ import Tour, { _setAnchorWait } from './Tour.jsx'
 
 const clone = o => JSON.parse(JSON.stringify(o))
 const ANCHORS = ['today', 'start', 'plan-mode', 'plan-views', 'plan-menu', 'lib-search', 'lib-filters', 'set', 'tick', 'swipe', 'workout-more', 'finish', 'stats-tiles',
-  'settings-look', 'settings-units', 'settings-data', 'tab-home', 'tab-plan', 'tab-stats', 'tab-library', 'settings-gear']
-const TABS = { 'tab-home': '/home', 'tab-plan': '/plan', 'tab-stats': '/stats', 'tab-library': '/library', 'settings-gear': '/settings' }
+  'settings-look', 'settings-units', 'settings-data', 'tab-home', 'tab-plan', 'tab-stats', 'tab-account', 'plan-library', 'settings-gear']
+const TABS = { 'tab-home': '/home', 'tab-plan': '/plan', 'tab-stats': '/stats', 'tab-account': '/account', 'plan-library': '/library', 'settings-gear': '/settings' }
 let root, host, where, tapped, made
 function Screens({ skip = [] }) {
   const nav = useNavigate()
@@ -260,13 +260,14 @@ describe('the ways between screens', () => {
     expect(where).toBe('/stats')
     expect(step()).toBe('stats')
   })
-  it('Settings is shown the way it is reached: Home first, then the gear', async () => {
+  it('Settings is shown from Account', async () => {
     await run('stats', null, '/stats')
     await click(btn('Next'))
     await settle(300)
     expect(step()).toBe('go-home')
-    await click(anchor('tab-home'))
+    await click(anchor('tab-account'))
     expect(step()).toBe('go-settings')
+    expect(where).toBe('/account')
     await click(anchor('settings-gear'))
     expect(where).toBe('/settings')
     // top to bottom, as the screen lists them since #1105: Units & language comes before Look & Home
@@ -478,7 +479,7 @@ describe('Create your own exercise', () => {
     await run(null, 'custom')
     await click(btn('Next'))
     expect(step()).toBe('c-go')
-    await click(anchor('tab-library'))
+    await click(anchor('plan-library'))
     expect(step()).toBe('c-new')
     await click(anchor('lib-new'))
     await settle(300)

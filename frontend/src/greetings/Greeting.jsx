@@ -83,17 +83,27 @@ export default function Greeting({ user, training = false }) {
     const el = title.current
     const fit = () => {
       el.style.fontSize = ''
-      el.classList.remove('vant-greeting--wrap')
-      const base = parseFloat(getComputedStyle(el).fontSize)
-      const floor = Math.min(base, parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)
-      for (let size = base; el.scrollWidth > el.clientWidth && size > floor;) { size = Math.max(floor, size - 0.5); el.style.fontSize = `${size}px` }
-      if (el.scrollWidth > el.clientWidth) el.classList.add('vant-greeting--wrap')
+      if (!el.clientWidth || el.scrollWidth <= el.clientWidth) return
+      const max = parseFloat(getComputedStyle(el).fontSize)
+      const min = Math.min(max, (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) * .875)
+      // Fit against the rendered text (including the actual font and tracking), not text length.
+      // Keep a readable minimum; only unusually long legacy names need the ellipsis at that size.
+      let low = min, high = max
+      while (high - low > .25) {
+        const middle = (low + high) / 2
+        el.style.fontSize = `${middle}px`
+        if (el.scrollWidth <= el.clientWidth) low = middle
+        else high = middle
+      }
+      el.style.fontSize = `${low}px`
     }
     fit()
+    let disposed = false
+    document.fonts?.ready?.then(() => { if (!disposed) fit() })
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null
     if (observer && el.parentElement) observer.observe(el.parentElement)
     window.addEventListener('resize', fit)
-    return () => { observer?.disconnect(); window.removeEventListener('resize', fit) }
+    return () => { disposed = true; observer?.disconnect(); window.removeEventListener('resize', fit) }
   }, [selection?.id, name, userId])
   return <h1 ref={title} className={'vant-greeting' + (play ? ' vant-greeting--play' : '')} aria-label={parts ? parts.join(' ') : undefined}>{parts && <><span key={`first-${replay}`} className="vant-greeting__part" aria-hidden="true">{parts[0]}</span>{' '}<span key={`second-${replay}`} className="vant-greeting__part" aria-hidden="true">{parts[1]}</span></>}</h1>
 }
