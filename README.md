@@ -146,12 +146,18 @@ The full list of what changed release by release is in the [changelog](CHANGELOG
 
 You need [Docker](https://docs.docker.com/get-docker/) with Compose.
 
+To build **VANT** itself, clone the VANT fork and check out the full commit from
+**Settings → About & updates → Source code**. If the web and API links differ,
+check out each stated revision in a separate copy and build the matching service there.
+
 ```bash
-git clone https://github.com/DuarteSantos8/openGym
-cd openGym
+git clone https://github.com/RodrigoMEXX/VANT.git
+cd VANT
+read -r revision # Paste the full commit from the Source code link, then press Enter.
+git checkout --detach "$revision"
 cp .env.example .env
-docker compose pull      # prebuilt images, amd64 + arm64 (skip this to build from source)
-docker compose up -d
+docker compose build --build-arg VCS_REF="$revision" api web
+docker compose up -d --pull never --no-build api web
 ```
 
 Open <http://localhost:8080>, tap **Create profile**, and you're in. The exercise animations are
@@ -163,10 +169,9 @@ Traefik and nginx, and there are separate guides for
 [HTTPS on a LAN](docs/SELF_HOSTING_HTTPS.md), [a Mac with Tailscale](docs/SELF_HOSTING_MAC.md) and [Kubernetes](docs/SELF_HOSTING_KUBERNETES.md).
 
 > [!NOTE]
-> Images are published from the same tag to `ghcr.io/duartesantos8/opengym-{api,web}`
-> (what `docker-compose.yml` pulls) and `registry.gitlab.com/duartesantos8/opengym/{api,web}`. Swap
-> the `image:` lines if you prefer GitLab's registry, or run `docker compose up -d --build` to build
-> locally. Either way you don't need Node on the host.
+> The upstream prebuilt openGym images in the Compose file are not VANT.
+> Use the local build above rather than `docker compose pull` to run the checked-out VANT source.
+> The [openGym upstream project](https://github.com/DuarteSantos8/openGym) remains credited separately.
 
 <details>
 <summary><b>Configuration reference</b> (all through <code>.env</code>)</summary>

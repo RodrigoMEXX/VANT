@@ -102,11 +102,18 @@ const flavor = {
 // nothing: the string is exactly package.json's version.
 const { version: pkgVersion, vantVersion } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 const appVersion = process.env.APP_BUILD ? `${pkgVersion}+${process.env.APP_BUILD}` : pkgVersion
+const FULL_SHA = /^[0-9a-f]{40}$/i
+const sourceCommit = [
+  process.env.VANT_SOURCE_COMMIT,
+  process.env.RAILWAY_GIT_COMMIT_SHA,
+  process.env.SOURCE_COMMIT,
+  process.env.VCS_REF,
+].map(v => typeof v === 'string' ? v.trim() : '').find(v => FULL_SHA.test(v))?.toLowerCase() || ''
 
 export default defineConfig({
   // __SEASON_CLOCK__: the seasonal QA date hook (src/lib/season-clock.js), only in a build made
   // with VITE_SEASON_CLOCK=1 for screenshots. false everywhere else, so the hook is compiled out.
-  define: { __APP_VERSION__: JSON.stringify(appVersion), __VANT_VERSION__: JSON.stringify(vantVersion), __SEASON_CLOCK__: JSON.stringify(process.env.VITE_SEASON_CLOCK === '1') },
+  define: { __APP_VERSION__: JSON.stringify(appVersion), __VANT_VERSION__: JSON.stringify(vantVersion), __SOURCE_COMMIT__: JSON.stringify(sourceCommit), __SEASON_CLOCK__: JSON.stringify(process.env.VITE_SEASON_CLOCK === '1') },
   plugins: [react(), umami, flavor, swStamp, catalogueMedia],
   base: './',
   server: {
