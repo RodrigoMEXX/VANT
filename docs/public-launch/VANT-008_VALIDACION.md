@@ -17,3 +17,16 @@
 5. Para cada caso guardar fecha, dispositivo, versión de SO y navegador, SHA Web/API y resultado observado. No incluir credenciales ni datos reales. Si hay pérdida o duplicados, conservar evidencia y detener aceptación; no borrar borradores. La reversión de la pareja requiere autorización y conservación de datos.
 
 **Estado:** prueba preliminar de escritorio realizada sobre `31809c52`; faltan la pareja candidata de lanzamiento, las comprobaciones autenticadas no cubiertas y la matriz física pendiente. VANT-007 queda diferido y no se incluye ni se fusiona por este trabajo.
+
+## Candidato de lanzamiento en Staging
+
+20 dic 2026. Rodrigo autorizó únicamente Web/API de Staging. Se verificaron el volumen propio de Staging, distinto del de producción, la referencia privada al API de QA y opciones de retorno para la pareja anterior. Se usó [el despliegue por SHA de Railway](https://docs.railway.com/integrations/api/manage-services#deploy-a-service) para fijar `ea9363ebf74c206c427eef31dc8fe96a08c2f79c` sin mover ramas ni cambiar orígenes, variables o volúmenes.
+
+| Servicio | Despliegue activo SUCCESS | Retorno a `31809c52` disponible |
+|---|---|---|
+| Web Staging | `522745c8-83b8-4428-9541-74aa94a19acc` | `abafc4e0-5730-4a54-bf98-e9b10c26ff28` |
+| API Staging | `58dae3f5-7a3f-4790-adf1-18c72add8390` | `f2d1161e-4249-493a-8316-44196e8c4853` |
+
+- Producción conservó los mismos IDs de Web y API y el mismo SHA `ca655285`. Sin fusión ni cambios a PR #14. No se ejecutó rollback.
+- En el candidato, raíz, `/api/health` (OK y almacén escribible), `/api/config`, manifiesto y service worker respondieron 200. Un fragmento de la demostración incluida `clip/0001.mp4` respondió 206 y entregó bytes de video; eso no acredita la reproducción en la biblioteca.
+- Chrome con perfil limpio: sin errores de instalabilidad, worker activado y pantalla inicial recargada sin red. No se ejecutó instalación física ni prueba autenticada. Quedan pendientes esas comprobaciones y la matriz de iPhone/Android; QS-05 sigue abierto.
