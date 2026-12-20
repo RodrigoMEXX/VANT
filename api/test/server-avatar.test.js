@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { boundPort } from './helpers.mjs';
 import * as M from './media-samples.mjs';
@@ -29,17 +30,19 @@ const avatarState = (hash, size) => ({
   avatar: { m: { kind: 'image', hash, mime: 'image/webp', size, width: 256, height: 256, at: 1 } }
 });
 
-async function start(t, env = {}) {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-avatar-'));
-  fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 });
-  fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({
-    users: [
-      { id: ANA, name: 'Ana', created: new Date().toISOString() },
-      { id: BO, name: 'Bo', created: new Date().toISOString() },
-      { id: ADMIN, name: 'Admin', created: new Date().toISOString(), admin: true }
-    ],
-    creds: [], subs: [], invites: []
-  }));
+async function start(t, env = {}, existingDir) {
+  const dataDir = existingDir || fs.mkdtempSync(path.join(os.tmpdir(), 'gym-avatar-'));
+  if (!existingDir) {
+    fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 });
+    fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({
+      users: [
+        { id: ANA, name: 'Ana', created: new Date().toISOString() },
+        { id: BO, name: 'Bo', created: new Date().toISOString() },
+        { id: ADMIN, name: 'Admin', created: new Date().toISOString(), admin: true }
+      ],
+      creds: [], subs: [], invites: []
+    }));
+  }
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN, RP_ID: 'localhost', MEDIA_MIN_FREE_MB: '1', ADMIN_UIDS: ADMIN, ...env }
@@ -47,7 +50,9 @@ async function start(t, env = {}) {
   const h = { log: '', dataDir, uploads: path.join(dataDir, 'uploads') };
   child.stdout.on('data', d => h.log += d);
   child.stderr.on('data', d => h.log += d);
-  t.after(() => { child.kill('SIGKILL'); fs.rmSync(dataDir, { recursive: true, force: true }); });
+  const stopped = once(child, 'exit');
+  h.stop = async () => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); await stopped; };
+  t.after(async () => { await h.stop(); if (!existingDir) fs.rmSync(dataDir, { recursive:true, force:true }); });
   h.port = await boundPort(child, () => h.log);
   h.api = `http://127.0.0.1:${h.port}`;
   h.put = (bytes, { uid = ANA, declare = 'image/webp', hash = M.sha(bytes) } = {}) =>
@@ -130,4 +135,26 @@ test('with MEDIA_UPLOADS=0 the server neither offers nor takes a picture, and th
   const data = await (await fetch(`${h.api}/api/data`, { headers: cookie(ANA) })).json();
   assert.equal(data.state.avatar.m.hash, hash);
   assert.equal(fs.existsSync(path.join(h.uploads, ANA)), false);
+});
+
+test('synthetic avatar remains confirmed on restart and disappears after removal and sweep', async t => {
+  const options = { MEDIA_GC_GRACE_DAYS:'0' };
+  const before = await start(t, options);
+  const image = fs.readFileSync(new URL('./fixtures/profile-avatar-256.webp', import.meta.url));
+  const hash = M.sha(image);
+  const upload = await fetch(`${before.api}/api/media/${hash}`, {
+    method:'PUT', headers:{ ...cookie(ANA), 'Content-Type':'image/webp', 'X-Vant-Media-Purpose':'avatar' }, body:image
+  });
+  assert.equal(upload.status, 201);
+  assert.equal((await before.pushState(avatarState(hash, image.length))).status, 200);
+  await before.stop();
+  const after = await start(t, options, before.dataDir);
+  const status = () => fetch(`${after.api}/api/profile/avatar/status`, { headers:{ ...cookie(ANA), 'X-OpenGym-Account':ANA } });
+  assert.equal((await (await status()).json()).hash, hash);
+  assert.deepEqual(Buffer.from(await (await after.get(hash, cookie(ANA))).arrayBuffer()), image);
+  assert.equal((await after.pushState({ unit:'kg', routines:[], workouts:[], avatar:null })).status, 200);
+  assert.equal((await (await status()).json()).hash, null);
+  const sweep = await fetch(`${after.api}/api/media/sweep`, { method:'POST', headers:{ ...cookie(ANA), 'Content-Type':'application/json' }, body:'{}' });
+  assert.equal(sweep.status, 200);
+  assert.equal((await after.get(hash, cookie(ANA))).status, 404);
 });
