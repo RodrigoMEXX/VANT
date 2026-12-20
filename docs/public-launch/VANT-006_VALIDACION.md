@@ -3,7 +3,7 @@
 **Fecha:** 19 de diciembre de 2026
 **Rama / SHA base auditado:** `antigravity/vant-006` desde `origin/codex/vant-public-launch` (`a2aa30ba4875f443ab2c8afc1a6eae5c1947c974`)
 **Alcance de la auditoría inicial:** Solo lectura documental y comprobaciones públicas de solo lectura. No se modificó código funcional, licencias, enlaces públicos, `pilot`, producción, el PR #8 (`codex/vant-005`) ni datos de atletas. Los derechos de uso de **VisualGym** ya están resueltos por decisión del propietario y quedan fuera de esta revisión.
-**Estado de QS-08:** **NO APROBADO (brecha confirmada en la oferta de código fuente y versión activa no verificada en Railway).**
+**Estado de QS-08:** cerrado en producción para `ca655285` el 19 de diciembre de 2026 (CDMX). Las secciones 1–6 conservan el registro histórico. Véase el [cierre](#7-cierre-de-qs-08-en-producción).
 
 ---
 
@@ -106,3 +106,15 @@ Como VANT modifica un programa bajo **AGPL v3.0** (`openGym`) e interactúa remo
 - **Verificación adicional:** compilación web local con un SHA de prueba; el artefacto incluyó el SHA completo. Una API local con directorio de datos temporal devolvió el SHA de prueba desde `GET /api/config`.
 - **Aceptación del candidato:** en el Staging existente, cotejar los SHA de web y API con sus despliegues, y comprobar que los enlaces de Acerca de abren sin sesión el código fuente y las instrucciones de compilación de esos mismos commits. No reutilizar el SHA del hotfix como valor fijo. Producción requiere autorización separada.
 - **Estado de QS-08:** **ABIERTO (pendiente de despliegue autorizado y verificación en producción).**
+
+## 7. Cierre de QS-08 en producción
+
+**Fecha:** 19 de diciembre de 2026, CDMX. **SHA efectivo:** `ca655285382e810a1927c6b48067e5d96e88cc28`. El [PR #9](https://github.com/RodrigoMEXX/VANT/pull/9) se integró a lanzamiento y el [PR #10](https://github.com/RodrigoMEXX/VANT/pull/10) a `pilot`.
+
+- Railway producción mostraba activos Web (`4543f912-bef8-4188-96e7-e5e7b179be79`) y API (`db4b910e-5020-4a23-aa12-3677e22d40d7`). Los dos estados de Railway en GitHub corresponden al [commit exacto](https://github.com/RodrigoMEXX/VANT/commit/ca655285382e810a1927c6b48067e5d96e88cc28).
+- `GET /api/health`: HTTP 200, `ok: true` y `writable: true`. `GET /api/config`: HTTP 200 y `source_commit: ca655285382e810a1927c6b48067e5d96e88cc28`.
+- En [Ajustes → Acerca de](https://app.trainvant.com/#/settings/about) se observó el enlace combinado Web/API al [árbol de VANT](https://github.com/RodrigoMEXX/VANT/tree/ca655285382e810a1927c6b48067e5d96e88cc28) y el enlace a [NOTICE.md](https://github.com/RodrigoMEXX/VANT/blob/ca655285382e810a1927c6b48067e5d96e88cc28/NOTICE.md) en el mismo SHA. Ambos destinos devolvieron HTTP 200 sin autenticación.
+- Railway mostraba **Rollback** en el despliegue anterior de Web (`2552bc61-13a8-4b70-be2b-b9aa77a8650f`) y de API (`e94cc53b-c8bb-4664-8145-c150f1fed2ff`), ambos asociados a la revisión de referencia `b8227bde`. Se verificó la disponibilidad sin ejecutar el rollback.
+- Se reutilizó la [evidencia de Docker Compose](https://github.com/RodrigoMEXX/VANT/actions/runs/50580722898) de los dos candidatos; no se repitieron las pruebas aprobadas.
+
+**Resultado:** QS-08 y VANT-006 cerrados para la versión verificada. Este cierre no autoriza el lanzamiento público ni cambia otras puertas de calidad.

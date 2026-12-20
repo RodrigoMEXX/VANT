@@ -10,7 +10,7 @@
 - Los cobros automatizados quedan fuera del alcance inicial. VANT es exclusivamente una PWA y las integraciones externas son complementarias.
 - El límite de gasto adicional autorizado es cero, incluidos Railway y herramientas de IA. Las excepciones contempladas en la propuesta original quedan inactivas bajo esta autorización.
 - Seguridad, privacidad y persistencia de entrenamientos son requisitos de salida.
-- Rodrigo confirma de forma definitiva que cuenta con la autorización de uso de los recursos de VisualGym en VANT. Se cierra ese componente de AUD-06. La revisión AGPL del código heredado de openGym sigue abierta por separado.
+- Rodrigo confirma de forma definitiva que cuenta con la autorización de uso de los recursos de VisualGym en VANT. Se cierra ese componente de AUD-06. La verificación técnica de la oferta de código fuente correspondiente (VANT-006 / QS-08) quedó cerrada para la revisión de producción `ca655285`. Véase la [verificación en producción](VANT-006_VALIDACION.md#7-cierre-de-qs-08-en-producción).
 
 ## Progreso
 
@@ -18,7 +18,7 @@
 |---|---|
 | [01. Auditoría integral](01_FULL_AUDIT.md) | Revisión y pruebas locales realizadas; evidencia operativa y física pendiente |
 | [02. Inventario](02_FEATURE_INVENTORY.md) | Documentado con evidencia y límites de validación |
-| [03. Backlog](03_BACKLOG.md) | VANT-002 y VANT-003 integrados. Rodrigo aprobó la validación física completa de VANT-004 en Staging. P0 cerrado en producción tras la aceptación funcional de Rodrigo. VANT-004 cerrado con la fusión de PR05 en 089ab6c7. [Evidencia y secuencia](VANT-004_P0_AUDITORIA.md#revisión-final) Apertura pública pendiente |
+| [03. Backlog](03_BACKLOG.md) | VANT-002 y VANT-003 integrados. Rodrigo aprobó la validación física completa de VANT-004 en Staging. P0 cerrado en producción tras la aceptación funcional de Rodrigo. VANT-004 cerrado con la fusión de PR05 en 089ab6c7. [Evidencia de VANT-004](VANT-004_P0_AUDITORIA.md#revisión-final). VANT-006 / QS-08 cerrado en producción (`ca655285`); [verificación en producción](VANT-006_VALIDACION.md#7-cierre-de-qs-08-en-producción). Apertura pública pendiente. |
 | [04. Estándar de calidad](04_QUALITY_STANDARD.md) | Criterios y medición definidos; aceptación pendiente |
 | [05. Pruebas con atletas](05_BETA_TESTING.md) | Plan preparado; reclutamiento y pruebas pendientes |
 | [06. Control presupuestario](06_BUDGET_CONTROL.md) | Límite establecido; consumo, cargos y capacidad pendientes |
