@@ -26,3 +26,7 @@ Se añadieron y pasaron tres pruebas **locales** del reloj de vida: no arranca u
 
 ## Integración local de los dos controles
 Tres escenarios nuevos pasaron por HTTP en loopback, con dos piezas de prueba y sin Drive: (1) el cliente interrumpió la primera lectura, se reinició el servidor, se repitió solo esa pieza, se verificó SHA-256 del conjunto y se rechazó otra descarga al agotar el presupuesto; (2) el proceso terminó al vencer y no abrió un puerto si se intentó arrancar otra vez; (3) una credencial incorrecta no entregó bytes ni descontó presupuesto de piezas. El servidor del ensayo es un fixture solo local, no un exportador listo para Railway. Este paso cierra la validación de interacción local de los controles, no la aceptación operativa. Siguen pendientes el ensayo WAN representativo y la verificación de límites facturados y retirada en Railway. Sin consumo de Railway ni publicación a Staging.
+
+## Aceptación y límite vigente (20 dic 2026)
+
+Rodrigo aceptó las tres pruebas integradas locales como evidencia de QA (commit `68ef5acfcf0cf488d166a7cec3da97b32eb9591e`). **No repetirlas.** El ensayo WAN de 2 GB no se ejecuta bajo el límite vigente de **USD 0.01**: el egreso estimado por sí solo es ~USD 0.10. El saldo general y el presupuesto inicial de este documento no modifican el tope vigente. Ver [evidencia pendiente de RPO y RTO](VANT-007_DICTAMEN_OPERATIVO.md#evidencia-faltante-para-el-cierre-operativo-20-dic-2026).

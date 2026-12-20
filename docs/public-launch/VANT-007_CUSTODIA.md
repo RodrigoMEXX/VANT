@@ -1,11 +1,27 @@
 # VANT-007 | Segunda copia de recuperación bajo custodia del dueño
 
-Aplica a la llave de **QA**, no a una futura llave de producción. El custodio nunca comparte contraseña, archivo privado ni material de recuperación en GitHub, Railway, Drive, chat o correo. No necesita comprar nada: puede usar un segundo Mac que ya controle y que no sincronice la carpeta receptora, o un medio externo cifrado si luego dispone de uno. Si no existe destino independiente, mantener este requisito abierto.
+**Estado al 20 de diciembre de 2026:** Rodrigo confirma que guardó una segunda copia cifrada de la llave de **QA** en su iPhone. Copia almacenada según el custodio; recuperación independiente **pendiente**. Esto no acredita custodia de una futura llave de producción.
 
-1. Confirma que la imagen original esté **expulsada**. En Finder, pulsa ⌘⇧G y abre `~/.config/vant007-key-custody`. Copia el archivo cifrado completo `VANT-007-QA-Llave.dmg`, no el archivo `.agekey` dentro del volumen. Envíalo directamente al segundo Mac por AirDrop o cópialo al medio externo. No copies a Escritorio/Documentos si sincronizan a nube.
-2. En el equipo alterno comprueba que macOS pide tu contraseña para montar la copia. No selecciones guardarla en el llavero para esta prueba. Conserva la contraseña de desbloqueo en un lugar separado del archivo, bajo tu control.
-3. En ese equipo, descarga desde la carpeta privada QA el respaldo sintético del ensayo (`vant007-qa-20261220T065640Z-099ef34a83923b613de5dc3d67d0078d.tar.gz.age`). Comprueba con `shasum -a 256 ARCHIVO.age` que coincide con `21b2d96d9ae55269f4a6d8508bf9817209d0f36668fa5fac6bb003d3fe8a9dc4`.
-4. Con age instalado, ejecuta `age -d -i "/Volumes/VANT-007-QA-Llave/vant007-qa.agekey" "ARCHIVO.age" >/dev/null && echo "Descifrado QA correcto"`, cambiando ARCHIVO por la ruta descargada y el volumen si macOS le añadió un sufijo. No abras el archivo privado ni muestres su contenido. Expulsa la imagen y registra únicamente fecha, dispositivo y resultado. No modifiques la imagen original para comprobar independencia.
-5. Para producción, usa una identidad distinta. Antes de activar, confirma que la custodia alterna también funciona sin la Mac original y que puedes conseguir un respaldo reciente y reconcilable.
+## Prueba sin acceso al archivo original del Mac
+
+1. Prepara **otro Mac de confianza**, sin acceso a la imagen original, con `age` instalado y una carpeta local no sincronizada. Deja el Mac original apagado y no uses sus archivos ni su llavero. Debes poder obtener la contraseña de la imagen sin el Mac original y sin guardarla junto con la copia cifrada. Si no tienes un segundo equipo, puedes probar la copia en el Mac actual con el original sin montar y sin seleccionarlo, pero eso no acredita recuperación ante pérdida del equipo.
+2. En el iPhone abre **Archivos → Explorar**. Si está en **En mi iPhone**, confirma que aparece con la conexión desactivada; si solo aparece en una ubicación de nube, no cuentes la copia como independiente de esa cuenta. Reactiva Wi-Fi y Bluetooth para AirDrop. Mantén pulsado el archivo cifrado `VANT-007-QA-Llave.dmg`, elige **Compartir → AirDrop** y envíalo al otro Mac. No envíes el archivo privado `.agekey` ni la contraseña.
+3. En el otro Mac, mueve la imagen recibida a la carpeta local. Ábrela en Finder en modo normal (no el archivo del Mac original), introduce tú la contraseña y no selecciones guardarla en el llavero. No abras la llave privada ni la copies fuera de la imagen. Si tienes una copia local del paquete sintético cifrado, úsala; si no, descárgalo del Drive privado de QA: `vant007-qa-20261220T065640Z-099ef34a83923b613de5dc3d67d0078d.tar.gz.age`. Si el acceso a Drive requiere el Mac original, registra esa dependencia o usa un ejemplar cifrado verificado que puedas obtener por separado.
+4. En Terminal, sustituye las rutas de ejemplo por las reales (puedes arrastrar el archivo cifrado desde Finder para insertar su ruta). Comprueba el hash antes de descifrar. Si no coincide, detente: no es el paquete esperado.
+
+   ```sh
+   shasum -a 256 "/ruta/al/paquete.age"
+   ```
+
+   Debe coincidir con `21b2d96d9ae55269f4a6d8508bf9817209d0f36668fa5fac6bb003d3fe8a9dc4`. Si coincide, ejecuta:
+
+   ```sh
+   age -d -i "/Volumes/VANT-007-QA-Llave/vant007-qa.agekey" "/ruta/al/paquete.age" >/dev/null && echo "Descifrado QA correcto"
+   ```
+
+   Ajusta el nombre del volumen si Finder le añadió un sufijo. El comando comprueba que la copia permite descifrar el paquete completo sin guardar el resultado en disco. No es una nueva prueba de restauración de la aplicación.
+5. Expulsa la imagen y retira la copia de trabajo cifrada del equipo alterno según corresponda, sin borrar las copias de custodia. Registra solo fecha, equipo alterno, tiempo, coincidencia de hash, resultado de descifrado y confirmación de que no usaste el Mac original. No compartas claves, contraseñas, capturas del volumen ni rutas privadas. Si algo falla, registra el paso, conserva las copias y mantén pendiente la prueba.
+
+Para producción, usa una identidad distinta y valida de nuevo su custodia antes de activar. La llave nunca se comparte por chat, correo, GitHub, Railway ni Drive.
 
 Referencias: [Utilidad de Discos de Apple](https://support.apple.com/es-mx/guide/disk-utility/dskutl11888/mac) y [age](https://github.com/FiloSottile/age).
