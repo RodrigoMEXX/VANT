@@ -907,6 +907,8 @@ paths:
               schema: { $ref: '#/components/schemas/Ok' }
         '202':
           description: Cleanup pending. The server retries automatically. The response lists pending and completed stores.
+        '503':
+          description: The server could not confirm durable account revocation and will retry while the request remains queued.
         '400':
           description: '`confirm-name`: the name is missing or is not this account''s.'
           content:
@@ -3908,6 +3910,8 @@ paths:
                   id: { type: string }
         '202':
           description: Cleanup pending. The server retries automatically. The response lists pending and completed stores.
+        '503':
+          description: The server could not confirm durable account revocation and will retry while the request remains queued.
         '400':
           description: Your own account, the last admin, or the owner.
           content:

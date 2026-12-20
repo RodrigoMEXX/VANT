@@ -1799,7 +1799,7 @@ function resumeAccountDeletion(job) {
   } catch (e) {
     console.error('account deletion: could not persist revocation', job.uid, e.code);
     job.pending = [...new Set(['accounts', ...job.pending])];
-    return result();
+    return { ...result(), ok: false, code: 'deletion-record-unavailable', error: 'could not confirm account deletion' };
   }
 
   const pending = job.pending;
@@ -3245,7 +3245,7 @@ const routes = {
     if (lastAdmin()) return refuseLastAdmin();
     const result = removeAccount(user);
     audit(req, 'auth.account.delete', { user, msg: proof });
-    json(res, result.deletion === 'complete' ? 200 : 202, result, { 'Set-Cookie': clearCookie, 'Cache-Control': 'no-store' });
+    json(res, !result.ok ? 503 : result.deletion === 'complete' ? 200 : 202, result, { 'Set-Cookie': clearCookie, 'Cache-Control': 'no-store' });
   },
 
   // Mobile app pairing: called from an already signed-in browser tab (Settings → "Pair the
@@ -4014,7 +4014,7 @@ const routes = {
     const result = removeAccount(u);
     // Logged with the name, because the id is about to mean nothing to anyone reading this back.
     audit(req, 'admin.user.delete', { user: admin, msg: name });
-    json(res, result.deletion === 'complete' ? 200 : 202, { ...result, id: u.id }, { 'Cache-Control': 'no-store' });
+    json(res, !result.ok ? 503 : result.deletion === 'complete' ? 200 : 202, { ...result, id: u.id }, { 'Cache-Control': 'no-store' });
   },
 
   // Appoint or remove an admin. Owner only, never on themselves, and not for an admin named in
