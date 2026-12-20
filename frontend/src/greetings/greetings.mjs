@@ -7,13 +7,19 @@ export function localDay(date = new Date(), timeZone) {
 }
 export function contextFromSignals(s = {}) {
   // Only explicit, reliable flags. Missing data is not a rest day.
-  if (s.competitionToday === true) return 'competition';
   if (s.plannedRest === true) return 'recovery';
-  if (s.newPersonalBest === true) return 'progress';
-  if (s.allPlannedSessionsCompleted === true && s.hasPlannedSessions === true) return 'completed';
-  if (s.confirmedReturn === true && s.hasPlannedSessions === true) return 'return';
+  if (s.confirmedReturn === true) return 'return';
   if (s.hasPlannedSessions === true) return 'training';
   return 'unknown';
+}
+export function greetingName(user) {
+  const alias = typeof user?.preferredName === 'string' ? user.preferredName.trim() : '';
+  const registered = typeof user?.name === 'string' ? user.name.trim().split(/\s+/u)[0] : '';
+  return Array.from(alias || registered || 'Atleta').slice(0, 10).join('');
+}
+export function confirmedGreetingReturn(history, day) {
+  const last = history.filter(row => row.day < day).map(row => row.day).sort().at(-1);
+  return !!last && (Date.parse(day) - Date.parse(last)) / 86400000 >= 14;
 }
 export function renderParts(g, name) {
   if (typeof name !== 'string' || !name.trim()) return null;
@@ -21,9 +27,10 @@ export function renderParts(g, name) {
   return g.parts.map(p=>p.replaceAll('{name}',()=>name));
 }
 export function eligible(g, context) {
-  if (g.neutral_fallback === true) return true;
-  if (context === 'training') return ['general','discipline','humor'].includes(g.category);
-  return g.category === context;
+  if (context === 'recovery') return ['recovery','general'].includes(g.category);
+  if (context === 'return') return ['return','general','discipline'].includes(g.category);
+  if (context === 'training' || context === 'competition') return ['training','competition','general','discipline'].includes(g.category);
+  return ['general','discipline'].includes(g.category);
 }
 function hash(s) { let h=2166136261; for (const c of s) { h ^= c.codePointAt(0); h=Math.imul(h,16777619); } return h>>>0; }
 export function chooseGreeting({catalog, athleteId, name, day, context='unknown', history=[], fits=()=>true}) {
@@ -42,7 +49,7 @@ export function chooseGreeting({catalog, athleteId, name, day, context='unknown'
   const pool = fitting.length ? fitting : valid.filter(g=>g.fixed_text_chars===Math.min(...valid.map(x=>x.fixed_text_chars)));
   const nonConsecutive = pool.filter(g=>g.id!==last);
   const candidates = nonConsecutive.length ? nonConsecutive : pool;
-  const preferred = g=>context==='training' ? ['general','discipline','humor'].includes(g.category) : g.category===context;
+  const preferred = g=>context==='training' ? ['training','competition'].includes(g.category) : g.category===context;
   // Never-used > context match > deterministic daily shuffle. Used: least recently shown.
   candidates.sort((a,b)=>Number(seen.has(a.id))-Number(seen.has(b.id)) ||
     (seen.has(a.id)&&seen.has(b.id)?seen.get(a.id).localeCompare(seen.get(b.id)):0) ||

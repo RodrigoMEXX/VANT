@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api } from '../lib/api.js'
 import { useStore } from '../store/useStore.js'
 import catalog from './greetings.es-MX.json'
-import { chooseGreeting, localDay, renderParts } from './greetings.mjs'
+import { chooseGreeting, confirmedGreetingReturn, contextFromSignals, greetingName, localDay, renderParts } from './greetings.mjs'
+import { fitGreetingSize } from './fit.mjs'
 import './greeting.css'
 
 let animatedUser = null
@@ -11,57 +12,66 @@ window.addEventListener('pagehide', () => { animatedUser = null })
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') animatedUser = null })
 useStore.subscribe(state => { if (!state.user || (animatedUser && state.user.id !== animatedUser)) animatedUser = null })
 const byId = id => catalog.greetings.find(g => g.id === id)
-const cacheKey = id => `vant-greetings:${id}`
-function readCache(id) { try { return JSON.parse(localStorage.getItem(cacheKey(id))) || [] } catch { return [] } }
+const cacheKey = id => `vant-greetings:v${catalog.schema_version}:${id}`
+function clearLegacyCache(id) { try { localStorage.removeItem(`vant-greetings:${id}`) } catch {} }
+function readCache(id) { try { const rows = JSON.parse(localStorage.getItem(cacheKey(id))); return Array.isArray(rows) ? rows.filter(x => x && typeof x.day === 'string' && byId(x.id)) : [] } catch { return [] } }
 function saveCache(id, history) { try { localStorage.setItem(cacheKey(id), JSON.stringify(history)) } catch {} }
 
-export default function Greeting({ user, training = false }) {
+export default function Greeting({ user, training = false, plannedRest = false }) {
   const title = useRef(null)
+  const line = useRef(null)
   const [selection, setSelection] = useState(null)
   const [day, setDay] = useState(() => localDay())
   const [play, setPlay] = useState(false)
   const [replay, setReplay] = useState(0)
-  const userId = user?.id, name = user?.preferredName || user?.name
+  const userId = user?.id, name = greetingName(user)
   useEffect(() => {
     const check = () => setDay(localDay())
     document.addEventListener('visibilitychange', check)
     window.addEventListener('focus', check)
-    return () => { document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check) }
+    const clock = window.setInterval(check, 30_000)
+    return () => { clearInterval(clock); document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check) }
   }, [])
   useEffect(() => {
-    if (!userId || typeof name !== 'string' || !name.trim()) { setSelection(null); return }
-    let cancelled = false
+    if (!userId) { setSelection(null); return }
+    clearLegacyCache(userId)
+    let cancelled = false, running = false
+    const url = `/api/greetings?v=${catalog.schema_version}`
     const select = async () => {
-      if (document.fonts?.ready) await document.fonts.ready
-      if (cancelled) return
-      const el = title.current, style = el && getComputedStyle(el)
-      let ctx = null
-      try { ctx = document.createElement('canvas').getContext('2d') } catch {}
-      if (ctx && style) ctx.font = `${style.fontWeight} 16px ${style.fontFamily}`
-      const fits = parts => !ctx || !el || !el.clientWidth || ctx.measureText(parts.join(' ')).width <= el.clientWidth
-      const options = { catalog, athleteId: userId, name, day, context: training ? 'training' : 'unknown', fits }
-      let cached = readCache(userId)
-      const known = cached.find(x => x.day === day && byId(x.id))
+      if (running || cancelled) return
+      running = true
+      const cached = readCache(userId)
+      const known = cached.find(x => x.day === day)
       if (known) setSelection({ id: known.id, owner: userId, day })
       try {
-        const { history } = await api('/api/greetings', { timeout: 4000 })
+        if (navigator.onLine === false) throw new Error('offline')
+        const data = await api(url, { timeout: 4000 })
         if (cancelled) return
-        const chosen = chooseGreeting({ ...options, history })
-        const entry = chosen.reused ? chosen.entry : (await api('/api/greetings', { method: 'POST', body: JSON.stringify(chosen.entry), timeout: 4000 })).entry
+        const history = (Array.isArray(data?.history) ? data.history : []).filter(x => x && byId(x.id))
+        const context = contextFromSignals({ plannedRest, hasPlannedSessions:training, confirmedReturn:confirmedGreetingReturn(history, day) })
+        const chosen = chooseGreeting({ catalog, athleteId:userId, name, day, context, history })
+        const proposed = known || chosen.entry
+        const entry = chosen.reused ? chosen.entry : (await api(url, { method:'POST', body:JSON.stringify({ day, id:proposed.id, version:catalog.schema_version }), timeout:4000 })).entry
         if (cancelled || !byId(entry?.id)) return
-        cached = [...history.filter(x => x.day !== day), entry]
-        saveCache(userId, cached)
-        setSelection(current => current?.owner === userId && current.day === day && current.provisional ? current : { id: entry.id, owner: userId, day })
+        // Keep a phrase already shown offline today stable. The server winner is shared by
+        // connected devices; on the next day every client reads that common history.
+        const visible = known && known.id !== entry.id ? { day, id:known.id, provisional:true } : entry
+        saveCache(userId, [...history.filter(x => x.day !== day).sort((a,b)=>a.day.localeCompare(b.day)).slice(-179), visible])
+        setSelection({ id: visible.id, owner: userId, day })
       } catch {
         if (cancelled || known) return
-        const provisional = chooseGreeting({ ...options, context: 'unknown', history: [] })
-        if (provisional) setSelection(current => current?.owner === userId && current.day === day ? current : { id: provisional.greeting.id, owner: userId, day, provisional: true })
-      }
+        const provisional = chooseGreeting({ catalog, athleteId:userId, name, day, context:'unknown', history:cached })
+        if (provisional) {
+          const row = { ...provisional.entry, provisional:true }
+          saveCache(userId, [...cached.slice(-179), row])
+          setSelection({ id:row.id, owner:userId, day })
+        }
+      } finally { running = false }
     }
     select()
     window.addEventListener('online', select)
     return () => { cancelled = true; window.removeEventListener('online', select) }
-  }, [userId, day, name])
+  }, [userId, day])
   const greeting = selection?.owner === userId && selection.day === day && byId(selection.id)
   const parts = greeting && renderParts(greeting, name)
   useEffect(() => {
@@ -81,21 +91,18 @@ export default function Greeting({ user, training = false }) {
     if (!parts || !title.current) return
     if (animatedUser !== userId) { animatedUser = userId; setPlay(true) }
     const el = title.current
+    const content = line.current
     const fit = () => {
+      if (!content) return
       el.style.fontSize = ''
-      if (!el.clientWidth || el.scrollWidth <= el.clientWidth) return
+      const available = el.getBoundingClientRect().width
+      if (available <= 0 || content.getBoundingClientRect().width <= available) return
       const max = parseFloat(getComputedStyle(el).fontSize)
-      const min = Math.min(max, (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) * .875)
-      // Fit against the rendered text (including the actual font and tracking), not text length.
-      // Keep a readable minimum; only unusually long legacy names need the ellipsis at that size.
-      let low = min, high = max
-      while (high - low > .25) {
-        const middle = (low + high) / 2
-        el.style.fontSize = `${middle}px`
-        if (el.scrollWidth <= el.clientWidth) low = middle
-        else high = middle
-      }
-      el.style.fontSize = `${low}px`
+      const size = fitGreetingSize(max, next => {
+        el.style.fontSize = `${next}px`
+        return content.getBoundingClientRect().width <= available
+      })
+      el.style.fontSize = `${size}px`
     }
     fit()
     let disposed = false
@@ -105,5 +112,5 @@ export default function Greeting({ user, training = false }) {
     window.addEventListener('resize', fit)
     return () => { disposed = true; observer?.disconnect(); window.removeEventListener('resize', fit) }
   }, [selection?.id, name, userId])
-  return <h1 ref={title} className={'vant-greeting' + (play ? ' vant-greeting--play' : '')} aria-label={parts ? parts.join(' ') : undefined}>{parts && <><span key={`first-${replay}`} className="vant-greeting__part" aria-hidden="true">{parts[0]}</span>{' '}<span key={`second-${replay}`} className="vant-greeting__part" aria-hidden="true">{parts[1]}</span></>}</h1>
+  return <h1 ref={title} className={'vant-greeting' + (play ? ' vant-greeting--play' : '')} aria-label={parts ? parts.join(' ') : undefined}>{parts && <span ref={line} className="vant-greeting__line" aria-hidden="true"><span key={`first-${replay}`} className="vant-greeting__part" aria-hidden="true">{parts[0]}</span>{' '}<span key={`second-${replay}`} className="vant-greeting__part" aria-hidden="true">{parts[1]}</span></span>}</h1>
 }
