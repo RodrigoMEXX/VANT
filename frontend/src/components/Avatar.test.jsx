@@ -74,30 +74,19 @@ describe('the profile picture', () => {
     await mount(<AvatarSection name="Ana" signedIn={false} />)
     expect(face().dataset.avatar).toBe('preset')
     expect(host.textContent).toContain('Remove picture')
-    expect(host.textContent).toContain('stays on this device')
     expect(host.querySelector('input[type=file]').getAttribute('accept')).toBe('image/*')
     const remove = [...host.querySelectorAll('button')].find(b => b.textContent.includes('Remove picture'))
     act(() => remove.click())
     expect(mocks.S.avatar).toBeUndefined()
   })
 
-  it('says it syncs only where the server keeps it', async () => {
-    mocks.user = { id: 'u1', name: 'Ana' }
-    mocks.config = { media: { imageMB: 2 } }
-    await mount(<AvatarSection name="Ana" signedIn />)
-    expect(host.textContent).toContain('stays on this device')
-    mocks.config = { media: { imageMB: 2, avatar: true } }
-    await mount(<AvatarSection name="Ana" signedIn key="b" />)
-    expect(host.textContent).toContain('Private on your devices unless you choose to share it with your coach.')
-  })
-  it('does not claim synchronization until the current server avatar is confirmed', async () => {
+  it('keeps the photo section free of sync notices', async () => {
     mocks.user = { id: 'u1', name: 'Ana' }
     mocks.S = photo
     mocks.config = { media: { avatar: true } }
     await mount(<AvatarSection name="Ana" signedIn />)
-    expect(host.querySelector('.av-sync-status').textContent).toBe('Waiting to sync')
-    mocks.ack = HASH
-    await act(async () => { window.dispatchEvent(new Event('online')); await Promise.resolve() })
-    expect(host.querySelector('.av-sync-status').textContent).toBe('Synced across devices')
+    expect(host.textContent).toContain('Change photo')
+    expect(host.textContent).not.toMatch(/Waiting to sync|Synced across devices|Private on your devices/)
+    expect(host.querySelector('[role=status]')).toBeNull()
   })
 })

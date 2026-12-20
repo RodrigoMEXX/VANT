@@ -4818,6 +4818,7 @@ export default {
   "About {0} minutes, two moves back to back": "Unos {0} minutos, dos movimientos seguidos",
   "That is about {0} reindeer. Rudolph would like a lie-down.": "Son unos {0} renos. Rudolph necesita echarse un rato.",
   "Choose a photo": "Elegir una foto",
+  "Change photo": "Cambiar foto",
   "Drag to move, pinch or slide to zoom.": "Arrastra para mover, pellizca o usa el control para hacer zoom.",
   "Frame your best side": "Saca tu mejor lado",
   "Private on your devices unless you choose to share it with your coach.": "Tu foto es privada, salvo que elijas compartirla con tu entrenador.",

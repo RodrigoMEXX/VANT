@@ -1402,7 +1402,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
     account: () => <>
       {/* The profile picture (lib/avatar.js): every mode but the demo, kept like any other photo. */}
-      {!DEMO && <AvatarSection name={user?.preferredName || user?.name || null} signedIn={!!user} />}
+      {!DEMO && <AvatarSection name={user?.preferredName || user?.name || null} />}
       {user && !DEMO && <Section>
         <Row icon="personCircle" title={t('Edit profile')} subtitle={t('Preferred name')} value={user.preferredName || user.name}
           accessory="chevron" onClick={() => openPreferredName(user)} />
