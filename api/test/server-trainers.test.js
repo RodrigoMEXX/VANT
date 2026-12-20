@@ -772,6 +772,7 @@ test('VANT-005: managed accounts and exports stay within the authenticated subje
     const other = pairs.find(pair => pair[1] !== athlete)[1];
     assert.equal((await get(coach, '/api/trainer/member/access?id=' + athlete)).status, 200);
     assert.equal((await get(coach, '/api/trainer/member/access?id=' + other)).status, 404);
+    assert.equal((await get(coach, '/api/trainer/member/access?id=' + athlete + '&category=photos')).status, 403);
     assert.equal((await get('u_admin', '/api/trainer/member/access?id=' + athlete)).status, 404);
     const exported = await get(athlete, '/api/managed/export');
     assert.equal(exported.status, 200);
@@ -787,7 +788,9 @@ test('VANT-005: managed accounts and exports stay within the authenticated subje
   assert.equal((await get(null, '/api/managed/export')).status, 401);
   assert.equal((await get(null, '/api/trainer/member/access?id=u_lea')).status, 401);
   assert.equal((await post('u_lea', '/api/managed/withdraw', {})).status, 200);
-  assert.equal((await get('u_marco', '/api/trainer/member/access?id=u_lea')).status, 404);
+  const revoked = await get('u_marco', '/api/trainer/member/access?id=u_lea');
+  assert.equal(revoked.status, 403);
+  assert.equal(revoked.body.code, 'not-shared');
   assert.equal((await get('u_lena', '/api/trainer/member/access?id=u_tim')).status, 200);
   assert.equal((await get('u_lea', '/api/managed/export')).body.state.workouts[0].id, markers.u_lea);
 });
