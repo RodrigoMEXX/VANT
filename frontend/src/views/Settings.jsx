@@ -3,7 +3,7 @@ import { workoutMediaSize } from '../lib/workout-media-size.js'
 import { showsDashboard } from '../lib/trainer-api.js'
 import { recordHintsOn } from '../lib/set-records.js'
 import { setRecoveryHint } from '../lib/recovery-hint.js'
-import { useEffect, useRef, useState, forwardRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, forwardRef, useSyncExternalStore, Fragment } from 'react'
 import { useNavigate, useParams, useLocation, Navigate } from 'react-router-dom'
 import { useStore, DEF, hasData } from '../store/useStore.js'
 import { dailyFormEnabled } from '../lib/daily-form.js'
@@ -55,6 +55,7 @@ import { t, tn, LANGS, INSTR_LANGS, EXERCISE_NAME_LANGS, baseLang, dateLocale } 
 import { nameIn, said } from '../lib/a11y-name.js'
 import { effectiveLang } from '../lib/default-lang.js'
 import { DEMO, REPO } from '../lib/demo.js'
+import { buildSourceInfo } from '../lib/source-info.js'
 import { MOBILE, isAndroid, shareExport, shareExportBlob, syncReminder } from '../lib/mobile.js'
 import { NUDGE_COPY, NUDGE_TONES, toneOf } from '../lib/nudge.js'
 import { referencedFiles } from '../lib/media-refs.js'
@@ -1368,14 +1369,32 @@ export default function Settings({ page = null, find = null, via = null, entryKe
       {/* The version, where the support template tells people to look for it. On the phone
           build there is no address bar and no about box, so without this there is no way to tell
           which build you are running, or whether an update actually installed. */}
-      <div className="dim small sp-version">
-        openGym v{__APP_VERSION__} · {t('free & open source (AGPL v3)')}<br />
-        <a href="https://github.com/DuarteSantos8/openGym" target="_blank" rel="noopener"><span>{t('Source code')}</span></a><br />
-        {/* Attribution the media licence asks for word for word (agreement §8c), so it is not translated.
-            The spans keep each link's words above its neighbours' 44 px tap targets (index.css). */}
-        Exercise media © Aliaksandr Makatserchyk, <a href="https://gymvisual.com/" target="_blank" rel="noopener"><span>Gym visual</span></a>, gymvisual.com.
-        Media licensed for use in openGym only; see <a href="https://github.com/DuarteSantos8/openGym/blob/main/NOTICE.md" target="_blank" rel="noopener"><span>NOTICE.md</span></a>
-      </div>
+      {(() => {
+        const src = buildSourceInfo({
+          webCommit: typeof __SOURCE_COMMIT__ === 'string' ? __SOURCE_COMMIT__ : '',
+          apiCommit: config?.source_commit,
+        })
+        return (
+          <div className="dim small sp-version">
+            openGym v{__APP_VERSION__} · {t('free & open source (AGPL v3)')}<br />
+            {src.links.map(link => (
+              <Fragment key={link.key}>
+                <a href={link.url} target="_blank" rel="noopener"><span>{link.label}</span></a><br />
+              </Fragment>
+            ))}
+            {src.state === 'missing' && <><span>Source code commit unavailable in this build.</span><br /></>}
+            {src.state === 'web-only' && <><span>API source commit unavailable.</span><br /></>}
+            {src.state === 'api-only' && <><span>Web source commit unavailable.</span><br /></>}
+            Based on <a href={src.upstreamUrl} target="_blank" rel="noopener"><span>openGym</span></a> (Duarte Santos)<br />
+            {/* Attribution the media licence asks for word for word (agreement §8c), so it is not translated.
+                The spans keep each link's words above its neighbours' 44 px tap targets (index.css). */}
+            Exercise media © Aliaksandr Makatserchyk, <a href="https://gymvisual.com/" target="_blank" rel="noopener"><span>Gym visual</span></a>, gymvisual.com.
+            Media licensed for use in openGym only; see {src.noticeUrl
+              ? <a href={src.noticeUrl} target="_blank" rel="noopener"><span>NOTICE.md</span></a>
+              : <span>NOTICE.md</span>}
+          </div>
+        )
+      })()}
     </>,
 
     account: () => <>

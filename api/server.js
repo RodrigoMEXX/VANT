@@ -86,6 +86,13 @@ const RP_NAME = process.env.RP_NAME || 'openGym';
 const ADMIN_UIDS = (process.env.ADMIN_UIDS || '').split(',').map(s => s.trim()).filter(Boolean);
 const MANAGED_ACCESS = /^(1|true|yes|on)$/i.test(process.env.VANT_MANAGED_ACCESS || '');
 const INVITE_ONLY = /^(1|true|yes|on)$/i.test(process.env.INVITE_ONLY || '');
+const FULL_COMMIT_SHA = /^[0-9a-f]{40}$/i;
+const SOURCE_COMMIT = [
+  process.env.VANT_SOURCE_COMMIT,
+  process.env.RAILWAY_GIT_COMMIT_SHA,
+  process.env.SOURCE_COMMIT,
+  process.env.VCS_REF,
+].map(v => typeof v === 'string' ? v.trim() : '').find(v => FULL_COMMIT_SHA.test(v))?.toLowerCase() || null;
 // The first profile made on an instance with no profiles at all becomes its admin (#328), so a
 // fresh install has someone who can open the admin dashboard without editing ADMIN_UIDS and
 // restarting. Stored on the user record (user.admin), which isAdmin already honours. It is
@@ -2744,7 +2751,7 @@ const routes = {
     // were not signed in when you asked", and would re-ask on every sign-in on every instance
     // that has no Coach. The key's absence is that answer.
     json(res, 200, {
-    invite_only: INVITE_ONLY, allow_guest: ALLOW_GUEST, ...(MANAGED_ACCESS ? {
+    invite_only: INVITE_ONLY, allow_guest: ALLOW_GUEST, ...(SOURCE_COMMIT ? { source_commit: SOURCE_COMMIT } : {}), ...(MANAGED_ACCESS ? {
         managed_access: true, ...(normalizeEmail(process.env.VANT_SUPPORT_EMAIL) ? { managed_support: normalizeEmail(process.env.VANT_SUPPORT_EMAIL) } : {})
       } : {}),
       // Whether this request came with a session GET /api/me would accept (the same check). The

@@ -17,6 +17,7 @@ FROM node:26-alpine AS base
 ARG VERSION=dev
 ARG VCS_REF=dev
 ARG BUILD_DATE=unknown
+ENV VCS_REF=$VCS_REF
 
 LABEL maintainer="Duarte Santos https://github.com/DuarteSantos8" \
     org.opencontainers.image.title="opengym-api" \
