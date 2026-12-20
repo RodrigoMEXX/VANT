@@ -1,6 +1,6 @@
 # VANT-008 | PWA física y compatibilidad
 
-**20 dic 2026. En curso; QS-05 pendiente.** Alcance: Staging, una cuenta sintética para pruebas autenticadas, sin producción ni repetición de evidencia aprobada. [Backlog](03_BACKLOG.md) · [QS-05](04_QUALITY_STANDARD.md) · [B-03/B-04](05_BETA_TESTING.md).
+**20 dic 2026. Pruebas físicas aprobadas según el reporte de Rodrigo; QS-05 pendiente de las comprobaciones restantes.** Alcance: Staging, una cuenta sintética para pruebas autenticadas, sin producción ni repetición de evidencia aprobada. [Backlog](03_BACKLOG.md) · [QS-05](04_QUALITY_STANDARD.md) · [B-03/B-04](05_BETA_TESTING.md).
 
 ## Avance verificado
 
@@ -29,4 +29,17 @@
 
 - Producción conservó los mismos IDs de Web y API y el mismo SHA `ca655285`. Sin fusión ni cambios a PR #14. No se ejecutó rollback.
 - En el candidato, raíz, `/api/health` (OK y almacén escribible), `/api/config`, manifiesto y service worker respondieron 200. Un fragmento de la demostración incluida `clip/0001.mp4` respondió 206 y entregó bytes de video; eso no acredita la reproducción en la biblioteca.
-- Chrome con perfil limpio: sin errores de instalabilidad, worker activado y pantalla inicial recargada sin red. No se ejecutó instalación física ni prueba autenticada. Quedan pendientes esas comprobaciones y la matriz de iPhone/Android; QS-05 sigue abierto.
+- Chrome con perfil limpio: sin errores de instalabilidad, worker activado y pantalla inicial recargada sin red. Esta comprobación de escritorio no acredita instalación real ni prueba autenticada.
+
+## Aceptación física del protocolo breve
+
+20 dic 2026. Rodrigo confirmó que los cuatro pasos del protocolo breve pasaron en iPhone y Android, sobre el candidato de Staging indicado arriba. Se conserva como evidencia reportada por el usuario, no como prueba ejecutada por Alex.
+
+| Paso | iPhone (Safari / PWA) | Android (Chrome / PWA) |
+|---|---|---|
+| Instalar o abrir desde el icono con la cuenta de prueba | Aprobado | Aprobado |
+| Reproducir una demostración en el catálogo | Aprobado | Aprobado |
+| Pasar a segundo plano y regresar | Aprobado | Aprobado |
+| Cerrar y reabrir sin red después de una apertura en línea; reconectar | Aprobado | Aprobado |
+
+No se registraron versiones del sistema ni del navegador en el reporte físico. No se solicitó guardar otra sesión en móvil en ese protocolo. Quedan sin acreditar aquí la persistencia y conciliación específicas de Android descritas en el paso 4 de la matriz completa, y las comprobaciones autenticadas de escritorio del paso 2. Se conserva la evidencia aceptada de VANT-004; no se marca QS-05 como cerrado.
