@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ManagedSession } from './ManagedAccess.jsx'
 import { api } from '../lib/api.js'
+import { hideBoot } from '../lib/boot.js'
 
 vi.mock('../lib/api.js', () => ({ api: vi.fn() }))
 const context = vi.hoisted(() => ({ user: { id: 'test' }, setUser: vi.fn() }))
@@ -19,7 +20,7 @@ vi.mock('./Modals.jsx', () => ({ default: () => <div data-modal-host /> }))
 vi.mock('./Toast.jsx', () => ({ default: () => null }))
 vi.mock('./BrandLogo.jsx', () => ({ default: () => 'VANT' }))
 vi.mock('../lib/mobile.js', () => ({ MOBILE: false }))
-vi.mock('../lib/boot.js', () => ({ hideBoot: vi.fn() }))
+vi.mock('../lib/boot.js', () => ({ hideBoot: vi.fn(), holdBootForAccess: vi.fn() }))
 vi.mock('../store/useUI.js', () => ({ useUI: { getState: () => ({ closeAll: vi.fn() }) } }))
 
 afterEach(() => { api.mockReset(); context.setUser.mockClear(); vi.restoreAllMocks(); localStorage.clear() })
@@ -44,6 +45,27 @@ it('keeps the app unmounted while verifying, pending, or offline', async () => {
   } finally {
     await act(async () => root.unmount())
   }
+})
+
+it('keeps one branded startup screen until the initial access check resolves', async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const user = { id: 'test', managedAccess: { required: false, state: 'independent', role: 'athlete' } }
+  context.user = user
+  hideBoot.mockClear()
+  let answer
+  api.mockImplementationOnce(() => new Promise(resolve => { answer = resolve }))
+  try {
+    await act(async () => root.render(<ManagedSession user={user}><div data-shell /></ManagedSession>))
+    expect(api).toHaveBeenCalledWith('/api/me', { cache: 'no-store' })
+    expect(host.textContent).not.toMatch(/Verificando acceso|Ayuda, privacidad y baja|Cerrar sesión/)
+    expect(host.querySelector('[data-shell]')).toBeNull()
+    expect(hideBoot).not.toHaveBeenCalled()
+    await act(async () => answer({ user }))
+    expect(host.querySelector('[data-shell]')).not.toBeNull()
+    expect(hideBoot).toHaveBeenCalledOnce()
+  } finally { await act(async () => root.unmount()) }
 })
 
 it.each([['athlete', 'test', true], ['athlete', 'other-account', false], ['coach', 'test', false], ['owner', 'test', false]])(

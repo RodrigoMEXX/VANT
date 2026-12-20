@@ -5,6 +5,14 @@ export function bootWait(elapsed, reduced) {
   return reduced || !Number.isFinite(elapsed) ? 0 : Math.max(0, 1200 - elapsed)
 }
 
+// The JS bundle has started, but the protected view is waiting for the access decision.
+export function holdBootForAccess() {
+  const boot = document.getElementById('boot')
+  if (!boot) return
+  boot.dataset.accessPending = '1'
+  return () => { delete boot.dataset.accessPending }
+}
+
 export function hideBoot() {
   const boot = document.getElementById('boot')
   if (!boot || boot.dataset.leaving) return

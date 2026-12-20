@@ -78,6 +78,14 @@ describe('boot watchdog', () => {
     expect(boot().textContent).toContain('VANT is taking too long to start.')
   })
 
+  it('leaves the splash up during the bounded access check without disabling the watchdog', () => {
+    boot().setAttribute('data-access-pending', '1')
+    vi.advanceTimersByTime(8000)
+    expect(boot().className).not.toBe('fail')
+    vi.advanceTimersByTime(37000)
+    expect(boot().className).toBe('fail')
+  })
+
   it('waits for the boot screen when the failure comes before the page is there', () => {
     document.getElementById('boot').remove()
     vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading')

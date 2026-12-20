@@ -61,8 +61,15 @@
       var status = document.getElementById('boot-status');
       if (status) status.textContent = document.documentElement.lang === 'es' ? 'Cargando…' : 'Loading…';
     }, 1800);
-    setTimeout(function () {
+    function slow() {
       fail(last ? 'VANT could not start on this browser.' : 'VANT is taking too long to start.', last);
+    }
+    setTimeout(function () {
+      var boot = document.getElementById('boot');
+      // React is already running. Allow the bounded access request to settle, without
+      // suppressing real JS errors or removing the hard reload fallback if it gets stuck.
+      if (boot && boot.getAttribute('data-access-pending')) setTimeout(slow, 37000);
+      else slow();
     }, 8000);
   })();
 </script>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, apiBlob } from '../lib/api.js'
-import { hideBoot } from '../lib/boot.js'
+import { hideBoot, holdBootForAccess } from '../lib/boot.js'
 import { MOBILE, shareExport, shareExportBlob } from '../lib/mobile.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -161,7 +161,7 @@ function AccessPage({ user, access, connection, refresh }) {
   return <main className="narrow" style={{ minHeight: '82dvh', display: 'grid', alignContent: 'center', gap: 14, paddingBlock: 24 }}>
     <BrandLogo size={36} />
     <section className="card">
-      {connection === 'loading' ? <p role="status">Verificando acceso…</p> : connection === 'error' ? <>
+      {connection === 'error' ? <>
         <h1>No se pudo verificar el acceso</h1>
         <p>Comprueba tu conexión y vuelve a intentarlo.</p>
       </> : state === 'needs_email' ? <>
@@ -176,7 +176,7 @@ function AccessPage({ user, access, connection, refresh }) {
     </section>
     {accountPolicy && connection === 'verified' && ['needs_coach', 'awaiting_reassignment', 'consent_withdrawn'].includes(state) &&
       <IndependentTransition refresh={refresh} report={report} />}
-    <Button onClick={refresh} disabled={connection === 'loading'}>Actualizar acceso</Button>
+    <Button onClick={refresh}>Actualizar acceso</Button>
     <details className="card small">
       <summary>Ayuda, privacidad y baja</summary>
       <p>Comparte este ID con el Owner para solicitar acceso, una reasignación o ayuda. ID de cuenta <code>{user.id}</code></p>
@@ -244,9 +244,14 @@ export function ManagedSession({ user, children }) {
       setConnection('error')
     }
   }
+  // Keep the initial VANT splash until the access decision. Neither the protected shell nor
+  // the restricted-account screen is an intermediate loading state.
+  useEffect(() => {
+    if (connection === 'loading') return holdBootForAccess()
+    hideBoot()
+  }, [connection])
   useEffect(() => {
     const visible = () => { if (document.visibilityState === 'visible') refresh() }
-    hideBoot()
     refresh()
     window.addEventListener('offline', enterOffline)
     window.addEventListener('online', refresh)
@@ -262,6 +267,10 @@ export function ManagedSession({ user, children }) {
       document.removeEventListener('visibilitychange', visible)
     }
   }, [user.id])
+  if (connection === 'loading') return <main className="narrow"
+    style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center' }}>
+    <div role="status" aria-label="Cargando VANT"><BrandLogo size={48} /></div>
+  </main>
   if ((connection === 'verified' || connection === 'offline') && user.managedAccess?.required === false) return children
   return <><AccessPage user={user} access={user.managedAccess} connection={connection} refresh={refresh} /><Modals /><Toast /></>
 }
