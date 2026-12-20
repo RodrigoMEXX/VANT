@@ -1,0 +1,15 @@
+# VANT-007 | Prevuelo WAN: no ejecutar
+
+20 dic 2026, 14:28 UTC. Prevuelo de solo lectura para la autorización condicional de `31e3f156`. QA previo aprobado; operación no apta para activar.
+
+| Control | Verificación |
+|---|---|
+| Cuota incluida | Railway muestra USD 0.9680 acumulados, USD 0.9983 estimados para cierre y ningún límite duro de cómputo configurado. Frente a USD 5 incluidos en Hobby, el margen proyectado es ~USD 4.00; no equivale a un límite por ensayo. |
+| Drive QA | 10,222,795,850 bytes libres por consulta de solo lectura con el acceso QA existente; suficiente para una copia de ~2 GB. No se subieron archivos. |
+| Cuarentena | 12.13 GiB libres en la Mac que se verificó, frente a los 12 GiB solicitados. Margen estrecho y capacidad en un equipo independiente no verificada. No se liberó ni reservó espacio. |
+| Coste total | 2.25 GB de egreso × USD 0.05 = USD 0.1125. A título de estimación, 1 vCPU y 0.5 GB de RAM continuamente durante 2 h son ~USD 0.0694; total parcial ~USD 0.1819. Quedan ~USD 0.0681 para cualquier otro consumo. No es un máximo demostrado: depende de límites efectivos, del arranque, los reinicios y la retirada del servicio. |
+| Egreso y duración | El exportador del PR conserva su límite de 25 MB por paquete; no hay un candidato verificado con un contador acumulado de bytes y reintentos que persista entre reinicios, ni caducidad absoluta con retirada verificable aunque el cliente se desconecte. Un TTL del cliente no limita por sí solo el cómputo de Railway. |
+
+Fuentes: [tarifas](https://docs.railway.com/pricing) y [controles de coste de Railway](https://docs.railway.com/pricing/cost-control). El límite duro de Railway es del espacio de trabajo, no una bolsa para el ensayo; no modificarlo ni arriesgar los demás servicios.
+
+**Decisión: no desplegar ni transferir.** El saldo visible no sustituye los límites obligatorios. Para reevaluar sin gastar, primero validar localmente en fixtures pequeños un contador global que falle cerrado y no se reinicie, una caducidad absoluta con política de no reinicio y un retiro independiente del cliente. Acotar también la etapa previa al arranque y repetir solo las consultas de margen y disco del equipo de cuarentena. Sin ese resultado no hay prueba WAN, restauración ni nueva evidencia de reapertura. Se conservan los resultados previos; no se crearon servicios ni se cambiaron facturación, cron, correo o producción.
