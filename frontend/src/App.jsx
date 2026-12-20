@@ -58,7 +58,6 @@ import { useTourOffer } from './lib/tour-offer.js'
 import { exitWorkoutEdit, startFlow, beginWorkout, bwSheet, finishWorkoutNow, confirmSheet } from './sheets.jsx'
 import { BrandMark } from './components/BrandLogo.jsx'
 import TabBar from './components/TabBar.jsx'
-import { TrainerWorkspaceRoutes } from './trainer/TrainerShell.jsx'
 import { hasOfflineTrainerDrafts, trainerLandingPath } from './trainer/workspace.js'
 import { startOrPreview, startPickerSheet } from './components/StartSheets.jsx'
 import ScrollTopButton from './components/ScrollTopButton.jsx'
@@ -79,8 +78,6 @@ import MobileOnboarding from './views/MobileOnboarding.jsx'
 import PermissionSteps from './views/PermissionSteps.jsx'
 import Home from './views/Home.jsx'
 import { tintCss } from './lib/streak-icons.js'
-import Plan from './views/Plan.jsx'
-import Workout from './views/Workout.jsx'
 
 // Screens most sessions never open (the Coach, the admin dashboard, photos, measurements, the
 // balance check) are their own chunks rather than part of the code every start parses: ~200 KB
@@ -97,6 +94,9 @@ function lazyView(load) {
     return View ? <View {...props} /> : <Suspense fallback={null}><Lazy {...props} /></Suspense>
   }
 }
+const Plan = lazyView(() => import('./views/Plan.jsx'))
+const Workout = lazyView(() => import('./views/Workout.jsx'))
+const TrainerWorkspaceRoutes = lazyView(() => import('./trainer/TrainerShell.jsx').then(m => ({ default: m.TrainerWorkspaceRoutes })))
 const Admin = lazyView(() => import('./views/Admin.jsx'))
 const CoachChat = lazyView(() => import('./views/CoachChat.jsx'))
 const Connect = lazyView(() => import('./views/Connect.jsx'))
@@ -549,7 +549,9 @@ export default function App() {
   const boot = useStore(s => s.boot)
   const ready = useStore(s => s.ready)
   useEffect(() => { boot() }, [boot])
-  useEffect(() => { prefetchViews() }, [])
+  // Native views come from disk. On the web, avoid competing with access checks and Home
+  // for bandwidth/CPU on startup. The service worker still caches deferred views for offline use.
+  useEffect(() => { if (MOBILE) prefetchViews() }, [])
   // Android system back — sheet, then page, then press-again-to-exit (see lib/back.js)
   useEffect(() => {
     let stop = null, gone = false
