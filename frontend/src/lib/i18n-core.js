@@ -15,6 +15,7 @@ export const LANGS = {
 import { INSTR_LANGS, EXERCISE_NAME_LANGS } from './catalogue-langs.js'
 // Other names an exercise may be shown by (#903).
 import { shownNameOf } from './exercise-aliases.js'
+import { displayBrand } from './product-brand.js'
 export { INSTR_LANGS, EXERCISE_NAME_LANGS }
 // Languages rendered right-to-left; i18n.js setLang applies the direction from this.
 export const RTL_LANGS = new Set(['ar', 'fa'])
@@ -90,6 +91,7 @@ export function t(s, ...args) {
     const forms = v
     v = (typeof args[0] === 'number' && forms[pluralCategory(args[0])]) || forms.other || forms.many || forms.one || s
   }
+  v = displayBrand(v)
   for (let i = 0; i < args.length; i++) v = v.replaceAll('{' + i + '}', args[i])
   return v
 }
@@ -127,6 +129,7 @@ export function tn(one, other, n, ...rest) {
     if (form) {
       let v = form
       const args = [n, ...rest]
+      v = displayBrand(v)
       for (let i = 0; i < args.length; i++) v = v.replaceAll('{' + i + '}', args[i])
       return v
     }
@@ -143,6 +146,7 @@ export function tnf(one, other, n, shown, ...rest) {
   let v = forms && typeof forms === 'object' ? (forms[pluralCategory(n)] || forms.other || forms.many || forms.one) : null
   if (!v) v = (n === 1 ? dict[one] : (typeof forms === 'string' ? forms : null)) || (n === 1 ? one : other)
   const args = [shown, ...rest]
+  v = displayBrand(v)
   for (let i = 0; i < args.length; i++) v = v.replaceAll('{' + i + '}', args[i])
   return v
 }

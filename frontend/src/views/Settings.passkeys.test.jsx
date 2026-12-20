@@ -91,7 +91,7 @@ describe('Settings: passkeys and another device', () => {
     expect(rowByTitle(account, 'Passkeys').textContent).toContain('2 passkeys')
     // Above pairing and the password, which are about other ways in.
     const order = titles(account)
-    expect(order.indexOf('Passkeys')).toBeLessThan(order.indexOf('Pair the mobile app'))
+    expect(order.indexOf('Passkeys')).toBeLessThan(order.indexOf('Pair a compatible app'))
     expect(order.indexOf('Add another device')).toBeLessThan(order.indexOf('Password'))
   })
 

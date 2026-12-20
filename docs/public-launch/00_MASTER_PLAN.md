@@ -257,4 +257,4 @@ La aceptación operativa de recuperación queda en VANT-007 y es requisito de ap
 
 ### Hito de compatibilidad PWA (20 dic 2026)
 
-VANT-008 y QS-05: QA aprobado en Staging para el candidato `ea9363eb` ([dictamen](VANT-008_VALIDACION.md)). No equivale a lanzamiento público. La siguiente validación es VANT-009 (calidad de uso y rendimiento, QS-06).
+VANT-008 y QS-05: QA aprobado en Staging para el candidato `ea9363eb` ([dictamen](VANT-008_VALIDACION.md)). No equivale a lanzamiento público. La siguiente validación es VANT-009 (calidad de uso y rendimiento, QS-06). Freestyle con CTA flotante es requisito obligatorio; [diagnóstico y estado del candidato](VANT-009_VALIDACION.md).

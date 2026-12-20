@@ -3,7 +3,7 @@
 //
 // What every printout gets from here:
 //  - the openGym logo top left, the title, a line of facts, and who it is for and when;
-//  - page numbers and opengym.ch in the bottom margin (CSS @page margin boxes: Chrome, Android's
+//  - page numbers and trainvant.com in the bottom margin (CSS @page margin boxes: Chrome, Android's
 //    WebView, desktop Chrome/Edge; the iOS app draws the same line natively, PrintPlugin.swift).
 //    Desktop Firefox (checked with 158) and Safari drop margin boxes, so there the line is left
 //    out on purpose: nothing else changes, and their own "Headers and footers" print option (on
@@ -45,10 +45,7 @@ export function probeMarks(probe) {
 
 // The logo's mark (assets/logo/opengym-mark.svg): five plain rectangles in brand green, beside "open"
 // plus "Gym" in brand green, the light lockup of assets/logo/opengym-logo-light.svg.
-export const LOGO_SVG = '<svg class="logo-mark" viewBox="80 169 352 174" aria-hidden="true">'
-  + '<g fill="#a3e635"><rect x="80" y="242" width="352" height="28"/><rect x="80" y="199" width="36" height="114"/>'
-  + '<rect x="131" y="169" width="47" height="174"/><rect x="334" y="169" width="47" height="174"/>'
-  + '<rect x="396" y="199" width="36" height="114"/></g></svg>'
+export const LOGO_SVG = '<svg class="logo-mark" viewBox="26.24 38 207.37 176" aria-hidden="true"><path fill="currentColor" d="M26.24 62H72.24L110.3 127.91L87.3 167.75Z M187.61 38H233.61L132 214H114L100 189.75Z"/></svg>'
 
 // "Page {0} of {1}" in the reader's language, as the content of an @page margin box: the text
 // around the two numbers comes from the translation, the numbers from CSS counters.
@@ -71,7 +68,7 @@ export const PRINT_CSS = `
   @page {
     size: auto;
     margin: 15mm 14mm 17mm;
-    @bottom-left { content: "opengym.ch"; font: 7.5pt/1 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #9aa0ad; }
+    @bottom-left { content: "trainvant.com"; font: 7.5pt/1 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #9aa0ad; }
     @bottom-right { font: 7.5pt/1 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #9aa0ad; }
   }
   :root {
@@ -155,13 +152,13 @@ export function printShell({ title, kicker = '', facts = [], owner = '', date, b
 ${css}</style></head>
 <body><div class="doc">
   <header class="mast keep">
-    <div class="mast-top"><div class="brand">${brand ? esc(brand) : LOGO_SVG + '<span>open<span class="g">Gym</span></span>'}</div><div class="mast-meta">${meta}</div></div>
+    <div class="mast-top"><div class="brand">${brand ? esc(brand) : LOGO_SVG + '<span>VANT</span>'}</div><div class="mast-meta">${meta}</div></div>
     ${kicker ? `<div class="kicker">${esc(kicker)}</div>` : ''}
     <h1>${esc(title)}</h1>
     ${factLine ? `<div class="facts">${factLine}</div>` : ''}
   </header>
   ${body}
-  <div class="end keep">${brand ? esc(brand) : esc(t('Made with openGym')) + ' · opengym.ch'}${credit ? `<div class="credit" lang="en" dir="ltr">${esc(credit)}</div>` : ''}</div>
+  <div class="end keep">${brand ? esc(brand) : esc(t('Made with openGym')) + ' · trainvant.com'}${credit ? `<div class="credit" lang="en" dir="ltr">${esc(credit)}</div>` : ''}</div>
 </div></body></html>`
 }
 
@@ -178,7 +175,7 @@ export function paperFor(locale) {
 export function printOptions() {
   let locale = ''
   try { locale = navigator.language || '' } catch (e) { /* */ }
-  return { paper: paperFor(locale), footer: { left: 'opengym.ch', page: t('Page {0} of {1}') } }
+  return { paper: paperFor(locale), footer: { left: 'trainvant.com', page: t('Page {0} of {1}') } }
 }
 
 // The web: a hidden iframe and the browser's own print dialog (→ Save as PDF), so we never
@@ -216,7 +213,7 @@ function printInFrame(html) {
  * suggested PDF file; Android refuses a job without one.
  */
 export function printDocument(html, name, options = printOptions()) {
-  if (MOBILE) return printHtml(html, name || 'openGym', options).catch(err => {
+  if (MOBILE) return printHtml(html, name || 'VANT', options).catch(err => {
     // A dismissed sheet stays quiet. A phone with no print service at all (#991) says so: the
     // store comes in through a dynamic import, since plain Node tests load this file too.
     if (err?.code !== 'no-service') return

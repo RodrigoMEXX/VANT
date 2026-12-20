@@ -91,17 +91,17 @@ const mount = async () => {
   await act(async () => { root.render(<Settings page="about" />) })
   await act(async () => { for (let i = 0; i < 4; i++) await Promise.resolve() })
 }
-const updateRow = () => [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes('Update to openGym v9.9.9'))
+const updateRow = () => [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes('Update to VANT v9.9.9'))
 const checkRow = () => [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes('Check for updates'))
 const webRow = () => [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes('Get the Android app'))
 
 describe('Settings — in-app update check', () => {
-  it('web build: never asks for releases; the Updates section points at the APK instead', async () => {
+  it('web build: never asks for releases; does not offer the upstream APK', async () => {
     await mount()
     expect(mocks.checkForUpdate).not.toHaveBeenCalled()
     expect(updateRow()).toBeUndefined()
     expect(checkRow()).toBeUndefined()
-    expect(webRow()).toBeTruthy()
+    expect(webRow()).toBeUndefined()
   })
 
   it('mobile build on iOS: no check, no row, no section', async () => {
@@ -218,9 +218,9 @@ describe('Settings: support links', () => {
     expect(row('Rate openGym on Google Play')).toBeTruthy()
     expect(host.textContent).not.toContain('A coffee keeps it that way')
   })
-  it('the web keeps the donation links', async () => {
+  it('the VANT web app does not show upstream donation and rating links', async () => {
     await mount()
-    expect(row('Buy me a coffee')).toBeTruthy()
+    expect(row('Buy me a coffee')).toBeUndefined()
     expect(row('Rate openGym on Google Play')).toBeUndefined()
   })
 })

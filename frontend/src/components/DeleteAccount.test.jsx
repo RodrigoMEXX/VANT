@@ -199,7 +199,7 @@ describe('DeleteAccountSheet', () => {
     expect(password(host)).toBeNull()
     await act(async () => { button(host, 'Delete forever').click() })
     await settle()
-    expect(mocks.confirmDeviceOwner).toHaveBeenCalledWith('Confirm it’s you to delete your openGym account')
+    expect(mocks.confirmDeviceOwner).toHaveBeenCalledWith('Confirm it’s you to delete your VANT account')
     expect(mocks.deleteAccount).toHaveBeenCalledWith('Mallory', {})
     expect(mocks.confirmDeviceOwner.mock.invocationCallOrder[0]).toBeLessThan(mocks.deleteAccount.mock.invocationCallOrder[0])
     expect(p.done).toHaveBeenCalled()
@@ -246,13 +246,13 @@ describe('DeleteAccountSheet', () => {
 })
 
 describe('deleteAccountError', () => {
-  it('words each refusal, and anything else as nothing removed', () => {
+  it('distinguishes a refusal from an unconfirmed deletion', () => {
     expect(deleteAccountError(fail(400, { code: 'confirm-name' }))).toBe('That is not your account name.')
     expect(deleteAccountError(fail(409, { code: 'last-admin' }))).toMatch(/only admin/)
     expect(deleteAccountError(fail(403, { code: 'passkey' }))).toBe('Your passkey could not be confirmed.')
     expect(deleteAccountError(Object.assign(new Error('x'), { name: 'SecurityError' }))).toBe('Your passkey could not be confirmed.')
-    expect(deleteAccountError(fail(500, {}))).toBe('Couldn’t delete the account. Nothing was removed.')
-    expect(deleteAccountError(new TypeError('Failed to fetch'))).toBe('Couldn’t delete the account. Nothing was removed.')
+    expect(deleteAccountError(fail(500, {}))).toBe('Could not confirm the account deletion. Contact support if you can no longer sign in.')
+    expect(deleteAccountError(new TypeError('Failed to fetch'))).toBe('Could not confirm the account deletion. Contact support if you can no longer sign in.')
   })
 })
 

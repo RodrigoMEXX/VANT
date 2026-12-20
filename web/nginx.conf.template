@@ -127,7 +127,7 @@ server {
     location @mcp_off {
         default_type application/json;
         add_header Cache-Control "no-store" always;
-        return 503 '{"jsonrpc":"2.0","error":{"code":-32000,"message":"MCP is not running on this openGym server (docs/MCP_REMOTE.md)"},"id":null}';
+        return 503 '{"jsonrpc":"2.0","error":{"code":-32000,"message":"MCP is not running on this VANT server (docs/MCP_REMOTE.md)"},"id":null}';
     }
 
     # Photos and videos of custom exercises (PUT and GET under api/media/). Nginx picks the

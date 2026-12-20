@@ -5,12 +5,13 @@
 // on a card (the licence keeps those inside the app, NOTICE.md).
 
 import { inkIn } from './accent.js'
+import { drawVantShareBrand } from './vant-share-brand.js'
 
 // 9:16 for Stories and Reels, 1:1 for a feed or a chat.
 export const FORMATS = { story: { width: 1080, height: 1920 }, square: { width: 1080, height: 1080 } }
 export const FORMAT_IDS = Object.keys(FORMATS)
 export const STYLE_IDS = ['dark', 'light']
-export const SITE = 'opengym.ch'
+export const SITE = 'trainvant.com'
 
 /**
  * The colours of a card, the app's own (index.css) in a fixed light or dark look, whatever the
@@ -122,8 +123,9 @@ export function drawBrand(ctx, { x, y, width, colors, family, size = 40, badge: 
   ctx.textAlign = 'left'
   ctx.font = `700 ${size}px ${family}`
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${(-size * 0.036).toFixed(2)}px`
-  const textW = ctx.measureText('openGym').width
-  const lockW = markH * MARK_ASPECT + gap + textW
+  const textW = ctx.measureText('VANT').width
+  const symbolW = markH * 207.37 / 176
+  const lockW = symbolW + gap + textW
   let lx = x
   if (badge) {
     const padX = size * 0.5, padY = size * 0.28
@@ -132,13 +134,10 @@ export function drawBrand(ctx, { x, y, width, colors, family, size = 40, badge: 
     ctx.fill()
     lx = x + padX
   }
-  drawMark(ctx, lx, y - size * 0.36, markH, BRAND.green)
-  let tx = lx + markH * MARK_ASPECT + gap
-  ctx.fillStyle = onDark ? BRAND.light : BRAND.dark
-  ctx.fillText('open', tx, y)
-  tx += ctx.measureText('open').width
-  ctx.fillStyle = BRAND.green
-  ctx.fillText('Gym', tx, y)
+  const ink = onDark ? BRAND.light : BRAND.dark
+  drawVantShareBrand(ctx, { x: lx, y: y - size * 0.36 - markH / 2, h: markH }, ink)
+  ctx.fillStyle = ink
+  ctx.fillText('VANT', lx + symbolW + gap, y)
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'
   ctx.font = `600 ${Math.round(size * 0.72)}px ${family}`
   ctx.fillStyle = colors.label2
