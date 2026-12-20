@@ -277,3 +277,15 @@ test('a failed store leaves deletion pending, revokes the session and retries af
   assert.equal((await fetch(h.api + '/api/me', { headers: as(USER) })).status, 401);
   assert.equal(h.audit().filter(row => row.ev === 'account.cleanup.complete' && row.uid === USER).length, 1);
 });
+
+test('an unavailable account backup prevents confirming deletion', async t => {
+  const h = await startServer(t);
+  const backup = path.join(h.dataDir, 'db.json.bak');
+  fs.rmSync(backup, { force: true });
+  fs.mkdirSync(backup);
+  const result = await h.del(USER, { name: 'Mallory', current: GOOD });
+  assert.equal(result.status, 503);
+  assert.equal(result.body.code, 'deletion-record-unavailable');
+  assert.equal(result.body.stores.accounts, 'pending');
+  assert.equal(fs.existsSync(path.join(h.dataDir, 'state-' + USER + '.json')), true);
+});

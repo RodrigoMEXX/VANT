@@ -756,10 +756,15 @@ test('VANT-005: managed accounts and exports stay within the authenticated subje
   const pairs = [['u_marco', 'u_lea'], ['u_lena', 'u_tim']];
   for (const [coach, athlete] of pairs) {
     assert.equal((await post('u_admin', '/api/admin/user/trainer', { id: coach, free: true, current })).status, 200);
+    assert.equal((await post('u_admin', '/api/admin/account-rights', {
+      uid: athlete, coachId: coach, action: 'grant', kind: 'eda', reason: 'eda-active', current
+    })).status, 200);
     const issued = await post(coach, '/api/trainer/codes', {});
     assert.equal(issued.status, 200);
     const { code } = issued.body;
-    const { consent } = (await post(athlete, '/api/sharing/code', { code })).body;
+    const preview = await post(athlete, '/api/sharing/code', { code });
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    const { consent } = preview.body;
     assert.equal((await post(athlete, '/api/sharing/connect', { code, consent })).status, 200);
   }
 
