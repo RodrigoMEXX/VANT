@@ -55,3 +55,9 @@ No se registraron versiones del sistema ni del navegador en el reporte físico. 
 ## Conciliación Android → escritorio
 
 20 dic 2026. Tras la prueba física de Rodrigo en Android, un perfil aislado de Chrome en macOS inició sesión en la misma cuenta EDA sintética de Staging. El calendario contabilizó **una sola sesión** el 20 de diciembre. En Estadísticas, el detalle de **Freestyle** mostró **Barbell Bench Press** con **20 kg × 5, 25 kg × 7 y 25 kg × 7**, tres series y **450 kg** de volumen. Las dos series prescritas están presentes; la tercera coincide con el recuento reportado por Rodrigo. Se verificó la lectura desde otro dispositivo, no se creó ni modificó una sesión desde escritorio. No se repitieron las demás pruebas físicas.
+
+## Reapertura de rutina y estado de instalación en Mac
+
+20 dic 2026. En Chrome de escritorio, el atleta EDA sintético creó una rutina nueva desde el botón del catálogo de **3/4 Sit-Up**. Tras iniciar sesión desde un segundo perfil de Chrome limpio, se reabrió la misma rutina: conservó el ejercicio y su miniatura de catálogo `exercise-media/still/0001.webp`, correspondiente a la demostración `0001.mp4` comprobada antes. No se modificaron rutinas existentes. En el primer perfil, una recarga mostró un aviso de que el servidor ya no aceptaba ese navegador; ese intento no acredita continuidad de autenticación y no se atribuye una causa sin más evidencia.
+
+El manifiesto ofrece modo `standalone` y Chrome no reportó errores de instalabilidad en la comprobación anterior. No se pudo operar el control nativo de instalación de Chrome en esta sesión; no se acredita ni se declara un fallo de la PWA instalada. Queda por instalarla y abrirla desde su icono en Mac. QS-05 y VANT-008 quedan abiertos; PR #15 no se fusionó.
