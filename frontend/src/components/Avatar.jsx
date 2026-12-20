@@ -51,7 +51,8 @@ export function AvatarFace({ name = null, className = 'sp-avatar' }) {
 }
 
 function AvatarPhotoControls({ name, compact = false }) {
-  const a = useStore(s => avatarOf(s.S))
+  const state = useStore(s => s.S)
+  const a = avatarOf(state)
   const update = useStore(s => s.update)
   const file = useRef(null)
   const pick = () => file.current?.click()
