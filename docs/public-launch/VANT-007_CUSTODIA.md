@@ -1,8 +1,8 @@
 # VANT-007 | Segunda copia de recuperación bajo custodia del dueño
 
-**Estado al 20 de diciembre de 2026:** Rodrigo confirma que guardó una segunda copia cifrada de la llave de **QA** en su iPhone. Copia almacenada según el custodio; recuperación independiente **pendiente**. Esto no acredita custodia de una futura llave de producción.
+**Estado al 20 de diciembre de 2026:** Rodrigo confirma que guardó una segunda copia cifrada de la llave de **QA** en su iPhone. El custodio confirmó que en su Mac actual montó la copia recibida del iPhone **sin usar la imagen original**, el SHA-256 del paquete sintético coincidió y Terminal mostró **«Descifrado QA correcto»**. Custodia secundaria de QA **funcional, validada en el Mac actual**. De custodia, solo queda pendiente repetir la recuperación con el Mac original no disponible, utilizando un equipo de confianza distinto y sin depender de su llavero. Esto no acredita custodia de una futura llave de producción.
 
-## Prueba sin acceso al archivo original del Mac
+## Prueba pendiente: recuperación ante pérdida total del Mac
 
 1. Prepara **otro Mac de confianza**, sin acceso a la imagen original, con `age` instalado y una carpeta local no sincronizada. Deja el Mac original apagado y no uses sus archivos ni su llavero. Debes poder obtener la contraseña de la imagen sin el Mac original y sin guardarla junto con la copia cifrada. Si no tienes un segundo equipo, puedes probar la copia en el Mac actual con el original sin montar y sin seleccionarlo, pero eso no acredita recuperación ante pérdida del equipo.
 2. En el iPhone abre **Archivos → Explorar**. Si está en **En mi iPhone**, confirma que aparece con la conexión desactivada; si solo aparece en una ubicación de nube, no cuentes la copia como independiente de esa cuenta. Reactiva Wi-Fi y Bluetooth para AirDrop. Mantén pulsado el archivo cifrado `VANT-007-QA-Llave.dmg`, elige **Compartir → AirDrop** y envíalo al otro Mac. No envíes el archivo privado `.agekey` ni la contraseña.
