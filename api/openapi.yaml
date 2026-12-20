@@ -5696,6 +5696,33 @@ paths:
         '404': { description: 'No accessible occurrence or connection' }
         '409': { description: 'Occurrence is in progress, already has a result, or is still open for a missed decision' }
 
+  /api/profile/avatar/status:
+    get:
+      operationId: profileAvatarStatus
+      summary: Confirm the signed-in account's current avatar file and state agree
+      parameters:
+        - { name: X-OpenGym-Account, in: header, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The confirmed hash or null }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/trainer/member/avatar:
+    get:
+      tags: [trainers]
+      operationId: trainerMemberAvatar
+      summary: Current avatar for a coach with an active and explicit profile-picture grant
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string } }
+        - { name: X-OpenGym-Account, in: header, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Private noncached current avatar
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: No accessible current avatar }
+
   /api/trainer/member/photo:
     get:
       tags: [trainers]

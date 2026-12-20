@@ -656,6 +656,10 @@ export function createMediaStore({ dir, limits, now = Date.now, readState = () =
       const declared = MEDIA_TYPES[contentType(req)];
       if (!declared) throw new MediaError(415, 'media-type');
       cap = capOf(declared.kind);
+      if (req.validateAvatarUpload) {
+        if (!['image/webp', 'image/jpeg'].includes(contentType(req))) throw new MediaError(415, 'media-type');
+        cap = Math.min(cap, 32 * 1024);
+      }
       const len = contentLength(req);
       if (len != null && len > cap) {
         // Drained like a refusal before receive() (discard): up to twice the LARGEST cap. Twice
@@ -669,7 +673,10 @@ export function createMediaStore({ dir, limits, now = Date.now, readState = () =
       // after an upload, a damaged restore). Then these bytes, checked against the hash below,
       // replace it, instead of the damaged file being vouched for forever.
       const have = intact(e, hash, len);
-      if (have) { drain(req, 2 * cap); touch(e, hash); return existed(hash, have); }
+      if (have) {
+        if (req.validateAvatarUpload && !req.validateAvatarUpload({ path: path.join(e.dir, `${hash}.${have.ext}`), mime: EXT_MIME[have.ext], size: have.size }, hash)) throw new MediaError(415, 'media-invalid');
+        drain(req, 2 * cap); touch(e, hash); return existed(hash, have);
+      }
 
       // Reserved before a byte is read, so two uploads at once cannot both fit into the space
       // that is only left for one.
@@ -701,6 +708,7 @@ export function createMediaStore({ dir, limits, now = Date.now, readState = () =
       const sn = sniffMedia(got.head);
       if (!sn || sn.category !== declared.category) throw new MediaError(415, 'media-type');
       if (got.size > capOf(sn.kind)) throw new MediaError(413, 'media-too-large', { maxMB: capMB(sn.kind) });
+      if (req.validateAvatarUpload && !req.validateAvatarUpload({ path: tmp, mime: sn.mime, size: got.size }, hash)) throw new MediaError(415, 'media-invalid');
       if (sn.ext === 'mp4' || sn.ext === 'mov') {
         const fd = fs.openSync(tmp, 'r');
         let info;

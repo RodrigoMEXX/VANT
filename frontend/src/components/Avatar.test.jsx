@@ -8,7 +8,7 @@ import { createMediaStore, memoryBackend, _setMediaStore } from '../lib/media-st
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const mocks = vi.hoisted(() => {
-  const state = { S: {}, user: null, config: null }
+  const state = { S: {}, user: null, config: null, ack: null }
   state.snapshot = () => ({
     S: state.S, user: state.user, config: state.config,
     update: mut => { const next = structuredClone(state.S); mut(next); state.S = next },
@@ -21,6 +21,8 @@ vi.mock('../store/useStore.js', () => {
   return { useStore }
 })
 
+vi.mock('../lib/api.js', async importOriginal => ({ ...await importOriginal(), api: async () => ({ hash: mocks.ack }) }))
+
 const HASH = 'c'.repeat(64)
 const photo = { avatar: { m: { kind: 'image', hash: HASH, mime: 'image/webp', size: 9000, width: 256, height: 256, at: 1 } } }
 let host, root, media
@@ -30,7 +32,7 @@ const face = () => host.querySelector('[data-avatar]')
 
 describe('the profile picture', () => {
   beforeEach(() => {
-    mocks.S = {}; mocks.user = null; mocks.config = null
+    mocks.S = {}; mocks.user = null; mocks.config = null; mocks.ack = null
     media = createMediaStore(memoryBackend(), { objectURL: { createObjectURL: () => 'blob:t/1', revokeObjectURL: () => {} } })
     _setMediaStore(media)
     host = document.createElement('div')
@@ -86,6 +88,16 @@ describe('the profile picture', () => {
     expect(host.textContent).toContain('stays on this device')
     mocks.config = { media: { imageMB: 2, avatar: true } }
     await mount(<AvatarSection name="Ana" signedIn key="b" />)
-    expect(host.textContent).toContain('Not even an admin can.')
+    expect(host.textContent).toContain('Private on your devices unless you choose to share it with your coach.')
+  })
+  it('does not claim synchronization until the current server avatar is confirmed', async () => {
+    mocks.user = { id: 'u1', name: 'Ana' }
+    mocks.S = photo
+    mocks.config = { media: { avatar: true } }
+    await mount(<AvatarSection name="Ana" signedIn />)
+    expect(host.querySelector('.av-sync-status').textContent).toBe('Waiting to sync')
+    mocks.ack = HASH
+    await act(async () => { window.dispatchEvent(new Event('online')); await Promise.resolve() })
+    expect(host.querySelector('.av-sync-status').textContent).toBe('Synced across devices')
   })
 })

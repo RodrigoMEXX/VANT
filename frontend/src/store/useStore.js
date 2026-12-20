@@ -1881,6 +1881,12 @@ export const useStore = create((set, get) => {
       const server = read?.state || null
       const now = Math.max(Date.now(), highestStamp(cur) + 1, highestStamp(server) + 1, highestStamp(backup) + 1)
       const next = sanitizeAccent(Object.assign(clone(DEF), backup))
+      const latestAvatar = server && (Number(server.edited?.avatar) || 0) >= (Number(cur?.edited?.avatar) || 0) ? server : cur
+      // A workout backup cannot silently override the current identity, including a removal.
+      if (latestAvatar?.avatar || latestAvatar?.edited?.avatar) {
+        if (latestAvatar.avatar) next.avatar = structuredClone(latestAvatar.avatar)
+        else delete next.avatar
+      }
       // A workout running here lives on this device only: no backup and no server copy holds it,
       // so the import keeps it (in the backup's unit). Only with none running does a backup taken
       // mid-workout bring its own session back. Both the replace and "Merge them in" dropped it.
@@ -1888,6 +1894,8 @@ export const useStore = create((set, get) => {
       // No account: "Merge them in" joins this copy's own entries into the backup's.
       if (mergeWith?.device && !uid) {
         const merged = keepReset(cur, Object.assign(clone(DEF), mergeStates(next, cur, { prefer: 'a' })))
+        if (next.avatar) merged.avatar = next.avatar
+        else delete merged.avatar
         stampRestore(merged, [cur, next], now)
         merged._ts = now
         merged.active = carryActive({ unit: next.unit, active: running }, merged)
@@ -1909,6 +1917,8 @@ export const useStore = create((set, get) => {
       // The merge keeps the backup's reset stamp (prefer); a later one this copy or the server's
       // holds stays, as it does on a replace.
       const merged = keepReset(others, keepReset(cur, Object.assign(clone(DEF), mergeStates(next, others, { prefer: 'a' }))))
+      if (next.avatar) merged.avatar = next.avatar
+      else delete merged.avatar
       stampRestore(merged, [cur, mergeWith.state, next], now)
       merged._ts = now
       merged.active = carryActive({ unit: next.unit, active: running }, merged)

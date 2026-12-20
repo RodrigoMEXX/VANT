@@ -1,3 +1,4 @@
+import { useStore } from '../store/useStore.js'
 import { readinessText } from '../lib/readiness-copy.js'
 // The trainer or gym lead receives a projection of the categories the member currently shares.
 import { useEffect, useMemo, useState } from 'react'
@@ -5,7 +6,7 @@ import { t } from '../lib/i18n.js'
 import { fmtClock, fmtDate, fmtDaysAgo, fmtNum, todayISO, weekOrder } from '../lib/format.js'
 import { CATEGORY_IDS } from '../lib/sharing-scopes.js'
 import { categoryLabel } from '../lib/sharing-api.js'
-import { exName, flagText, changeLines, weekdayName, initials, tintOf } from '../lib/trainer-api.js'
+import { avatarBlob, exName, flagText, changeLines, weekdayName, initials, tintOf } from '../lib/trainer-api.js'
 import { Segmented, Button } from './ui.jsx'
 import Icon from './Icon.jsx'
 import TrainerPhotos from './TrainerPhotos.jsx'
@@ -13,8 +14,47 @@ import { isoRun } from '../lib/bidi.js'
 
 const TAB_CATS = { overview: ['metrics', 'bodyweight'], workouts: ['workouts'], plan: ['plans'], body: ['bodyweight', 'measurements'], notes: ['notes'] }
 
-export function Avatar({ id, name, size = 40 }) {
-  return <span className="tr-av" style={{ '--tint': tintOf(id), width: size, height: size, fontSize: Math.round(size * 0.38) }} aria-hidden="true">{initials(name)}</span>
+export function Avatar({ id, name, size = 40, maySeePhoto = false }) {
+  const coachId = useStore(s => s.user?.id)
+  const [image, setImage] = useState(null)
+  const key = maySeePhoto && id && coachId ? coachId + ':' + id : null
+  useEffect(() => {
+    if (!key) return
+    let live = true, generation = 0, url
+    const clear = () => {
+      ++generation
+      if (url) URL.revokeObjectURL(url)
+      url = undefined
+      if (live) setImage(null)
+    }
+    const refresh = async () => {
+      clear()
+      if (document.hidden || navigator.onLine === false) return
+      const request = generation
+      try {
+        const b = await avatarBlob(id, coachId)
+        if (!live || request !== generation || document.hidden) return
+        url = URL.createObjectURL(b)
+        setImage({ key, url })
+      } catch { /* No connection, no permission, or no photo: keep initials. */ }
+    }
+    refresh()
+    const timer = setInterval(refresh, 60_000)
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('online', refresh)
+    window.addEventListener('offline', clear)
+    return () => {
+      live = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('offline', clear)
+      clear()
+    }
+  }, [key, id, coachId])
+  return <span className="tr-av" style={{ '--tint': tintOf(id), width: size, height: size, fontSize: Math.round(size * 0.38) }} aria-hidden="true">
+    {key && image?.key === key ? <img src={image.url} alt="" draggable="false" onError={() => setImage(null)} /> : initials(name)}
+  </span>
 }
 
 // Sessions per week as bars, the last one this week. Numbers on top, so it reads without a legend.
@@ -289,7 +329,7 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
   return <div className="tr-detail">
     <div className="tr-dh">
       {onBack && <button className="iconbtn tr-back" onClick={onBack} aria-label={t('Back')}><Icon name="chevronLeft" /></button>}
-      <Avatar id={d.member?.id} name={d.member?.name} size={52} />
+      <Avatar id={d.member?.id} name={d.member?.name} size={52} maySeePhoto={d.levels?.avatar === 'view'} />
       <div className="tr-dh-t">
         <h2>{d.member?.name}</h2>
         <div className="sub">{gym ? t('At {0}', gym.name) : t('Private client')}</div>
