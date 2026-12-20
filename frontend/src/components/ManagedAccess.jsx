@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { api } from '../lib/api.js'
+import { api, apiBlob } from '../lib/api.js'
 import { hideBoot } from '../lib/boot.js'
-import { MOBILE, shareExport } from '../lib/mobile.js'
+import { MOBILE, shareExport, shareExportBlob } from '../lib/mobile.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import BrandLogo from './BrandLogo.jsx'
@@ -31,6 +31,35 @@ export async function exportManagedAccount() {
   link.download = 'vant-account.json'
   link.click()
   setTimeout(() => URL.revokeObjectURL(href), 1000)
+}
+
+export async function exportManagedAttachments() {
+  const account = await api('/api/managed/export', { cache: 'no-store' })
+  const { zipStore } = await import('../lib/zip.js')
+  const { MEDIA_MIMES } = await import('../lib/media-refs.js')
+  const { sha256Hex } = await import('../lib/sha256.js')
+  const entries = [{ name: 'vant-account.json', blob: new Blob([JSON.stringify(account, null, 2)], { type: 'application/json' }) }]
+  const missing = []
+  for (const file of account.attachments?.files || []) {
+    if (!file.availableOnServer || !MEDIA_MIMES[file.mime]) { missing.push(file.hash); continue }
+    try {
+      const blob = await apiBlob('/api/managed/export/media?hash=' + encodeURIComponent(file.hash), { expectSize: file.size })
+      if (await sha256Hex(blob) !== file.hash) throw new Error('integrity')
+      entries.push({ name: 'media/' + file.hash + '.' + MEDIA_MIMES[file.mime].ext, blob })
+    } catch { missing.push(file.hash) }
+  }
+  entries.push({ name: 'missing.json', blob: new Blob([JSON.stringify(missing, null, 2)], { type: 'application/json' }) })
+  const zip = await zipStore(entries)
+  if (MOBILE) await shareExportBlob(zip, 'vant-account-media.zip')
+  else {
+    const href = URL.createObjectURL(zip)
+    const link = document.createElement('a')
+    link.href = href
+    link.download = 'vant-account-media.zip'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(href), 1000)
+  }
+  return missing.length
 }
 
 export function CoachCodeForm({ onLinked }) {
@@ -116,6 +145,12 @@ function AccessPage({ user, access, connection, refresh }) {
   const [error, setError] = useState(null)
   const report = e => setError(readable(e))
   const download = () => exportManagedAccount().catch(report)
+  const downloadMedia = async () => {
+    try {
+      const missing = await exportManagedAttachments()
+      setError(missing ? `No se pudieron incluir ${missing} adjuntos. Consulta missing.json en el archivo.` : null)
+    } catch (e) { report(e) }
+  }
   const signOut = async () => {
     try {
       const result = await useStore.getState().signOut({ force: true })
@@ -146,8 +181,9 @@ function AccessPage({ user, access, connection, refresh }) {
       <summary>Ayuda, privacidad y baja</summary>
       <p>Comparte este ID con el Owner para solicitar acceso, una reasignación o ayuda. ID de cuenta <code>{user.id}</code></p>
       {support && <p><a href={`mailto:${support}`}>Contactar con soporte</a></p>}
-      <p>La exportación JSON incluye historial, consentimientos y un listado de adjuntos. Si necesitas los archivos y no puedes descargar la copia ZIP desde Ajustes, contacta con soporte. Para eliminar la cuenta, confirma tu identidad.</p>
+      <p>La exportación JSON incluye historial, consentimientos y un listado de adjuntos. El archivo ZIP incluye los adjuntos disponibles e identifica los que faltan. Para eliminar la cuenta, confirma tu identidad.</p>
       <Button onClick={download}>Exportar mis datos</Button>
+      <Button onClick={downloadMedia}>Exportar datos y adjuntos ZIP</Button>
       {!deleting ? <Button onClick={() => setDeleting(true)}>Eliminar mi cuenta</Button>
         : <DeleteAccountSheet close={() => setDeleting(false)} exportBackup={download} />}
     </details>

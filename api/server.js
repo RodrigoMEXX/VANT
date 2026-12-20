@@ -2838,7 +2838,7 @@ const premiumRoute = (path, key) => (
   (path.startsWith('/api/integrations') && key !== 'POST /api/integrations/disconnect')
 );
 const MANAGED_ENTRY = new Set([
-  'GET /api/config', 'GET /api/health', 'GET /api/me', 'GET /api/managed/export',
+  'GET /api/config', 'GET /api/health', 'GET /api/me', 'GET /api/managed/export', 'GET /api/managed/export/media',
   'POST /api/register/options', 'POST /api/register/verify', 'POST /api/register/password',
   'POST /api/login/options', 'POST /api/login/verify', 'POST /api/login/password', 'POST /api/login/password-reset',
   'POST /api/logout', 'POST /api/logout/all', 'POST /api/account/preferred-name', 'POST /api/account/delete', 'POST /api/account/email', 'GET /api/account/password',
@@ -3591,6 +3591,17 @@ const routes = {
   },
 
   ...(MANAGED_ACCESS ? {
+    'GET /api/managed/export/media': async (req, res) => {
+      const user = readSession(req);
+      if (!user) return notSignedIn(res);
+      const hash = new URL(req.url, ORIGIN).searchParams.get('hash');
+      const state = readStateStrict(user.id);
+      if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
+      if (!HASH_RE.test(hash || '') || !referencedHashes(state).has(hash)) return json(res, 404, { error: 'media-missing' });
+      const file = MEDIA.file(user.id, hash);
+      if (!file) return json(res, 404, { error: 'media-missing' });
+      await sendMediaFile(res, file, hash);
+    },
     'GET /api/managed/export': async (req, res) => {
       const user = readSession(req);
       if (!user) return notSignedIn(res);
