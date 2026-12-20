@@ -163,7 +163,7 @@ function PersonalHome({ readinessBlocked }) {
   return <div className="narrow">
     <div className="hdr vant-home-header">
       <SeasonDeco spot="header-bats" />
-      <div className="home-greeting-container">{user ? <Greeting user={user} training={todayRoutines.length > 0} /> : <h1>VANT</h1>}</div>
+      <div className="home-greeting-container">{user ? <Greeting user={user} training={todayRoutines.length > 0} plannedRest={S.dayPlan?.[todayKey] === 'rest'} /> : <h1>VANT</h1>}</div>
       <div className="home-header-actions">
         {on('motivation') && <button type="button" className="home-streak" aria-label={t('{0} week streak', streak.current)}
           aria-haspopup="dialog" onClick={() => calendarSheet()}>

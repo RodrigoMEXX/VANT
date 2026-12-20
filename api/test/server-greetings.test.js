@@ -54,3 +54,20 @@ test('greetings require a session, isolate users and preserve the first assignme
   assert.equal((await get('u_rev_2')).body.history.length, 0)
   assert.deepEqual((await get('u_rev_1')).body.history, [a.body.entry])
 })
+
+test('version 2 stores its own daily choice without changing legacy clients', async t => {
+  const h = await startServer(t)
+  const post = (id, version) => fetch(`${h.api}/api/greetings`, {
+    method:'POST', headers:headers('u_rev_1'),
+    body:JSON.stringify({ day:'2026-12-03', id, version }),
+  })
+  assert.equal((await post('GEN-001')).status, 200)
+  assert.equal((await post('GEN-001', 2)).status, 400)
+  assert.equal((await post('WEL-101', 2)).status, 400)
+  const first = await post('WEL-001', 2)
+  assert.equal(first.status, 200)
+  assert.equal((await (await post('WEL-002', 2)).json()).entry.id, 'WEL-001')
+  const read = async suffix => (await (await fetch(`${h.api}/api/greetings${suffix}`, { headers:headers('u_rev_1') })).json()).history
+  assert.equal((await read(''))[0].id, 'GEN-001')
+  assert.equal((await read('?v=2'))[0].id, 'WEL-001')
+})

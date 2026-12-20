@@ -3586,7 +3586,9 @@ const routes = {
   'GET /api/greetings': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
-    try { return json(res, 200, { history: greetingHistory(DATA, user.id) }); }
+    const version = new URL(req.url, ORIGIN).searchParams.get('v');
+    if (version !== null && version !== '1' && version !== '2') return json(res, 400, { error: 'invalid greeting catalog' });
+    try { return json(res, 200, { history: greetingHistory(DATA, user.id, version === '2' ? 2 : 1) }); }
     catch { return json(res, 503, { error: 'greetings unavailable' }); }
   },
   'POST /api/greetings': async (req, res) => {
@@ -3594,7 +3596,8 @@ const routes = {
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
     if (typeof body.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.day) || typeof body.id !== 'string' || !/^[A-Z]{3}-\d{3}$/.test(body.id)) return json(res, 400, { error: 'invalid greeting' });
-    try { return json(res, 200, { entry: assignGreeting(DATA, user.id, body.day, body.id) }); }
+    if ((body.version !== undefined && body.version !== 1 && body.version !== 2) || (body.version === 2 && !/^WEL-(?:00[1-9]|0[1-9][0-9]|100)$/.test(body.id))) return json(res, 400, { error: 'invalid greeting catalog' });
+    try { return json(res, 200, { entry: assignGreeting(DATA, user.id, body.day, body.id, body.version) }); }
     catch { return json(res, 503, { error: 'greetings unavailable' }); }
   },
 

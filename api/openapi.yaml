@@ -2543,6 +2543,11 @@ paths:
     get:
       tags: [data]
       summary: Get the signed-in user's greeting history
+      parameters:
+        - in: query
+          name: v
+          schema: { type: integer, enum: [1, 2], default: 1 }
+          description: Greeting catalog version. History is independent for each version.
       responses:
         '200':
           description: Greeting history.
@@ -2573,9 +2578,14 @@ paths:
               required: [day, id]
               properties:
                 day: { type: string, format: date }
+                version:
+                  type: integer
+                  enum: [1, 2]
+                  default: 1
                 id:
                   type: string
                   pattern: '^[A-Z]{3}-[0-9]{3}$'
+                  description: Version 2 accepts WEL-001 through WEL-100.
       responses:
         '200':
           description: The stored greeting for the requested day.
