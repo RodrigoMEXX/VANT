@@ -1,0 +1,65 @@
+name: VANT-006 Compose verification
+on:
+  push:
+    branches: [codex/vant-006-compose-verification]
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pr: 9
+            sha: bed6c64202eb7df5036dc8f0ad25fb93601176c9
+          - pr: 10
+            sha: 3bd6321364a64417bda06f84782bc659f246829e
+    steps:
+      - name: Clean clone and verify commit
+        env:
+          SHA: ${{ matrix.sha }}
+        run: |
+          set -eu
+          git clone --quiet https://github.com/RodrigoMEXX/VANT.git candidate
+          cd candidate
+          git checkout --quiet --detach "$SHA"
+          test "$(git rev-parse HEAD)" = "$SHA"
+          test -z "$(git status --porcelain)"
+          sed -n '/## Quick start/,/## /p' README.md | head -70
+      - name: Follow README Compose build and startup
+        working-directory: candidate
+        env:
+          SHA: ${{ matrix.sha }}
+        run: |
+          set -eu
+          cp .env.example .env
+          docker compose build --build-arg VCS_REF="$SHA" api web
+          docker compose up -d --pull never --no-build api web
+      - name: Verify health, compiled SHA and source notices
+        working-directory: candidate
+        env:
+          SHA: ${{ matrix.sha }}
+          PR: ${{ matrix.pr }}
+        run: |
+          set -eu
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/api/health > /tmp/health.json && curl -fsS http://127.0.0.1:8080/api/config > /tmp/config.json; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/ > /tmp/index.html
+          python3 -c 'import json,os; x=json.load(open("/tmp/config.json")); assert x.get("source_commit")==os.environ["SHA"], x.get("source_commit"); print("API source_commit",x["source_commit"])'
+          docker compose exec -T web sh -c 'grep -rl "$1" /usr/share/nginx/html/assets | head -10' sh "$SHA" | tee /tmp/bundles.txt
+          test -s /tmp/bundles.txt
+          docker compose exec -T web sh -c 'grep -rl "github.com/RodrigoMEXX/VANT" /usr/share/nginx/html/assets | head -5' | tee /tmp/links.txt
+          test -s /tmp/links.txt
+          test -s NOTICE.md && test -s LICENSE
+          curl -fsSL "https://github.com/RodrigoMEXX/VANT/tree/$SHA" > /dev/null
+          curl -fsSL "https://github.com/RodrigoMEXX/VANT/blob/$SHA/NOTICE.md" > /dev/null
+          echo "PR #$PR, source and NOTICE links returned HTTP success"
+          docker compose ps
+      - name: Stop containers
+        if: always()
+        working-directory: candidate
+        run: docker compose down -v
