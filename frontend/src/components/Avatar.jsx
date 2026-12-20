@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
+import { api } from '../lib/api.js'
 import { t } from '../lib/i18n.js'
 import { mediaStore } from '../lib/media-store.js'
 import { avatarOf, initialOf, setAvatarPhoto, setAvatarPreset, clearAvatar, AVATAR_PRESETS, clampCrop, coverScale, zoomAround, ZOOM_MAX, openAvatarImage, renderAvatar } from '../lib/avatar.js'
@@ -57,6 +58,37 @@ export function AvatarSection({ name, signedIn }) {
   const a = avatarOf(S)
   // It goes to the other devices only through a server that says it keeps it (media.avatar).
   const synced = useStore(s => !!(signedIn && s.config?.media?.avatar))
+  const uid = useStore(s => s.user?.id)
+  const hash = a?.m?.hash
+  const identity = hash && uid ? uid + ':' + hash + ':' + (a.m.at || 0) : null
+  const [ack, setAck] = useState(null)
+  useEffect(() => {
+    if (!synced || !identity || ack === identity) return
+    let live = true, seq = 0
+    const ctl = new AbortController()
+    const confirm = async () => {
+      if (navigator.onLine === false || document.hidden) return
+      const request = ++seq
+      try {
+        const response = await api('/api/profile/avatar/status', {
+          headers: { 'x-opengym-account': uid }, signal: ctl.signal
+        })
+        if (live && seq === request) setAck(response?.hash === hash ? identity : null)
+      } catch { /* A local preview is not a server acknowledgement. */ }
+    }
+    confirm()
+    const timer = setInterval(confirm, 8000)
+    document.addEventListener('visibilitychange', confirm)
+    window.addEventListener('online', confirm)
+    return () => {
+      live = false
+      ctl.abort()
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', confirm)
+      window.removeEventListener('online', confirm)
+    }
+  }, [synced, uid, hash, identity, ack])
+
   const file = useRef(null)
   const pick = () => file.current?.click()
   const onFile = ev => {
@@ -69,7 +101,9 @@ export function AvatarSection({ name, signedIn }) {
     toast(t('Picture removed. Back to the letter.'))
   }
   return <Section title={t('Profile picture')}
-    footer={synced ? t('Only you see it, here and on your other devices. Not even an admin can.') : t('Only you see it, and it stays on this device.')}>
+    footer={synced ? t('Private on your devices unless you choose to share it with your coach.') : t('Only you see it, and it stays on this device.')}>
+    {synced && hash && <p className="av-sync-status" role="status">{ack === identity
+      ? t('Synced across devices') : t('Waiting to sync')}</p>}
     <div className="lrow av-edit">
       <button type="button" className="av-edit-face" onClick={pick} aria-label={t('Choose a photo')}>
         <AvatarFace name={name} className="sp-avatar av-lg" />
@@ -214,7 +248,7 @@ function AvatarCropSheet({ file, close }) {
       await mediaStore.put(out.media.hash, out.blob, { mime: out.media.mime, pending: true })
       update(s => { setAvatarPhoto(s, out.media) })
       close()
-      toast(t('Picture set. Looking sharp.'))
+      toast(t('Profile picture updated on this device.'))
     } catch (e) {
       toast(avatarErrorText(e))
       setBusy(false)

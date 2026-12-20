@@ -268,7 +268,7 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
         }
         const levels = ['off', 'view', 'suggest', 'apply'];
         for (const key of CATEGORY_IDS) {
-          if (levels.indexOf(scopes[key]) > levels.indexOf(TRAINER_DEFAULTS[key])) scopes[key] = TRAINER_DEFAULTS[key];
+          if (key !== 'avatar' && levels.indexOf(scopes[key]) > levels.indexOf(TRAINER_DEFAULTS[key])) scopes[key] = TRAINER_DEFAULTS[key];
         }
         if (Object.values(scopes).every(level => level === 'off')) return json(res, 400, { error: 'use the consent withdrawal action', code: 'use-withdraw' });
         body.scopes = scopes;

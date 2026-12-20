@@ -1,0 +1,14 @@
+# VANT Profile Identity: staging acceptance
+
+No new volume, provider, AI or plan. Account uses the existing crop, camera/gallery chooser, 256/192 px WebP/JPEG canvas export and private per-account media volume. State stores a reference, not bytes. Account confirms only when its server profile points to a validated on-disk file. Ordinary uploads and progress-photo authorization are unchanged. Existing private ZIP/export and account-deletion media machinery is reused.
+
+Coach visibility is off for existing and new grants unless the athlete explicitly chooses Profile picture for their active coach in My Trainer. This is not the Progress photos grant. No lead or administrator bypass exists. The endpoint returns only the current avatar, does not accept a media hash, and checks the authenticated account and live direct grant for each read. Coach avatars are held only in memory as object URLs, cleared on offline/hidden/account change/unmount, and rechecked every minute while open. Revocation stops all new reads immediately; a photo already visible can remain until the next recheck. The PWA service worker does not cache API responses.
+
+The server bounds size, verifies JPEG/WebP container/frame headers and permitted metadata-free segments and recomputes SHA-256 before verifying availability or allowing coach retrieval. New purpose-tagged avatar uploads apply the same policy before persistence; general media uploads retain their original capabilities. This is bounded structural validation, not full codec decoding. Legacy files that fail this policy remain owner-media and will not be shared. A stale avatar write cannot undo a newer selection/removal stamp and importing an old personal ZIP preserves the current identity when known.
+
+## Still requiring evidence before production
+
+- Physical iPhone: gallery/camera, crop/zoom, airplane mode and resumption, logout/login, another device, HEIC input and JPEG fallback, Free/Premium/EDA.
+- Actual Staging: MEDIA_UPLOADS, config media.avatar, DATA_DIR mount/quota and state plus file after an API restart. Use synthetic identities and media.
+- Synthetic export/import, account deletion, restore in quarantine and reconciliation of newer state/org revocations before enabling access. Personal ZIP restore does not replace VANT-007 volume and permission reconciliation.
+- At the hard size ceiling, one active copy per 100/1,000/10,000 accounts is 3.125/31.25/312.5 MiB before filesystem overhead, pending/replaced copies, and backups. Egress depends on view activity and cache-free coach refreshes. Reuse does not ensure zero incremental cost.

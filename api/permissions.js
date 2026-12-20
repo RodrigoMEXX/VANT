@@ -52,7 +52,7 @@ export function createPermissions({ org, userById, isAdmin, isOwner = () => fals
         // A studio grant lives as long as the trainer works there and the gym is on; a private one
         // as long as an admin allows them to train freely.
         holds = g.gymId ? hasStaff(g.gymId, actor.id, 'trainer') : freeTrainer(actor.id);
-      } else if (g.kind === 'lead') {
+      } else if (g.kind === 'lead' && category !== 'avatar') {
         holds = hasStaff(g.granteeId, actor.id, 'lead') && isMember(g.granteeId, memberId);
       }
       if (!holds) continue;

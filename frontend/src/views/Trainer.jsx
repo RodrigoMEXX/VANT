@@ -76,7 +76,7 @@ function MemberRow({ m, today, selecting, picked, onPick, onOpen, current, showG
     {selecting && <Check checked={picked} onChange={() => onPick(m)} label={t('Select {0}', m.member.name)} />}
     <button className="tr-row-b" onClick={click} onPointerDown={start} onPointerUp={end} onPointerLeave={end} onContextMenu={e => { e.preventDefault(); onPick(m, true) }}
       aria-current={current ? 'true' : undefined}>
-      <Avatar id={m.member.id} name={m.member.name} />
+      <Avatar id={m.member.id} name={m.member.name} maySeePhoto={!m.paused && m.levels?.avatar === 'view'} />
       <span className="tr-row-m">
         <span className="tr-row-t">{m.member.name}</span>
         <span className="tr-row-s">{m.paused ? t('Paused for now. Nothing is shared while it is.') : metaLine(m.summary, today)}{showGym ? ' · ' + (m.gym ? m.gym.name : t('Private client')) : ''}</span>
@@ -214,7 +214,7 @@ function GymView({ gymId, openMember }) {
     <div className="tr-rows">
       {members.map(m => <div key={m.member.id} className="tr-row">
         <button className="tr-row-b" disabled={!m.sharesWithLead} onClick={() => openMember({ member: m.member })}>
-          <Avatar id={m.member.id} name={m.member.name} />
+          <Avatar id={m.member.id} name={m.member.name} maySeePhoto={!m.paused && m.levels?.avatar === 'view'} />
           <span className="tr-row-m">
             <span className="tr-row-t">{m.member.name}</span>
             <span className="tr-row-s">{[m.trainers.map(x => x.name).join(', ') || t('No trainer'), m.sharesWithLead ? metaLine(m.summary, today) : t('Shares nothing with you')].join(' · ')}</span>

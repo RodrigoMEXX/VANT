@@ -22,12 +22,12 @@ import { CoachCodeForm } from '../components/ManagedAccess.jsx'
 import { getInbox, answerItem, markSeen, undoChange, changeLines, trainerError } from '../lib/trainer-api.js'
 import { noticeText } from '../lib/trainer-notice-text.js'
 
-const ICON = { metrics: 'gauge', workouts: 'dumbbell', plans: 'calendar', bodyweight: 'scale', measurements: 'ruler', photos: 'image', notes: 'pencil', nutrition: 'heart' }
-const TINT = { metrics: 'var(--blue)', workouts: 'var(--green)', plans: 'var(--orange)', bodyweight: 'var(--teal)', measurements: 'var(--indigo)', photos: 'var(--pink)', notes: 'var(--yellow)', nutrition: 'var(--red)' }
+const ICON = { metrics: 'gauge', workouts: 'dumbbell', plans: 'calendar', bodyweight: 'scale', measurements: 'ruler', photos: 'image', avatar: 'personCircle', notes: 'pencil', nutrition: 'heart' }
+const TINT = { metrics: 'var(--blue)', workouts: 'var(--green)', plans: 'var(--orange)', bodyweight: 'var(--teal)', measurements: 'var(--indigo)', photos: 'var(--pink)', avatar: 'var(--acc)', notes: 'var(--yellow)', nutrition: 'var(--red)' }
 
 // One row per category. `cap` keeps the gym lead row at See; `ceiling` keeps it under the trainer's.
 function ScopeRows({ scopes, onChange, cap = 'apply', ceiling, managed = false, eda = false }) {
-  return CATEGORY_IDS.map(cat => {
+  return CATEGORY_IDS.filter(cat => cap !== 'view' || cat !== 'avatar').map(cat => {
     if (eda && ['workouts', 'plans', 'metrics'].includes(cat)) {
       return <Row key={cat} icon={ICON[cat]} title={categoryLabel(cat)} value={levelLabel(scopes[cat])} />
     }
@@ -285,9 +285,9 @@ export default function MyTrainerPage() {
       const status = c.status === 'pending' ? t('Waiting for {0} to say yes', name)
         : c.paused ? t('Paused for now. Nothing is shared while it is.') : t('Connected since {0}', fmtDate(new Date(c.since).toISOString().slice(0, 10)))
       return <div key={c.id}>
-        <Section title={c.gym ? t('{0} at {1}', name, c.gym.name) : name} footer={t('Changes count right away.')}>
+        <Section title={c.gym ? t('{0} at {1}', name, c.gym.name) : name} footer={t('Changes count right away. Share your profile picture only if you want this coach to see it. You can turn it off here at any time.')}>
           <Row icon="personCircle" iconTint="var(--acc)" title={status} subtitle={shareLine(c.scopes)} />
-          <ScopeRows scopes={c.scopes} onChange={s => change(c, s)} ceiling={managed ? TRAINER_DEFAULTS : undefined} managed={managed} eda={c.edaTraining} />
+          <ScopeRows scopes={c.scopes} onChange={s => change(c, s)} ceiling={managed ? { ...TRAINER_DEFAULTS, avatar: 'view' } : undefined} managed={managed} eda={c.edaTraining} />
         </Section>
         {c.lead && <Section title={c.gym?.leads?.length ? t('Gym lead ({0})', c.gym.leads.join(', ')) : t('Gym lead')}
           footer={t('The gym lead only ever sees, never changes. Switch off what they should not see.')}>
