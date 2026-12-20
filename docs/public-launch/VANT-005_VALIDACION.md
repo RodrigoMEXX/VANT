@@ -1,6 +1,14 @@
 # VANT-005 · Validación de roles, privacidad y salud
 
-Base `a2aa30ba4875f443ab2c8afc1a6eae5c1947c974`. Ejecutar con cuentas y datos sintéticos en una copia local aislada o en Staging. Registrar SHA de web/API, banderas activas sin secretos, dispositivo, resultado y evidencia por paso. Mantener B-02, B-05 y QS-04 pendientes hasta completar la evidencia.
+## Dictamen de aceptación técnica
+
+VANT-005 quedó técnicamente aceptado para el candidato `31809c52` e integrado solo en `codex/vant-public-launch` mediante el [PR #8](https://github.com/RodrigoMEXX/VANT/pull/8), commit [`8a9ea6a6`](https://github.com/RodrigoMEXX/VANT/commit/8a9ea6a627004f36ce4362ddd2ee10c801159a02). La validación cubrió B-02 (aislamiento y revocación) y la parte técnica de B-05 (exportación, adjuntos, ZIP de cuenta restringida y baja). **B-05 operativo sigue abierto**: VANT-011 bloquea el lanzamiento público hasta configurar `VANT_SUPPORT_EMAIL` con el correo oficial de privacidad y verificar el canal. Sin despliegue a `pilot` ni producción.
+
+La comprobación del ZIP restringido fue una prueba de integración con una cuenta sintética; no una descarga manual de esa variante en Safari iOS.
+
+## Protocolo de validación
+
+Base `a2aa30ba4875f443ab2c8afc1a6eae5c1947c974`. Ejecutar con cuentas y datos sintéticos en una copia local aislada o en Staging. Registrar SHA de web/API, banderas activas sin secretos, dispositivo, resultado y evidencia por paso. El protocolo se conserva como referencia; el dictamen anterior fija el estado actual.
 
 | Datos | Exportación y eliminación | Retención y verificación operativa |
 |---|---|---|
