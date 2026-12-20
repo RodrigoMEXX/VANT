@@ -254,3 +254,7 @@ No iniciar cambios de código hasta completar los primeros cuatro pasos y obtene
 La versión inicial se redactó antes de auditar el repositorio. El informe vinculado arriba registra la evidencia posterior. La versión efectiva de producción, los costos actuales y el cumplimiento de las métricas siguen pendientes de validación. Las metas y tamaños de beta se mantienen como propuestas.
 
 La aceptación operativa de recuperación queda en VANT-007 y es requisito de apertura pública. El ensayo local de VANT-002 comprobó compatibilidad al arrancar con archivos posteriores al corte. VANT-007 debe verificar la conciliación efectiva de esas escrituras y revocaciones en todos los almacenes y validar HTTPS en la pareja web/API.
+
+### Hito de compatibilidad PWA (20 dic 2026)
+
+VANT-008 y QS-05: QA aprobado en Staging para el candidato `ea9363eb` ([dictamen](VANT-008_VALIDACION.md)). No equivale a lanzamiento público. La siguiente validación es VANT-009 (calidad de uso y rendimiento, QS-06).

@@ -1,6 +1,6 @@
 # VANT-008 | PWA física y compatibilidad
 
-**20 dic 2026. Pruebas físicas aprobadas según el reporte de Rodrigo; QS-05 pendiente de las comprobaciones restantes.** Alcance: Staging, una cuenta sintética para pruebas autenticadas, sin producción ni repetición de evidencia aprobada. [Backlog](03_BACKLOG.md) · [QS-05](04_QUALITY_STANDARD.md) · [B-03/B-04](05_BETA_TESTING.md).
+**20 dic 2026. QA de Staging aprobado; cierre documental pendiente de integración del PR #15.** Alcance: Staging, una cuenta sintética para pruebas autenticadas, sin producción ni repetición de evidencia aprobada. [Backlog](03_BACKLOG.md) · [QS-05](04_QUALITY_STANDARD.md) · [B-03/B-04](05_BETA_TESTING.md).
 
 ## Avance verificado
 
@@ -60,4 +60,12 @@ No se registraron versiones del sistema ni del navegador en el reporte físico. 
 
 20 dic 2026. En Chrome de escritorio, el atleta EDA sintético creó una rutina nueva desde el botón del catálogo de **3/4 Sit-Up**. Tras iniciar sesión desde un segundo perfil de Chrome limpio, se reabrió la misma rutina: conservó el ejercicio y su miniatura de catálogo `exercise-media/still/0001.webp`, correspondiente a la demostración `0001.mp4` comprobada antes. No se modificaron rutinas existentes. En el primer perfil, una recarga mostró un aviso de que el servidor ya no aceptaba ese navegador; ese intento no acredita continuidad de autenticación y no se atribuye una causa sin más evidencia.
 
-El manifiesto ofrece modo `standalone` y Chrome no reportó errores de instalabilidad en la comprobación anterior. No se pudo operar el control nativo de instalación de Chrome en esta sesión; no se acredita ni se declara un fallo de la PWA instalada. Queda por instalarla y abrirla desde su icono en Mac. QS-05 y VANT-008 quedan abiertos; PR #15 no se fusionó.
+El manifiesto ofrece modo `standalone` y Chrome no reportó errores de instalabilidad en la comprobación anterior. No se pudo operar el control nativo de instalación de Chrome en esta sesión; no se acredita ni se declara un fallo de la PWA instalada. En ese momento quedó pendiente instalarla y abrirla desde su icono en Mac; el dictamen posterior registra el resultado.
+
+## Dictamen de cierre de QA
+
+20 dic 2026. Rodrigo confirmó la instalación y apertura de VANT Staging en Mac. La captura muestra el icono activo en el Dock; en el equipo se corroboró que el lanzador instalado estaba ejecutándose y apuntaba al dominio de Staging (no a producción).
+
+Se aprueban VANT-008 y QS-05 en QA para el candidato `ea9363eb`: instalación y retorno a la app en iPhone y Android, reapertura offline, conciliación Android → Chrome sin sesión duplicada, uso autenticado y catálogo en escritorio y apertura instalada en Mac. Para actualización de la PWA durante sesión se reutiliza la evidencia aceptada de VANT-004; no se ejecutó un nuevo cambio de versión ni un rollback. El aviso de autenticación aislado descrito arriba no reapareció al abrir la rutina en el segundo perfil tras iniciar sesión; la causa del aviso no se verificó.
+
+Queda pendiente integrar esta documentación en la rama de lanzamiento con autorización. No se autoriza ni se realiza un despliegue a producción con este dictamen. VANT-009/QS-06 conserva su validación propia pendiente.

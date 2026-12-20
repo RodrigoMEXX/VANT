@@ -20,7 +20,8 @@
 | Pendiente | Aislamiento por rol, revocación, exportación, baja, retención y tratamiento de datos de salud verificados | VANT-005 · QS-04 |
 | Pendiente | Revisión AGPL del código heredado y evidencia sobre el código fuente correspondiente al artefacto | VANT-006 · QS-08 |
 | Pendiente | Restauración y conciliación coordinadas en todos los almacenes. Entrenamientos y revocaciones posteriores al respaldo conservados. Compatibilidad web/API, HTTPS, volumen, capacidad y gasto verificados | VANT-007 · QS-07 |
-| Pendiente | Instalación, actualización y recuperación en iOS/Android y uso en escritorio; calidad visual, accesibilidad y métricas verificadas | VANT-008/009 · QS-05/06 |
+| Aprobado en Staging | Instalación y recuperación en iOS/Android y uso en escritorio; actualización con evidencia de VANT-004 | VANT-008 · QS-05 · [Evidencia](VANT-008_VALIDACION.md) |
+| Pendiente | Calidad visual, accesibilidad y métricas verificadas | VANT-009 · QS-06 |
 | Pendiente | El entrenamiento manual se mantiene operativo ante ausencia o revocación de una integración | VANT-010 · QS-09 |
 | Pendiente | Betas autorizadas completadas, incidencias y resultados de activación, retención y asistencia revisados | VANT-011 · B-01 a B-08 |
 | Pendiente | Rodrigo revisa el expediente y autoriza expresamente la salida pública | Decisión del propietario |
