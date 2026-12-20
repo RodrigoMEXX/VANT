@@ -127,9 +127,11 @@ def retention(rows, now):
     if len({r[0] for r in rows})!=len(rows):
         raise ValueError("duplicate object IDs")
     good=sorted((r for r in rows if r[2] and r[1]<=now),key=lambda r:r[1],reverse=True)
-    if len(good)<2 or freshness((now-good[0][1]).total_seconds()/3600)=="breach":
+    cuts=list(dict.fromkeys(r[1] for r in good))
+    if len(cuts)<2 or freshness((now-cuts[0]).total_seconds()/3600)=="breach":
         return []
-    return [oid for oid,cut,_ in good[2:] if now-cut>dt.timedelta(days=7)]
+    protected=set(cuts[:2])
+    return [oid for oid,cut,_ in good if cut not in protected and now-cut>dt.timedelta(days=7)]
 
 def reopen(postcut_coverage, checks):
     """Simulation of release decision only; this does not expose any service."""
