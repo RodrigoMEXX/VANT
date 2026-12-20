@@ -3,6 +3,7 @@ import { api } from '../lib/api.js'
 import { useStore } from '../store/useStore.js'
 import catalog from './greetings.es-MX.json'
 import { chooseGreeting, confirmedGreetingReturn, contextFromSignals, greetingName, localDay, renderParts } from './greetings.mjs'
+import { fitGreetingSize } from './fit.mjs'
 import './greeting.css'
 
 let animatedUser = null
@@ -18,6 +19,7 @@ function saveCache(id, history) { try { localStorage.setItem(cacheKey(id), JSON.
 
 export default function Greeting({ user, training = false, plannedRest = false }) {
   const title = useRef(null)
+  const line = useRef(null)
   const [selection, setSelection] = useState(null)
   const [day, setDay] = useState(() => localDay())
   const [play, setPlay] = useState(false)
@@ -89,21 +91,18 @@ export default function Greeting({ user, training = false, plannedRest = false }
     if (!parts || !title.current) return
     if (animatedUser !== userId) { animatedUser = userId; setPlay(true) }
     const el = title.current
+    const content = line.current
     const fit = () => {
+      if (!content) return
       el.style.fontSize = ''
-      if (!el.clientWidth || el.scrollWidth <= el.clientWidth) return
+      const available = el.getBoundingClientRect().width
+      if (available <= 0 || content.getBoundingClientRect().width <= available) return
       const max = parseFloat(getComputedStyle(el).fontSize)
-      const min = Math.min(max, (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) * .875)
-      // Fit against the rendered text (including the actual font and tracking), not text length.
-      // Keep a readable minimum; only unusually long legacy names need the ellipsis at that size.
-      let low = min, high = max
-      while (high - low > .25) {
-        const middle = (low + high) / 2
-        el.style.fontSize = `${middle}px`
-        if (el.scrollWidth <= el.clientWidth) low = middle
-        else high = middle
-      }
-      el.style.fontSize = `${low}px`
+      const size = fitGreetingSize(max, next => {
+        el.style.fontSize = `${next}px`
+        return content.getBoundingClientRect().width <= available
+      })
+      el.style.fontSize = `${size}px`
     }
     fit()
     let disposed = false
@@ -113,5 +112,5 @@ export default function Greeting({ user, training = false, plannedRest = false }
     window.addEventListener('resize', fit)
     return () => { disposed = true; observer?.disconnect(); window.removeEventListener('resize', fit) }
   }, [selection?.id, name, userId])
-  return <h1 ref={title} className={'vant-greeting' + (play ? ' vant-greeting--play' : '')} aria-label={parts ? parts.join(' ') : undefined}>{parts && <><span key={`first-${replay}`} className="vant-greeting__part" aria-hidden="true">{parts[0]}</span>{' '}<span key={`second-${replay}`} className="vant-greeting__part" aria-hidden="true">{parts[1]}</span></>}</h1>
+  return <h1 ref={title} className={'vant-greeting' + (play ? ' vant-greeting--play' : '')} aria-label={parts ? parts.join(' ') : undefined}>{parts && <span ref={line} className="vant-greeting__line" aria-hidden="true"><span key={`first-${replay}`} className="vant-greeting__part" aria-hidden="true">{parts[0]}</span>{' '}<span key={`second-${replay}`} className="vant-greeting__part" aria-hidden="true">{parts[1]}</span></span>}</h1>
 }
