@@ -50,41 +50,48 @@ export function AvatarFace({ name = null, className = 'sp-avatar' }) {
   </span>
 }
 
-/** The editor on the Account page: the face, then choose, icons, remove. */
-export function AvatarSection({ name, signedIn }) {
-  const S = useStore(s => s.S)
+function AvatarPhotoControls({ name, compact = false }) {
+  const state = useStore(s => s.S)
+  const a = avatarOf(state)
   const update = useStore(s => s.update)
-  const a = avatarOf(S)
-  // It goes to the other devices only through a server that says it keeps it (media.avatar).
-  const synced = useStore(s => !!(signedIn && s.config?.media?.avatar))
   const file = useRef(null)
   const pick = () => file.current?.click()
+  const label = t(a?.m ? 'Change photo' : 'Choose a photo')
   const onFile = ev => {
-    const f = ev.target.files && ev.target.files[0]
+    const f = ev.target.files?.[0]
     ev.target.value = ''
     if (f) openCrop(f)
   }
-  const remove = () => {
-    update(s => { clearAvatar(s) })
-    toast(t('Picture removed. Back to the letter.'))
-  }
-  return <Section title={t('Profile picture')}
-    footer={synced ? t('Only you see it, here and on your other devices. Not even an admin can.') : t('Only you see it, and it stays on this device.')}>
+  const remove = () => update(s => { clearAvatar(s) })
+  return <>
     <div className="lrow av-edit">
-      <button type="button" className="av-edit-face" onClick={pick} aria-label={t('Choose a photo')}>
+      <button type="button" className="av-edit-face" onClick={pick} aria-label={label}>
         <AvatarFace name={name} className="sp-avatar av-lg" />
         <span className="av-edit-badge" aria-hidden="true"><Icon name="camera" /></span>
       </button>
     </div>
-    <Row icon="image" iconTint="var(--acc)" title={t('Choose a photo')} accessory="chevron" onClick={pick} />
+    {compact ? <div className="av-profile-actions">
+      <Button type="button" onClick={pick}>{label}</Button>
+      {a && <Button type="button" onClick={remove}>{t('Remove picture')}</Button>}
+    </div> : <Row icon="image" iconTint="var(--acc)" title={label} accessory="chevron" onClick={pick} />}
+    <input ref={file} type="file" accept="image/*" hidden onChange={onFile} data-avatar-input />
+    {!compact && a && <Row icon="trash" iconTint="var(--red)" title={t('Remove picture')} danger onClick={remove} />}
+  </>
+}
+
+export function ProfilePhotoEditor({ name }) {
+  return <AvatarPhotoControls name={name} compact />
+}
+
+/** Keep the legacy settings entry and its icon/badge options. */
+export function AvatarSection({ name }) {
+  const S = useStore(s => s.S)
+  return <Section title={t('Profile picture')}>
+    <AvatarPhotoControls name={name} />
     <Row icon="smile" iconTint="var(--orange)" title={t('Pick an icon')} accessory="chevron"
       onClick={() => useUI.getState().openSheet(close => <AvatarPresetSheet close={close} />)} />
-    {/* Badges pinned beside the picture (lib/levels.js); the same sheet as Stats → Week streak → Level. */}
     {isOn(S, 'motivation') && <Row icon="medal" iconTint="var(--yellow)" title={t('Badges on your profile')} accessory="chevron"
       value={<PinnedBadges />} onClick={() => profileBadgesSheet(streakInfo(S))} />}
-    {a && <Row icon="trash" iconTint="var(--red)" title={t('Remove picture')} danger onClick={remove} />}
-    {/* accept image/*: the phone's own chooser offers the camera and the library. */}
-    <input ref={file} type="file" accept="image/*" hidden onChange={onFile} data-avatar-input />
   </Section>
 }
 
@@ -214,7 +221,6 @@ function AvatarCropSheet({ file, close }) {
       await mediaStore.put(out.media.hash, out.blob, { mime: out.media.mime, pending: true })
       update(s => { setAvatarPhoto(s, out.media) })
       close()
-      toast(t('Picture set. Looking sharp.'))
     } catch (e) {
       toast(avatarErrorText(e))
       setBusy(false)

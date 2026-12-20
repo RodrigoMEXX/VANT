@@ -306,7 +306,7 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row', failClo
         if (!g || g.memberId !== memberId || g.kind !== 'trainer' || !g.gymId) throw new OrgError(404, 'no-grant', 'no such connection');
         const dupe = o.grants.find(x => x.memberId === memberId && x.kind === 'trainer' && x.granteeId === g.granteeId && !x.gymId && x.status !== 'ended');
         if (dupe) throw new OrgError(409, 'already-connected', 'you are already connected to this trainer', { grantId: dupe.id });
-        const p = { id: id('gr_'), memberId, kind: 'trainer', granteeId: g.granteeId, gymId: null, scopes: cleanScopes(g.scopes),
+        const p = { id: id('gr_'), memberId, kind: 'trainer', granteeId: g.granteeId, gymId: null, scopes: cleanScopes({ ...g.scopes, avatar: 'off' }),
           status: 'active', from: g.id, created: now(), updated: now() };
         p.consentId = addConsent(o, consentRecord({ kind: 'trainer', memberId, subjectId: p.id, scopes: p.scopes, lang, now: now() })).id;
         o.grants.push(p);

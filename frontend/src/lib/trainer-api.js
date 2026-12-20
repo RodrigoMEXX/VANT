@@ -19,6 +19,11 @@ export const getMembers = agenda => api('/api/trainer/members?' + q({ today: tod
   ...(agenda && { agendaFrom: agenda.from || todayISO(), agendaTo: agenda.to }) }))
 /** One progress photo of a member, as a Blob (the server checks the photos grant for each file). */
 export const photoBlob = (memberId, hash) => apiBlob('/api/trainer/member/photo?' + q({ id: memberId, hash }), { expectSize: 25 * 1048576 })
+export const avatarBlob = (memberId, coachId) => apiBlob('/api/trainer/member/avatar?' + q({ id: memberId }), {
+  expectSize: 32 * 1024, idleMs: 5000, fetchImpl: (url, opts) => fetch(url, {
+    ...opts, headers: { ...opts.headers, 'x-opengym-account': coachId }
+  })
+})
 export const getMember = (id, before, signal) => api('/api/trainer/member?' + q({ id, before, today: todayISO() }), { signal })
 export const checkMemberAccess = (id, category, signal) => api('/api/trainer/member/access?' + q({ id, category }), { signal })
 export const getMemberHistory = (id, { from, to, timeZone, cursor }, signal) => api('/api/trainer/member?' + q({

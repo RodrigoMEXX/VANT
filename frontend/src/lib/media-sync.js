@@ -196,7 +196,7 @@ export function createMediaSync(deps = {}) {
       if (!force && active(upBackoff, h)) { skipped++; continue }
       try {
         still()
-        const res = await d.apiUpload('/api/media/' + h, rec.blob, rec.mime, { headers })
+        const res = await d.apiUpload('/api/media/' + h, rec.blob, rec.mime, { headers: st.S.avatar?.m?.hash === h ? { ...headers, 'x-vant-media-purpose': 'avatar' } : headers })
         still()
         await d.media.markSynced(h)
         upBackoff.delete(h)

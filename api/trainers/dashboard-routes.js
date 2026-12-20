@@ -1,3 +1,4 @@
+import { verifiedAvatarFile } from './avatar-image.js';
 import { occurrencePublic, occurrenceReadModel } from './adherence.js';
 import { occurrenceDose, doseSummary } from './occurrence-dose.js';
 import { OCCURRENCE_FIELD } from './occurrence-log.js';
@@ -375,7 +376,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
         && ((g.kind === 'trainer' && g.granteeId === user.id) || (g.kind === 'lead' && org.staffOf(g.granteeId, user.id, 'lead'))))
         .map(g => ({ id: g.id, kind: g.kind, gym: g.gymId ? { id: g.gymId, name: org.gym(g.gymId)?.name || '' } : null, since: g.created, paused: pausedWhy(g) }));
       // Each category shown once in the member's log for today, by whoever's grant let it through.
-      const shown = proj.shared.filter(c => c !== 'nutrition' || nut);
+      const shown = proj.shared.filter(c => c !== 'avatar' && (c !== 'nutrition' || nut));
       for (const c of shown) lookedAt(member.id, actorOf(user, acc.via[c]), [c]);
       const may = Object.fromEntries(CATEGORY_IDS.map(c => [c, acc.levels[c]]));
       json(res, 200, { member: person(member.id), today, levels: may, grants, ...proj, comments, suggestions, changes,
@@ -490,6 +491,26 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       } catch (error) {
         if (!opFail(res, error)) throw error;
       }
+    }),
+
+    // Only the current profile avatar, never an arbitrary media hash supplied by the caller.
+    'GET /api/trainer/member/avatar': guard('trainer.photo', async (req, res, user) => {
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Vary', 'Cookie, Authorization');
+      if (req.headers['x-opengym-account'] !== user.id) return json(res, 404, { error: 'no such avatar', code: 'media-missing' });
+      const member = userById(idOf(query(req).get('id')));
+      const permission = member && perms.can(user, 'view', { memberId: member.id }, 'avatar');
+      const grant = permission?.ok && org.grant(permission.via);
+      const consent = grant && org.get().consents.some(record =>
+        record.subjectId === grant.id && record.memberId === member.id && !record.revokedAt
+        && ['trainer', 'managedTrainer'].includes(record.kind) && record.scopes?.avatar === 'view');
+      const ref = consent && grant.kind === 'trainer' && grant.granteeId === user.id && grant.memberId === member?.id
+        && liveDirectGrant(org, userById, grant) && media ? state.read(member.id)?.avatar?.m : null;
+      const hash = ref?.kind === 'image' && ref.hash;
+      const f = typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash) ? verifiedAvatarFile(media.file(member.id, hash), hash) : null;
+      if (!f) return json(res, 404, { error: 'no such avatar', code: 'media-missing' });
+      lookedAt(member.id, actorOf(user, grant.id), ['avatar']);
+      await media.send(res, f, hash);
     }),
 
     // One progress photo of a member: the grant is read again for this very file, the file has to be

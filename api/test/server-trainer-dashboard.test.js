@@ -645,3 +645,56 @@ test('2D accepts independent athlete ratings, preserves zero on legacy writes an
   assert.equal(revoked.status, 403);
   assert.equal(revoked.body.trainingLoad, undefined);
 });
+
+test('profile photo is opt-in, restricted to the active coach, and revoked independently', async t => {
+  const h = await start(t, { TRAINER_SUPERVISION: 'off' });
+  const bytes = fs.readFileSync(new URL('./fixtures/profile-avatar-256.webp', import.meta.url));
+  const hash = M.sha(bytes);
+  const member = 'u_lea', coach = 'u_marco', route = '/api/trainer/member/avatar?id=' + member;
+  const raw = (who, target = route) => h.raw(who, 'GET', target, null, { 'X-OpenGym-Account': who });
+  const headers = { 'Content-Type': 'image/webp', 'X-Vant-Media-Purpose': 'avatar', Origin: 'http://localhost:8080' };
+  assert.equal((await h.raw(member, 'PUT', '/api/media/' + hash, bytes, headers)).status, 201);
+  const progress = M.webp(33 * 1024);
+  assert.equal((await h.raw(member, 'PUT', '/api/media/' + M.sha(progress), progress, headers)).status, 413, 'avatar cap is independent from general media');
+  const nonAvatar = M.webp(1234);
+  assert.equal((await h.raw(member, 'PUT', '/api/media/' + M.sha(nonAvatar), nonAvatar, headers)).status, 415, 'a MIME declaration or WebP signature is not sufficient');
+  const { _rev, _wid, ...old } = h.state(member);
+  const next = { ...old, avatar: { m: { kind: 'image', hash, mime: 'image/webp', size: bytes.length, width: 256, height: 256 } } };
+  const updateState = (state, at) => h.raw(member, 'PUT', '/api/data', JSON.stringify({
+    stamped: true, state: { ...state, edited: { ...state.edited, avatar: at } }
+  }), { 'Content-Type': 'application/json', Origin: 'http://localhost:8080' });
+  const at = Date.now();
+  assert.equal((await raw(member, '/api/profile/avatar/status')).status, 200);
+  assert.equal((await (await raw(member, '/api/profile/avatar/status')).json()).hash, null);
+  assert.equal((await updateState(next, at + 1)).status, 200);
+  assert.equal((await (await raw(member, '/api/profile/avatar/status')).json()).hash, hash);
+
+  const scopes = { workouts: 'view', photos: 'view' };
+  const { conn, consent } = await connected(h, scopes);
+  const share = async avatar => assert.equal((await h.call(member, 'POST', '/api/sharing/update',
+    { id: conn.id, scopes: { ...scopes, avatar }, consent })).status, 200);
+  assert.equal((await raw(coach)).status, 404, 'progress photo consent does not authorize the avatar');
+  await share('view');
+  const photo = await raw(coach);
+  assert.equal(photo.status, 200);
+  assert.equal(photo.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(Buffer.from(await photo.arrayBuffer()), bytes);
+  for (const actor of ['u_admin', 'u_lena', 'u_tim']) assert.equal((await raw(actor)).status, 404);
+  const listed = await h.call(coach, 'GET', '/api/trainer/members');
+  assert.equal(listed.body.members[0].levels.avatar, 'view');
+  const detail = await h.call(coach, 'GET', '/api/trainer/member?id=' + member);
+  assert.equal(detail.body.levels.avatar, 'view');
+  assert.ok(!JSON.stringify(detail.body).includes(hash));
+  await share('off');
+  assert.equal((await raw(coach)).status, 404);
+  await share('view');
+  assert.equal((await updateState(old, at + 2)).status, 200);
+  assert.equal((await raw(coach)).status, 404);
+  assert.equal((await (await raw(member, '/api/profile/avatar/status')).json()).hash, null);
+  assert.equal((await updateState(next, at + 1)).status, 200);
+  assert.equal((await raw(coach)).status, 404, 'a stale synchronization cannot undo removal');
+  assert.equal((await updateState(next, at + 3)).status, 200);
+  assert.equal((await raw(coach)).status, 200);
+  assert.equal((await h.call(member, 'POST', '/api/sharing/disconnect', { id: conn.id })).status, 200);
+  assert.equal((await raw(coach)).status, 404);
+});

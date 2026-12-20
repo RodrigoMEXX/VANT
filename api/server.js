@@ -52,6 +52,7 @@ import { excusedOn, nudgeFor, nudgeWindowOpen, toneOf } from './nudge.js';
 import { wrappedPushYear, wrappedSummary, wrappedPushOwed, wrappedPush } from './wrapped.js';
 import { createOrgStore } from './trainers/org-store.js';
 import { trainerRoutes } from './trainers/routes.js';
+import { verifiedAvatarFile } from './trainers/avatar-image.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
 import { activeRights, updateRights } from './account-rights.js';
 import { isAssignedRoutine, liveDirectGrant, protectSupervisedState } from './trainers/supervised.js';
@@ -2509,6 +2510,14 @@ const wrongAccount = (req, user) => {
 const ACCOUNT_MISMATCH = { error: 'signed in as another account now', code: 'account-mismatch' };
 
 const mediaRoutes = {
+  'GET /api/profile/avatar/status': async (req, res) => {
+    const user = readSession(req);
+    if (!user || req.headers[ACCOUNT_HEADER] !== user.id) return json(res, 401, { error: 'not signed in' });
+    const hash = readStateCached(user.id)?.avatar?.m?.hash;
+    const valid = typeof hash === 'string' && HASH_RE.test(hash) && verifiedAvatarFile(MEDIA.file(user.id, hash), hash);
+    json(res, 200, { hash: valid ? hash : null });
+  },
+
   // The raw bytes of one file, named by the sha256 the client computed. media.js checks the
   // hash, the magic bytes, the caps, the quota and the free disk; this route only adds the
   // session and the hourly budget.
@@ -2519,6 +2528,7 @@ const mediaRoutes = {
     try { mediaThrottle(req, user, MEDIA_BURST); } catch (e) { MEDIA.discard(req); throw e; }
     if (MANAGED_ACCESS) req.mayCommitUpload = () => readSession(req) === user && canUseManagedAccount(user);
     req.allowSlowBody?.();   // a signed-in upload within its budget may take the half hour
+    if (req.headers['x-vant-media-purpose'] === 'avatar') req.validateAvatarUpload = verifiedAvatarFile;
     const r = await MEDIA.receive(user.id, req.mediaHash, req);
     json(res, r.status, r.body);
   },
@@ -3725,6 +3735,12 @@ const routes = {
     }
     if (readSession(req) !== user) return notSignedIn(res);
     if (!canUseManagedAccount(user)) return onboardingRequired(res);
+    // A device that missed an identity change must never bring an old avatar back.
+    const avatarEdit = Number(cur?.edited?.avatar) || 0;
+    if (avatarEdit && (Number(body.state.edited?.avatar) || 0) <= avatarEdit) {
+      if (cur.avatar) body.state.avatar = cur.avatar;
+      else delete body.state.avatar;
+    }
     const done = commitState(user.id, cur, body.state, { overRead: body.baseRev != null && body.baseRev === curRev, stamped: body.stamped === true, athleteWrite: true });
     json(res, done.status, done.body);
   },
@@ -4250,7 +4266,7 @@ const server = http.createServer(async (req, res) => {
       // for an Access application that passes OPTIONS through to the origin.
       // X-OpenGym-Account: the account a media upload is meant for (GHSA-699c-6p5r-q574).
       // PATCH and If-Match: a new version of a shared item (library/routes.js).
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, CF-Access-Client-Id, CF-Access-Client-Secret, X-OpenGym-Account, If-Match',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, CF-Access-Client-Id, CF-Access-Client-Secret, X-OpenGym-Account, X-Vant-Media-Purpose, If-Match',
       'Access-Control-Max-Age': '86400',
       ...(pna ? { 'Access-Control-Allow-Private-Network': 'true' } : {})
     });

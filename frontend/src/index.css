@@ -3655,6 +3655,7 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .sp-avatar.av-lg{width:96px;height:96px;font-size:2.625rem}
 .sp-avatar.av-lg.av-preset{font-size:2.875rem}
 .lrow.av-edit{justify-content:center;padding-block:16px 12px}
+.av-profile-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-bottom:12px}
 .av-edit-face{position:relative;border:0;padding:0;background:none;border-radius:50%;cursor:pointer;color:inherit;
   transition:transform var(--fast)}
 .av-edit-face:active{transform:scale(var(--press-scale-sm))}
@@ -4126,6 +4127,7 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .tr-row-c{flex:none;color:var(--label-3);font-size:var(--fs-footnote)}
 .tr-av{flex:none;display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;font-weight:650;letter-spacing:.01em;
   color:var(--tint);background:var(--surface-2);background:color-mix(in srgb,var(--tint) 18%,transparent)}
+.tr-av img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .tr-dots{flex:none;display:inline-flex;gap:4px;align-items:center}
 .tr-dots i{width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--label-3)}
 .tr-dots i.on{background:var(--acc);box-shadow:none}

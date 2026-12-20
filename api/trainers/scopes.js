@@ -15,6 +15,7 @@ export const CATEGORIES = [
   { id: 'bodyweight', max: 'apply' },
   { id: 'measurements', max: 'apply' },
   { id: 'photos', max: 'view' },
+  { id: 'avatar', max: 'view' },
   { id: 'notes', max: 'view' },
   { id: 'nutrition', max: 'view' },
 ];
@@ -22,7 +23,7 @@ export const CATEGORY_IDS = CATEGORIES.map(c => c.id);
 const MAX = Object.fromEntries(CATEGORIES.map(c => [c.id, c.max]));
 
 // What the consent screen starts with (design 3.2). The member sees and can change all of it.
-export const TRAINER_DEFAULTS = { metrics: 'view', workouts: 'view', plans: 'apply', bodyweight: 'view', measurements: 'off', photos: 'off', notes: 'off', nutrition: 'off' };
+export const TRAINER_DEFAULTS = { metrics: 'view', workouts: 'view', plans: 'apply', bodyweight: 'view', measurements: 'off', photos: 'off', avatar: 'off', notes: 'off', nutrition: 'off' };
 
 /** A clean scope map: every category present, unknown keys dropped, each level capped at what
  *  the category allows and at `cap` (the lead row never goes past view). */
@@ -48,8 +49,8 @@ export const leadModeOf = v => (LEAD_MODES.includes(v) ? v : 'row');
 export function leadScopes(mode, trainerScopes, picked) {
   if (mode === 'none') return cleanScopes({}, 'view');
   // Joined a gym without a trainer: there is nothing to pre-fill from but the member's own pick.
-  if (!trainerScopes) return cleanScopes(picked || TRAINER_DEFAULTS, 'view');
-  const fromTrainer = cleanScopes(trainerScopes, 'view');
+  if (!trainerScopes) return { ...cleanScopes(picked || TRAINER_DEFAULTS, 'view'), avatar: 'off' };
+  const fromTrainer = { ...cleanScopes(trainerScopes, 'view'), avatar: 'off' };
   if (mode === 'mirror') return fromTrainer;
   // row: the member may only take away from the pre-fill, never add beyond it.
   if (!picked) return fromTrainer;
