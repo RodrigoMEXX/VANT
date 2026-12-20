@@ -26,3 +26,8 @@
 | Pendiente | Rodrigo revisa el expediente y autoriza expresamente la salida pública | Decisión del propietario |
 
 **Registro de decisión.** Fecha, responsable, SHA/digest de web y API, evidencia por puerta, incidencias abiertas, preparación del rollback, capacidad y gasto verificados, y decisión expresa. La autorización para ejecutar el backlog y la autorización de lanzamiento se registran por separado.
+
+### VANT-011 · Canal de atención de privacidad (B-05)
+
+- [ ] Antes de abrir el registro público, el Owner designa un correo oficial de privacidad de VANT, lo configura como `VANT_SUPPORT_EMAIL` en la API de producción y verifica que el canal aparece en la app, recibe solicitudes y tiene un responsable y un procedimiento de atención. No usar una dirección provisional.
+- La aceptación técnica de VANT-005 no marca esta casilla ni constituye la aprobación completa de B-05. Mantener bloqueado el lanzamiento público hasta verificar el canal.
