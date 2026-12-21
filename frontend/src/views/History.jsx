@@ -7,7 +7,7 @@ import { Button } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import { dayNoteOf } from '../lib/day-notes.js'
-import { advancedOf } from '../lib/supervised.js'
+import { advancedOf, supervisedOf } from '../lib/supervised.js'
 import { reportSheet } from '../components/ReportSheet.jsx'
 import { recoverySessionsOf } from '../lib/recovery-sessions.js'
 import { recoverySheet, RecoveryRow } from '../components/RecoverySheet.jsx'
@@ -46,6 +46,7 @@ export default function History() {
   const S = useStore(s => s.S)
   const health = useHealthWorkouts()
   const advanced = useStore(advancedOf)
+  const canLogPast = !useStore(supervisedOf)
   const contextual = useStore(s => s.config?.contextualSmartSync === true)
   const rows = useMemo(() => historyRows(S, health?.workouts, contextual), [S, health?.workouts, contextual])
   const count = S.workouts.length + rows.filter(row => row.health && !row.candidates).length
@@ -68,7 +69,7 @@ export default function History() {
       {/* A sauna, an ice bath (components/RecoverySheet.jsx): logged from here, listed below with the workouts. */}
       {rows.length > 0 && <button className="iconbtn" onClick={() => recoverySheet()} aria-label={t('Log recovery')} title={t('Log recovery')} style={{ marginInlineEnd: 8 }}><Icon name="sparkles" /></button>}
       {advanced && S.workouts.length > 0 && <button className="iconbtn" onClick={reportSheet} aria-label={t('Performance report')} title={t('Performance report')}><Icon name="note" /></button>}</div>
-    {rows.length > 0 && <Button icon="plus" data-tour="history-add" onClick={logPastWorkoutSheet} style={{ marginBottom: 12 }}>{t('Log a past workout')}</Button>}
+    {canLogPast && rows.length > 0 && <Button icon="plus" data-tour="history-add" onClick={logPastWorkoutSheet} style={{ marginBottom: 12 }}>{t('Log a past workout')}</Button>}
     {rows.length ? <><div className="list">{(more ? rows.slice(0, shown) : rows).map((r, i) => r.w
       ? <WorkoutRow key={r.w.id} w={r.w} watch={r.watch} tour={i === 0 ? 'history-row' : undefined} onClick={() => workoutDetailSheet(r.w)} />
       : r.rec ? <RecoveryRow key={'rec-' + r.rec.id} r={r.rec} />
@@ -77,8 +78,10 @@ export default function History() {
       : <DayNoteRow key={'note-' + r.d} iso={r.d} note={r.note} />)}</div>
       {more && <div ref={end} aria-hidden="true" style={{ height: 1 }} />}</>
       : <EmptyState icon="history" text={t('No workouts yet. Your first one will land here.')}>
-        <Button variant="tinted" icon="plus" data-tour="history-add" onClick={logPastWorkoutSheet}>{t('Log a past workout')}</Button>
-        <div style={{ height: 8 }} />
+        {canLogPast && <>
+          <Button variant="tinted" icon="plus" data-tour="history-add" onClick={logPastWorkoutSheet}>{t('Log a past workout')}</Button>
+          <div style={{ height: 8 }} />
+        </>}
         <Button variant="ghost" icon="sparkles" onClick={() => recoverySheet()}>{t('Log recovery')}</Button>
       </EmptyState>}
     {health?.error && <p role="alert">{t('Could not reach your server')}</p>}

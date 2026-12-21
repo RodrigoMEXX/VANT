@@ -1307,6 +1307,7 @@ export default {
   'to install openGym as a full-screen app.': 'para instalar openGym como app a pantalla completa.',
   'to install VANT as a full-screen app.': 'para instalar VANT como app a pantalla completa.',
   'No watches paired yet': 'No hay relojes vinculados',
+  'Allow notifications for VANT in your browser settings.': 'Permite las notificaciones de VANT en los ajustes de tu navegador.',
   'Your data syncs with your profile. Sign in anywhere and it’s there.': 'Tus datos se sincronizan con tu perfil. Inicia sesión donde sea y ahí están.',
   'Guest data stays on this device, so export a backup now and then!': 'Los datos de invitado se quedan en este dispositivo, ¡así que exporta una copia de vez en cuando!',
   'free & open source (AGPL v3)': 'gratis y de código abierto (AGPL v3)',

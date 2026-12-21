@@ -137,6 +137,15 @@ describe('exercise ids this build does not know', () => {
     })
   }
 
+  it.each([false, true])('matches retroactive actions to the existing supervised guard (with workouts: %s)', hasHistory => {
+    seed('cards', { active: null, ...(!hasHistory && { workouts: [] }) })
+    useStore.setState({ user: { id: 'eda-fixture' }, supervisedLive: true })
+    const supervised = render(<History />)
+    expect(supervised.querySelector('[data-tour="history-add"]')).toBeNull()
+    act(() => useStore.setState({ user: { id: 'individual-fixture' }, supervisedLive: false }))
+    expect(supervised.querySelector('[data-tour="history-add"]')).not.toBeNull()
+  })
+
   it('History, a past workout, its exercise history and detail draw it', () => {
     seed()
     render(<History />)

@@ -116,6 +116,12 @@ export function pageVisible(page, ctx) {
   return page in PAGES
 }
 
+// The existing supervised Settings route whitelist also applies to search results.
+const ATHLETE_SETTINGS = new Set(['account', 'trainer', 'units', 'look', 'alerts', 'reminders', 'data', 'integrations'])
+export const settingsRouteVisible = (page, ctx) => !!PAGES[page] &&
+  (!ctx.supervised || ATHLETE_SETTINGS.has(page)) &&
+  pageVisible(PAGES[page].parent || page, ctx) && pageVisible(page, ctx)
+
 // One entry per row. `kw` is extra words people search for (English; the translated title and
 // page name are searched too). `opts` are the English labels of a segmented or picker row's
 // choices, searched in both languages, so "Dunkel" finds Theme; `tkw` is a word in the app's own
@@ -125,7 +131,8 @@ export function pageVisible(page, ctx) {
 // name `via`, the row the hit flashes instead when they turn out not to be there.
 const signedInWeb = c => !!c.user && !c.mobile && !c.demo
 // The reminder rows: the phone's own notifications, or web push where the browser has it.
-const remind = c => !!c.mobile || !!c.pushOK
+const canOfferWebPushActions = c => !!c.pushOK && !c.pushDenied
+const remind = c => !!c.mobile || canOfferWebPushActions(c)
 const PUSH = 'Push notifications'
 // The words people use for each module (its row on Settings → Modules).
 const MODULE_KW = {
@@ -234,7 +241,7 @@ export const SEARCH = [
   { page: 'reminders', title: 'Check-in reminders', icon: 'ruler', tint: 'var(--teal)', kw: 'measurement measure tape photo progress picture weigh weight blood pressure remind every two weeks', when: remind, via: PUSH },
   { page: 'reminders', title: 'Your year in openGym', icon: 'sparkles', tint: 'var(--acc)', mod: 'motivation', kw: 'year recap wrapped review december notification', when: remind, via: PUSH },
   { page: 'reminders', title: 'Gym reminder', icon: 'mapPin', tint: 'var(--green)', kw: 'gym location arrive arrival geofence place map nearby', when: c => !!c.mobile && c.gymReminder !== false },
-  { page: 'reminders', title: 'Send test notification', icon: 'bell', tint: 'var(--red)', kw: 'test push notification try', when: c => !c.mobile && c.pushOK, via: PUSH },
+  { page: 'reminders', title: 'Send test notification', icon: 'bell', tint: 'var(--red)', kw: 'test push notification try', when: c => !c.mobile && canOfferWebPushActions(c), via: PUSH },
   // Plan & schedule
   { page: 'plan', title: 'How you train', icon: 'repeat', tint: 'var(--orange)', kw: 'scheduling schedule rotation fixed week split loop round cycle', opts: ['Fixed Week', 'Rotation'] },
   { page: 'plan', title: 'Workouts per week', icon: 'target', tint: 'var(--green)', kw: 'target goal sessions per week rotation left countdown remaining', when: c => c.rotation },
@@ -296,7 +303,7 @@ export const SEARCH = [
   // Data & backup
   { page: 'data', title: 'Export backup (JSON)', icon: 'share', tint: 'var(--blue)', kw: 'export backup json download save' },
   { page: 'data', title: 'Export with photos & videos (.zip)', icon: 'share', tint: 'var(--blue)', kw: 'zip media export backup', when: c => c.hasMedia },
-  { page: 'data', title: 'Performance report (PDF)', icon: 'note', tint: 'var(--green)', kw: 'pdf print report performance progress summary charts export paper' },
+  { page: 'data', title: 'Performance report (PDF)', when: c => c.advanced !== false, icon: 'note', tint: 'var(--green)', kw: 'pdf print report performance progress summary charts export paper' },
   { page: 'data', title: 'Export as spreadsheet (CSV)', icon: 'share', tint: 'var(--green)', kw: 'csv spreadsheet excel sheets export workouts sets body weight measurements' },
   { page: 'data', title: 'Auto-backup on changes', icon: 'folder', tint: 'var(--blue)', kw: 'auto backup automatic', when: c => c.mobile },
   { page: 'data', title: 'Backup folder', icon: 'folder', tint: 'var(--blue)', kw: 'auto backup folder location directory', when: c => c.mobile && c.android && c.autoBackup },
@@ -405,14 +412,11 @@ export function searchSettings(query, ctx, tr = t) {
   }
   for (const id of PAGE_IDS) {
     // The page itself too: Gym reminder hangs under Reminders, which the web has, but is the phone's.
-    const top = PAGES[id].parent ? PAGES[id].parent : id
-    if (!pageVisible(top, ctx) || !pageVisible(id, ctx) || id === 'advanced' || id === 'coach') continue
+    if (!settingsRouteVisible(id, ctx) || id === 'advanced' || id === 'coach') continue
     consider({ page: id, title: PAGES[id].title, icon: PAGES[id].icon, tint: PAGES[id].tint, kw: PAGES[id].kw }, true)
   }
   for (const e of SEARCH) {
-    if (!pageVisible(PAGES[e.page].parent || e.page, ctx)) continue
-    // A page under another that its own module hides (Look & Home → Seasonal themes).
-    if (PAGES[e.page].mod && !pageVisible(e.page, ctx)) continue
+    if (!settingsRouteVisible(e.page, ctx)) continue
     if (e.when && !e.when(ctx)) continue
     // A row that needs the network is not there in openGym Offline (lib/build-caps.js).
     if (e.net && ctx.offline) continue

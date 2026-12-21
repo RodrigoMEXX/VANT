@@ -674,3 +674,18 @@ describe('the equipment page with two gyms', () => {
     act(() => r.unmount()); h.remove()
   })
 })
+
+it('never indexes a report missing from Data or routes unavailable to a supervised athlete', () => {
+  const account = { user: { id: 'qa' }, apiTokens: true }
+  const titles = (query, ctx) => searchSettings(query, ctx, s => s).map(hit => hit.title)
+  expect(titles('performan', { ...account, advanced: false })).not.toContain('Performance report (PDF)')
+  expect(titles('performan', { ...account, advanced: true })).toContain('Performance report (PDF)')
+  expect(titles('api token', { ...account, supervised: true })).not.toContain('API tokens')
+  expect(titles('api token', { ...account, supervised: false })).toContain('API tokens')
+})
+it('keeps notification settings discoverable without offering actions the browser blocks', () => {
+  const account = { user: { id: 'qa' }, pushOK: true, pushDenied: true, reminderOn: true }
+  expect(searchSettings('send test notification', account, s => s)).toEqual([])
+  expect(searchSettings('reminder time', account, s => s)).toEqual([])
+  expect(searchSettings('push notification', account, s => s).map(hit => hit.title)).toContain('Push notifications')
+})
