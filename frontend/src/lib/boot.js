@@ -17,11 +17,19 @@ export function hideBoot() {
     boot.remove()
     document.getElementById('root')?.removeAttribute('inert')
   }
-  if (reduced) { remove(); return }
-  // Begin the exit when access is resolved, even if the logo is still appearing.
-  // Keep the fallback matched to the inline transition in index.html.
-  boot.className = 'out'
-  setTimeout(remove, 420)
+  const logo = boot.querySelector('svg')
+  if (reduced || !logo) { remove(); return }
+  // Finish the entrance before fading only the mark. Keep the opaque canvas in
+  // front until the mark disappears so the ready screen never bleeds through.
+  const entrance = logo.getAnimations?.().find(a => a.animationName === 'vant-boot-in')
+  const elapsed = Number(entrance?.currentTime ?? 0)
+  const wait = Math.min(600, Math.max(0, 600 - (Number.isFinite(elapsed) ? elapsed : 0)))
+  const leave = () => {
+    boot.className = 'out'
+    setTimeout(remove, 360)
+  }
+  if (wait > 0) setTimeout(leave, wait)
+  else leave()
 }
 
 // The phone's own launch screen stays up until the page has painted the boot screen, so the
