@@ -74,8 +74,8 @@ const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
 // Modules page; the choice itself is kept, so the same profile on a normal build is unchanged.
 let unavailable = new Set()
 export function setUnavailableModules(ids) { unavailable = new Set(Array.isArray(ids) ? ids : []) }
-// A1 hides only the settings control, not the module, its data or its permissions.
-export const moduleInSettings = id => id !== 'coach'
+// Launch cleanup hides these controls, not their data or permissions.
+export const moduleInSettings = id => id !== 'coach' && id !== 'community'
 
 /** Whether this build has module `id` at all. */
 export const moduleBuilt = id => !unavailable.has(id)

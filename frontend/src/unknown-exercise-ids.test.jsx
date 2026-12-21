@@ -149,6 +149,17 @@ describe('exercise ids this build does not know', () => {
     expectKept(useStore.getState().S)
   })
 
+  it('keeps the exercise details without the upstream issue link', async () => {
+    seed()
+    exerciseDetailSheet(exOr(SQUAT))
+    const detail = mountTopSheet()
+    await act(async () => {})
+    expect(detail.textContent).toMatch(/barbell full squat/i)
+    expect(detail.textContent).toContain('Watch on YouTube')
+    expect(detail.textContent).not.toContain('Suggest a fix for this exercise')
+    expect(detail.querySelector('a[href*="/issues/new"]')).toBeNull()
+  })
+
   it('Stats draws it, and its exercise picker leaves out the id it has no name for', () => {
     seed()
     const host = render(<Stats />)

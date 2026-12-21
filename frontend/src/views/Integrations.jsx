@@ -12,9 +12,8 @@ import { copyText } from '../lib/clipboard.js'
 import { platformNow } from '../lib/platform-now.js'
 import { coachAvailable } from '../lib/coach.js'
 import { healthStatus, loadHealth, onHealthChange, disableHealth, disableRead } from '../lib/health-sync.js'
-import { directory, cardState, CARD, PILL, WORKS_WITH, WEBHOOK_EVENTS, webhookUrlProblem, normalizeWebhookUrl } from '../lib/integrations.js'
-import { importFromApp, importFromHevy, confirmSheet, menuSheet } from '../sheets.jsx'
-import { csvExportSheet } from '../components/CsvExportSheet.jsx'
+import { directory, cardState, CARD, PILL, WEBHOOK_EVENTS, webhookUrlProblem, normalizeWebhookUrl } from '../lib/integrations.js'
+import { importFromApp, confirmSheet, menuSheet } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
 import { HealthSyncIntegration } from '../components/HealthSync.jsx'
 import EmptyState from '../components/EmptyState.jsx'
@@ -138,8 +137,14 @@ export default function IntegrationsPage({ android = false, ios = false }) {
     mod: id => isOn(S, id),
     coach: coachAvailable(config, user, { demo: DEMO }), coachMode: coachLocal?.mode === 'server' || coachLocal?.mode === 'byok' ? coachLocal.mode : null,
   }
-  // Hide legacy AI cards in the VANT directory without changing providers or routes.
-  const dir = directory(ctx).filter(cat => cat.id !== 'ai')
+  // Existing integrations keep a way to manage/disconnect; the directory no longer promotes new links.
+  const manageOnly = new Set(['apple-health', 'health-connect', 'strava', 'webdav', 'opennutrition'])
+  const hidden = new Set(['hevy', 'csv'])
+  const dir = directory(ctx)
+    .filter(cat => cat.id !== 'ai')
+    .map(cat => ({ ...cat, cards: cat.cards.filter(card =>
+      !hidden.has(card.id) && (!manageOnly.has(card.id) || card.state.action === 'manage')) }))
+    .filter(cat => cat.cards.length)
 
   const webhookCtx = { server, lan: !!config?.integrations?.lan, toast }
   // Back from Strava's sign-in (api/integrations/routes.js): ?intg=strava&connected=1 or &error=…
@@ -157,9 +162,7 @@ export default function IntegrationsPage({ android = false, ios = false }) {
       case 'apple-health': case 'health-connect':
         if (status === 'device') return infoSheet(card, t('This one lives in the openGym phone app: Apple Health on iPhone, Health Connect on Android.'))
         return nav('/settings/' + card.id)
-      case 'hevy': return importFromHevy()
       case 'files': return fileRef.current?.click()
-      case 'csv': return csvExportSheet()
       case 'webhook':
         if (status === 'server') return infoSheet(card, t('Webhooks are sent by your own openGym server, so they need one. Connect this device to it in Account.'))
         if (action === 'open') return infoSheet(card, t('Webhooks are off on this server. Add INTEGRATIONS=webhook to its .env and restart it.'), INTEGRATIONS_DOCS)
@@ -206,9 +209,6 @@ export default function IntegrationsPage({ android = false, ios = false }) {
       <Section title={t(cat.title)}>
         {cat.cards.map(card => <Card key={card.id} card={card} onOpen={() => open(card)} onAction={() => act(card)} />)}
       </Section>
-      {cat.id === 'health' && <WorksWith platform={platform} nav={nav} />}
-      {/* openRunning has no app yet (docs/dev/SISTER_APPS.md): said once, no fake Connect button. */}
-      {cat.id === 'sister' && <p className="sect-f intg-intro">{t('openRunning is on its way. Until it lands, runs and matches come in from Apple Health or Health Connect.')}</p>}
     </div>)}
     {tokens && <Section>
       <Row icon="key" iconTint="var(--purple)" title={t('API tokens')} accessory="chevron" onClick={() => nav('/settings/api-tokens')} />
@@ -237,45 +237,6 @@ async function offAll(removeWritten, toast) {
     // Every read, not just the first two: body composition and vitals kept reading after a disconnect.
     for (const kind of ['hr', 'weight', 'body', 'vitals', 'sport']) await disableRead(kind)
   } catch { toast?.(t('Something went wrong')) }
-}
-
-/* ---------------- "works with" ---------------- */
-
-function WorksWith({ platform, nav }) {
-  const store = platform === 'ios' ? 'Apple Health' : platform === 'android' ? 'Health Connect' : null
-  return <Section title={t('Works with')} footer={store
-    ? t('No extra connection needed: they write to {0}, and openGym reads from there.', store)
-    : t('No extra connection needed: they write to Apple Health or Health Connect, and the openGym phone app reads from there.')}>
-    <div className="intg-chips">
-      {WORKS_WITH.map(w => <button key={w.name} className="btn xs intg-chip" onClick={() => worksWithSheet(w, platform, nav)}>
-        <Icon name={w.glyph} /><span translate="no">{w.name}</span>
-      </button>)}
-    </div>
-  </Section>
-}
-
-const READS = {
-  hr: 'Heart rate during your workouts',
-  weight: 'Your weigh-ins',
-  both: 'Heart rate during your workouts, and your weigh-ins',
-}
-
-function worksWithSheet(w, platform, nav) {
-  const store = platform === 'ios' ? 'apple-health' : platform === 'android' ? 'health-connect' : null
-  sheet(close => <>
-    <SheetHead icon={w.glyph} title={w.name} />
-    <p className="intg-lead">{t('{0} has no direct line to openGym, and it does not need one.', w.name)}</p>
-    {/* Three facts, not three settings: plain rows, no tinted tile on each (Integrations pass, I6). */}
-    <Section className="intg-facts">
-      <Row title={t('How it gets here')}
-        subtitle={t('{0} saves to Apple Health on iPhone or Health Connect on Android. openGym reads from there.', w.name)} />
-      <Row title={t('What openGym reads')} subtitle={t(READS[w.reads])} />
-      <Row title={t('What it does not do')} subtitle={t('Workouts logged in openGym go to the health store, not back into {0} itself.', w.name)} />
-    </Section>
-    {store
-      ? <Button variant="primary" onClick={() => { close(); nav('/settings/' + store) }}>{t('Set up {0}', CARD[store].name)}</Button>
-      : <p className="intg-note">{t('Install the openGym app on your phone to use this.')}</p>}
-  </>)
 }
 
 /* ---------------- detail and info sheets ---------------- */

@@ -195,6 +195,7 @@ function RestoreList({ list, close }) {
 /** Settings → Data & backup: the way to the same sheet, with how the last backup went. */
 export function WebDavRow() {
   const cfg = useWebdavConfig()
+  if (!cfg) return null
   const st = webdavStatus(cfg)
   return <Row icon="cloud" iconTint="var(--blue)" title={t('Back up to WebDAV')}
     subtitle={st ? st.text : t('Nextcloud or any WebDAV folder, once a day')} accessory="chevron" onClick={webdavSheet} />

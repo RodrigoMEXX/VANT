@@ -49,17 +49,17 @@ const row = title => [...host.querySelectorAll('.lrow')].find(r => r.querySelect
 const sw = title => row(title).querySelector('[role="switch"]')
 
 describe('the Modules page', () => {
-  it('lists every module in its group, all on for a profile from before Modules', () => {
-    // Community shows only on a server with a library (LIBRARY=on), to a signed-in profile.
+  it('lists every launch-visible module in its group, all on for a profile from before Modules', () => {
     mocks.user = { id: 'u1', name: 'Anna' }
     mocks.config = { shared: { types: ['sound'] } }
     mount()
     expect([...host.querySelectorAll('.sect-t')].map(h => h.textContent)).toEqual(expect.arrayContaining(['Training', 'Body and health', 'Extras']))
-    for (const m of MODULES.filter(m => m.id !== 'coach')) {
+    for (const m of MODULES.filter(m => m.id !== 'coach' && m.id !== 'community')) {
       expect(row(m.title), m.id).toBeTruthy()
       expect(row(m.title).querySelector('.lrow-s').textContent).toBe(m.desc)
       expect(sw(m.title).getAttribute('aria-checked')).toBe('true')
     }
+    expect(row('Community')).toBeUndefined()
     expect(row('Start from').querySelector('.lrow-v').textContent).toBe('Everything')
   })
 
@@ -138,7 +138,7 @@ describe('Settings follows the modules', () => {
   })
 
   it('every module is a hit of its own, on the Modules page', () => {
-    for (const m of MODULES.filter(m => m.id !== 'coach')) expect(SEARCH.some(e => e.page === 'modules' && e.title === m.title), m.id).toBe(true)
+    for (const m of MODULES.filter(m => m.id !== 'coach' && m.id !== 'community')) expect(SEARCH.some(e => e.page === 'modules' && e.title === m.title), m.id).toBe(true)
     const hits = searchSettings('streak', off('motivation'))
     expect(hits.some(h => h.page === 'modules' && h.title === 'Motivation')).toBe(true)
     expect(searchSettings('modules', web)[0].page).toBe('modules')

@@ -14,7 +14,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const mocks = vi.hoisted(() => {
   const state = { S: null }
-  state.snapshot = () => ({ S: state.S, user: null, update: mut => { const next = structuredClone(state.S); mut(next); state.S = next } })
+  state.snapshot = () => ({ S: state.S, user: state.user, config: state.config, update: mut => { const next = structuredClone(state.S); mut(next); state.S = next } })
   return state
 })
 vi.mock('../store/useStore.js', () => {
@@ -38,6 +38,7 @@ const names = host => [...host.querySelectorAll('.item .tt')].map(el => el.textC
 const cssSource = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8')
 
 beforeEach(() => {
+  mocks.user = null; mocks.config = null
   mocks.S = { unit: 'kg', lang: 'en', routines: [], workouts: [], customEx: [], exWeights: {}, equipProfiles: [], activeEquipId: null, equipFilterOn: false }
   document.body.innerHTML = ''
 })
@@ -220,4 +221,14 @@ describe('Library gym filter while searching', () => {
     expect(names(host).length).toBeGreaterThan(0)
     expect(line(host)).toBeUndefined()
   })
+})
+
+it('keeps the exercise library usable without the Community shortcut', () => {
+  mocks.user = { id: 'synthetic-athlete' }
+  mocks.config = { shared: { types: ['exercise'] } }
+  const host = render()
+  const buttons = [...host.querySelectorAll('button')].map(button => button.textContent.trim())
+  expect(buttons).not.toContain('Community')
+  expect(buttons).toContain('By muscle')
+  expect(names(host).length).toBeGreaterThan(0)
 })

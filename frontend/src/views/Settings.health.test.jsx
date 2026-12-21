@@ -204,11 +204,15 @@ describe('Settings — Apple Health', () => {
     expect(appleSwitch()).toBeUndefined()
   })
 
-  // The "Export & import" tutorial stops on Data & backup: its health stop is the row that leads here.
-  it('gives the tour its health stop on Data & backup', async () => {
-    await act(async () => { root.render(<Settings page="data" />) })
-    await act(async () => { await Promise.resolve(); await Promise.resolve() })
-    expect(host.querySelector('[data-tour="data-health"]').textContent).toContain('Apple Health')
+  it('keeps the Data & backup shortcut for existing Apple Health links only', async () => {
+    const mountData = () => act(async () => { root.render(<Settings page="data" />) })
+    mocks.health = { ...mocks.health, on: false, readHr: false, readWeight: false }
+    await mountData()
+    expect(host.querySelector('[data-tour="data-health"]')).toBeNull()
+    act(() => root.unmount()); root = createRoot(host)
+    mocks.health = { ...mocks.health, readHr: true }
+    await mountData()
+    expect(host.querySelector('[data-tour="data-health"]')?.textContent).toContain('Apple Health')
   })
 })
 
