@@ -3,6 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0c0e12">
+<!-- Paint the document canvas and splash together, before the app bundle loads. -->
+<style>
+  html{background:var(--bg,#0c0e12)}
+  #boot{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:var(--boot-bg,#0c0e12);overflow:hidden}
+  #boot svg{width:clamp(243.75px,78vw,357.5px);height:auto;animation:vant-boot-in .6s cubic-bezier(.22,.61,.36,1) both}
+  #boot.out svg{animation:vant-boot-out .36s ease-in-out both}
+  @keyframes vant-boot-out{from{opacity:1}to{opacity:0}}
+  @keyframes vant-boot-in{from{opacity:0}to{opacity:1}}
+  #boot-status{position:absolute;top:calc(50% + clamp(130px,30vw,170px));color:var(--boot-status,#c4c7cc);font:14px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;text-align:center}
+  #boot.fail{place-items:center;padding:24px}
+  #boot.fail div{max-width:340px;font:15px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;color:#e6e8ec;text-align:center}
+  #boot.fail .h{font-size:19px;font-weight:600;margin:0 0 8px}
+  #boot.fail code{display:block;margin:14px 0 18px;padding:10px;border-radius:10px;background:#1a1d24;color:#a9b0bc;font-size:12px;text-align:left;word-break:break-word;-webkit-user-select:text;user-select:text}
+  #boot.fail button{font:inherit;font-weight:600;color:#0c0e12;background:#1fd1c2;border:0;border-radius:12px;min-height:44px;padding:0 28px}
+  @media (prefers-color-scheme:light){
+    html{background:var(--bg,#f8f8f8)}
+    #boot{--boot-bg:#f8f8f8;--boot-ink:#0e0f12;--boot-teal:#00857a;--boot-status:#555960}
+    #boot.fail div{color:#0e0f12}
+  }
+  @media (prefers-reduced-motion:reduce){#boot svg,#boot.out svg{animation:none}}
+</style>
 <script>
   // Set direction before first paint so an RTL profile never flashes as LTR.
   // The app re-applies this on every language change (lib/i18n.js setLang).
@@ -92,7 +115,6 @@
 <meta name="twitter:description" content="Entrenamiento, rendimiento y recuperación. Todo en un solo lugar.">
 <meta name="twitter:image" content="https://app.trainvant.com/vant-app-icon-512.png">
 <meta name="twitter:image:alt" content="Logo de VANT">
-<meta name="theme-color" content="#0c0e12">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -103,27 +125,6 @@
 <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
 <link rel="apple-touch-icon" sizes="180x180" href="vant-app-icon-180.png">
 <link rel="icon" type="image/svg+xml" href="vant-app-icon.svg">
-<!-- Paint the document canvas and splash together, before the app bundle loads. -->
-<style>
-  html{background:var(--bg,#0c0e12)}
-  #boot{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:var(--boot-bg,#0c0e12);overflow:hidden}
-  #boot svg{width:clamp(243.75px,78vw,357.5px);height:auto;animation:vant-boot-in .6s cubic-bezier(.22,.61,.36,1) both}
-  #boot.out svg{animation:vant-boot-out .36s ease-in-out both}
-  @keyframes vant-boot-out{from{opacity:1}to{opacity:0}}
-  @keyframes vant-boot-in{from{opacity:0}to{opacity:1}}
-  #boot-status{position:absolute;top:calc(50% + clamp(130px,30vw,170px));color:var(--boot-status,#c4c7cc);font:14px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;text-align:center}
-  #boot.fail{place-items:center;padding:24px}
-  #boot.fail div{max-width:340px;font:15px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;color:#e6e8ec;text-align:center}
-  #boot.fail .h{font-size:19px;font-weight:600;margin:0 0 8px}
-  #boot.fail code{display:block;margin:14px 0 18px;padding:10px;border-radius:10px;background:#1a1d24;color:#a9b0bc;font-size:12px;text-align:left;word-break:break-word;-webkit-user-select:text;user-select:text}
-  #boot.fail button{font:inherit;font-weight:600;color:#0c0e12;background:#1fd1c2;border:0;border-radius:12px;min-height:44px;padding:0 28px}
-  @media (prefers-color-scheme:light){
-    html{background:var(--bg,#f8f8f8)}
-    #boot{--boot-bg:#f8f8f8;--boot-ink:#0e0f12;--boot-teal:#00857a;--boot-status:#555960}
-    #boot.fail div{color:#0e0f12}
-  }
-  @media (prefers-reduced-motion:reduce){#boot svg,#boot.out svg{animation:none}}
-</style>
 </head>
 <body>
 <div id="boot">

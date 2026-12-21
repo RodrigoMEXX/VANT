@@ -34,6 +34,14 @@ const syntaxError = () => new ErrorEvent('error', {
   filename: 'https://gym.test/demo/assets/media-refs-CaxawJNr.js', lineno: 1,
 })
 
+it('declares the color scheme and paints the canvas before startup scripts', () => {
+  const prefix = html.slice(0, html.indexOf('<script>'))
+  expect(prefix).toContain('<meta name="color-scheme" content="light dark">')
+  expect(prefix).toContain('<meta name="theme-color" content="#0c0e12">')
+  expect(prefix).toMatch(/html\{background:var\(--bg,#0c0e12\)\}/)
+  expect(prefix).toMatch(/html\{background:var\(--bg,#f8f8f8\)\}/)
+})
+
 describe('boot watchdog', () => {
   it('replaces the logo with the reason and a Reload button when a chunk does not parse', () => {
     window.dispatchEvent(syntaxError())
