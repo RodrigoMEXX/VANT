@@ -194,33 +194,12 @@ describe('Settings → About: which APK this is', () => {
   })
 })
 
-// Google Play's payments policy: no links to pay outside Play billing for anything but a
-// registered charity, so the Play build has no coffee links, only its own rating row.
-describe('Settings: support links', () => {
+describe('Settings: upstream promotions', () => {
   const row = text => [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes(text))
-  it('the APK keeps the donation links and has no Play rating row', async () => {
-    mocks.MOBILE = true
-    mocks.android = true
+  it.each(['web', 'sideload', 'play'])('preserves version info without upstream promotions in %s', async channel => {
+    if (channel !== 'web') { mocks.MOBILE = true; mocks.android = true; mocks.channel = channel }
     await mount()
-    expect(row('Buy me a coffee')).toBeTruthy()
-    expect(row('Ko-fi')).toBeTruthy()
-    expect(row('GitHub Sponsors')).toBeTruthy()
-    expect(row('Rate openGym on Google Play')).toBeUndefined()
-  })
-  it('the Google Play build shows only the rating row', async () => {
-    mocks.MOBILE = true
-    mocks.android = true
-    mocks.channel = 'play'
-    await mount()
-    expect(row('Buy me a coffee')).toBeUndefined()
-    expect(row('Ko-fi')).toBeUndefined()
-    expect(row('GitHub Sponsors')).toBeUndefined()
-    expect(row('Rate openGym on Google Play')).toBeTruthy()
-    expect(host.textContent).not.toContain('A coffee keeps it that way')
-  })
-  it('the VANT web app does not show upstream donation and rating links', async () => {
-    await mount()
-    expect(row('Buy me a coffee')).toBeUndefined()
-    expect(row('Rate openGym on Google Play')).toBeUndefined()
+    for (const text of ['Buy me a coffee', 'Ko-fi', 'GitHub Sponsors', 'Get the Android app', 'Rate openGym']) expect(row(text)).toBeUndefined()
+    expect(versionRow()).toBeTruthy()
   })
 })

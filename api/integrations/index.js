@@ -130,6 +130,10 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
     return rec;
   };
 
+  const enforceWebhookOwner = (provider, allowed) => {
+    if (provider === 'webhook' && !allowed) fail(403, 'only the owner can manage webhooks', 'owner-required');
+  };
+
   /** A connection as the app gets it: never a secret, never the full URL. */
   function view(uid, rec) {
     const sealed = Object.keys(rec.secrets).length > 0 && Object.keys(rec.secrets).some(k => store.reveal(uid, rec, k) == null);
@@ -150,6 +154,8 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
     /** For /api/config: which integrations this server offers, or null for none. */
     publicConfig: () => (active ? { providers: ids, ...(allowLan ? { lan: true } : {}) } : null),
 
+    hasWebhook: uid => active && !!providers.webhook && store.list(uid).some(row => row.provider === 'webhook'),
+
     describe(uid) {
       if (!active) return { providers: [], connections: [] };
       return {
@@ -158,10 +164,11 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
       };
     },
 
-    connect(uid, providerId, input) {
+    connect(uid, providerId, input, webhookAllowed = true) {
       if (!active) off();
       const p = providers[providerId];
       if (!p) fail(404, 'no such integration', 'missing');
+      enforceWebhookOwner(providerId, webhookAllowed);
       userLimit(uid, 'act');
       if (store.list(uid).filter(r => r.provider === p.id).length >= p.max) fail(409, `at most ${p.max} of these per profile`, 'too-many');
       if (p.kind === 'oauth') fail(400, 'connect it through its sign-in', 'oauth');
@@ -172,9 +179,10 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
       return { connection: view(uid, rec), ...(made.reveal ? { reveal: made.reveal } : {}) };
     },
 
-    update(uid, id, input) {
+    update(uid, id, input, webhookAllowed = true) {
       if (!active) off();
       const rec = own(uid, id);
+      enforceWebhookOwner(rec.provider, webhookAllowed);
       userLimit(uid, 'act');
       const patch = providers[rec.provider].update ? providers[rec.provider].update(input || {}, rec) : {};
       const next = store.update(uid, id, r => {
@@ -194,9 +202,10 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
     },
 
     /** "Send test event": straight to the receiver, not through the outbox, answered at once. */
-    async test(uid, id, type) {
+    async test(uid, id, type, webhookAllowed = true) {
       if (!active) off();
       const rec = own(uid, id);
+      enforceWebhookOwner(rec.provider, webhookAllowed);
       userLimit(uid, 'test');
       const ev = EVENTS.includes(type) ? type : rec.events[0] || 'workout.finished';
       const job = { id: newId('evt'), uid, conn: id, provider: rec.provider, ev: 'test', payload: envelope({ id: newId('evt'), type: ev, data: testData(ev, now()), at: now(), test: true }) };
@@ -240,9 +249,10 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
     },
 
     /** The Retry button: failed deliveries go back into the queue and are sent now. */
-    async retry(uid, id) {
+    async retry(uid, id, webhookAllowed = true) {
       if (!active) off();
-      own(uid, id);
+      const rec = own(uid, id);
+      enforceWebhookOwner(rec.provider, webhookAllowed);
       userLimit(uid, 'act');
       const n = outbox.retry(uid, id);
       store.update(uid, id, r => { if (r.status === 'attention') { r.status = 'ok'; r.failures = 0; } });

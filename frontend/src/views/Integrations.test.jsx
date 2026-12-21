@@ -50,13 +50,23 @@ vi.mock('../sheets.jsx', () => ({
 }))
 vi.mock('../components/CsvExportSheet.jsx', () => ({ csvExportSheet: vi.fn() }))
 
+vi.mock('../components/SisterApps.jsx', () => ({
+  useNutritionLink: () => mocks.nutrition ?? null,
+  nutritionSheet: vi.fn(),
+}))
+vi.mock('../components/WebDavBackup.jsx', () => ({
+  useWebdavConfig: () => mocks.webdav ?? null,
+  webdavSheet: vi.fn(),
+}))
+
 import IntegrationsPage from './Integrations.jsx'
-import { importFromHevy } from '../sheets.jsx'
+import { nutritionSheet } from '../components/SisterApps.jsx'
+import { webdavSheet } from '../components/WebDavBackup.jsx'
 import { searchSettings } from './settings-pages.js'
 
 let host, root, sheetHost, sheetRoot
 beforeEach(() => {
-  Object.assign(mocks, { search: '', user: null, config: null, MOBILE: false, health: null, sheets: [], navs: [], calls: [], answers: {}, confirm: null, menu: null, toast: vi.fn() })
+  Object.assign(mocks, { search: '', user: null, config: null, nutrition: null, webdav: null, MOBILE: false, health: null, sheets: [], navs: [], calls: [], answers: {}, confirm: null, menu: null, toast: vi.fn() })
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
   sheetHost = document.createElement('div'); document.body.appendChild(sheetHost); sheetRoot = createRoot(sheetHost)
 })
@@ -84,41 +94,36 @@ const type = (input, v) => act(() => {
 })
 
 describe('the cards', () => {
-  it('a guest in a browser: the health stores live in the phone app, webhooks need a server, nothing fake to connect', async () => {
+  it('does not advertise legacy integrations or duplicate CSV exports, and still offers file import', async () => {
     await mount()
-    expect([...host.querySelectorAll('.sect-t')].map(e => e.textContent)).toEqual(['Health & devices', 'Works with', 'Training apps', 'Backups & calendar', 'Automation', 'AI & API', 'Sister apps'])
-    expect(pill('apple-health')).toBe('Not available on this device')
-    expect(pill('health-connect')).toBe('Not available on this device')
-    expect(action('apple-health')).toBeNull()
+    for (const id of ['apple-health', 'health-connect', 'hevy', 'opennutrition', 'webdav', 'strava', 'csv']) expect(card(id)).toBeNull()
+    expect(host.textContent).not.toMatch(/Works with|openRunning/)
+    expect(action('files')).toBeTruthy()
+    expect(host.querySelector('input[type=file]').accept).toContain('.csv')
     expect(pill('webhook')).toBe('Needs your server')
     expect(action('webhook')).toBeNull()
     expect(card('coach')).toBeNull()
-    // Works with: names only, each a way to the explanation, none a Connect button.
-    const chips = [...host.querySelectorAll('.intg-chip')].map(b => b.textContent)
-    expect(chips).toEqual(['Garmin', 'COROS', 'Polar', 'Fitbit', 'Samsung Health', 'Oura', 'Withings', 'Renpho'])
-    act(() => host.querySelector('.intg-chip').click())
-    await showSheet()
-    expect(sheetHost.textContent).toContain('Garmin saves to Apple Health on iPhone or Health Connect on Android.')
-    expect(sheetHost.textContent).toContain('Install the VANT app on your phone to use this.')
-    // Screen readers hear the name and the state in one go.
     expect(card('webhook').querySelector('.intg-open').getAttribute('aria-label')).toBe('Webhooks, Needs your server')
   })
 
-  it('on Android: Health Connect only, off until set up on its page; imports open their sheets', async () => {
+  it('retains access to existing openNutrition and WebDAV links, even when a link needs attention', async () => {
+    mocks.nutrition = { error: 'revoked' }
+    mocks.webdav = { foreign: true }
+    await mount()
+    expect(pill('opennutrition')).toBe('Needs attention')
+    expect(pill('webdav')).toBe('Needs attention')
+    expect(host.textContent).not.toContain('openRunning')
+    act(() => { action('opennutrition').click(); action('webdav').click() })
+    expect(nutritionSheet).toHaveBeenCalled()
+    expect(webdavSheet).toHaveBeenCalled()
+  })
+
+  it('does not offer new native Health Connect links on Android', async () => {
     mocks.MOBILE = true
     mocks.health = { status: 'available', platform: 'android', on: false }
     await mount({ android: true })
+    expect(card('health-connect')).toBeNull()
     expect(card('apple-health')).toBeNull()
-    expect(pill('health-connect')).toBe('Off')
-    act(() => action('health-connect').click())
-    expect(mocks.navs).toEqual([['/settings/health-connect']])
-    act(() => action('hevy').click())
-    expect(importFromHevy).toHaveBeenCalled()
-    // The detail sheet says what it does.
-    act(() => card('health-connect').querySelector('.intg-open').click())
-    await showSheet()
-    expect(sheetHost.textContent).toContain('Finished workouts and weigh-ins go to Health Connect.')
-    expect(sheetHost.textContent).toContain('Last sync')
   })
 
   it('on iPhone, connected Apple Health offers Disconnect, which asks what happens to what it wrote', async () => {
@@ -246,25 +251,20 @@ describe('the Settings search', () => {
     const tr = s => s
     expect(searchSettings('integrations', ctx, tr)[0]).toMatchObject({ page: 'integrations', isPage: true })
     expect(searchSettings('home assistant', ctx, tr).map(h => h.title)).toContain('Webhooks')
-    expect(searchSettings('garmin', ctx, tr).map(h => h.title)).toContain('Garmin')
+    expect(searchSettings('garmin', ctx, tr).map(h => h.title)).not.toContain('Garmin')
+    expect(searchSettings('csv', ctx, tr).map(h => h.title)).toContain('Export as spreadsheet (CSV)')
+    expect(searchSettings('csv', ctx, tr).map(h => h.title)).not.toContain('Spreadsheet (CSV)')
     expect(searchSettings('webhook', { user: { id: 'u' }, mobile: false, integrations: [] }, tr).map(h => h.title)).not.toContain('Webhooks')
-    // On a phone the health store is its own page, found under Integrations.
-    const phone = searchSettings('healthkit', { mobile: true, ios: true }, tr)
-    expect(phone[0]).toMatchObject({ page: 'apple-health', trail: 'Settings' })
+    expect(searchSettings('Import from Hevy', ctx, tr).map(h => h.title)).not.toContain('Import from Hevy')
+    expect(searchSettings('Get the Android app', ctx, tr).map(h => h.title)).not.toContain('Get the Android app')
   })
 
-  it('Strava (#478): connect goes to the sign-in, the sheet switches strength on, the way back says how it went', async () => {
+  it('hides new Strava connections but preserves management when already connected', async () => {
     mocks.user = { id: 'u1' }
     mocks.config = { integrations: { providers: ['strava'] } }
     mocks.answers['/api/integrations'] = { providers: [{ id: 'strava', kind: 'oauth', max: 1 }], connections: [] }
-    const assign = vi.fn()
-    const orig = window.location
-    Object.defineProperty(window, 'location', { configurable: true, value: { ...orig, assign } })
     await mount()
-    expect(pill('strava')).toBe('Off')
-    act(() => action('strava').click())
-    expect(assign).toHaveBeenCalledWith('/api/integrations/oauth/start?provider=strava')
-    Object.defineProperty(window, 'location', { configurable: true, value: orig })
+    expect(card('strava')).toBeNull()
     act(() => root.unmount()); root = createRoot(host)
     const strava = { id: 'c_s', provider: 'strava', label: 'Ana Lift', info: { athlete: 'Ana Lift', strength: 'off' }, events: ['workout.finished'], status: 'connected', paused: false }
     mocks.answers['/api/integrations'] = { providers: [{ id: 'strava', kind: 'oauth', max: 1 }], connections: [strava] }
@@ -309,4 +309,37 @@ describe('VANT Connect', () => {
     expect(sheetHost.querySelector('input[aria-label="Auth token"]').value).toBe('fixture-token')
 
   })
+})
+
+it('hides provisioned AI and MCP without hiding Calendar feed or API tokens', async () => {
+  mocks.user = { id: 'owner', admin: true }
+  mocks.config = { api_tokens: true, mcp: true, coach: { enabled: true } }
+  await mount()
+  expect(card('coach')).toBeNull()
+  expect(card('mcp')).toBeNull()
+  expect(card('calendar')).not.toBeNull()
+  expect(host.textContent).toContain('API tokens')
+})
+
+it('shows a managed athlete only how to disconnect their existing webhook', async () => {
+  mocks.user = { id: 'qa', admin: true }
+  mocks.config = { managed_access: true, legacy_webhooks: true }
+  mocks.answers['/api/integrations'] = { providers: [], connections: [
+    { id: 'qa-old', provider: 'webhook', label: 'QA old link', paused: false, status: 'connected' },
+  ] }
+  await mount({ cleanupOnly: true })
+  expect(action('webhook')).toBeTruthy()
+  act(() => action('webhook').click())
+  await showSheet()
+  expect(sheetBtn('Add a webhook')).toBeUndefined()
+  act(() => [...sheetHost.querySelectorAll('.lrow')].find(row => row.textContent.includes('QA old link')).click())
+  await showSheet()
+  expect(sheetBtn('Disconnect')).toBeTruthy()
+  expect(sheetBtn('Send test event')).toBeUndefined()
+})
+
+it('keeps Calendar Feed discoverable when generic token creation is unavailable', () => {
+  const ctx = { user: { id: 'qa' }, apiTokens: true, tokenPage: false }
+  expect(searchSettings('calendar feed', ctx, s => s).map(hit => hit.title)).toContain('Calendar feed')
+  expect(searchSettings('api tokens', ctx, s => s).map(hit => hit.title)).not.toContain('API tokens')
 })

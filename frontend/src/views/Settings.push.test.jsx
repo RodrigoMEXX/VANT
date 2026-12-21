@@ -117,3 +117,18 @@ describe('Settings — what the Notifications switch shows when it opens', () =>
     expect(mocks.toast).toHaveBeenCalledWith('this subscription belongs to another account')
   })
 })
+
+it('explains browser denial without hiding the off switch for a saved subscription', async () => {
+  const previous = Object.getOwnPropertyDescriptor(window, 'Notification')
+  Object.defineProperty(window, 'Notification', { configurable: true, value: { permission: 'denied' } })
+  try {
+    await mount()
+    const row = rowTitled('Push notifications')
+    expect(row.textContent).toContain('Allow notifications for VANT in your browser settings.')
+    expect(switchIn(row).disabled).toBe(false)
+    expect(host.textContent).not.toContain('Send test notification')
+  } finally {
+    if (previous) Object.defineProperty(window, 'Notification', previous)
+    else delete window.Notification
+  }
+})

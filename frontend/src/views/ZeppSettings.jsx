@@ -40,7 +40,7 @@ function StoreNote () {
  * (Discord, ravk_: the page was simply missing) gets told why a Zepp watch needs one, and a way to
  * connect, instead of no page at all.
  */
-export default function ZeppSettingsPage ({ api = { relayLinks, relayPairCode, relayUnlink }, signedIn }) {
+export default function ZeppSettingsPage ({ api = { relayLinks, relayPairCode, relayUnlink }, signedIn, manageOnly = false }) {
   const user = useStore(s => s.user)
   const advanced = useStore(advancedOf)
   const online = signedIn ?? !!user
@@ -81,6 +81,7 @@ export default function ZeppSettingsPage ({ api = { relayLinks, relayPairCode, r
   // (Discord, might1338: the code could not be copied).
   const copy = async text => { if (await copyText(text)) useUI.getState().toast(t('Copied')) }
 
+  if (!online && manageOnly) return null
   if (!online) return <>
     <Section footer={t('A Zepp OS watch reaches openGym through your own openGym server, since its side of the app runs inside the Zepp app and not here. Connect this phone to your server and the pairing code shows up right here.')}>
       <Row icon="cloud" iconTint="var(--indigo)" title={t('Connect to my server')} subtitle={t('Sync this device to your own self-hosted openGym instead.')} accessory="chevron"
@@ -90,10 +91,10 @@ export default function ZeppSettingsPage ({ api = { relayLinks, relayPairCode, r
   </>
 
   return <>
-    {advanced && <Section footer={err || t('Amazfit and other Zepp OS watches talk to openGym through this server. Pair one and your workouts show up on your wrist.')}>
+    {!manageOnly && advanced && <Section footer={err || t('Amazfit and other Zepp OS watches talk to openGym through this server. Pair one and your workouts show up on your wrist.')}>
       <Row icon="watch" iconTint="var(--orange)" title={t('Pair a watch')} accessory="chevron" onClick={busy ? undefined : newCode} />
     </Section>}
-    {advanced && pair && <Section title={t('Pairing code')} footer={t('In the Zepp app, open the openGym watch app’s settings and type in this address and code. The code lasts ten minutes.')}>
+    {!manageOnly && advanced && pair && <Section title={t('Pairing code')} footer={t('In the Zepp app, open the openGym watch app’s settings and type in this address and code. The code lasts ten minutes.')}>
       <Row icon="globe" iconTint="var(--blue)" title={t('Server address')} subtitle={<span className="zepp-copyable">{address}</span>}>
         <Button size="sm" variant="tinted" icon="copy" aria-label={t('Copy address')} title={t('Copy address')} onClick={() => copy(address)} />
       </Row>
@@ -110,6 +111,7 @@ export default function ZeppSettingsPage ({ api = { relayLinks, relayPairCode, r
         </Row>
       ))}
     </Section>}
-    <StoreNote />
+    {!manageOnly && <StoreNote />}
+    {manageOnly && (err || links?.length === 0) && <p className="sect-f">{err || t('No watches paired yet')}</p>}
   </>
 }

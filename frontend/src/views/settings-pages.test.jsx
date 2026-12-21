@@ -44,6 +44,7 @@ vi.mock('../sheets.jsx', () => ({
 
 import Settings from './Settings.jsx'
 import { FLOWS } from '../lib/tour.js'
+import { presetModules } from '../lib/modules.js'
 import { bindUI } from '../components/ui.jsx'
 import { useUI } from '../store/useUI.js'
 
@@ -102,7 +103,7 @@ describe('the root', () => {
     expect(host.querySelector('.sp-acct .lrow-s').textContent).toBe('Your data lives on this device. Sign in to sync.')
     // a guest in a browser has no reminders (no push server) and no Coach page (the server's Coach)
     // #1105: what you change each week, then what you set once, then connections (option C)
-    expect(titles()).toEqual(['Guest', 'Training', 'Timer alerts', 'Plan & schedule', 'Appearance', 'Units & language', 'Devices & sync', 'Equipment', 'Modules', 'Use your subscription', 'Privacy & data', 'Export your data', 'Sign-in & security', 'About VANT'])
+    expect(titles()).toEqual(['Guest', 'Training', 'Timer alerts', 'Plan & schedule', 'Appearance', 'Units & language', 'Devices & sync', 'Equipment', 'Modules', 'Privacy & data', 'Export your data', 'Sign-in & security', 'About VANT'])
     expect([...host.querySelectorAll('.sect-t')].map(h => h.textContent)).toEqual(['Training & alerts', 'Preferences & connections', 'Privacy & support'])
     expect(rowTitled('Training').querySelector('.lrow-v').textContent).toBe('1:30 rest · Cards')
     expect(rowTitled('Timer alerts').querySelector('.lrow-v').textContent).toBe('Sound · Vibrate')
@@ -147,7 +148,7 @@ describe('the root', () => {
     expect(mocks.navs.at(-1)).toEqual(['/settings/data', { state: { find: 'Export backup (JSON)' } }])
   })
 
-  it('signed in, Reminders is there and the card names the account; on the phone app the Coach too', () => {
+  it('keeps Reminders and account identity without re-exposing AI on the phone', () => {
     mocks.user = { id: 'u1', name: 'Dana' }
     mount()
     expect(titles()).toContain('Reminders')
@@ -158,7 +159,7 @@ describe('the root', () => {
     mocks.MOBILE = true
     mount()
     expect(titles()).toContain('Reminders')
-    expect(titles()).toContain('AI Coach')
+    expect(titles()).not.toContain('AI Coach')
     expect(host.querySelector('.sp-acct .lrow-t').textContent).toBe('This phone')
   })
 
@@ -193,39 +194,50 @@ describe('the root', () => {
     expect(titles()).not.toContain('Watches')
   })
 
-  it('a row opens its page; the Coach row opens the phone Coach setup; the card opens Account', () => {
-    mocks.MOBILE = true
-    mount()
+  it('keeps navigation while hiding AI and connectors from athlete, coach, and owner settings', () => {
+    mocks.config = { coach: { enabled: true }, trainers: true }
+    for (const mobile of [false, true]) {
+      mocks.MOBILE = mobile
+      for (const user of [
+        { id: 'free', name: 'Free' },
+        { id: 'premium', name: 'Premium', managedAccess: { role: 'athlete', premium: true } },
+        { id: 'eda', name: 'EDA', managedAccess: { role: 'athlete', coach: { id: 'c' } } },
+        { id: 'coach', name: 'Coach', managedAccess: { role: 'coach' } },
+        { id: 'owner', name: 'Owner', admin: true }
+      ]) {
+        mocks.user = user
+        mocks.config.trainers = { roles: { supervised: user.id === 'eda' } }
+        mount()
+        expect(titles()).not.toContain('AI Coach')
+        expect(titles()).not.toContain('Use your subscription')
+      }
+    }
     act(() => rowTitled('Timer alerts').click())
-    act(() => rowTitled('AI Coach').click())
-    act(() => host.querySelector('.sp-acct').click())
-    expect(mocks.navs).toEqual([['/settings/alerts'], ['/coach/setup'], ['/settings/account']])
+    act(() => rowTitled('Sign-in & security').click())
+    expect(mocks.navs).toEqual([['/settings/alerts'], ['/settings/account']])
   })
 
-  it('in a hosted app, an admin gets the Coach row too, straight to the Coach card of the admin dashboard', () => {
-    mocks.config = { coach: { enabled: true } }
-    mocks.user = { id: 'u1', name: 'Dana' }
+  it('finds the historical API token revocation page for supervised accounts', () => {
+    mocks.user = { id: 'eda', name: 'EDA', managedAccess: { role: 'athlete', coach: { id: 'coach' } } }
+    mocks.config = { managed_access: true, trainers: { on: true, roles: { supervised: true } }, api_tokens: true, api_tokens_legacy: true }
     mount()
-    expect(titles()).not.toContain('AI Coach')
-    mocks.user = { id: 'u1', name: 'Dana', admin: true }
+    const input = host.querySelector('.sp-search input')
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'api token')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(titles()).toContain('API tokens')
+    act(() => rowTitled('API tokens').click())
+    expect(mocks.navs.at(-1)[0]).toBe('/settings/api-tokens')
+    mocks.config.api_tokens_legacy = false
     mount()
-    expect(rowTitled('AI Coach').textContent).toContain('Admin')
-    // in Connections, just before the assistants' row (no longer bolted onto Look & Home)
-    expect(rowTitled('AI Coach').nextElementSibling).toBe(rowTitled('Use your subscription'))
-    act(() => rowTitled('AI Coach').click())
-    expect(mocks.navs).toEqual([['/admin', { state: { section: 'coach' } }]])
+    expect(titles()).not.toContain('API tokens')
   })
 
-  it('only while the server offers the Coach, so the row never leads to an admin page without it (#683)', () => {
-    mocks.user = { id: 'u1', name: 'Dana', admin: true }
+  it('labels the Modules preset using only the modules offered in Settings', () => {
+    mocks.S.modules = { ...presetModules('training'), coach: true, community: true }
     mount()
-    expect(titles()).not.toContain('AI Coach')
-    mocks.config = { coach: null }
-    mount()
-    expect(titles()).not.toContain('AI Coach')
-    mocks.config = { coach: { enabled: true } }
-    mount()
-    expect(titles()).toContain('AI Coach')
+    expect(rowTitled('Modules').querySelector('.lrow-v').textContent).toBe('Just training')
   })
 
   it('searches every setting and a hit goes to its page with the row to flash', () => {
@@ -250,13 +262,6 @@ describe('the root', () => {
 // the one Settings builds (views/Settings.jsx) for the same mocks; push-dependent web rows are
 // the exception the page settles on open (`via`), tested on their own below.
 describe('the search lands on a row', () => {
-  // CodeRabbit on #1129: the subscription row sits on the root now, so its hit says Settings, not Look & Home.
-  it('finds Use your subscription on the first screen', () => {
-    const hit = searchSettings('subscription', guestWeb, s => s).find(h => h.title === 'Use your subscription')
-    expect(hit.trail).toBe('Settings')
-    expect(searchSettings('look', guestWeb, s => s).map(h => h.title)).not.toContain('Use your subscription')
-  })
-
   // CodeRabbit on #1120: a hit must lead to a row that is there, and say it once.
   it('offers no row the page will not show, and no hit twice', () => {
     const titles = (q, c) => searchSettings(q, c, s => s).map(h => h.title)
@@ -365,10 +370,7 @@ describe('the search lands on a row', () => {
     expect(searchSettings('tone', web, tr).map(h => h.title)).toContain('Nudge tone')
     expect(searchSettings('test notification', web, tr).map(h => h.title)).toEqual(['Send test notification'])
     expect(searchSettings('server', web, tr).map(h => h.title)).toContain('Sync now')
-    // Full QA 146: the daily WebDAV backup was a row on Data & backup that the search never found.
-    // Both homes of the WebDAV backup: the Data & backup row and the Integrations card (#1120).
-    expect(searchSettings('webdav', web, tr).map(h => h.title).sort()).toEqual(['Back up to WebDAV', 'WebDAV backup'])
-    expect(searchSettings('nextcloud', web, tr).map(h => h.title)).toContain('Back up to WebDAV')
+    expect(searchSettings('webdav', web, tr)).toEqual([])
     expect(searchSettings('webdav', { ...web, offline: true }, tr)).toEqual([])
     for (const [q, title] of [['rest before the next', 'Rest before the next exercise'], ['new exercises', 'New exercises start with'],
       ['timed holds', 'Timed holds start by themselves'], ['muscle map', 'Muscle map at the top'],
@@ -619,10 +621,7 @@ describe('searchSettings', () => {
     expect(searchSettings('nudge', { ...guestWeb, user: { id: 'u' }, pushOK: true }, tr)).toEqual([])   // the reminder is off
     expect(searchSettings('nudge', { ...guestWeb, user: { id: 'u' }, pushOK: true, reminderOn: true }, tr).map(h => h.title)).toEqual(['Nudge me when I skip a planned workout'])
     expect(searchSettings('nudge', { ...guestWeb, mobile: true, reminderOn: true }, tr).map(h => h.title)).toEqual(['Nudge me when I skip a planned workout'])
-    // the AI Coach module's own row on Settings → Modules is the one AI Coach hit a web guest gets
-    // (the voice style "Calm coach" is a hit of its own)
-    expect(searchSettings('coach', guestWeb, tr).filter(h => h.page !== 'modules' && h.page !== 'voice')).toEqual([])
-    expect(searchSettings('coach', { ...guestWeb, mobile: true }, tr)[0].page).toBe('coach')
+    expect(searchSettings('coach', { ...guestWeb, mobile: true }, tr).map(h => h.title)).not.toContain('AI Coach')
     expect(searchSettings('vibrate silent', { ...guestWeb, mobile: true, android: true }, tr).map(h => h.title)).toEqual(['Vibrate on silent too'])
     expect(searchSettings('   ', guestWeb, tr)).toEqual([])
   })
@@ -706,4 +705,19 @@ describe('the equipment page with two gyms', () => {
     expect(mocks.toast).toHaveBeenCalledWith('Using Big gym equipment')
     act(() => r.unmount()); h.remove()
   })
+})
+
+it('never indexes a report missing from Data or routes unavailable to a supervised athlete', () => {
+  const account = { user: { id: 'qa' }, apiTokens: true }
+  const titles = (query, ctx) => searchSettings(query, ctx, s => s).map(hit => hit.title)
+  expect(titles('performan', { ...account, advanced: false })).not.toContain('Performance report (PDF)')
+  expect(titles('performan', { ...account, advanced: true })).toContain('Performance report (PDF)')
+  expect(titles('api token', { ...account, supervised: true })).not.toContain('API tokens')
+  expect(titles('api token', { ...account, supervised: false })).toContain('API tokens')
+})
+it('keeps notification settings discoverable without offering actions the browser blocks', () => {
+  const account = { user: { id: 'qa' }, pushOK: true, pushDenied: true, reminderOn: true }
+  expect(searchSettings('send test notification', account, s => s)).toEqual([])
+  expect(searchSettings('reminder time', account, s => s)).toEqual([])
+  expect(searchSettings('push notification', account, s => s).map(hit => hit.title)).toContain('Push notifications')
 })

@@ -137,6 +137,15 @@ describe('exercise ids this build does not know', () => {
     })
   }
 
+  it.each([false, true])('matches retroactive actions to the existing supervised guard (with workouts: %s)', hasHistory => {
+    seed('cards', { active: null, ...(!hasHistory && { workouts: [] }) })
+    useStore.setState({ user: { id: 'eda-fixture' }, supervisedLive: true })
+    const supervised = render(<History />)
+    expect(supervised.querySelector('[data-tour="history-add"]')).toBeNull()
+    act(() => useStore.setState({ user: { id: 'individual-fixture' }, supervisedLive: false }))
+    expect(supervised.querySelector('[data-tour="history-add"]')).not.toBeNull()
+  })
+
   it('History, a past workout, its exercise history and detail draw it', () => {
     seed()
     render(<History />)
@@ -147,6 +156,17 @@ describe('exercise ids this build does not know', () => {
     exerciseDetailSheet(exOr(UNK))
     mountTopSheet()
     expectKept(useStore.getState().S)
+  })
+
+  it('keeps the exercise details without the upstream issue link', async () => {
+    seed()
+    exerciseDetailSheet(exOr(SQUAT))
+    const detail = mountTopSheet()
+    await act(async () => {})
+    expect(detail.textContent).toMatch(/barbell full squat/i)
+    expect(detail.textContent).toContain('Watch on YouTube')
+    expect(detail.textContent).not.toContain('Suggest a fix for this exercise')
+    expect(detail.querySelector('a[href*="/issues/new"]')).toBeNull()
   })
 
   it('Stats draws it, and its exercise picker leaves out the id it has no name for', () => {

@@ -12,7 +12,7 @@ import { DEMO } from '../lib/demo.js'
 import { platformNow } from '../lib/platform-now.js'
 import { api } from '../lib/api.js'
 import { libraryOn } from '../lib/shared-api.js'
-import { MODULES, GROUPS, PRESETS, isOn, presetOf, presetModules, applyPreset, setModule, turnedOff, moduleBuilt } from '../lib/modules.js'
+import { MODULES, GROUPS, PRESETS, isOn, presetOf, presetModules, applyPreset, setModule, turnedOff, moduleBuilt, moduleInSettings } from '../lib/modules.js'
 import { readWatchStatus, readGarminLink } from '../lib/watch-settings.js'
 import { moduleCopy, groupCopy, presetCopy } from '../lib/modules-copy.js'
 import { confirmSheet } from '../sheets.jsx'
@@ -67,7 +67,7 @@ export default function ModulesPage() {
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)
   const conn = useConnections()
-  const preset = presetOf(S)
+  const preset = presetOf(S, moduleInSettings)
 
   // Applies a change, after one question when it pauses something that is connected.
   const change = (next, title, apply) => {
@@ -84,8 +84,9 @@ export default function ModulesPage() {
   const pickPreset = id => {
     if (id === 'custom' || id === preset) return
     const next = presetModules(id)
-    const off = turnedOff(S, next)
-    change(next, off.length === 1 ? t('Switch off {0}?', mc[off[0]][0]) : t('Switch these off?'), s => applyPreset(s, id))
+    const visibleNext = Object.fromEntries(Object.entries(next).filter(([id]) => moduleInSettings(id)))
+    const off = turnedOff(S, visibleNext)
+    change(visibleNext, off.length === 1 ? t('Switch off {0}?', mc[off[0]][0]) : t('Switch these off?'), s => applyPreset(s, id, moduleInSettings))
   }
   const flip = (id, on) => {
     if (on) { update(s => setModule(s, id, true)); return }
@@ -99,7 +100,7 @@ export default function ModulesPage() {
   // Community only where the server has a library (LIBRARY=on): elsewhere it would switch nothing.
   const libOn = useStore(st => libraryOn(st.config, st.user))
   // openGym Offline has no Coach, Integrations or Community (lib/build-caps.js): not offered at all.
-  const shown = MODULES.filter(m => moduleBuilt(m.id) && (m.id !== 'community' || libOn))
+  const shown = MODULES.filter(m => moduleBuilt(m.id) && moduleInSettings(m.id) && (m.id !== 'community' || libOn))
   return <div className="modules">
     <p className="sect-f modules-intro">{t('Switch off what you don’t use. Nothing gets deleted: switch it back on and it’s all still there.')}</p>
     <Section footer={preset === 'custom' ? t('{0} of {1} modules on.', shown.filter(m => isOn(S, m.id)).length, shown.length) : null}>

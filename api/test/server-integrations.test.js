@@ -19,12 +19,17 @@ const SECRET = crypto.randomBytes(32).toString('hex');
 const mint = uid => { const p = `${uid}:${Date.now() + 86400000}:0`; return p + '.' + crypto.createHmac('sha256', SECRET).update(p).digest('base64url'); };
 const asUser = uid => ({ Cookie: `gymsid=${mint(uid)}`, 'Content-Type': 'application/json' });
 
-async function startServer(t, env) {
+async function startServer(t, env, seeded, legacyHook) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-int-srv-'));
   fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 });
-  fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({
+  fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify(seeded || {
     users: [{ id: 'u_a', name: 'A', created: new Date().toISOString() }, { id: 'u_b', name: 'B', created: new Date().toISOString() }], creds: [], subs: [], invites: []
   }));
+  if (legacyHook) {
+    const dir = path.join(dataDir, 'integrations');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'u-u_b.json'), JSON.stringify({ v: 1, connections: [legacyHook] }));
+  }
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', ...env }
@@ -142,4 +147,33 @@ test('without the home network opened, a LAN receiver is refused', async t => {
   assert.equal(r.status, 400);
   assert.equal((await h.call('POST', '/api/integrations/connect', { provider: 'webhook', url: 'https://192.168.1.20/x' })).status, 400);
   assert.equal((await h.call('POST', '/api/integrations/connect', { provider: 'webhook', url: 'https://hooks.example.com/x' })).status, 200);
+});
+
+test('VANT offers webhook creation to the Owner, not an independent account', async t => {
+  const users = [{ id: 'u_a', name: 'A', admin: true, owner: true }, { id: 'u_b', name: 'B', admin: true, email: 'independent@example.test', independentAt: Date.now(), rights: [{ kind: 'premium', startsAt: 1, endsAt: null }] }];
+  const h = await startServer(t, { VANT_MANAGED_ACCESS: '1', VANT_ACCOUNT_POLICY: '1', INTEGRATIONS: 'webhook' }, { users, creds: [], subs: [], invites: [] });
+  const body = { provider: 'webhook', label: 'QA only', url: 'https://example.test/hook', events: ['workout.finished'] };
+  assert.equal((await h.call('POST', '/api/integrations/connect', body, 'u_b')).body.code, 'owner-required');
+  assert.deepEqual((await h.call('GET', '/api/integrations', undefined, 'u_b')).body, { providers: [], connections: [] });
+  assert.equal((await h.call('POST', '/api/integrations/connect', body)).status, 200);
+});
+
+for (const premium of [false, true]) test('a legacy webhook remains removable by its own VANT account (Premium: ' + premium + ')', async t => {
+  const users = [{ id: 'u_a', name: 'A', admin: true, owner: true }, { id: 'u_b', name: 'B', email: 'legacy@example.test', independentAt: Date.now(), rights: premium ? [{ kind: 'premium', startsAt: 1, endsAt: null }] : [] }];
+  const fixture = { id: 'c_an_old_link', provider: 'webhook', label: 'QA legacy', info: { url: 'private fixture' }, events: ['workout.finished'] };
+  const h = await startServer(t, { VANT_MANAGED_ACCESS: '1', VANT_ACCOUNT_POLICY: '1', INTEGRATIONS: 'webhook' }, { users, creds: [], subs: [], invites: [] }, fixture);
+  const list = await h.call('GET', '/api/integrations', undefined, 'u_b');
+  assert.equal(list.status, 200);
+  assert.equal(list.body.connections[0].id, fixture.id);
+  if (!premium) assert.equal(list.body.connections[0].info, undefined);
+  assert.equal((await h.call('GET', '/api/config', undefined, 'u_b')).body.legacy_webhooks, true);
+  assert.equal((await h.call('GET', '/api/integrations')).body.connections.length, 0);
+  assert.equal((await h.call('POST', '/api/integrations/disconnect', { id: fixture.id })).status, 404);
+  for (const operation of ['update', 'test', 'retry']) {
+    const denied = await h.call('POST', '/api/integrations/' + operation, { id: fixture.id }, 'u_b');
+    assert.equal(denied.status, 403);
+    assert.equal(denied.body.code, premium ? 'owner-required' : 'premium-required');
+  }
+  assert.equal((await h.call('POST', '/api/integrations/disconnect', { id: fixture.id }, 'u_b')).status, 200);
+  assert.deepEqual((await h.call('GET', '/api/integrations', undefined, 'u_b')).body.connections, []);
 });

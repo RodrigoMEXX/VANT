@@ -74,3 +74,16 @@ describe('signed in', () => {
     expect(open).toHaveBeenCalledWith(ZEPP_INSTALL_DOCS, '_blank', 'noopener,noreferrer')
   })
 })
+
+it('allows an existing Zepp watch to be removed without advertising install or pairing', async () => {
+  const api = fakeApi()
+  api.relayLinks.mockResolvedValue([{ id: 'qa-watch', name: 'QA watch' }])
+  api.relayUnlink.mockResolvedValue([])
+  await mount({ api, signedIn: true, manageOnly: true })
+  expect(titles()).toEqual(['QA watch'])
+  const disconnect = [...host.querySelectorAll('button')].find(button => button.textContent.trim() === 'Unpair')
+  await act(async () => disconnect.click())
+  expect(api.relayUnlink).toHaveBeenCalledWith('qa-watch')
+  expect(api.relayPairCode).not.toHaveBeenCalled()
+  expect(titles()).toEqual([])
+})
