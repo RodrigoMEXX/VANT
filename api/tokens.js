@@ -172,10 +172,10 @@ export const listTokens = (db, user, now = Date.now()) => (db.apiTokens || [])
     ...(r.connector ? { connector: { assistant: r.connector.assistant || 'other', client: r.connector.name || '' } } : {}) }));
 
 /** One token gone (`id`), or all of a profile's (no `id`). Returns the rows that went. */
-export function revokeTokens(db, userId, id = null) {
+export function revokeTokens(db, userId, id = null, include = () => true) {
   const gone = [];
   db.apiTokens = (db.apiTokens || []).filter(r => {
-    const hit = r && r.userId === userId && (id == null || r.id === id);
+    const hit = r && r.userId === userId && (id == null || r.id === id) && include(r);
     if (hit) gone.push(r);
     return !hit;
   });

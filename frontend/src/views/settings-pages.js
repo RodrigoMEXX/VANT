@@ -85,7 +85,7 @@ export const onRoot = (page, ctx) => pageVisible(page, ctx) && !(page === 'zepp'
  */
 export function pageVisible(page, ctx) {
   // A page of a module that is off (ctx.mod answers isOn for this profile; absent: all on).
-  if (PAGES[page]?.mod && ctx.mod && !ctx.mod(PAGES[page].mod)) return false
+  if (PAGES[page]?.mod && ctx.mod && !ctx.mod(PAGES[page].mod) && !(page === 'api-tokens' && ctx.legacyTokens)) return false
   if (page === 'reminders') return !!(ctx.user || ctx.mobile)
   if (page === 'coach') return !!ctx.mobile && !ctx.offline
   // The phone app's network log: there only (a browser has its own developer tools for that).
@@ -95,7 +95,7 @@ export function pageVisible(page, ctx) {
   // Only on a server that offers trainers, signed in: there is nobody to share with otherwise.
   if (page === 'trainer') return !!ctx.trainers && !!ctx.user && !ctx.demo
   // Signed in to a server that offers scoped tokens (API_TOKENS, on unless switched off).
-  if (page === 'api-tokens') return !!ctx.apiTokens && !!ctx.user && !ctx.demo
+  if (page === 'api-tokens') return !!(ctx.tokenPage ?? ctx.apiTokens) && !!ctx.user && !ctx.demo
   // The phone apps' watch pages, together: there whenever one of them is.
   if (page === 'watches') return !!ctx.mobile && WATCH_PAGES.some(p => pageVisible(p, ctx))
   // The iPhone app only: the watch app ships inside it.
@@ -119,7 +119,7 @@ export function pageVisible(page, ctx) {
 // The existing supervised Settings route whitelist also applies to search results.
 const ATHLETE_SETTINGS = new Set(['account', 'trainer', 'units', 'look', 'alerts', 'reminders', 'data', 'integrations'])
 export const settingsRouteVisible = (page, ctx) => !!PAGES[page] &&
-  (!ctx.supervised || ATHLETE_SETTINGS.has(page)) &&
+  (!ctx.supervised || ATHLETE_SETTINGS.has(page) || (page === 'api-tokens' && ctx.legacyTokens)) &&
   pageVisible(PAGES[page].parent || page, ctx) && pageVisible(page, ctx)
 
 // One entry per row. `kw` is extra words people search for (English; the translated title and
@@ -316,7 +316,7 @@ export const SEARCH = [
   // Integrations: the cards (lib/integrations.js cardState says where each shows)
   // The Apple Watch's Zones page takes the max heart rate from the age (#1108): on the iPhone, with the Watch module on.
   { page: 'apple-health', title: 'Birth date, for heart-rate zones', icon: 'heart', tint: 'var(--orange)', mod: 'watch', kw: 'birth date age zones heart rate max watch', when: c => c.ios },
-  { page: 'integrations', title: 'Webhooks', net: true, icon: 'webhook', tint: 'var(--indigo)', mod: 'integrations', kw: 'webhook webhooks home assistant n8n ntfy node-red zapier ifttt automation notify', when: c => c.demo || !c.user || (c.integrations || []).includes('webhook') || !!c.user?.admin },
+  { page: 'integrations', title: 'Webhooks', net: true, icon: 'webhook', tint: 'var(--indigo)', mod: 'integrations', kw: 'webhook webhooks home assistant n8n ntfy node-red zapier ifttt automation notify', when: c => c.managed ? !!(c.user?.owner || c.legacyWebhooks) : c.demo || !c.user || (c.integrations || []).includes('webhook') || !!c.user?.admin },
   { page: 'integrations', title: 'Import a file', icon: 'download', tint: 'var(--teal)', kw: 'import strong fitnotes hevy csv gymmane apple health export file' },
   { page: 'integrations', title: 'Calendar feed', net: true, icon: 'calendar', tint: 'var(--red)', mod: 'integrations', kw: 'calendar ics ical google outlook apple planned sessions feed subscribe', when: c => c.demo || !c.user || c.apiTokens },
   // About & updates

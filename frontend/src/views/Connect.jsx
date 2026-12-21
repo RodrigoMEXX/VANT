@@ -31,6 +31,7 @@ export default function Connect() {
   }, [id])
 
   const answer = async yes => {
+    if (yes && req?.canApprove === false) return
     if (yes && TOKEN_CATEGORIES.every(c => scopes[c.id] === 'off')) { setProblem(t('Pick at least one thing it may see.')); return }
     setBusy(true); setProblem(null)
     try {
@@ -66,7 +67,7 @@ export default function Connect() {
     </Section>
     {problem && <div className="intg-problem" role="alert">{problem}</div>}
     <div className="intg-btns">
-      <Button variant="primary" icon="check" disabled={busy} onClick={() => answer(true)}>{t('Allow')}</Button>
+      {req.canApprove !== false && <Button variant="primary" icon="check" disabled={busy} onClick={() => answer(true)}>{t('Allow')}</Button>}
       <Button disabled={busy} onClick={() => answer(false)}>{t('Not now')}</Button>
     </div>
   </div>

@@ -250,6 +250,10 @@ function ownerId() {
   return db.users.find(isAdmin)?.id || null;
 }
 const isOwner = user => !!user && isAdmin(user) && user.id === ownerId();
+const mayIssueIntegrationToken = user => !MANAGED_ACCESS || isOwner(user);
+const generalToken = row => !MANAGED_ACCESS || row.kind !== 'calendar';
+const visibleGeneralTokens = user => listTokens(db, user).filter(generalToken);
+
 // Studios, roles and grants (org.json), each member's sharing log (share/<uid>.json), and the one
 // check every trainer, gym and library route asks (permissions.js).
 const org = createOrgStore({ file: path.join(DATA, 'org.json'), leadMode: TRAINERS_LEAD_ACCESS, failClosed: MANAGED_ACCESS });
@@ -2771,11 +2775,12 @@ function oauthRoutes() {
       if (!user) return json(res, 401, { error: 'not signed in' });
       const d = oauth.describeRequest(oauthPending, new URL(req.url, 'http://x').searchParams.get('id') || '');
       if (!d) return json(res, 404, { error: 'this sign-in has expired; start it again from the assistant', code: 'expired' });
-      json(res, 200, d);
+      json(res, 200, { ...d, canApprove: mayIssueIntegrationToken(user) });
     },
     'POST /api/oauth/approve': async (req, res) => {
       const user = readSession(req);
       if (!user) return json(res, 401, { error: 'not signed in' });
+      if (!mayIssueIntegrationToken(user)) return json(res, 403, { error: 'only the owner can issue API tokens', code: 'owner-required' });
       const body = await readBody(req);
       let made = null;
       try {
@@ -2842,7 +2847,7 @@ const premiumRoute = (path, key) => (
   path.startsWith('/api/readiness') ||
   (path.startsWith('/api/healthsync') && !HEALTHSYNC_OWN_DATA.has(key)) ||
   (path.startsWith('/api/apple-health/') && !['POST /api/apple-health/disconnect', 'GET /api/apple-health/export'].includes(key)) ||
-  (path.startsWith('/api/integrations') && key !== 'POST /api/integrations/disconnect')
+  (path.startsWith('/api/integrations') && !['GET /api/integrations', 'POST /api/integrations/disconnect'].includes(key))
 );
 const MANAGED_ENTRY = new Set([
   'GET /api/config', 'GET /api/health', 'GET /api/me', 'GET /api/managed/export', 'GET /api/managed/export/media',
@@ -2990,7 +2995,7 @@ const routes = {
       ...(PASSWORD_LOGIN ? { password_login: true } : {}),
       // Scoped tokens (Settings → API tokens), and whether /mcp is served beside the app: for a
       // signed-in profile only, which is who can make one, so a stranger's answer stays as it was.
-      ...(API_TOKENS && readSession(req) ? { api_tokens: true, ...(MCP_ON ? { mcp: true } : {}) } : {}),
+      ...(API_TOKENS && readSession(req) ? { api_tokens: true, ...(MANAGED_ACCESS ? { api_tokens_create: mayIssueIntegrationToken(readSession(req)), api_tokens_legacy: visibleGeneralTokens(readSession(req)).length > 0 } : {}), ...(MCP_ON ? { mcp: true } : {}) } : {}),
       // Public like the flags above: the sign-in screen draws its provider button from it.
       ...(oidcApi ? { oidc: { label: OIDC.label, ...(OIDC.only ? { only: true } : {}) } } : {}),
       // Public: the sign-in screen is the first thing that reads it.
@@ -3003,7 +3008,12 @@ const routes = {
       ...(LIBRARY.on && readSession(req) && (!scopedAccount(readSession(req)) || edaTrainingGrant(readSession(req).id)) ? { shared: publicLibraryConfig(LIBRARY, currentConsent('library')) } : {}),
       // Which integrations this server offers (only to a session, like the Coach block). Absent
       // with INTEGRATIONS unset, which is how the app knows to show the server cards as off.
-      ...(readSession(req) && premiumAvailable(readSession(req)) && integrations.publicConfig() ? { integrations: integrations.publicConfig() } : {}),
+      ...(readSession(req) && premiumAvailable(readSession(req)) && integrations.publicConfig() ? {
+        integrations: { ...integrations.publicConfig(), providers: integrations.ids.filter(id => id !== 'webhook' || mayIssueIntegrationToken(readSession(req))) }
+      } : {}),
+      ...(MANAGED_ACCESS && readSession(req) && integrations.ids.includes('webhook') ? {
+        legacy_webhooks: integrations.hasWebhook(readSession(req).id)
+      } : {}),
       // Trainers and studios (docs/TRAINERS.md): only to a session and only when on, so the app
       // shows no trace of the feature anywhere else.
       // `roles` decides whether the app shows the trainer dashboard; every route checks again anyway.
@@ -3413,11 +3423,12 @@ const routes = {
     'GET /api/tokens': async (req, res) => {
       const user = readSession(req);
       if (!user) return json(res, 401, { error: 'not signed in' });
-      json(res, 200, { tokens: listTokens(db, user), categories: TOKEN_CATEGORIES, days: TOKEN_DAYS, defaultDays: DEFAULT_DAYS, mcp: MCP_ON });
+      json(res, 200, { tokens: visibleGeneralTokens(user), categories: TOKEN_CATEGORIES, days: TOKEN_DAYS, defaultDays: DEFAULT_DAYS, mcp: MCP_ON, canCreate: mayIssueIntegrationToken(user) });
     },
     'POST /api/tokens': async (req, res) => {
       const user = readSession(req);
       if (!user) return json(res, 401, { error: 'not signed in' });
+      if (!mayIssueIntegrationToken(user)) return json(res, 403, { error: 'only the owner can issue API tokens', code: 'owner-required' });
       const body = await readBody(req);
       let made;
       try { made = createToken(db, user, { name: text(body.name), scopes: body.scopes, days: body.days }); }
@@ -3425,19 +3436,19 @@ const routes = {
       saveDb();
       audit(req, 'auth.token.create', { user, msg: made.row.name });
       logToken(user.id, 'token.create', made.row);
-      json(res, 200, { token: made.token, tokens: listTokens(db, user), id: made.row.id });
+      json(res, 200, { token: made.token, tokens: visibleGeneralTokens(user), id: made.row.id });
     },
     'POST /api/tokens/revoke': async (req, res) => {
       const user = readSession(req);
       if (!user) return json(res, 401, { error: 'not signed in' });
       const body = await readBody(req);
-      const gone = revokeTokens(db, user.id, text(body.id) || null);
+      const gone = revokeTokens(db, user.id, text(body.id) || null, generalToken);
       if (gone.length) {
         saveDb();
         audit(req, 'auth.token.revoke', { user, msg: gone.length === 1 ? gone[0].name : `${gone.length} tokens` });
         for (const r of gone) logToken(user.id, 'token.end', r);
       }
-      json(res, 200, { ok: true, revoked: gone.length, tokens: listTokens(db, user) });
+      json(res, 200, { ok: true, revoked: gone.length, tokens: visibleGeneralTokens(user) });
     },
 
     // MCP connector sign-in for Claude, ChatGPT and other assistants (oauth.js): only with the mcp
@@ -4151,7 +4162,10 @@ const routes = {
   /* ---------- integrations ---------- */
   // integrations/routes.js, handed the same helpers. With INTEGRATIONS unset they answer an empty
   // list (GET) or 404 "off", so the routes exist on every server and the app can tell.
-  ...integrationRoutes({ json, readBody, readSession, hub: integrations, audit, origin: ORIGIN }),
+  ...integrationRoutes({ json, readBody, readSession, hub: integrations, audit, origin: ORIGIN,
+    mayManageWebhook: mayIssueIntegrationToken,
+    legacyOnly: user => MANAGED_ACCESS && !premiumAvailable(user)
+  }),
   ...healthsync.routes,
 
   /* ---------- trainers, gym leads, studios ---------- */

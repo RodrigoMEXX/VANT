@@ -98,7 +98,6 @@ import WatchSettingsPage from './WatchSettings.jsx'
 import GarminSettingsPage from './GarminSettings.jsx'
 import WearSettingsPage from './WearSettings.jsx'
 import IntegrationsPage from './Integrations.jsx'
-import { HealthSyncIntegration } from '../components/HealthSync.jsx'
 import ApiTokensPage from './ApiTokens.jsx'
 import MyTrainerPage from './MyTrainer.jsx'
 import ZeppSettingsPage from './ZeppSettings.jsx'
@@ -150,8 +149,9 @@ export function SettingsRoute() {
   // The modules (lib/modules.js): a page of a module that is off goes back to the root too.
   const modules = useStore(s => s.S.modules), checkIn = useStore(s => s.S.checkIn)
   const trainers = useStore(s => !!s.config?.trainers?.on)
-  const apiTokens = useStore(s => !!s.config?.api_tokens)
-  const ctx = { user: useStore(s => s.user), mobile: MOBILE, offline: offlineBuild(), demo: DEMO, trainers, apiTokens, ios: MOBILE && platformNow() !== 'android', android: MOBILE && platformNow() !== 'ios', mod: id => isOn({ modules, checkIn }, id) }
+  const apiTokens = useStore(s => !!s.config?.api_tokens && (!s.config?.managed_access || s.config.api_tokens_create === true || s.config.api_tokens_legacy === true))
+  const legacyTokens = useStore(s => s.config?.api_tokens_legacy === true)
+  const ctx = { user: useStore(s => s.user), mobile: MOBILE, offline: offlineBuild(), demo: DEMO, trainers, apiTokens, legacyTokens, ios: MOBILE && platformNow() !== 'android', android: MOBILE && platformNow() !== 'ios', mod: id => isOn({ modules, checkIn }, id) }
   const supervised = useStore(supervisedOf)
   if (page && !settingsRouteVisible(page, { ...ctx, supervised })) return <Navigate to="/settings" replace />
   if (page === 'coach') return <Navigate to="/coach/setup" replace />
@@ -502,6 +502,8 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     integrations: config?.integrations?.providers || [],
     trainers: !!config?.trainers?.on,
     apiTokens: !!config?.api_tokens,
+    tokenPage: !!config?.api_tokens && (!config.managed_access || config.api_tokens_create === true || config.api_tokens_legacy === true),
+    legacyTokens: config?.api_tokens_legacy === true, managed: !!config?.managed_access, legacyWebhooks: config?.legacy_webhooks === true,
     rotation: scheduleModeOf(S) === 'rotation' && !externalQ,
     spokenCues: S.spokenCues === true,
     // Settings → Modules: which feature areas are on (pageVisible and the search ask it).
@@ -606,8 +608,8 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     watches: () => <Section>{WATCH_PAGES.filter(id => pageVisible(id, ctx)).map(id => <Row key={id} icon={PAGES[id].icon} iconTint={PAGES[id].tint}
       title={t(PAGES[id].title)} accessory="chevron" onClick={() => open(id)} />)}</Section>,
     watch: () => <WatchSettingsPage />,
-    integrations: () => supervised ? <HealthSyncIntegration /> : <IntegrationsPage android={android} ios={ios} />,
-    'api-tokens': () => <ApiTokensPage />,
+    integrations: () => <IntegrationsPage android={android} ios={ios} cleanupOnly={supervised} />,
+    'api-tokens': () => <ApiTokensPage createAvailable={!config?.managed_access || config.api_tokens_create === true} />,
     trainer: () => <MyTrainerPage />,
     // The phone's health store (#200, #544): its switches, moved here from Data & backup in 1.4.4.
     'apple-health': () => <HealthPage key="apple-health" S={S} toast={toast} android={false} />,
@@ -1470,7 +1472,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         ['look', 'Appearance', 'palette'],
         ['alerts', 'Timer alerts', 'timer'],
         ['reminders', 'Reminders', 'bell'],
-        ...(config?.healthsync && user ? [['integrations', 'Integrations', 'plug']] : []),
+        ...((config?.healthsync || config?.api_tokens_legacy || config?.legacy_webhooks) && user ? [['integrations', 'Integrations', 'plug']] : []),
         ['data', 'Export data', 'share'],
       ].filter(([id]) => pageVisible(id, ctx)).map(([id, title, icon]) =>
         <Row key={id} icon={icon} title={t(title)} accessory="chevron" onClick={() => nav('/settings/' + id)} />)}

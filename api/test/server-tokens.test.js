@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createToken } from '../tokens.js';
 import { boundPort } from './helpers.mjs';
 
 const API = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -31,10 +32,10 @@ const STATE = uid => ({
   coach: { chat: [{ role: 'user', text: 'private' }] }, customEx: []
 });
 
-async function startServer(t, env = {}) {
+async function startServer(t, env = {}, seeded) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-tokens-'));
   fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 });
-  fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: USERS, creds: [], subs: [], invites: [] }));
+  fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify(seeded || { users: USERS, creds: [], subs: [], invites: [] }));
   for (const u of USERS) fs.writeFileSync(path.join(dataDir, `state-${u.id}.json`), JSON.stringify(STATE(u.id)));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
@@ -203,4 +204,24 @@ test('rate limited per token, and API_TOKENS=off takes the routes away', async t
   assert.equal(cfg.body.api_tokens, undefined);
   assert.equal((await h.call('GET', '/api/config', { headers: page('u_t_1') })).body.api_tokens, true);
   assert.equal((await h.call('GET', '/api/config')).body.api_tokens, undefined, 'not for a stranger');
+});
+
+test('VANT reserves new tokens for the Owner while preserving self-revocation and Calendar', async t => {
+  const owner = { ...USERS[0], owner: true, admin: true };
+  const member = { ...USERS[1], email: 'member@example.test', independentAt: Date.now() };
+  const db = { users: [owner, member], creds: [], subs: [], invites: [], apiTokens: [] };
+  const legacy = createToken(db, member, { scopes: { workouts: 'view' } }).row.id;
+  const h = await startServer(t, { VANT_MANAGED_ACCESS: '1', VANT_ACCOUNT_POLICY: '1', MCP: '1' }, db);
+  const headers = page(member.id);
+  const tokens = '/api/tokens';
+  assert.equal((await h.call('POST', tokens, { headers, body: { scopes: { workouts: 'view' } } })).body.code, 'owner-required');
+  assert.equal((await h.call('POST', '/api/oauth/approve', { headers, body: {} })).body.code, 'owner-required');
+  assert.equal((await h.call('GET', tokens, { headers })).body.canCreate, false);
+  assert.equal((await h.call('GET', tokens, { headers })).body.tokens[0].id, legacy);
+  const made = await h.call('POST', '/api/calendar', { headers, body: { done: false } });
+  assert.equal(made.status, 200);
+  assert.equal((await h.call('GET', tokens, { headers })).body.tokens.length, 1, 'Calendar is not a general token');
+  assert.equal((await h.call('POST', tokens + '/revoke', { headers, body: {} })).body.revoked, 1);
+  assert.equal((await h.call('GET', '/api/calendar', { headers })).body.on, true);
+  assert.equal((await h.call('POST', tokens, { headers: page(owner.id), body: { scopes: { workouts: 'view' } } })).status, 200);
 });

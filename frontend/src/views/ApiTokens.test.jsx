@@ -57,9 +57,9 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = '' })
 
 describe('API tokens page', () => {
-  it('shows the MCP address and an empty list, and makes a token that is shown once', async () => {
+  it('keeps the MCP address hidden and makes a token that is shown once', async () => {
     await render(<ApiTokensPage />)
-    expect(host.textContent).toContain('http://localhost:3000/mcp'.replace('http://localhost:3000', location.origin))
+    expect(host.textContent).not.toContain('/mcp')
     expect(host.textContent).toContain('No tokens yet')
     await click(byText(host, 'New token'))
     const sheet = await openSheet()
@@ -93,4 +93,13 @@ describe('helpers', () => {
     expect(mcpAddress({ base: 'https://gym.example.com/' })).toBe('https://gym.example.com/mcp')
     expect(mcpAddress(null, { origin: 'https://g.example', pathname: '/' })).toBe('https://g.example/mcp')
   })
+})
+
+it('shows own legacy tokens without offering creation when permission is denied', async () => {
+  mocks.answers['/api/tokens'] = { tokens: [TOK], canCreate: false }
+  await render(<ApiTokensPage createAvailable={false} />)
+  expect(byText(host, 'Claude')).toBeTruthy()
+  expect(byText(host, 'New token')).toBeUndefined()
+  await click(byText(host, 'Claude'))
+  expect(byText(await openSheet(), 'Revoke')).toBeTruthy()
 })

@@ -17,13 +17,14 @@ export const TINT = { workouts: 'var(--green)', plans: 'var(--orange)', bodyweig
 const sheet = render => useUI.getState().openSheet(render)
 const errText = e => e?.message || t('Something went wrong')
 
-export default function ApiTokensPage() {
+export default function ApiTokensPage({ createAvailable = true }) {
   const toast = useUI(s => s.toast)
   const [data, setData] = useState(null)
   const [error, setError] = useState(false)
   const load = useCallback(() => listTokens().then(d => { setData(d); setError(false) }).catch(() => setError(true)), [])
   useEffect(() => { load() }, [load])
   const tokens = data?.tokens || []
+  const canCreate = createAvailable && data?.canCreate !== false
 
   const open = tok => sheet(close => <TokenDetail tok={tok} close={close} onRevoked={d => { setData(cur => ({ ...cur, tokens: d.tokens })); toast(t('Token revoked')) }} />)
   const add = () => sheet(close => <NewToken close={close} defaultDays={data?.defaultDays || 90} onMade={d => setData(cur => ({ ...cur, tokens: d.tokens }))} />)
@@ -34,10 +35,10 @@ export default function ApiTokensPage() {
 
   return <>
     {error && <Section><Row icon="warning" iconTint="var(--orange)" title={t('Could not reach your server')} subtitle={t('Tap to try again')} onClick={load} /></Section>}
-    <Section title={t('Your tokens')} footer={tokens.length ? null : t('No tokens yet. Make one for each program, so you can revoke them one by one.')}>
+    <Section title={t('Your tokens')} footer={tokens.length ? null : canCreate ? t('No tokens yet. Make one for each program, so you can revoke them one by one.') : t('No tokens yet.')}>
       {tokens.map(tok => <Row key={tok.id} icon="key" iconTint="var(--purple)" title={tok.name} accessory="chevron" onClick={() => open(tok)}
         subtitle={[tokenLine(tok.scopes), tok.used ? t('Used {0}', fmtAgo(tok.used)) : t('Never used')].join(' · ')} />)}
-      <Row icon="plus" iconTint="var(--acc)" title={t('New token')} onClick={add} />
+      {canCreate && <Row icon="plus" iconTint="var(--acc)" title={t('New token')} onClick={add} />}
     </Section>
     {tokens.length > 1 && <Section><Row icon="trash" danger title={t('Revoke all tokens')} onClick={revokeAll} /></Section>}
   </>

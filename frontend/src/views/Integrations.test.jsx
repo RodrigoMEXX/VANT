@@ -317,3 +317,26 @@ it('hides provisioned AI and MCP without hiding Calendar feed or API tokens', as
   expect(card('calendar')).not.toBeNull()
   expect(host.textContent).toContain('API tokens')
 })
+
+it('shows a managed athlete only how to disconnect their existing webhook', async () => {
+  mocks.user = { id: 'qa', admin: true }
+  mocks.config = { managed_access: true, legacy_webhooks: true }
+  mocks.answers['/api/integrations'] = { providers: [], connections: [
+    { id: 'qa-old', provider: 'webhook', label: 'QA old link', paused: false, status: 'connected' },
+  ] }
+  await mount({ cleanupOnly: true })
+  expect(action('webhook')).toBeTruthy()
+  act(() => action('webhook').click())
+  await showSheet()
+  expect(sheetBtn('Add a webhook')).toBeUndefined()
+  act(() => [...sheetHost.querySelectorAll('.lrow')].find(row => row.textContent.includes('QA old link')).click())
+  await showSheet()
+  expect(sheetBtn('Disconnect')).toBeTruthy()
+  expect(sheetBtn('Send test event')).toBeUndefined()
+})
+
+it('keeps Calendar Feed discoverable when generic token creation is unavailable', () => {
+  const ctx = { user: { id: 'qa' }, apiTokens: true, tokenPage: false }
+  expect(searchSettings('calendar feed', ctx, s => s).map(hit => hit.title)).toContain('Calendar feed')
+  expect(searchSettings('api tokens', ctx, s => s).map(hit => hit.title)).not.toContain('API tokens')
+})

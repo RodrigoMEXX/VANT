@@ -4,7 +4,7 @@
  * looked up in the caller's own file, so another profile's id is simply "no such connection".
  * Documented in api/openapi.yaml (tag Integrations). */
 
-export function integrationRoutes({ json, readBody, readSession, hub, audit = () => {}, origin = 'http://localhost:8080' }) {
+export function integrationRoutes({ json, readBody, readSession, hub, audit = () => {}, origin = 'http://localhost:8080', mayManageWebhook = () => true, legacyOnly = () => false }) {
   // OAuth (Strava): the browser goes to the provider and comes back here; both answers are
   // redirects, the second back to Settings → Integrations with how it went in the query.
   const base = String(origin).replace(/\/$/, '');
@@ -25,20 +25,26 @@ export function integrationRoutes({ json, readBody, readSession, hub, audit = ()
 
   return {
     'GET /api/integrations': guard(async (req, res, user) => {
-      json(res, 200, hub.describe(user.id));
+      const { providers, connections } = hub.describe(user.id);
+      if (legacyOnly(user)) return json(res, 200, {
+        providers: [],
+        connections: connections.filter(c => c.provider === 'webhook')
+          .map(({ id, provider, label, status, paused }) => ({ id, provider, label, status, paused })),
+      });
+      json(res, 200, { providers: providers.filter(p => p.id !== 'webhook' || mayManageWebhook(user)), connections });
     }),
 
     'POST /api/integrations/connect': guard(async (req, res, user) => {
       const body = await readBody(req);
       const provider = typeof body.provider === 'string' ? body.provider.slice(0, 40) : '';
-      const out = hub.connect(user.id, provider, body);
+      const out = hub.connect(user.id, provider, body, mayManageWebhook(user));
       audit(req, 'integration.connect', { user, msg: `${provider}: ${out.connection.label}` });
       json(res, 200, out);
     }),
 
     'POST /api/integrations/update': guard(async (req, res, user) => {
       const body = await readBody(req);
-      json(res, 200, hub.update(user.id, idOf(body), body));
+      json(res, 200, hub.update(user.id, idOf(body), body, mayManageWebhook(user)));
     }),
 
     'POST /api/integrations/disconnect': guard(async (req, res, user) => {
@@ -50,12 +56,12 @@ export function integrationRoutes({ json, readBody, readSession, hub, audit = ()
 
     'POST /api/integrations/test': guard(async (req, res, user) => {
       const body = await readBody(req);
-      json(res, 200, await hub.test(user.id, idOf(body), typeof body.type === 'string' ? body.type : null));
+      json(res, 200, await hub.test(user.id, idOf(body), typeof body.type === 'string' ? body.type : null, mayManageWebhook(user)));
     }),
 
     'POST /api/integrations/retry': guard(async (req, res, user) => {
       const body = await readBody(req);
-      json(res, 200, await hub.retry(user.id, idOf(body)));
+      json(res, 200, await hub.retry(user.id, idOf(body), mayManageWebhook(user)));
     }),
 
     'GET /api/integrations/oauth/start': async (req, res) => {

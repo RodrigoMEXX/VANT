@@ -113,7 +113,29 @@ function Card({ card, onOpen, onAction }) {
   </div>
 }
 
-export default function IntegrationsPage({ android = false, ios = false }) {
+export default function IntegrationsPage({ android = false, ios = false, cleanupOnly = false }) {
+  return cleanupOnly ? <IntegrationCleanup /> : <IntegrationDirectory android={android} ios={ios} />
+}
+
+function IntegrationCleanup() {
+  const nav = useNavigate()
+  const user = useStore(s => s.user)
+  const config = useStore(s => s.config)
+  const toast = useUI(s => s.toast)
+  const server = useServerIntegrations(!!user && !DEMO && config?.legacy_webhooks === true)
+  const legacy = (server.data?.connections || []).some(c => c.provider === 'webhook')
+  const manage = () => webhookListSheet({ server, toast, webhookAllowed: false })
+  return <>
+    <HealthSyncIntegration />
+    {server.error && <Section><Row title={t('Could not reach your server')} subtitle={t('Tap to try again')} onClick={server.load} /></Section>}
+    {legacy && <Section title={t('Automation')}><Card card={{ ...CARD.webhook, state: { status: null, action: 'manage' } }} onOpen={manage} onAction={manage} /></Section>}
+    {config?.api_tokens_legacy === true && <Section>
+      <Row icon="key" iconTint="var(--purple)" title={t('API tokens')} accessory="chevron" onClick={() => nav('/settings/api-tokens')} />
+    </Section>}
+  </>
+}
+
+function IntegrationDirectory({ android, ios }) {
   const nav = useNavigate()
   const user = useStore(s => s.user)
   const config = useStore(s => s.config)
@@ -121,7 +143,9 @@ export default function IntegrationsPage({ android = false, ios = false }) {
   const toast = useUI(s => s.toast)
   const fileRef = useRef(null)
   const offered = config?.integrations?.providers || []
-  const server = useServerIntegrations(!!user && !DEMO && offered.length > 0)
+  const webhookAllowed = !config?.managed_access || user?.owner === true
+  const legacyWebhooks = config?.legacy_webhooks === true
+  const server = useServerIntegrations(!!user && !DEMO && (legacyWebhooks || offered.length > 0))
   const health = useHealth()
   const platform = MOBILE ? (ios ? 'ios' : android ? 'android' : health?.platform || platformNow()) : null
   const S = useStore(s => s.S)
@@ -143,10 +167,15 @@ export default function IntegrationsPage({ android = false, ios = false }) {
   const dir = directory(ctx)
     .filter(cat => cat.id !== 'ai')
     .map(cat => ({ ...cat, cards: cat.cards.filter(card =>
-      !hidden.has(card.id) && (!manageOnly.has(card.id) || card.state.action === 'manage')) }))
+      (card.id !== 'webhook' || webhookAllowed) && !hidden.has(card.id) &&
+      (!manageOnly.has(card.id) || card.state.action === 'manage')) }))
     .filter(cat => cat.cards.length)
 
-  const webhookCtx = { server, lan: !!config?.integrations?.lan, toast }
+  const existingWebhooks = !webhookAllowed && (server.data?.connections || []).filter(c => c.provider === 'webhook')
+  if (existingWebhooks?.length && !dir.some(cat => cat.cards.some(c => c.id === 'webhook'))) {
+    dir.push({ id: 'automation', title: 'Automation', cards: [{ ...CARD.webhook, state: { status: null, action: 'manage' } }] })
+  }
+  const webhookCtx = { server, lan: !!config?.integrations?.lan, toast, webhookAllowed }
   // Back from Strava's sign-in (api/integrations/routes.js): ?intg=strava&connected=1 or &error=…
   const loc = useLocation()
   useEffect(() => {
@@ -210,7 +239,7 @@ export default function IntegrationsPage({ android = false, ios = false }) {
         {cat.cards.map(card => <Card key={card.id} card={card} onOpen={() => open(card)} onAction={() => act(card)} />)}
       </Section>
     </div>)}
-    {tokens && <Section>
+    {((tokens && (!config?.managed_access || config.api_tokens_create === true)) || config?.api_tokens_legacy === true) && <Section>
       <Row icon="key" iconTint="var(--purple)" title={t('API tokens')} accessory="chevron" onClick={() => nav('/settings/api-tokens')} />
     </Section>}
     <input ref={fileRef} type="file" accept=".csv,.xml,text/csv,text/xml" style={{ display: 'none' }}
@@ -287,7 +316,7 @@ function webhookListSheet(ctx) {
   sheet(close => <WebhookList close={close} {...ctx} />)
 }
 
-function WebhookList({ close, server, lan, toast }) {
+function WebhookList({ close, server, lan, toast, webhookAllowed = true }) {
   const [data, setData] = useState(server.data)
   const reload = () => server.load().then(d => { if (d) setData(d) })
   const list = (data?.connections || []).filter(c => c.provider === 'webhook')
@@ -299,19 +328,19 @@ function WebhookList({ close, server, lan, toast }) {
         list will be (P9), instead of a lone button under a lead. */}
     {list.length === 0
       ? <EmptyState icon="webhook" text={t('Your server sends a signed message to each of these when something happens.')}>
-          <Button variant="primary" icon="plus" onClick={add}>{t('Add a webhook')}</Button>
+          {webhookAllowed && <Button variant="primary" icon="plus" onClick={add}>{t('Add a webhook')}</Button>}
         </EmptyState>
       : <>
         <p className="intg-lead">{t('Your server sends a signed message to each of these when something happens.')}</p>
         <Section>
           {list.map(c => <Row key={c.id} title={c.label} className="intg-hook"
             subtitle={<><span className="intg-url" translate="no">{c.info?.url}</span><Pill status={statusOf(c)} /></>} accessory="chevron"
-            onClick={() => { close(); webhookSheet(c, { server, lan, toast }) }} />)}
+            onClick={() => { close(); webhookSheet(c, { server, lan, toast, webhookAllowed }) }} />)}
         </Section>
       </>}
     <div className="sect-b intg-acts">
-      {list.length > 0 && list.length < max && <ActRow icon="plus" label={t('Add a webhook')} onClick={add} />}
-      <ActRow icon="info" label={t('What gets sent')} onClick={() => window.open(INTEGRATIONS_DOCS, '_blank', 'noopener')} />
+      {webhookAllowed && list.length > 0 && list.length < max && <ActRow icon="plus" label={t('Add a webhook')} onClick={add} />}
+      {webhookAllowed && <ActRow icon="info" label={t('What gets sent')} onClick={() => window.open(INTEGRATIONS_DOCS, '_blank', 'noopener')} />}
     </div>
     {/* refresh hook for the tests and for a sheet that outlives a change */}
     <span hidden data-reload onClick={reload} />
@@ -395,7 +424,7 @@ export function webhookSheet(conn, ctx) {
   sheet(close => <WebhookDetail close={close} conn={conn} {...ctx} />)
 }
 
-function WebhookDetail({ close, conn: initial, server, toast }) {
+function WebhookDetail({ close, conn: initial, server, toast, webhookAllowed = true }) {
   const [c, setC] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [log, setLog] = useState(null)
@@ -424,6 +453,10 @@ function WebhookDetail({ close, conn: initial, server, toast }) {
     confirmText: t('Disconnect'), danger: true,
     onConfirm: () => call('/api/integrations/disconnect', {}, () => { close(); toast?.(t('Webhook removed')) }),
   })
+  if (!webhookAllowed) return <>
+    <SheetHead icon="webhook" title={c.label} status={statusOf(c)} />
+    <DangerRow label={t('Disconnect')} disabled={busy} onClick={disconnect} />
+  </>
   const trouble = c.status === 'attention'
   return <>
     <SheetHead icon="webhook" title={c.label} status={statusOf(c)} />
