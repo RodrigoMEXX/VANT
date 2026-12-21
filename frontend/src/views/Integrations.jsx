@@ -138,7 +138,8 @@ export default function IntegrationsPage({ android = false, ios = false }) {
     mod: id => isOn(S, id),
     coach: coachAvailable(config, user, { demo: DEMO }), coachMode: coachLocal?.mode === 'server' || coachLocal?.mode === 'byok' ? coachLocal.mode : null,
   }
-  const dir = directory(ctx)
+  // Hide legacy AI cards in the VANT directory without changing providers or routes.
+  const dir = directory(ctx).filter(cat => cat.id !== 'ai')
 
   const webhookCtx = { server, lan: !!config?.integrations?.lan, toast }
   // Back from Strava's sign-in (api/integrations/routes.js): ?intg=strava&connected=1 or &error=…
@@ -209,7 +210,7 @@ export default function IntegrationsPage({ android = false, ios = false }) {
       {/* openRunning has no app yet (docs/dev/SISTER_APPS.md): said once, no fake Connect button. */}
       {cat.id === 'sister' && <p className="sect-f intg-intro">{t('openRunning is on its way. Until it lands, runs and matches come in from Apple Health or Health Connect.')}</p>}
     </div>)}
-    {tokens && <Section footer={t('For AI assistants over MCP, planners and scripts. Each sees only what you tick.')}>
+    {tokens && <Section>
       <Row icon="key" iconTint="var(--purple)" title={t('API tokens')} accessory="chevron" onClick={() => nav('/settings/api-tokens')} />
     </Section>}
     <input ref={fileRef} type="file" accept=".csv,.xml,text/csv,text/xml" style={{ display: 'none' }}

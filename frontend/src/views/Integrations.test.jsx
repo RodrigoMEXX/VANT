@@ -86,7 +86,7 @@ const type = (input, v) => act(() => {
 describe('the cards', () => {
   it('a guest in a browser: the health stores live in the phone app, webhooks need a server, nothing fake to connect', async () => {
     await mount()
-    expect([...host.querySelectorAll('.sect-t')].map(e => e.textContent)).toEqual(['Health & devices', 'Works with', 'Training apps', 'Backups & calendar', 'Automation', 'AI & API', 'Sister apps'])
+    expect([...host.querySelectorAll('.sect-t')].map(e => e.textContent)).toEqual(['Health & devices', 'Works with', 'Training apps', 'Backups & calendar', 'Automation', 'Sister apps'])
     expect(pill('apple-health')).toBe('Not available on this device')
     expect(pill('health-connect')).toBe('Not available on this device')
     expect(action('apple-health')).toBeNull()
@@ -309,4 +309,14 @@ describe('VANT Connect', () => {
     expect(sheetHost.querySelector('input[aria-label="Auth token"]').value).toBe('fixture-token')
 
   })
+})
+
+it('hides provisioned AI and MCP without hiding Calendar feed or API tokens', async () => {
+  mocks.user = { id: 'owner', admin: true }
+  mocks.config = { api_tokens: true, mcp: true, coach: { enabled: true } }
+  await mount()
+  expect(card('coach')).toBeNull()
+  expect(card('mcp')).toBeNull()
+  expect(card('calendar')).not.toBeNull()
+  expect(host.textContent).toContain('API tokens')
 })

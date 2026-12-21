@@ -30,7 +30,7 @@ vi.mock('../store/useUI.js', () => {
 })
 vi.mock('react-router-dom', () => ({ useNavigate: () => (...a) => mocks.navs.push(a), useLocation: () => ({ state: null }) }))
 vi.mock('../sheets.jsx', () => ({ confirmSheet: vi.fn() }))
-vi.mock('./AdminCoach.jsx', () => ({ default: () => null }))
+vi.mock('./AdminCoach.jsx', () => ({ default: () => 'Legacy AI Coach panel' }))
 
 const mounted = []
 function render(el) {
@@ -172,4 +172,12 @@ describe('Admin back button', () => {
     act(() => page.querySelector('[aria-label="Back"]').click())
     expect(mocks.navs).toEqual([['/settings/account', { replace: true }]])
   })
+})
+
+it('keeps the owner dashboard without mounting the legacy AI panel', async () => {
+  const page = render(<Admin />)
+  await settle()
+  expect(page.textContent).toContain('Mallory')
+  expect(page.textContent).not.toContain('Legacy AI Coach panel')
+  expect(page.textContent).not.toContain('AI Coach')
 })

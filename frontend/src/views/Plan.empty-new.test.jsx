@@ -12,7 +12,8 @@ const mocks = vi.hoisted(() => {
   const state = { S: null, nav: null }
   state.snapshot = () => ({
     S: state.S,
-    user: null,
+    user: state.user,
+    config: state.config,
     update: mut => { const next = structuredClone(state.S); mut(next); state.S = next },
   })
   return state
@@ -30,6 +31,8 @@ vi.mock('../sheets.jsx', () => ({ starterPlanSheet: vi.fn(), dayAssignSheet: vi.
 let host, root
 beforeEach(() => {
   mocks.nav = vi.fn()
+  mocks.user = null
+  mocks.config = null
   mocks.S = { unit: 'kg', workouts: [], exWeights: {}, week: {}, dayPlan: {}, routines: [] }
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -48,4 +51,13 @@ describe('Plan with no routines', () => {
     expect(mocks.S.routines[0].ex).toEqual([])
     expect(mocks.nav).toHaveBeenCalledWith('/plan/r/' + mocks.S.routines[0].id)
   })
+})
+
+it('keeps routine creation when a legacy AI provider is configured, without offering its Plan shortcut', () => {
+  mocks.user = { id: 'free-athlete' }
+  mocks.config = { coach: { enabled: true } }
+  act(() => root.render(<Plan />))
+  const buttons = [...host.querySelectorAll('button')].map(b => b.textContent.trim())
+  expect(buttons).not.toContain('Coach')
+  expect(buttons).toContain('New routine')
 })

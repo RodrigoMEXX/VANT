@@ -43,7 +43,7 @@ export const MODULES = [
   { id: 'coach', group: 'extras', icon: 'sparkles', tint: 'var(--green)', title: 'AI Coach',
     desc: 'Reviews your training and suggests changes. You still say yes or no.' },
   { id: 'integrations', group: 'extras', icon: 'webhook', tint: 'var(--indigo)', title: 'Integrations',
-    desc: 'Webhooks for Home Assistant and friends, and the MCP server.' },
+    desc: 'Webhooks and calendar feeds.' },
   { id: 'community', group: 'extras', icon: 'globe', tint: 'var(--blue)', title: 'Community',
     desc: 'Exercises, plans and sounds people on your server shared, and a way to share yours.' },
   { id: 'seasonal', group: 'extras', icon: 'pumpkin', tint: 'var(--orange)', title: 'Seasonal themes',
@@ -63,7 +63,7 @@ const TRAINING = ['effort', 'plates', 'watch']
 export const PRESETS = [
   { id: 'training', title: 'Just training', desc: 'Log, plan, progress. Nothing else on the screen.', on: TRAINING },
   { id: 'body', title: 'Training and body', desc: 'Plus weigh-ins, measurements, photos and your health apps.', on: [...TRAINING, 'strength', 'body', 'health'] },
-  { id: 'all', title: 'Everything', desc: 'Streaks, the Coach, themes, the lot.', on: MODULE_IDS },
+  { id: 'all', title: 'Everything', desc: 'Streaks, themes and other extras.', on: MODULE_IDS },
 ]
 export const PRESET = Object.fromEntries(PRESETS.map(p => [p.id, p]))
 
@@ -74,6 +74,9 @@ const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
 // Modules page; the choice itself is kept, so the same profile on a normal build is unchanged.
 let unavailable = new Set()
 export function setUnavailableModules(ids) { unavailable = new Set(Array.isArray(ids) ? ids : []) }
+// A1 hides only the settings control, not the module, its data or its permissions.
+export const moduleInSettings = id => id !== 'coach'
+
 /** Whether this build has module `id` at all. */
 export const moduleBuilt = id => !unavailable.has(id)
 
@@ -101,10 +104,10 @@ export function presetModules(presetId) {
 }
 
 /** 'training' | 'body' | 'all' when the modules match a preset exactly, else 'custom'. */
-export function presetOf(S) {
+export function presetOf(S, include = () => true) {
   const now = moduleStates(S)
   // A module this build lacks is left out of the comparison: "Everything" is still everything here.
-  const ids = MODULE_IDS.filter(moduleBuilt)
+  const ids = MODULE_IDS.filter(id => moduleBuilt(id) && include(id))
   for (const p of PRESETS) {
     const want = presetModules(p.id)
     if (ids.every(id => now[id] === want[id])) return p.id
@@ -119,10 +122,10 @@ export const onCount = S => MODULE_IDS.filter(id => isOn(S, id)).length
  * Writes a preset or one module into a draft state (useStore update). Every key is written
  * explicitly, so the choice syncs per module and an older default never decides later.
  */
-export function applyPreset(s, presetId) {
+export function applyPreset(s, presetId, include = () => true) {
   const m = presetModules(presetId)
   if (!m) return
-  s.modules = { ...(isMap(s.modules) ? s.modules : {}), ...m }
+  s.modules = { ...(isMap(s.modules) ? s.modules : {}), ...Object.fromEntries(Object.entries(m).filter(([id]) => include(id))) }
 }
 export function setModule(s, id, on) {
   if (!MODULE[id]) return

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { copyText } from '../lib/clipboard.js'
 import { fmtAgo } from '../lib/format.js'
-import { listTokens, createToken, revokeToken, mcpAddress, tokenLine, TOKEN_CATEGORIES, TOKEN_DAYS, endsLabel } from '../lib/api-tokens.js'
+import { listTokens, createToken, revokeToken, tokenLine, TOKEN_CATEGORIES, TOKEN_DAYS, endsLabel } from '../lib/api-tokens.js'
 import { categoryLabel, levelLabel } from '../lib/sharing-api.js'
 import { confirmSheet } from '../sheets.jsx'
 import { Section, Row, SelectRow, Button, TextField } from '../components/ui.jsx'
@@ -13,21 +12,17 @@ import { Section, Row, SelectRow, Button, TextField } from '../components/ui.jsx
    over MCP, a planner, a script), each seeing and changing only what is ticked, revoked here. The
    server keeps only a hash, so a new token is shown once. */
 
-export const MCP_REMOTE_DOCS = 'https://github.com/DuarteSantos8/openGym/blob/main/docs/MCP_REMOTE.md'
 export const ICON = { workouts: 'dumbbell', plans: 'calendar', bodyweight: 'scale', measurements: 'ruler', notes: 'pencil' }
 export const TINT = { workouts: 'var(--green)', plans: 'var(--orange)', bodyweight: 'var(--teal)', measurements: 'var(--indigo)', notes: 'var(--yellow)' }
 const sheet = render => useUI.getState().openSheet(render)
 const errText = e => e?.message || t('Something went wrong')
 
 export default function ApiTokensPage() {
-  const config = useStore(s => s.config)
   const toast = useUI(s => s.toast)
   const [data, setData] = useState(null)
   const [error, setError] = useState(false)
   const load = useCallback(() => listTokens().then(d => { setData(d); setError(false) }).catch(() => setError(true)), [])
   useEffect(() => { load() }, [load])
-  const mcp = data?.mcp || !!config?.mcp
-  const address = mcpAddress()
   const tokens = data?.tokens || []
 
   const open = tok => sheet(close => <TokenDetail tok={tok} close={close} onRevoked={d => { setData(cur => ({ ...cur, tokens: d.tokens })); toast(t('Token revoked')) }} />)
@@ -38,20 +33,13 @@ export default function ApiTokensPage() {
   })
 
   return <>
-    <p className="sect-f intg-intro">{t('A token lets one program, like an AI assistant, see or change only what you tick. Never more than you can, and only your own profile.')}</p>
     {error && <Section><Row icon="warning" iconTint="var(--orange)" title={t('Could not reach your server')} subtitle={t('Tap to try again')} onClick={load} /></Section>}
-    {mcp && <Section title={t('MCP address')} footer={t('Add it as a custom connector in Claude or ChatGPT and sign in with openGym when it asks. Other assistants take a token from below.')}>
-      <Row icon="plug" iconTint="var(--purple)" title={<span translate="no" className="tok-url">{address}</span>} accessory="none"
-        onClick={async () => { if (await copyText(address)) toast(t('Copied')) }} value={t('Copy')} />
-      <Row icon="chat" iconTint="var(--acc)" title={t('Step by step for Claude, ChatGPT and Gemini')} accessory="chevron" onClick={() => { window.location.hash = '#/assistants' }} />
-    </Section>}
     <Section title={t('Your tokens')} footer={tokens.length ? null : t('No tokens yet. Make one for each program, so you can revoke them one by one.')}>
       {tokens.map(tok => <Row key={tok.id} icon="key" iconTint="var(--purple)" title={tok.name} accessory="chevron" onClick={() => open(tok)}
         subtitle={[tokenLine(tok.scopes), tok.used ? t('Used {0}', fmtAgo(tok.used)) : t('Never used')].join(' · ')} />)}
       <Row icon="plus" iconTint="var(--acc)" title={t('New token')} onClick={add} />
     </Section>
     {tokens.length > 1 && <Section><Row icon="trash" danger title={t('Revoke all tokens')} onClick={revokeAll} /></Section>}
-    <p className="sect-f">{t('How to connect an assistant:')} <a href={MCP_REMOTE_DOCS} target="_blank" rel="noopener noreferrer">docs/MCP_REMOTE.md</a></p>
   </>
 }
 
@@ -110,7 +98,7 @@ function NewToken({ close, defaultDays, onMade }) {
     <h3>{t('New token')}</h3>
     <div className="intg-field">
       <label className="intg-label" htmlFor="tok-name">{t('Name')}</label>
-      <TextField ref={nameRef} id="tok-name" name="token-name" autoComplete="off" placeholder={t('For example: Claude')} value={name}
+      <TextField ref={nameRef} id="tok-name" name="token-name" autoComplete="off" value={name}
         onChange={e => setName(e.target.value)} maxLength={40} />
     </div>
     <Section title={t('It can')} footer={t('See reads. Change directly also writes, over the exact version it read.')}>
