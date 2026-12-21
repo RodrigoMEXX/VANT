@@ -103,6 +103,7 @@ import IntegrationsPage from './Integrations.jsx'
 import ApiTokensPage from './ApiTokens.jsx'
 import MyTrainerPage from './MyTrainer.jsx'
 import ZeppSettingsPage from './ZeppSettings.jsx'
+import { relayLinks } from '../lib/watch-relay.js'
 import ModulesPage from './Modules.jsx'
 import { isOn, moduleInSettings, presetOf } from '../lib/modules.js'
 import { presetCopy } from '../lib/modules-copy.js'
@@ -153,11 +154,29 @@ export function SettingsRoute() {
   const trainers = useStore(s => !!s.config?.trainers?.on)
   const apiTokens = useStore(s => !!s.config?.api_tokens && (!s.config?.managed_access || s.config.api_tokens_create === true || s.config.api_tokens_legacy === true))
   const legacyTokens = useStore(s => s.config?.api_tokens_legacy === true)
-  const ctx = { user: useStore(s => s.user), mobile: MOBILE, offline: offlineBuild(), demo: DEMO, trainers, apiTokens, legacyTokens, ios: MOBILE && platformNow() !== 'android', android: MOBILE && platformNow() !== 'ios', mod: id => isOn({ modules, checkIn }, id) }
+  const user = useStore(s => s.user)
   const supervised = useStore(supervisedOf)
+  const checkZepp = !!user?.id && !supervised && !offlineBuild() && !DEMO &&
+    isOn({ modules, checkIn }, 'watch') && (!page || page === 'watches' || page === 'zepp')
+  const [zepp, setZepp] = useState(null)
+  useEffect(() => {
+    setZepp(null)
+    if (!checkZepp) return
+    let active = true
+    relayLinks().then(links => {
+      if (active) setZepp({ userId: user.id, page, paired: links.length > 0 })
+    }).catch(() => {
+      if (active) setZepp({ userId: user.id, page, paired: false })
+    })
+    return () => { active = false }
+  }, [checkZepp, user?.id, page])
+  const zeppPaired = checkZepp && zepp?.userId === user.id && zepp?.page === page ? zepp.paired : null
+  const ctx = { user, mobile: MOBILE, offline: offlineBuild(), demo: DEMO, trainers, apiTokens, legacyTokens, zeppPaired, ios: MOBILE && platformNow() !== 'android', android: MOBILE && platformNow() !== 'ios', mod: id => isOn({ modules, checkIn }, id) }
+  // Avoid redirecting a paired user's direct link before the account's relay links load.
+  if (page === 'zepp' && checkZepp && zeppPaired === null) return null
   if (page && !settingsRouteVisible(page, { ...ctx, supervised })) return <Navigate to="/account" replace />
   if (page === 'coach') return <Navigate to="/coach/setup" replace />
-  return <Settings key={page || 'root'} page={page || null} find={loc.state?.find || null} via={loc.state?.via || null} entryKey={loc.key} />
+  return <Settings key={page || 'root'} page={page || null} find={loc.state?.find || null} via={loc.state?.via || null} entryKey={loc.key} zeppPaired={zeppPaired === true} />
 }
 
 // The tutorials' rows in About & updates.
@@ -177,7 +196,7 @@ const standalone = () => {
 // rather than from lib/api.js, whose test mocks across the Settings suites only carry IS_ANDROID.
 const APPLE_UA = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)
 
-export default function Settings({ page = null, find = null, via = null, entryKey = null }) {
+export default function Settings({ page = null, find = null, via = null, entryKey = null, zeppPaired = false }) {
   const nav = useNavigate()
   const advanced = useStore(advancedOf)
   const S = useStore(s => s.S)
@@ -494,7 +513,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const nfcOK = useNfcSupported()
   const canVibrate = vibrateSupported()
   const ctx = {
-    user, supervised, advanced, mobile: MOBILE, offline, android, ios: MOBILE && ios, appIcons: MOBILE && !!platformNow(), demo: DEMO, wakeOK, hasMedia, pwOn, webauthn: webauthnOK(),
+    user, supervised, advanced, zeppPaired, mobile: MOBILE, offline, android, ios: MOBILE && ios, appIcons: MOBILE && !!platformNow(), demo: DEMO, wakeOK, hasMedia, pwOn, webauthn: webauthnOK(),
     sound: !!S.sound, playOnSilent: playOnSilentSupported(), canVibrate, vibrate: S.vibrate !== false,
     recordHints: recordHintsOn(S),
     profiles: (S.equipProfiles || []).length > 0, nameLang: EXERCISE_NAME_LANGS.includes(baseLang(lang)),

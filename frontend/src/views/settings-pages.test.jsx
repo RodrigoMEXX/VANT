@@ -11,7 +11,7 @@ import { PAGES, PAGE_IDS, ROOT_GROUPS, SEARCH, pageVisible, onRoot, searchSettin
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const mocks = vi.hoisted(() => {
-  const state = { S: null, user: null, sync: null, config: null, MOBILE: false, push: false, sheets: [], navs: [], toast: null }
+  const state = { S: null, user: null, sync: null, config: null, MOBILE: false, push: false, sheets: [], navs: [], toast: null, page: null, watchLinks: [] }
   state.snapshot = () => ({
     S: state.S, user: state.user, coachLocal: null, sync: state.sync, config: state.config,
     update: mut => { const next = structuredClone(state.S); mut(next); state.S = next },
@@ -31,8 +31,8 @@ vi.mock('../store/useUI.js', () => {
   useUI.getState = snap
   return { useUI }
 })
-vi.mock('react-router-dom', () => ({ useNavigate: () => (...a) => mocks.navs.push(a), useLocation: () => ({ pathname: '/settings', search: '' }) }))
-vi.mock('../lib/api.js', () => ({ api: vi.fn(path => Promise.resolve(path === '/api/account/passkeys' ? { passkeys: [] } : {})), webauthnOK: () => false, passkeyLogin: vi.fn(), passkeyRegister: vi.fn(), IS_ANDROID: false }))
+vi.mock('react-router-dom', () => ({ useNavigate: () => (...a) => mocks.navs.push(a), useLocation: () => ({ pathname: '/settings', search: '' }), useParams: () => ({ page: mocks.page }), Navigate: ({ to }) => <span>{to}</span> }))
+vi.mock('../lib/api.js', () => ({ api: vi.fn(path => Promise.resolve(path === '/api/account/passkeys' ? { passkeys: [] } : path === '/api/watch/links' ? { links: mocks.watchLinks } : {})), webauthnOK: () => false, passkeyLogin: vi.fn(), passkeyRegister: vi.fn(), IS_ANDROID: false }))
 vi.mock('../lib/push.js', () => ({ pushSupported: () => mocks.push, enablePush: vi.fn(), disablePush: vi.fn(), sendTestPush: vi.fn(), syncPushSubscription: vi.fn(() => Promise.resolve(mocks.pushOn)) }))
 vi.mock('../lib/wakelock.js', () => ({ wakeLockSupported: () => true }))
 vi.mock('../lib/mobile.js', () => ({ get MOBILE() { return mocks.MOBILE }, isAndroid: () => Promise.resolve(false), shareExport: vi.fn(), shareExportBlob: vi.fn(), syncReminder: vi.fn() }))
@@ -42,7 +42,7 @@ vi.mock('../sheets.jsx', () => ({
   equipmentProfileSheet: vi.fn(), plateInventorySheet: vi.fn(), menuSheet: vi.fn(),
 }))
 
-import Settings from './Settings.jsx'
+import Settings, { SettingsRoute } from './Settings.jsx'
 import { FLOWS } from '../lib/tour.js'
 import { presetModules } from '../lib/modules.js'
 import { bindUI } from '../components/ui.jsx'
@@ -58,6 +58,8 @@ beforeEach(() => {
     reminder: { on: false, time: '17:30' },
   }
   mocks.user = null
+  mocks.page = null
+  mocks.watchLinks = []
   mocks.sync = null
   mocks.config = null
   mocks.MOBILE = false
@@ -170,7 +172,11 @@ describe('the root', () => {
     expect(pageVisible('watches', { ...phone, mod: id => id !== 'watch' })).toBe(false)
     expect(pageVisible('watches', { user: { id: 'u' } })).toBe(false)
     expect(onRoot('zepp', phone)).toBe(false)
-    expect(onRoot('zepp', { user: { id: 'u' } })).toBe(true)
+    const web = { user: { id: 'u' } }
+    expect(onRoot('zepp', web)).toBe(false)
+    expect(onRoot('zepp', { ...web, zeppPaired: true })).toBe(true)
+    expect(searchSettings('Zepp', web, x => x)).toEqual([])
+    expect(searchSettings('Zepp', { ...web, zeppPaired: true }, x => x).map(h => h.page)).toContain('zepp')
     expect(pageTrail('garmin')).toBe('Watches › Garmin')
     // The Wear OS watch (1.4.5) joins the others under Watches on Android, never a row of its own.
     const android = { mobile: true, ios: false, android: true }
@@ -184,14 +190,32 @@ describe('the root', () => {
     for (const w of ['Apple Watch', 'Garmin', 'Zepp OS watch']) expect(titles()).not.toContain(w)
     mount('watches')
     // this test phone is not known to be an iPhone, so no Apple Watch (pageVisible above covers it)
-    expect(titles()).toEqual(['Garmin', 'Zepp OS watch'])
+    expect(titles()).toEqual(['Garmin'])
     act(() => rowTitled('Garmin').click())
     expect(mocks.navs).toEqual([['/settings/garmin']])
     mocks.MOBILE = false
     mocks.user = { id: 'u1', name: 'Dana' }
     mount()
-    expect(titles()).toContain('Zepp OS watch')
+    expect(titles()).not.toContain('Zepp OS watch')
     expect(titles()).not.toContain('Watches')
+  })
+
+  it('uses the signed-in account’s Zepp links for menu, search and bookmarked routes', async () => {
+    mocks.user = { id: 'u1', name: 'Paired test' }
+    mocks.watchLinks = [{ id: 'z1', name: 'QA watch' }]
+    act(() => root.render(<SettingsRoute />))
+    await settle()
+    expect(titles()).toContain('Zepp OS watch')
+    mocks.user = { id: 'u2', name: 'Not paired' }
+    mocks.watchLinks = []
+    act(() => root.render(<SettingsRoute />))
+    expect(titles()).not.toContain('Zepp OS watch')
+    await settle()
+    expect(titles()).not.toContain('Zepp OS watch')
+    mocks.page = 'zepp'
+    act(() => root.render(<SettingsRoute />))
+    await settle()
+    expect(host.textContent).toContain('/account')
   })
 
   it('keeps navigation while hiding AI and connectors from athlete, coach, and owner settings', () => {

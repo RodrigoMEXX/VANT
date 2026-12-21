@@ -10,7 +10,6 @@ import { useUI } from '../store/useUI.js'
 
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({})), remoteAuth: () => ({ base: 'https://gym.example/' }) }))
 vi.mock('../components/ServerSync.jsx', () => ({ connectServer: vi.fn() }))
-import { connectServer } from '../components/ServerSync.jsx'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 let root, host
@@ -27,25 +26,23 @@ beforeEach(() => { useUI.setState({ sheets: [], toastMsg: '' }) })
 afterEach(() => { if (root) act(() => root.unmount()); host?.remove(); root = host = null; vi.restoreAllMocks() })
 
 describe('where the page shows', () => {
-  it('on a phone on its own too, not only signed in to a server; never in the demo', () => {
-    expect(pageVisible('zepp', { mobile: true, user: null })).toBe(true)
-    expect(pageVisible('zepp', { mobile: true, user: { id: 'u' } })).toBe(true)
-    expect(pageVisible('zepp', { mobile: false, user: { id: 'u' } })).toBe(true)
-    expect(pageVisible('zepp', { mobile: false, user: null, demo: true })).toBe(false)
-    expect(pageVisible('zepp', { mobile: true, user: null, mod: id => id !== 'watch' })).toBe(false)
+  it('shows only for signed-in accounts with paired watches and the Watch module enabled', () => {
+    const linked = { user: { id: 'u' }, zeppPaired: true }
+    expect(pageVisible('zepp', { mobile: true, user: null })).toBe(false)
+    expect(pageVisible('zepp', { mobile: true, user: linked.user })).toBe(false)
+    expect(pageVisible('zepp', { ...linked, mobile: true })).toBe(true)
+    expect(pageVisible('zepp', linked)).toBe(true)
+    expect(pageVisible('zepp', { ...linked, demo: true })).toBe(false)
+    expect(pageVisible('zepp', { ...linked, mod: id => id !== 'watch' })).toBe(false)
   })
 })
 
 describe('without a server', () => {
-  it('says why it needs one, offers to connect and asks the server for nothing', async () => {
+  it('does not advertise setup or query the server in VANT management mode', async () => {
     const api = fakeApi()
-    await mount({ api, signedIn: false })
-    expect(titles()).toContain('Connect to my server')
-    expect(host.textContent).toContain('through your own openGym server')
+    await mount({ api, signedIn: false, manageOnly: true })
+    expect(host.textContent).toBe('')
     expect(api.relayLinks).not.toHaveBeenCalled()
-    const row = [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes('Connect to my server'))
-    act(() => row.click())
-    expect(connectServer).toHaveBeenCalled()
   })
 })
 
