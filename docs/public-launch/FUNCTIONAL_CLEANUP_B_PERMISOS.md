@@ -74,3 +74,18 @@ compilación Vite correcta. La primera ejecución dirigida falló en las
 restricciones ausentes y los botones indebidos; se corrigieron y se
 revalidó. No hubo validación física, contra Railway ni dictamen externo.
 PR: no abierto. La rama está solo en local.
+
+## Dictamen independiente y seguimiento
+Codex (GPT-6.2 Sol, Medium) revisó `6f886a66` y no encontró bloqueos de permisos.
+La revisión fue de código, sin pruebas nuevas ni despliegue. Señaló dos
+resultados de búsqueda sin acción disponible: Calendar Feed en el directorio
+reducido de EDA supervisado y Webhooks para Owner con el proveedor apagado.
+El seguimiento corrige solo el índice, incluidos los alias de Webhooks:
+conserva Calendar Feed para cuentas independientes elegibles y la búsqueda de
+Webhooks para cuentas no Owner con conexiones históricas administrables.
+No cambia permisos, API, flags ni el cupo compartido entre Calendar y tokens.
+Para revertir este seguimiento basta revertir su commit de frontend y pruebas;
+la revisión independiente de permisos corresponde al SHA base, no al nuevo diff.
+
+Validación del seguimiento: ambos fallos reproducidos en pruebas antes del
+cambio; 66 pruebas dirigidas aprobadas y compilación Vite correcta.
