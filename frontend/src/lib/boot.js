@@ -21,7 +21,7 @@ export function hideBoot() {
   // Begin the exit when access is resolved, even if the logo is still appearing.
   // Keep the fallback matched to the inline transition in index.html.
   boot.className = 'out'
-  setTimeout(remove, 220)
+  setTimeout(remove, 420)
 }
 
 // The phone's own launch screen stays up until the page has painted the boot screen, so the

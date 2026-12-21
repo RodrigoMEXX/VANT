@@ -10,7 +10,7 @@ it('starts fading as soon as the app is ready, even during logo entrance', () =>
   hideBoot()
   hideBoot()
   expect(document.getElementById('boot').classList.contains('out')).toBe(true)
-  vi.advanceTimersByTime(219)
+  vi.advanceTimersByTime(419)
   expect(document.getElementById('root').hasAttribute('inert')).toBe(true)
   vi.advanceTimersByTime(1)
   expect(document.getElementById('boot')).toBeNull()
