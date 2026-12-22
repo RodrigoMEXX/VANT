@@ -91,6 +91,24 @@ describe('Share with a friend', () => {
     expect(data.from).toBe('Alex')
   })
 
+  it('does not disclose weights when sharing a large routine as a file', async () => {
+    const big = { id: 'b', name: 'Everything', ex: Object.keys(EXIDX).slice(0, 120).map(id => ({ id, sets: 3, reps: 8, weight: 80, note: 'a note to make it long ' + id })) }
+    navigator.share = vi.fn()
+    let downloaded
+    URL.createObjectURL = vi.fn(blob => { downloaded = blob; return 'blob:x' })
+    URL.revokeObjectURL = vi.fn()
+    const clicks = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      shareRoutineSheet(big)
+      await openSheet()
+      await click(button('Share link'))
+      await vi.waitFor(() => expect(downloaded).toBeTruthy(), { timeout: 5000 })
+      const bundle = JSON.parse(await downloaded.text())
+      expect(bundle.routines[0].ex.every(e => e.weight === undefined && e.pyramidWeight === undefined)).toBe(true)
+      expect(bundle.from).toBeUndefined()
+    } finally { clicks.mockRestore() }
+  })
+
   it('a routine too big for a link goes as a plan file', async () => {
     const big = { id: 'b', name: 'Everything', ex: Object.keys(EXIDX).slice(0, 120).map(id => ({ id, sets: 3, reps: 8, note: 'a note to make it long ' + id })) }
     const share = vi.fn()

@@ -152,3 +152,19 @@ it('draws given counts per day, with the caller legend and no metric switch', ()
   expect(cell(day(5)).classList.contains('l0')).toBe(true)     // a workout is not a photo
   act(() => cell(day(1)).click()); expect(onDay).toHaveBeenCalledWith(day(1))
 })
+
+
+it('includes reconciled sport activities in time, but not strength volume', () => {
+  const date = new Date(); date.setDate(date.getDate() - 1); const day = isoOf(date)
+  const activities = [{ id: 'run', d: day, sport: 'run', min: 42 }]
+  const onDay = vi.fn()
+  host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
+  act(() => root.render(<Heatmap S={{ workouts: [], unit: 'kg' }} activities={activities} onDay={onDay} />))
+  const cell = () => [...host.querySelectorAll('.hm-c[title]')].find(e => e.title.startsWith(day))
+  expect(cell().title).toContain('42 min')
+  expect(cell().classList.contains('l0')).toBe(false)
+  act(() => cell().click())
+  expect(onDay).toHaveBeenCalledWith(day)
+  act(() => [...host.querySelectorAll('button')].find(e => e.textContent === 'Volume').click())
+  expect(cell().classList.contains('l0')).toBe(true)
+})

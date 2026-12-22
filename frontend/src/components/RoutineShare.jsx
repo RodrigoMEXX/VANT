@@ -13,7 +13,6 @@ import { speedUnitOf } from '../lib/speed.js'
 import { nav } from '../lib/nav.js'
 import { MOBILE, shareExport } from '../lib/mobile.js'
 import { copyText } from '../lib/clipboard.js'
-import { buildPlanBundle } from '../lib/plan-share.js'
 import { routineLink, routinePayloadFromUrl, decodePayload, readRoutineBundle, importRoutineLink, FROM_MAX } from '../lib/routine-link.js'
 import { libraryLinkFromUrl } from '../lib/library-link.js'
 import { openLibraryLink } from './LibraryLink.jsx'
@@ -42,13 +41,12 @@ async function shareLink(url, text, title) {
 }
 
 // Too long for a link: the routine alone as a plan file, the way the Plan menu exports one.
-async function shareAsPlanFile(st, routine) {
-  const bundle = buildPlanBundle({ ...st, routines: [routine], week: {}, programmes: {} }, routine.name || '')
+async function shareAsPlanFile(bundle) {
   const json = JSON.stringify(bundle, null, 2)
   const name = 'vant-routine-' + todayISO() + '.json'
   if (MOBILE) { try { await shareExport(json, name) } catch (e) { /* dismissed */ } return }
   const blob = new Blob([json], { type: 'application/json' })
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); URL.revokeObjectURL(a.href)
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 
 function ShareRoutine({ routine, close }) {
@@ -66,7 +64,7 @@ function ShareRoutine({ routine, close }) {
       close()
       if (link.tooLong) {
         toast(t('That one’s too big for a link, so it goes as a plan file.'))
-        await shareAsPlanFile(st, routine)
+        await shareAsPlanFile(link.bundle)
         return
       }
       await shareLink(link.url, t('Here’s my {0} on openGym 💪', name), name)

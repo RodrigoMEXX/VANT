@@ -30,9 +30,24 @@ describe('the import summary’s dates', () => {
   beforeEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
     useUI.setState({ sheets: [], toasts: [] })
-    useStore.setState(s => ({ S: { ...s.S, unit: 'kg', workouts: [], bodyweight: [] } }))
+    useStore.setState(s => ({ S: { ...s.S, unit: 'kg', workouts: [], bodyweight: [], activities: {} } }))
   })
   afterEach(() => { if (root) act(() => root.unmount()); root = null; document.body.innerHTML = '' })
+
+  it('opens the preview for a Health XML containing only running activities', async () => {
+    const xml = '<HealthData><Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="42.5" durationUnit="min" totalDistance="8.2" totalDistanceUnit="km" sourceName="Watch" startDate="2026-10-05 07:00:00 +0200" endDate="2026-10-05 07:42:30 +0200"/></HealthData>'
+    await summaryFor(xml)
+    expect(host.textContent).toContain('Activities')
+    const button = [...host.querySelectorAll('button')].find(b => b.textContent === 'Import')
+    expect(button.disabled).toBe(false)
+    act(() => button.click())
+    expect(Object.keys(useStore.getState().S.activities)).toHaveLength(1)
+    expect(useStore.getState().S.workouts).toHaveLength(0)
+    act(() => root.unmount()); document.body.innerHTML = ''; useUI.setState({ sheets: [] })
+    await summaryFor(xml)
+    expect([...host.querySelectorAll('button')].find(b => b.textContent === 'Nothing new to import').disabled).toBe(true)
+    expect(Object.keys(useStore.getState().S.activities)).toHaveLength(1)
+  })
 
   it('carry the year when the history spans two years', async () => {
     const text = await summaryFor(csv('2025-02-03', '2026-01-21'))

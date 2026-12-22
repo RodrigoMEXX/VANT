@@ -287,6 +287,13 @@ describe('the root', () => {
 // the exception the page settles on open (`via`), tested on their own below.
 describe('the search lands on a row', () => {
   // CodeRabbit on #1120: a hit must lead to a row that is there, and say it once.
+  it('does not offer hidden imports to supervised athletes', () => {
+    const ctx = { ...guestWeb, supervised: true }
+    expect(searchSettings('import backup', ctx, s => s).map(h => h.title)).not.toContain('Import backup')
+    expect(searchSettings('import from another app', ctx, s => s).map(h => h.title)).not.toContain('Import from another app')
+    expect(searchSettings('import backup', guestWeb, s => s).map(h => h.title)).toContain('Import backup')
+  })
+
   it('offers no row the page will not show, and no hit twice', () => {
     const titles = (q, c) => searchSettings(q, c, s => s).map(h => h.title)
     expect(titles('record hints', guestWeb)).toContain('Record hints')

@@ -21,6 +21,7 @@ import { bwSheet, goalSheet, calendarSheet, dayOverrideSheet, workoutDetailSheet
 import LineChart from '../components/LineChart.jsx'
 import WeightRate from '../components/WeightRate.jsx'
 import Heatmap from '../components/Heatmap.jsx'
+import { ActivityRow } from '../components/ActivitySheet.jsx'
 import { SeasonDeco } from '../components/Seasonal.jsx'
 import Icon from '../components/Icon.jsx'
 import { StreakCard } from '../components/Streak.jsx'
@@ -589,8 +590,8 @@ export default function Stats() {
   const S = countedS(profile)
   const health = useHealthWorkouts()
   const healthActivity = useMemo(() => {
-    const { health: rows } = healthActivitySources(profile, health?.workouts)
-    return { rows, ...matchStrengthWorkouts(profile.workouts, rows) }
+    const { health: rows, activities } = healthActivitySources(profile, health?.workouts)
+    return { rows, activities, ...matchStrengthWorkouts(profile.workouts, rows) }
   }, [profile, health])
   const photoUser = useStore(s => s.user)
   const photoConfig = useStore(s => s.config)
@@ -631,14 +632,16 @@ export default function Stats() {
   const openActivityDay = iso => {
     const local = workouts.filter(w => workoutDay(w) === iso)
     const imported = healthActivity.rows.filter(row => row.d === iso && !healthActivity.used.has(row.id))
+    const activities = healthActivity.activities.filter(row => row.d === iso)
     const openImported = row => <HealthSyncWorkoutRow key={row.id} row={row}
       candidates={healthActivity.candidates.get(row.id)} reload={refreshHealthWorkouts} />
-    if (imported.length) {
+    if (imported.length || activities.length) {
       openHealthWorkoutDay(() => <>
         <h3>{fmtDate(iso, true)}</h3>
         <div className="list">
           {local.map(w => <WorkoutRow key={w.id} w={w} watch={healthActivity.byWorkout.get(w.id)} onClick={() => workoutDetailSheet(w)} />)}
           {imported.map(openImported)}
+          {activities.map(row => <ActivityRow key={row.id} a={row} showDate={false} />)}
         </div>
       </>)
     } else if (local.length === 1) workoutDetailSheet(local[0])
@@ -985,6 +988,7 @@ export default function Stats() {
         S={S}
         watchByWorkout={healthActivity.byWorkout}
         importedWorkouts={healthActivity.separate}
+        activities={healthActivity.activities}
         metric={S.heatmapMetric === 'vol' ? 'vol' : 'time'}
         onMetricChange={metric => useStore.getState().update(s => { s.heatmapMetric = metric })}
         onDay={openActivityDay}

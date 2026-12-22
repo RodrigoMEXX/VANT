@@ -12,7 +12,7 @@ const normalizeMetric = value => value === 'vol' ? 'vol' : 'time'
 // With `counts` ({ 'YYYY-MM-DD': n }) it draws those instead, with no Time/Volume switch: the
 // progress-photo gallery's chart of the days that have photos (#949). `legend` is then the
 // [fewer, more] words at the ends of the scale and `countLabel(n)` a day's tooltip.
-export default function Heatmap({ S, onDay, metric: selectedMetric, onMetricChange, counts, legend, countLabel, watchByWorkout, importedWorkouts = [] }) {
+export default function Heatmap({ S, onDay, metric: selectedMetric, onMetricChange, counts, legend, countLabel, watchByWorkout, importedWorkouts = [], activities = [] }) {
   const wrapRef = useRef(null)
   const [localMetric, setLocalMetric] = useState(() => normalizeMetric(selectedMetric ?? S?.heatmapMetric))
   useEffect(() => { if (wrapRef.current) wrapRef.current.scrollLeft = wrapRef.current.scrollWidth }, [])
@@ -41,6 +41,7 @@ export default function Heatmap({ S, onDay, metric: selectedMetric, onMetricChan
       add(workoutDay(w), watchByWorkout?.get(w.id)?.seconds ?? workoutDuration(w) / 1000, sessionVolume(w, S), true)
     }
     for (const row of importedWorkouts) add(row.d, row.seconds)
+    for (const row of activities) add(row.d, row.min * 60)
   }
   const values = Object.values(agg).map(a => a[metricValue]).filter(v => v > 0).sort((a, b) => a - b)
   const q = p => (values.length ? values[Math.min(values.length - 1, Math.floor(p * values.length))] : 0)
