@@ -170,7 +170,8 @@ it('resolves a pending workout after reopening VANT and receiving its exact stat
   const button = dialog().querySelector('button.primary')
   await tap(button, button)
   expect(dialog()).toBeNull()
-  expect(mock.toast).not.toHaveBeenCalled()
+  expect(mock.toast).toHaveBeenCalledExactlyOnceWith('Waiting for HealthySync to send data. You can continue.')
+  mock.toast.mockClear()
   await paint(null)
   rows = [{ ...watch, completedWorkoutId: 'other' }]
   lastReceipt++
@@ -215,4 +216,75 @@ it('keeps the new contextual experience off when only legacy Smart Sync is enabl
   expect(dialog()).toBeNull()
   expect(mock.api).not.toHaveBeenCalled()
   mock.store.config.contextualSmartSync = true
+})
+
+const pendingKey = () => 'vant.smart-sync.pending:' + JSON.stringify(['', mock.store.user.id])
+const savedPending = () => JSON.parse(localStorage.getItem(pendingKey()) || '[]')
+const seedPending = goal => localStorage.setItem(pendingKey(), JSON.stringify([goal]))
+
+it('describes checking existing receipts rather than starting a transfer', async () => {
+  await paint(<SmartSyncPrompts enabled />)
+  expect(dialog().textContent).toContain('HealthySync')
+  expect(dialog().querySelector('button.primary').textContent).toBe('Check received data')
+  await tap(dialog().querySelector('button.primary'))
+  expect(mock.toast).toHaveBeenCalledWith('Waiting for HealthySync to send data. You can continue.')
+  expect(savedPending()[0]).toMatchObject({ kind: 'sleep', day, createdAt: morning })
+})
+
+it('drops expired pending goals without claiming data arrived', async () => {
+  daily = [{ ...previous, d: day }]
+  seedPending({ kind: 'workout', day, workoutId: workout.id, createdAt: morning - 25 * 3600000 })
+  await paint(<SmartSyncPrompts enabled />)
+  expect(savedPending()).toEqual([])
+  expect(mock.toast).not.toHaveBeenCalled()
+})
+
+it('clears a pending workout if the session no longer exists', async () => {
+  daily = [{ ...previous, d: day }]
+  seedPending({ kind: 'workout', day, workoutId: workout.id, createdAt: morning })
+  mock.store.S.workouts = []
+  readError = true
+  await paint(<SmartSyncPrompts enabled />)
+  expect(savedPending()).toEqual([])
+  expect(mock.toast).not.toHaveBeenCalled()
+})
+
+it('does not keep pending recovery after its source scope is withdrawn', async () => {
+  seedPending({ kind: 'recovery', day, createdAt: morning })
+  mock.api.mockResolvedValue({ connected: true, verifiedAt: 1, scopes: ['workouts'], daily: [] })
+  await paint(<SmartSyncPrompts enabled />)
+  expect(savedPending()).toEqual([])
+  expect(mock.toast).not.toHaveBeenCalled()
+})
+
+it('does not poll pending goals when contextual prompts are disabled', async () => {
+  seedPending({ kind: 'workout', day, workoutId: workout.id, createdAt: morning })
+  await paint(<SmartSyncPrompts enabled={false} />)
+  expect(mock.api).not.toHaveBeenCalled()
+  expect(savedPending()).toHaveLength(1)
+})
+
+
+it('expires a waiting goal while the app is open, without a success message', async () => {
+  daily = [{ ...previous, d: day }]
+  seedPending({ kind: 'workout', day, workoutId: workout.id, createdAt: morning - 24 * 3600000 + 30_000 })
+  await paint(<SmartSyncPrompts enabled />)
+  expect(savedPending()).toHaveLength(1)
+  await wait(60_000)
+  expect(savedPending()).toEqual([])
+  expect(mock.toast).not.toHaveBeenCalled()
+})
+
+it('never loads pending goals from the previous account', async () => {
+  daily = [{ ...previous, d: day }]
+  seedPending({ kind: 'workout', day, workoutId: workout.id, createdAt: morning })
+  const oldKey = pendingKey()
+  await paint(<SmartSyncPrompts enabled />)
+  mock.store.user = { id: 'other' }
+  rows = [watch]
+  await paint(<SmartSyncPrompts enabled />)
+  await wait(60_000)
+  expect(savedPending()).toEqual([])
+  expect(JSON.parse(localStorage.getItem(oldKey))).toHaveLength(1)
+  expect(mock.toast).not.toHaveBeenCalled()
 })

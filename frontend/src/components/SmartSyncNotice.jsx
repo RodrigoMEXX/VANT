@@ -12,6 +12,7 @@ import './SmartSyncNotice.css'
 const WORKOUT_SAVED = 'vant:smart-sync-workout-saved'
 const DIALOG_CHANGED = 'vant:smart-sync-dialog-changed'
 const OFFER_WINDOW_MS = 120_000
+const PENDING_TTL_MS = 24 * 60 * 60 * 1000
 const measured = row => ['avgHr', 'maxHr', 'kcal', 'meters'].some(key => Number.isFinite(row[key]) && row[key] > 0)
 
 export function queueSmartSyncWorkout(workout, savedAt, sheetId) {
@@ -44,9 +45,9 @@ export function SmartSyncNow() {
 const readStatus = () => 'observed'
 
 const content = {
-  sleep: ['moon', 'Sync last night’s sleep?', 'Bring your sleep from Apple Health into VANT to update today’s rest.'],
-  recovery: ['heart', 'Sync your recovery data?', 'Today’s heart rate variability or resting heart rate may be ready in Apple Health.'],
-  workout: ['dumbbell', 'Sync your workout stats?', 'Bring in available heart rate, energy or distance for the session you just saved.'],
+  sleep: ['moon', 'Check last night’s sleep?', 'VANT can check for sleep data already sent by HealthySync.'],
+  recovery: ['heart', 'Check your recovery data?', 'VANT can check for recovery data already sent by HealthySync.'],
+  workout: ['dumbbell', 'Check your workout stats?', 'VANT can check heart rate, energy or distance already sent by HealthySync.'],
 }
 
 function subscribeDialog(listener) {
@@ -97,7 +98,7 @@ function SmartSyncDialog({ kind, onSync, onSkip, overSummary }) {
     <h2 id={title}>{t(heading)}</h2>
     <p id={description}>{t(detail)}</p>
     <div className="smart-sync-choices">
-      <button type="button" className="btn primary" onClick={onSync}>{t(kind === 'workout' ? 'Import stats' : 'Check received data')}</button>
+      <button type="button" className="btn primary" onClick={onSync}>{t('Check received data')}</button>
       <button type="button" className="btn plain" onClick={onSkip}>{t('Not now')}</button>
     </div>
   </dialog><div className="smart-sync-shade" aria-hidden="true" /></>
@@ -123,21 +124,44 @@ function ContextPrompt({ kind, identity, overSummary, onDone, queue }) {
 }
 
 const importKey = goal => JSON.stringify([goal.kind, goal.day, goal.workoutId])
+function livePending(goal, now = Date.now()) {
+  if (!['sleep', 'recovery', 'workout'].includes(goal?.kind) || !/^\d{4}-\d{2}-\d{2}$/.test(goal.day) ||
+      (goal.kind === 'workout' && typeof goal.workoutId !== 'string')) return false
+  // Older entries had no creation timestamp. Anchor them to their original day, not the remount.
+  const createdAt = goal.createdAt ?? Date.parse(goal.day + 'T00:00:00Z')
+  return Number.isFinite(createdAt) && createdAt <= now && now - createdAt < PENDING_TTL_MS
+}
 
 function usePendingImports(scope) {
   const storageKey = 'vant.smart-sync.pending:' + scope
   const [pending, setPending] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey))
-      return Array.isArray(saved) ? saved.filter(goal => ['sleep', 'recovery', 'workout'].includes(goal?.kind) &&
-        /^\d{4}-\d{2}-\d{2}$/.test(goal.day) && (goal.kind !== 'workout' || typeof goal.workoutId === 'string')) : []
+      return Array.isArray(saved) ? saved.filter(goal => livePending(goal)) : []
     } catch { return [] }
   })
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(pending)) } catch { /* keep pending in memory */ }
   }, [pending, storageKey])
-  const queue = goal => setPending(goals => goals.some(item => importKey(item) === importKey(goal)) ? goals : [...goals, goal])
-  const resolve = goal => setPending(goals => goals.filter(item => importKey(item) !== importKey(goal)))
+  useEffect(() => {
+    const prune = () => setPending(goals => {
+      const next = goals.filter(goal => livePending(goal))
+      return next.length === goals.length ? goals : next
+    })
+    const timer = setInterval(prune, 60_000)
+    window.addEventListener('focus', prune)
+    document.addEventListener('visibilitychange', prune)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', prune)
+      document.removeEventListener('visibilitychange', prune)
+    }
+  }, [])
+  const queue = useCallback(goal => setPending(goals => {
+    const next = goals.filter(item => livePending(item))
+    return next.some(item => importKey(item) === importKey(goal)) ? next : [...next, { ...goal, createdAt: Date.now() }]
+  }), [])
+  const resolve = useCallback(goal => setPending(goals => goals.filter(item => importKey(item) !== importKey(goal))), [])
   return { pending, queue, resolve }
 }
 
@@ -145,22 +169,32 @@ function PendingImport({ goal, resolve }) {
   const { kind, day, workoutId } = goal
   const currentWorkout = useStore(s => s.S.workouts.find(row => row.id === workoutId))
   const lookup = useCallback(async (status, signal) => {
-    if (kind !== 'workout') return morningTarget(status, day)?.[kind] ? 'confirmed' : 'missing'
-    if (!status.scopes.includes('workouts') || !currentWorkout) return 'ignore'
+    if (!livePending(goal)) return 'ignore'
+    if (kind !== 'workout') {
+      const target = morningTarget(status, day)
+      return target === 'ignore' ? 'ignore' : target[kind] ? 'confirmed' : 'missing'
+    }
+    if (!status.scopes?.includes('workouts') || !currentWorkout) return 'ignore'
     const rows = await readHealthWorkouts({ from: dayOffset(day, -2), through: dayOffset(day, 2), signal })
     return workoutTarget(useStore.getState().S, currentWorkout, rows)
-  }, [kind, day, currentWorkout])
-  const sync = useSmartSync({ enabled: true, lookup, targetKey: importKey(goal),
+  }, [kind, day, currentWorkout, goal])
+  const sync = useSmartSync({ enabled: kind !== 'workout' || !!currentWorkout, lookup, targetKey: importKey(goal),
     statusQuery: kind === 'workout' ? '?status=1' : '?days=14&through=' + day })
   const toast = useUI(s => s.toast)
   const completed = useRef(false)
   useEffect(() => {
-    if (sync.result?.state !== 'confirmed' || completed.current) return
+    const state = !livePending(goal) || (kind === 'workout' && !currentWorkout) ? 'ignore' : sync.result?.state
+    if (completed.current || !['confirmed', 'ignore', 'review'].includes(state)) return
     completed.current = true
-    refreshHealthWorkouts()
-    toast(t({ sleep: 'Sleep received', recovery: 'Recovery data received', workout: 'Watch data received' }[kind]))
+    if (state === 'confirmed') {
+      refreshHealthWorkouts()
+      toast(t({ sleep: 'Sleep received', recovery: 'Recovery data received', workout: 'Watch data received' }[kind]))
+    } else if (state === 'review') {
+      refreshHealthWorkouts()
+      toast(t('Matching activity needs review in History.'))
+    }
     resolve(goal)
-  }, [goal, kind, resolve, sync.result?.state, toast])
+  }, [goal, kind, currentWorkout, resolve, sync.result?.state, toast])
   return null
 }
 
@@ -254,7 +288,12 @@ export function SmartFinishNotice({ workout, savedAt, blocked, overSummary, onDo
 }
 
 function SmartSyncSession({ enabled, scope }) {
-  const { pending, queue, resolve } = usePendingImports(scope)
+  const { pending, queue: addPending, resolve } = usePendingImports(scope)
+  const toast = useUI(s => s.toast)
+  const queue = useCallback(goal => {
+    addPending(goal)
+    toast(t('Waiting for HealthySync to send data. You can continue.'))
+  }, [addPending, toast])
   const inspected = useRef(null)
   const discover = useCallback(async (status, signal) => {
     if (!status.scopes.includes('workouts') || inspected.current === status.lastSync) return 'observed'
@@ -268,11 +307,12 @@ function SmartSyncSession({ enabled, scope }) {
   const poll = useRef(status.poll)
   poll.current = status.poll
   useEffect(() => {
+    if (!enabled) return
     const timer = setInterval(() => {
       if (!document.hidden) poll.current()
     }, 60_000)
     return () => clearInterval(timer)
-  }, [])
+  }, [enabled])
   const sheets = useUI(s => s.sheets)
   const active = useStore(s => !!s.S.active)
   const preferredZone = useStore(s => s.S.reminder?.tz || s.S.checkinReminder?.tz)
@@ -287,6 +327,7 @@ function SmartSyncSession({ enabled, scope }) {
   const finishDone = useCallback(() => setFinish(null), [])
   const overSummary = !!finish?.sheetId && sheets.length > 0 && sheets.at(-1).id === finish.sheetId
   const blocked = !enabled || active
+  if (!enabled) return null
   return <>
     {pending.map(goal => <PendingImport key={importKey(goal)} goal={goal} resolve={resolve} />)}
     <SmartMorningNotice key={day} day={day} zone={zone} queue={queue} blocked={blocked || sheets.length > 0 || !!finish} />

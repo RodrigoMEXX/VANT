@@ -6,9 +6,7 @@ import { todayISO, fmtDate } from '../lib/format.js'
 import { closeThenNav } from '../lib/nav.js'
 import { dayOffset, refreshHealthWorkouts } from '../lib/use-healthsync-workouts.js'
 import { useSmartSync as useLegacySmartSync } from '../lib/smart-sync-legacy.js'
-import { AUTOSYNC_ENGINE_INSTALL, AUTOSYNC_INSTALL, AUTOSYNC_RUN, useSmartSync } from '../lib/smart-sync.js'
-import { MOBILE } from '../lib/mobile.js'
-import { isHealthSyncIPhone } from '../lib/healthsync-freshness.js'
+import { AUTOSYNC_ENGINE_INSTALL, AUTOSYNC_INSTALL, AUTOSYNC_RUN, useSmartSyncScope } from '../lib/smart-sync.js'
 import { Button } from './ui.jsx'
 import { STEPS, DEFAULT_SCOPES, readGuide, saveGuide, firstGuide, received, metricStatus } from '../lib/healthsync-guide-state.js'
 import welcome from '../assets/healthsync-guide/welcome.jpg'
@@ -29,10 +27,7 @@ const L = (en, spanish) => es() ? spanish : en
 const STORE = 'https://apps.apple.com/mx/app/healthysync/id6776575569'
 const settingsTarget = () => 'missing'
 function AutoSyncSettings() {
-  const contextual = useStore(s => s.config?.contextualSmartSync === true)
-  const current = useSmartSync({ enabled: contextual, lookup: settingsTarget, targetKey: 'settings' })
-  const legacy = useLegacySmartSync({ enabled: !contextual, lookup: settingsTarget, targetKey: 'settings' })
-  const sync = contextual ? current : legacy
+  const sync = useLegacySmartSync({ enabled: true, lookup: settingsTarget, targetKey: 'settings' })
   return <details>
     <summary>{t('Set up AutoSync')}</summary>
     <p>{L('First-time setup only: install the engine, then the wrapper. Run the wrapper once with your iPhone unlocked and accept any iOS permissions. You do not need personal automations.', 'Solo la primera vez: instala el motor y luego el wrapper. Ejecútalo una vez con el iPhone desbloqueado y acepta los permisos que pida iOS. No necesitas automatizaciones personales.')}</p>
@@ -110,7 +105,8 @@ function History({ close, back }) {
 // The host owns the session, API, feature flag and the existing owner guard.
 export default function HealthSyncWizard({close,onConnect,showHistory=false,useHealthSync,request}) {
   const owner=useStore(s=>s.user?.id)
-  const autoSync=useStore(s=>s.config?.smartSync) && !MOBILE && isHealthSyncIPhone()
+  const contextual = useStore(s=>s.config?.contextualSmartSync === true)
+  const autoSync = !!useSmartSyncScope(!contextual)
   const [refresh,setRefresh]=useState(0)
   const state=useHealthSync(true,7,1,refresh,true), data=state?.data
   const [draft,setDraft]=useState(null),[initialized,setInitialized]=useState(false)
