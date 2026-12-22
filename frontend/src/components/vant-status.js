@@ -4,8 +4,8 @@ const COLORS = Object.freeze({ sleep:'#4DA3FF', high:'#3DDC84', moderate:'#F5C45
 const DEMAND_STOPS = Object.freeze(['#F4DC89','#F6B94D','#FF963D','#FF692E','#F04432']);
 const mounted = new WeakMap();
 const COPY = {
-  en: { sleep:'Sleep', readiness:'Readiness', demand:'Demand', missing:'No data', stale:'Not up to date', loading:'Loading', error:'Unavailable', today:'Today', high:'High readiness', moderate:'Moderate readiness', low:'Low readiness', unknown:'Readiness', open:'Open', summary:'Open VANT Status' },
-  es: { sleep:'Sueño', readiness:'Preparación', demand:'Exigencia', missing:'Sin datos', stale:'Sin actualizar', loading:'Cargando', error:'No disponible', today:'Hoy', high:'Preparación alta', moderate:'Preparación moderada', low:'Preparación baja', unknown:'Preparación', open:'Abrir', summary:'Abrir VANT Status' }
+  en: { sleep:'Sleep', readiness:'Readiness', demand:'Demand', missing:'No data', partial:'Partial', stale:'Not up to date', loading:'Loading', error:'Unavailable', today:'Today', high:'High readiness', moderate:'Moderate readiness', low:'Low readiness', unknown:'Readiness', open:'Open', summary:'Open VANT Status' },
+  es: { sleep:'Sueño', readiness:'Preparación', demand:'Exigencia', missing:'Sin datos', partial:'Parcial', stale:'Sin actualizar', loading:'Cargando', error:'No disponible', today:'Hoy', high:'Preparación alta', moderate:'Preparación moderada', low:'Preparación baja', unknown:'Preparación', open:'Abrir', summary:'Abrir VANT Status' }
 };
 const clamp = n => Math.min(1, Math.max(0, n));
 const valid = n => typeof n === 'number' && Number.isFinite(n);
@@ -21,17 +21,17 @@ function demandColor(fraction) {
 }
 function normalize(key, raw = {}) {
   raw = raw || {};
-  const status = ['missing','loading','error','stale'].includes(raw.status) ? raw.status : 'ready';
-  const hasValue = valid(raw.value) && raw.value >= 0 && (status === 'ready' || status === 'stale');
+  const status = ['missing','loading','error','stale','partial'].includes(raw.status) ? raw.status : 'ready';
+  const hasValue = valid(raw.value) && raw.value >= 0 && (status === 'ready' || status === 'stale' || status === 'partial');
   const max = key === 'demand' ? raw.max : 100;
   const fraction = hasValue && valid(max) && max > 0 ? clamp(raw.value / max) : null;
   const band = ['high','moderate','low'].includes(raw.band) ? raw.band : 'unknown';
   const color = key === 'readiness' ? (COLORS[band] || COLORS.neutral) : key === 'demand' ? demandColor(fraction) : COLORS.sleep;
-  return { key, value: hasValue ? raw.value : null, fraction, band, color, status: !hasValue && (status === 'ready' || status === 'stale') ? 'missing' : status, unit: key === 'demand' ? '' : '%' };
+  return { key, scale: raw.unit === 'index_0_21' ? 1 : 10, value: hasValue ? raw.value : null, fraction, band, color, status: !hasValue && (status === 'ready' || status === 'stale' || status === 'partial') ? 'missing' : status, unit: key === 'demand' ? '' : '%' };
 }
 function formatMetric(m, lang) {
   if (m.value === null) return '—';
-  const number = new Intl.NumberFormat(lang === 'es' ? 'es-MX' : 'en-US', {maximumFractionDigits: m.key === 'demand' ? 2 : 0, minimumFractionDigits:0}).format(m.key === 'demand' ? m.value / 10 : m.value);
+  const number = new Intl.NumberFormat(lang === 'es' ? 'es-MX' : 'en-US', {maximumFractionDigits: m.key === 'demand' ? 2 : 0, minimumFractionDigits:0}).format(m.key === 'demand' ? m.value / m.scale : m.value);
   return number + m.unit;
 }
 function el(tag, cls, text) {

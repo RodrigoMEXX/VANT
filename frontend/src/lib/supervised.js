@@ -8,6 +8,8 @@ export const complementaryOf = store => accountBenefitsOf(store)?.complementary 
 export const usesPersonalRoutineDraft = store => store.user?.managedAccess?.role === 'athlete' &&
   !!(store.user.accountBenefits || store.config?.account_policy)
 export const advancedOf = store => accountBenefitsOf(store)?.advanced !== false
+export const statusAvailableOf = store => !!store.user && (!store.user.managedAccess || store.user.managedAccess.role==='athlete') &&
+  (advancedOf(store) || store.config?.adaptive_status_v2===true)
 export const preservesAssignedOf = store => accountBenefitsOf(store)?.preserve_assigned === true
 
 export const isSupervised = config => config?.trainers?.roles?.supervised === true

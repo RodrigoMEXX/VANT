@@ -41,7 +41,7 @@ import { HealthSyncRecoveryLink, HealthSyncWelcome } from '../components/HealthS
 import { FastingLine } from '../components/SisterApps.jsx'
 import { ChallengesCard } from '../components/Challenges.jsx'
 import { isOn } from '../lib/modules.js'
-import { advancedOf, supervisedOf } from '../lib/supervised.js'
+import { statusAvailableOf, supervisedOf } from '../lib/supervised.js'
 import { AssignedHome } from '../components/AssignedProgramme.jsx'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
@@ -55,7 +55,7 @@ function PersonalHome({ readinessBlocked }) {
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
   const server = useStore(s => s.sync?.server)
-  const advanced = useStore(advancedOf)
+  const statusAvailable = useStore(statusAvailableOf)
   // The banner switched off and the sync stuck: a dot on the gear (Settings → Show connection status).
   const trouble = useConnectionTrouble()
   const [weekOffset, setWeekOffset] = useState(0)
@@ -177,7 +177,7 @@ function PersonalHome({ readinessBlocked }) {
       </div>
     </div>
     <TrainerNotice />
-    {advanced && user && (!user.managedAccess || user.managedAccess.role === 'athlete') &&
+    {statusAvailable &&
       <ReadinessCard blocked={readinessBlocked} key={(server || '') + '|' + user.id}
         renderStatus={(metrics, notice) => <VantStatus metrics={metrics}>{notice}</VantStatus>} />}
     <HealthSyncWelcome />

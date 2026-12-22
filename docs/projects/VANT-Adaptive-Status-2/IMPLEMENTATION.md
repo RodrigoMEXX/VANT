@@ -35,9 +35,11 @@
 **Evidencia C:** RED contrato ausente; GREEN 26/26 motor y rutas, 8/8 API/HealthySync locales. Reutiliza fusión wearable; adaptación 50/25/25, subjetiva provisional, solo sueño no produce Readiness; revisión CAS y claim durable compartido. Snapshots 2.0 en el mismo documento, cerrados sin recálculo; consentimiento HealthSync por generación privada, historial condicionado a consentimiento, borrado explícito quita derivados sin borrar respuestas manuales. Exportación y borrado de cuenta conservan ámbito propio. Revisión independiente pendiente, no integración ni despliegue.
 
 ## Fase D — frontend
-- [ ] RED: renderer 0–21 sin /10, flujo pregunta pendiente, omitir/parcial/confirmación, no modal duplicado, privacidad, Free sin ampliar derechos, teclado/accesibilidad y ES/EN.
-- [ ] GREEN: ReadinessCard + MorningCheckin y VantStatus, Home y AssignedToday solo gate Status, configuración y envío bajo flag; conservar Pre-Workout. No rediseño.
-- [ ] Pruebas dirigidas, build, commit.
+- [x] RED: renderer 0–21 sin /10, flujo pregunta pendiente, omitir/parcial/confirmación, no modal duplicado, privacidad, Free sin ampliar derechos, teclado/accesibilidad y ES/EN.
+- [x] GREEN: ReadinessCard + MorningCheckin y VantStatus, Home y AssignedToday solo gate Status, configuración y envío bajo flag; conservar Pre-Workout. No rediseño.
+- [x] Pruebas dirigidas, build, commit.
+
+**Evidencia D:** RED componente inexistente; GREEN 14/14 pruebas de MorningCheckin y ReadinessCard (incluye legacy, Free gate, cero explícito, omitir, respuesta parcial, reintento, traducción, claim único, escala de anillo 0–21); build Vite 823 módulos, 9.59 s. Pantalla completa, tokens/colores actuales, safe area, controles nativos, no recomendación de intensidad; validación física pendiente de aprobación Staging.
 
 ## Fase E — QA
 - [ ] Integración sintética y revisión independiente; preservar v1/compatibilidad, pruebas restauración y no regresiones; validar diferencias con Cleanup exclusivamente del candidato combinado.

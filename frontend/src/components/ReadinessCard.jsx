@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtDate, fmtNum } from '../lib/format.js'
 import { readinessText as t } from '../lib/readiness-copy.js'
-import { dateLocale } from '../lib/i18n.js'
+import { dateLocale, useLang } from '../lib/i18n.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import Icon from './Icon.jsx'
@@ -10,6 +10,8 @@ import { Button } from './ui.jsx'
 import './ReadinessCard.css'
 import { SmartSleepNotice } from './SmartSyncLegacy.jsx'
 import { useSmartSyncDialogOpen } from './SmartSyncNotice.jsx'
+import MorningCheckin from './MorningCheckin.jsx'
+import { advancedOf } from '../lib/supervised.js'
 import { HEALTHSYNC_UPDATED } from '../lib/use-healthsync-workouts.js'
 
 const replies = { better: 'I feel better', same: 'Matches how I feel', worse: 'I feel worse' }
@@ -40,6 +42,15 @@ function latestSnapshot(current, received) {
     (current.feedback_revision ?? 0) > (received.feedback_revision ?? 0) ? current : received
 }
 
+function latestMorning(current, received) {
+  if (!current || !received || current.local_date !== received.local_date) return received
+  return current.input_revision > received.input_revision || current.readiness?.revision > received.readiness?.revision
+    ? current : received
+}
+function mergeData(current,result) {
+  return {...result,current:latestSnapshot(current?.current,result.current),
+    ...(Object.hasOwn(result,'morning_v2')?{morning_v2:latestMorning(current?.morning_v2,result.morning_v2)}:{})}
+}
 export function readinessPeriod(now, zone) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23',
@@ -56,6 +67,7 @@ function sourceOf(row) {
 }
 
 export default function ReadinessCard({ blocked = false, renderStatus }) {
+  useLang()
   const localZone = deviceZone()
   const preferredZone = useStore(s => s.S.reminder?.tz || s.S.checkinReminder?.tz)
   const lastSynced = useStore(s => s.sync?.lastSynced)
@@ -77,14 +89,20 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const titleId = useId()
   const smartSyncOpen = useSmartSyncDialogOpen()
   const contextualSync = useStore(s => s.config?.contextualSmartSync === true)
+  const advanced = useStore(advancedOf)
+  const adaptive = !!data && Object.hasOwn(data,'morning_v2')
+  const morning = data?.morning_v2
+  const adaptiveToday = !!morning && morning.local_date === period.slice(0,10) && morning.local_date === data?.local_date
+  const readyToClaim = adaptive ? morning?.can_claim : data?.can_claim
   const snapshot = data?.current
   const today = !!snapshot && snapshot.local_date === data?.local_date && snapshot.local_date === period.slice(0, 10)
   const score = snapshot?.final_readiness
   const hasScore = score != null
   const zone = data?.timezone || preferredZone || localZone
-  const auto = !blocked && !active && !sheetsOpen && today && hasScore && !snapshot?.feedback &&
-    presented === snapshot?.local_date && period.endsWith('-morning')
-  const open = !smartSyncOpen && (auto || (!blocked && !active && !sheetsOpen && today && hasScore && manualDate === snapshot.local_date))
+  const canOpen = !blocked && !active && !sheetsOpen && !smartSyncOpen
+  const auto = canOpen && presented === data?.local_date &&
+    (adaptive ? adaptiveToday : period.endsWith('-morning') && today && hasScore && !snapshot?.feedback)
+  const open = auto || (canOpen && (adaptive ? adaptiveToday : today && hasScore) && manualDate === data?.local_date)
 
   useEffect(() => {
     const dialog = prompt.current
@@ -137,7 +155,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
     let cancelled = false
     api(requestPath(localZone)).then(result => {
       if (cancelled) return
-      setData(current => ({ ...result, current: latestSnapshot(current?.current, result.current) }))
+      setData(current => mergeData(current,result))
       setError(previous => previous === 'Readiness is temporarily unavailable.' ? null : previous)
     }).catch(e => {
       if (!cancelled && e.status !== 404) setError('Readiness is temporarily unavailable.')
@@ -146,15 +164,17 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   }, [localZone, period, refresh, lastSynced, active])
 
   useEffect(() => {
-    if (!data?.can_claim || blocked || active || sheetsOpen || !period.endsWith('-morning') || attempted.current === data.local_date) return
+    if (!readyToClaim || blocked || active || sheetsOpen || smartSyncOpen || !period.endsWith('-morning') || attempted.current === data.local_date) return
     const date = data.local_date
     const claim = () => {
       if (attempted.current === date || document.visibilityState === 'hidden' ||
         document.querySelector('[aria-modal="true"], [role="alertdialog"]')) return
       attempted.current = date
-      post(requestPath(localZone, '/claim'), 'POST', { date }).then(result => {
+      post(requestPath(localZone, adaptive ? '/morning/claim' : '/claim'), 'POST', { date }).then(result => {
         if (!mounted.current || !result.claimed) return
-        setData(current => current?.local_date === date ? { ...current, current: latestSnapshot(current.current, result.snapshot), can_claim: false } : current)
+        setData(current => current?.local_date === date ? adaptive
+          ? {...current,morning_v2:{...latestMorning(current.morning_v2,result.morning_v2),can_claim:false}}
+          : { ...current, current: latestSnapshot(current.current, result.snapshot), can_claim: false } : current)
         setPresented(date)
       }).catch(() => {})
     }
@@ -164,7 +184,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
       else claim()
     }, 1000)
     return () => clearInterval(timer)
-  }, [data?.can_claim, data?.local_date, blocked, active, sheetsOpen, localZone, period])
+  }, [readyToClaim, data?.local_date, adaptive, blocked, active, sheetsOpen, smartSyncOpen, localZone, period])
 
   function dismiss() {
     if (prompt.current?.open) prompt.current.close?.()
@@ -199,6 +219,24 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
     }
   }
 
+  async function saveAdaptive(fields) {
+    if (!adaptiveToday || !canOpen) throw new Error('assessment unavailable')
+    try {
+      const result=await post(requestPath(localZone,'/morning'),'PUT',{
+        date:morning.local_date, revision:morning.input_revision, ...fields,
+      })
+      if(mounted.current) {
+        setData(current=>current?.local_date===result.morning_v2.local_date
+          ? {...current,morning_v2:latestMorning(current.morning_v2,result.morning_v2)} : current)
+        setHistory(null)
+      }
+      return result
+    } catch(e) {
+      if(mounted.current && e.status===409)setRefresh(n=>n+1)
+      throw e
+    }
+  }
+
   async function loadHistory() {
     setHistoryError(false)
     try {
@@ -209,10 +247,52 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
     }
   }
 
+  const unavailable = { status: error && !data ? 'error' : data ? 'missing' : 'loading' }
+  const adaptiveReadiness=adaptiveToday?morning.readiness:null
+  const adaptiveSleep=adaptiveToday?morning.sleep:null
+  const adaptiveDemand=data?.local_date===period.slice(0,10)?data?.demand_v2:null
+  const band = {optimal:'high',favorable:'high',moderate:'moderate',low:'low'}
+  const adaptiveMetrics={
+    readiness:Number.isFinite(adaptiveReadiness?.score)?{value:adaptiveReadiness.score,band:band[adaptiveReadiness.classification]}:unavailable,
+    sleep:Number.isFinite(adaptiveSleep?.value)?{value:adaptiveSleep.value}:unavailable,
+    demand:Number.isFinite(adaptiveDemand?.value)?adaptiveDemand:unavailable,
+  }
+  if (adaptive) {
+    const source={wearable:'Wearable estimate',adaptive:'Adaptive estimate',subjective:'Subjective estimate',predictive:'Estimated from training'}[adaptiveReadiness?.mode]
+    const sleepSource={manual:'Manual sleep',wearable:'Wearable sleep'}[adaptiveSleep?.source]
+    const status=renderStatus?.(adaptiveMetrics,advanced && !contextualSync && !adaptiveSleep?.source &&
+      <SmartSleepNotice day={adaptiveToday?morning.local_date:null} zone={data?.timezone} manual={adaptiveSleep?.source==='manual'}
+        blocked={blocked||active||sheetsOpen||open||!!error}/>)
+    return <>
+      {status}
+      {!renderStatus&&<section className="card"><h2 className="tt">{t('Readiness')}</h2>
+        <strong>{adaptiveReadiness?.score==null?'—':fmtNum(adaptiveReadiness.score)+' / 100'}</strong></section>}
+      <div className="readiness-actions">
+        {adaptiveDemand?.status==='partial'&&<span className="small muted">{t('Demand based on available training records.')}</span>}
+        {source&&<span className="small muted">{t(source)}{adaptiveReadiness.confidence==='low'?' · '+t('Limited data'):''}</span>}
+        {sleepSource&&<span className="small muted">{t(sleepSource)}{adaptiveSleep.method==='sleep-duration-estimate'?' · '+t('Estimate from sleep duration'):''}</span>}
+        {adaptiveToday&&<button type="button" ref={feedbackButton} className="btn plain sm" aria-haspopup="dialog" disabled={!canOpen}
+          onClick={()=>{setError(null);setManualDate(morning.local_date)}}>
+          {t(morning.input_revision>0?'Edit morning assessment':'Morning assessment')}
+        </button>}
+      </div>
+      {adaptiveDemand?.calculated_at&&<details className="small muted readiness-details">
+        <summary>{t('Readiness details')}</summary>
+        <p>{t('Updated {0}',new Intl.DateTimeFormat(dateLocale(),{dateStyle:'short',timeStyle:'short',timeZone:data.timezone}).format(new Date(adaptiveDemand.calculated_at)))}</p>
+        <p>{t('Today’s load')}: {adaptiveDemand.daily_au==null?'—':fmtNum(adaptiveDemand.daily_au)+' AU'} · {t('Weekly load')}: {adaptiveDemand.weekly_au==null?'—':fmtNum(adaptiveDemand.weekly_au)+' AU'}</p>
+        <Button type="button" size="sm" onClick={loadHistory}>{t('Last 7 days')}</Button>
+        {historyError&&<p role="status">{t('Readiness history is temporarily unavailable.')}</p>}
+        {!!history&&<ul>{(history.adaptive_snapshots||[]).map(row=><li key={row.local_date}>{fmtDate(row.local_date,true)} · {row.score==null?t('No score'):fmtNum(row.score)+' / 100'}</li>)}</ul>}
+      </details>}
+      {!open&&error&&<p role="status" className="small">{t(error)} <Button type="button" size="sm" onClick={()=>setRefresh(n=>n+1)}>{t('Refresh')}</Button></p>}
+      {open&&adaptiveToday&&<MorningCheckin morning={morning} metrics={adaptiveMetrics} manual={manualDate===morning.local_date}
+        onSave={saveAdaptive} onClose={dismiss}/>}
+    </>
+  }
+
   const metric = today && hasScore
     ? { value: score, band: { optimal: 'high', favorable: 'high', moderate: 'moderate', low: 'low' }[snapshot.classification], unit: '%' }
     : { status: error ? 'error' : !data ? 'loading' : 'missing' };
-  const unavailable = { status: error && !data ? 'error' : data ? 'missing' : 'loading' }
   const sleepScore = today ? snapshot.components?.sleep : null
   const demand = data?.local_date === period.slice(0, 10) ? data?.demand : null
   const status = renderStatus?.({
@@ -220,7 +300,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
     sleep: Number.isFinite(sleepScore) ? { value: sleepScore } : unavailable,
     demand: Number.isFinite(demand?.value) ? demand : unavailable,
   }, !contextualSync && <SmartSleepNotice day={data?.local_date === period.slice(0, 10) ? data.local_date : null}
-    zone={data?.timezone} manual={today && snapshot?.physiology?.sleep?.source === 'manual'}
+    zone={data?.timezone} manual={today && snapshot?.sources?.sleep?.source === 'manual'}
     blocked={blocked || active || sheetsOpen || open || !!error} />)
   if (!data && !error) return status ?? null
   const last = data?.previous || (!today && hasScore ? snapshot : null)
