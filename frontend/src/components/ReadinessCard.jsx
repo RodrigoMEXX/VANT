@@ -250,7 +250,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const unavailable = { status: error && !data ? 'error' : data ? 'missing' : 'loading' }
   const adaptiveReadiness=adaptiveToday?morning.readiness:null
   const adaptiveSleep=adaptiveToday?morning.sleep:null
-  const adaptiveDemand=data?.local_date===period.slice(0,10)?data?.demand_v2:null
+  const adaptiveDemand=data?.demand_v2?.local_date===period.slice(0,10)?data.demand_v2:null
   const band = {optimal:'high',favorable:'high',moderate:'moderate',low:'low'}
   const adaptiveMetrics={
     readiness:Number.isFinite(adaptiveReadiness?.score)?{value:adaptiveReadiness.score,band:band[adaptiveReadiness.classification]}:unavailable,

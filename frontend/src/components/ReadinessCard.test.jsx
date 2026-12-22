@@ -166,7 +166,7 @@ it('renders Sleep and numeric Demand and updates only the Readiness score after 
 it('opens adaptive assessment once with no readiness score and writes a partial explicit answer', async()=>{
   let morning={local_date:day,input_revision:0,sleep_minutes:null,sleep:{value:null,source:null},
     readiness:{score:null,mode:'unavailable',revision:1},pending_questions:['sleep','recovery'],can_claim:true}
-  const demand_v2={value:20.37,max:21,unit:'index_0_21',status:'partial'}
+  const demand_v2={value:20.37,max:21,unit:'index_0_21',status:'partial',local_date:day,timezone:'UTC'}
   api.mockImplementation(async(path,init)=>{
     if(path.includes('/morning/claim')) {
       morning={...morning,can_claim:false}
@@ -204,4 +204,12 @@ it('grants only Status to Free under the scoped flag; authenticated other roles 
   expect(statusAvailableOf({...free,config:{}})).toBe(false)
   expect(statusAvailableOf({...free,user:{...free.user,managedAccess:{role:'coach'}}})).toBe(false)
   expect(statusAvailableOf({...free,user:null})).toBe(false)
+})
+
+it('renders a valid Demand from its own frozen timezone/date during a zone change',async()=>{
+  vi.setSystemTime(new Date('2026-12-18T23:30:00Z'))
+  api.mockImplementation(async()=>({...response(),local_date:'2026-12-18',timezone:'Asia/Tokyo',morning_v2:null,
+    demand_v2:{value:13.14,max:21,unit:'index_0_21',status:'partial',local_date:'2026-12-19',timezone:'Asia/Tokyo'}}))
+  await mount({renderStatus:metrics=><VantStatus metrics={metrics}/>})
+  expect(host.textContent).toContain('13.14')
 })

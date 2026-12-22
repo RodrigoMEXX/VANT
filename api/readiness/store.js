@@ -46,18 +46,40 @@ const visibleAdaptive = (row,consent)=>!row.erased && (row.health_consent==null 
 export function exportAdaptiveReadiness(dir, uid, consent = null) {
   return Object.values(readDocument(filename(dir,uid)).adaptive_days || {}).filter(row=>visibleAdaptive(row,consent)).map(publicAdaptive);
 }
+// Explicit HealthSync erasure must clear derived values in both contracts. Preserve
+// training, explicit manual input, and the shared claim; never keep historical views
+// whose original physiological provenance cannot be proven.
 export function eraseAdaptivePhysiology(dir,uid,write) {
   const file = filename(dir,uid);
   const doc = readDocument(file);
-  if (!doc.adaptive_days) return;
-  const entries = Object.entries(doc.adaptive_days);
-  if (entries.some(([,row])=>row.health_consent!=null)) {
-    // Keep only a revision tombstone so another device cannot retain a deleted score
-    // by preferring a previously received, numerically higher revision.
-    doc.adaptive_days=Object.fromEntries(entries.map(([date,row])=>[date,row.health_consent==null?row:
-      {local_date:date,revision:row.revision,erased:true}]));
-    write(file,JSON.stringify(doc),0o600);
+  let changed=false;
+  for (const [date,row] of Object.entries(doc.adaptive_days || {})) {
+    if (row.health_consent!=null) {
+      doc.adaptive_days[date]={local_date:date,revision:row.revision,erased:true};
+      changed=true;
+    }
   }
+  for (const row of Object.values(doc.days || {})) {
+    const physiology=row.physiology || {};
+    const manualSleep=physiology.sleep?.source==='manual' ? physiology.sleep : null;
+    const hadHealth=!!physiology.hrv || !!physiology.rhr || !!physiology.sleep && !manualSleep ||
+      row.components?.hrv!=null || row.components?.rhr!=null || row.components?.sleep!=null && !manualSleep;
+    const hasUnattributedViews=!!row.views?.length || row.feedback_seen_base!=null;
+    if (!hadHealth && !hasUnattributedViews) continue;
+    const fused=fuseReadiness({predictive:row.predicted_readiness,trainingConfidence:row.training_confidence,
+      sleep:manualSleep?{score:row.components?.sleep}:null});
+    Object.assign(row,{
+      fused_readiness:fused.base,mode:fused.mode,components:fused.components,effective_weights:fused.effectiveWeights,
+      source:fused.mode==='hybrid'&&manualSleep?'training_and_logged_sleep':fused.mode,
+      confidence:fused.confidence,flags:fused.flags,missing:fused.missing,
+      missing_reasons:Object.fromEntries(fused.missing.filter(key=>key!=='predictive').map(key=>[key,'unavailable'])),
+      physiology:manualSleep?{sleep:manualSleep}:{},fingerprint:null,revision:(row.revision||0)+1,
+      updated_at:iso(Date.now()),views:[],feedback_seen_base:null,feedback_seen_version:null,feedback_seen_revision:null,
+    });
+    setStatus(row,row.status==='stale'?'stale':'calibrating');
+    changed=true;
+  }
+  if (changed) write(file,JSON.stringify(doc),0o600);
 }
 
 export function removeReadiness(dir, uid) {
@@ -170,7 +192,7 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
       const fields = {...fused,local_date:date,timezone,algorithm_version:ADAPTIVE_VERSION,
         evaluation_at:legacyRow?.evaluation_at ?? iso(atHour(date,6,timezone)),sleep_source:sleep.source,
         input_revision:input?.revision ?? 0,
-        health_consent:healthSleep || fused.mode==='wearable' ? readPhysiologyConsent(athleteId) ?? 'unverified' : null};
+        health_consent:healthSleep || !!selected.hrv || !!selected.rhr || fused.mode==='wearable' ? readPhysiologyConsent(athleteId) ?? 'unverified' : null};
       const fingerprint = hash(fields);
       let row = doc.adaptive_days?.[date];
       if (!row || row.fingerprint!==fingerprint) {

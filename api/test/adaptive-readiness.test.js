@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {atomicWrite} from '../durable.js';
 import {fuseAdaptiveReadiness,fuseReadiness} from '../readiness/fusion.js';
-import {readinessStore,coachReadiness,exportAdaptiveReadiness,eraseAdaptivePhysiology,exportMorningInputs} from '../readiness/store.js';
+import {readinessStore,coachReadiness,exportAdaptiveReadiness,eraseAdaptivePhysiology,exportMorningInputs,exportReadiness} from '../readiness/store.js';
 import {readinessRoutes} from '../readiness/routes.js';
 import {shiftDate} from '../readiness/calendar.js';
 
@@ -123,4 +123,31 @@ test('same-file synthetic restore preserves inputs, revisions and v1 rollback wr
   assert.equal(after.readiness.score,original.readiness.score);
   disable();
   assert.equal(open().today().morning_v2,undefined);
+});
+
+test('HealthSync deletion scrubs legacy export and even an unavailable adaptive HRV flag without another read',t=>{
+  const {dir,open,setSamples,setState,setConsent}=setup(t);
+  setState({});
+  const samples=Array.from({length:8},(_,i)=>({athleteId:id,id:'hrv-'+i,metric:'hrv',provider:'Apple Health',
+    valid:true,protocol:'waking',series:'watch',method:'rmssd',unit:'ms',measuredAt:at(shiftDate(date,-i),'07:00'),value:i===0?20:60}));
+  setSamples(samples);
+  assert.ok(open().today().morning_v2.readiness.flags.includes('hrv_low'));
+  assert.equal(open().today().morning_v2.readiness.mode,'unavailable');
+  setConsent(null);setSamples([]);
+  eraseAdaptivePhysiology(dir,id,atomicWrite);
+  assert.equal(exportAdaptiveReadiness(dir,id).length,0);
+  setConsent('grant-b');
+  setSamples([...samples,{athleteId:id,provider:'Apple Health',valid:true,id:'sleep',metric:'sleep',
+    kind:'sleep-duration-estimate',protocol:'main-sleep',source:'estimated',coverage:'medium',value:80,durationMinutes:384,endAt:at(date,'07:00')}]);
+  assert.equal(open().today().current.components.sleep,80);
+  setConsent(null);setSamples([]);
+  eraseAdaptivePhysiology(dir,id,atomicWrite);
+  const legacy=exportReadiness(dir,id)[0];
+  assert.equal(legacy.components.sleep,null);
+  assert.equal(legacy.components.hrv,null);
+  assert.equal(legacy.final_readiness,null);
+  assert.deepEqual(legacy.sources,{});
+  assert.ok(!legacy.flags.includes('hrv_low'));
+  assert.equal(legacy.feedback_seen_base,null);
+  assert.equal(exportAdaptiveReadiness(dir,id).length,0);
 });

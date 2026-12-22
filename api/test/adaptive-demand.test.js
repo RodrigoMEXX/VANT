@@ -127,3 +127,13 @@ test('Demand uses the current snapshot zone when preferred timezone changes acro
   assert.equal(result.local_date, '2026-12-19');
   assert.equal(result.daily_au, 900);
 });
+
+test('duplicate observations retain reported effort regardless of insertion order and separate overlapping sessions count',()=>{
+  const start=now-2*H;
+  const base={d:day(start),at:start,min:60,sport:'run',src:'ah'};
+  const withRpe={...base,src:'hc',sessionRpe:8};
+  assert.equal(demand({activities:{a:base,b:withRpe}}).daily_au,480);
+  assert.equal(demand({activities:{b:withRpe,a:base}}).daily_au,480);
+  const gym=workout('gym',start+110*60_000,60,6);
+  assert.equal(demand({activities:{run:withRpe},workouts:[gym]}).daily_au,840);
+});

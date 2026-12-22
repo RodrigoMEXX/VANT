@@ -39,7 +39,12 @@ function completedSessions(state) {
     };
   });
   const intervals = new Set(workouts.filter(w => w.start !== null && w.end !== null).map(w => `${w.start}|${w.end}`));
-  for (const [id, a] of Object.entries(state.activities || {})) {
+  // Exact duplicate intervals must not be order-dependent: prefer a real RPE, then
+  // a manual observation, then the most recent edit / stable identity.
+  const activityEntries=Object.entries(state.activities||{}).sort(([idA,a],[idB,b])=>
+    Number(rpe(sessionRpeOf(b?.sessionRpe)?.value ?? b?.sessionRpe))-Number(rpe(sessionRpeOf(a?.sessionRpe)?.value ?? a?.sessionRpe)) ||
+    Number(b?.src==='manual')-Number(a?.src==='manual') || (b?._ts||0)-(a?._ts||0) || idA.localeCompare(idB));
+  for (const [id, a] of activityEntries) {
     if (!a || !validDate(a.d) || !duration(a.min) || typeof a.sport !== 'string') continue;
     const start = timestamp(a.at) ? a.at : null;
     const end = start !== null && timestamp(start + a.min * MINUTE) ? start + a.min * MINUTE : null;
@@ -52,7 +57,7 @@ function completedSessions(state) {
     }
     workouts.push({
       id: 'activity:' + id, ids: [], day: a.d, start, end, endSource: 'estimated',
-      minutes: a.min, reportedRpe: a.sessionRpe, group: 'sport:' + a.sport,
+      minutes: a.min, reportedRpe: sessionRpeOf(a.sessionRpe)?.value ?? a.sessionRpe, group: 'sport:' + a.sport,
       activitySource: a.src || 'unknown', sport: a.sport, meters: Number.isFinite(a.km) ? a.km * 1000 : null,
     });
   }
@@ -208,8 +213,8 @@ export function trainingFrom(state, zone) {
     const imported = s => ['ah', 'hc', 'import', 'or'].includes(s.activitySource);
     const overlaps = (a, b) => a.start !== null && a.end !== null && b.start !== null && b.end !== null &&
       a.start < b.end && b.start < a.end;
-    // Native imports already use an overlapping locally logged workout as the owner.
-    // Apply that rule again after edits/imports; don't suppress separate manual entries.
+    // Only matching boundaries identify a duplicate of a local workout. A short
+    // overlap alone is not evidence that two different sessions are the same.
     const local = candidates.filter(s => !s.activitySource);
     const selected = candidates.filter(s => !imported(s));
     const matchesActivity = (a, b) => a.activitySource && b.activitySource && a.sport === b.sport &&
@@ -220,7 +225,9 @@ export function trainingFrom(state, zone) {
       Number(rpe(sessionRpeOf(b.reportedRpe)?.value ?? b.reportedRpe)) - Number(rpe(sessionRpeOf(a.reportedRpe)?.value ?? a.reportedRpe)) ||
       (a.start ?? Infinity) - (b.start ?? Infinity) || a.id.localeCompare(b.id));
     for (const s of importCandidates) {
-      if (local.some(w => overlaps(s, w)) || selected.some(w => matchesActivity(s, w))) continue;
+      const matchesLocal = w => overlaps(s,w) && Math.abs(s.start-w.start)<=90_000 &&
+        Math.abs(s.end-w.end)<=120_000 && Math.abs(s.minutes-w.minutes)<=2;
+      if (local.some(matchesLocal) || selected.some(w => matchesActivity(s, w))) continue;
       selected.push(s);
     }
     const entries = selected.map(s => ({
