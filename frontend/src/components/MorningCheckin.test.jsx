@@ -210,7 +210,13 @@ it('keeps recovery and result colors correct even when the app button styles loa
     expect(style(home).backgroundColor).toBe('#1fd1c2')
     expect(style(home).minHeight).toBe('64px')
     expect(style(home).marginTop).toBe('0px')
-    expect(style(doc.querySelector('.morning-result')).justifyContent).toBe('space-between')
+    const group=doc.querySelector('.morning-result-group')
+    expect(group).not.toBeNull()
+    expect(group.querySelector('h2').textContent).toBe('All set')
+    expect(group.contains(verdict)).toBe(true)
+    expect(group.contains(home)).toBe(false)
+    expect(style(group).justifyContent).toBe('center')
+    expect(style(verdict).textAlign).toBe('center')
     expect(style(doc.querySelector('.morning-result')).maxWidth).toBe('420px')
     expect(style(doc.querySelector('.morning-symbol')).color).toBe('#ffffff')
   } finally {await cssWindow.happyDOM.close()}
@@ -226,4 +232,18 @@ it('suppresses native scrolling for steps that fit but keeps overflow accessible
   await click(button('Skip for today'))
   expect(scroll.dataset.fits).toBe('false')
   height.mockRestore();scrollHeight.mockRestore()
+})
+
+it('places the double-size wearable heart at the upper part of the content',async()=>{
+  const cssWindow=new Window()
+  const doc=cssWindow.document
+  try{
+    for(const path of ['./MorningCheckin.css','../index.css']){const el=doc.createElement('style');el.textContent=readFileSync(new URL(path,import.meta.url),'utf8');doc.head.append(el)}
+    await mount({morning:{...morning,sleep:{source:'wearable',value:90},readiness:{base:94,score:84,mode:'wearable',revision:3},pending_questions:['relative']},onSave:vi.fn()})
+    doc.body.innerHTML=host.innerHTML
+    const step=doc.querySelector('.morning-step')
+    expect(step.classList.contains('morning-relative-step')).toBe(true)
+    expect(cssWindow.getComputedStyle(step).justifyContent).toBe('flex-start')
+    expect(cssWindow.getComputedStyle(doc.querySelector('.morning-relative-heart')).width).toBe('64px')
+  } finally {await cssWindow.happyDOM.close()}
 })

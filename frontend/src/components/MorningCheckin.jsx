@@ -113,7 +113,7 @@ export default function MorningCheckin({morning,metrics,manual=false,onSave,onCl
       {Array.from({length:total},(_,i)=><span key={i} data-filled={i<current}/>)}
     </div>
     <main ref={scroll} className="morning-scroll">
-      <div key={step||'result'} className={`morning-content morning-step${step?'':' morning-result'}`} data-direction={direction}>
+      <div key={step||'result'} className={`morning-content morning-step${step==='relative'?' morning-relative-step':step?'':' morning-result'}`} data-direction={direction}>
       {step==='sleep'?<>
         <Icon name="moon" className="morning-symbol"/>
         <h2 ref={title} id={titleId} tabIndex={-1}>{t('How much did you sleep last night?')}</h2>
@@ -143,10 +143,12 @@ export default function MorningCheckin({morning,metrics,manual=false,onSave,onCl
           onClick={()=>{setChoice(key);submit({relative_feedback:key,assessment_revision:morning.readiness.revision})}}><span className="morning-choice-label">{t(label)}</span>{choice===key&&<Icon name="check" className="morning-choice-check"/>}</Button>)}</div>
       </>:<>
         <Icon name="checkCircle" className="morning-symbol"/>
-        <h2 ref={title} id={titleId} tabIndex={-1}>{t('All set')}</h2>
-        <p className="muted">{t('Your status reflects the data available today.')}</p>
-        <VantStatus metrics={metrics}/>
-        <ReadinessVerdict readiness={morning.readiness}/>
+        <div className="morning-result-group">
+          <h2 ref={title} id={titleId} tabIndex={-1}>{t('All set')}</h2>
+          <p className="muted">{t('Your status reflects the data available today.')}</p>
+          <VantStatus metrics={metrics}/>
+          <ReadinessVerdict readiness={morning.readiness}/>
+        </div>
         <Button type="button" variant="primary" className="morning-home" onClick={close}>{t('Go to Home')}</Button>
       </>}
       {error&&<p role="alert" className="small">{t('Your response could not be confirmed. Try again.')}</p>}
