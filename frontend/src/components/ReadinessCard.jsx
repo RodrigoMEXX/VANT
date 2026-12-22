@@ -164,7 +164,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   }, [localZone, period, refresh, lastSynced, active])
 
   useEffect(() => {
-    if (!readyToClaim || blocked || active || sheetsOpen || smartSyncOpen || !period.endsWith('-morning') || attempted.current === data.local_date) return
+    if (!readyToClaim || blocked || active || sheetsOpen || smartSyncOpen || (adaptive ? !adaptiveToday : !period.endsWith('-morning')) || attempted.current === data.local_date) return
     const date = data.local_date
     const claim = () => {
       if (attempted.current === date || document.visibilityState === 'hidden' ||
@@ -184,7 +184,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
       else claim()
     }, 1000)
     return () => clearInterval(timer)
-  }, [readyToClaim, data?.local_date, adaptive, blocked, active, sheetsOpen, smartSyncOpen, localZone, period])
+  }, [readyToClaim, data?.local_date, adaptive, adaptiveToday, blocked, active, sheetsOpen, smartSyncOpen, localZone, period])
 
   function dismiss() {
     if (prompt.current?.open) prompt.current.close?.()

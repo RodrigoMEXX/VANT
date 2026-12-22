@@ -151,3 +151,23 @@ test('HealthSync deletion scrubs legacy export and even an unavailable adaptive 
   assert.equal(legacy.feedback_seen_base,null);
   assert.equal(exportAdaptiveReadiness(dir,id).length,0);
 });
+
+test('adaptive first eligible opening after noon is claimable once, not before the 06:00 cutoff',async t=>{
+  const {open,call,advance,setState}=setup(t);
+  advance(date,'05:59');
+  assert.equal(open().today().morning_v2,null);
+  assert.equal((await call('POST','/morning/claim',{date})).body.claimed,false);
+  advance(date,'16:00');
+  assert.equal(open().today().can_claim,false); // legacy window unchanged
+  assert.equal(open().today().morning_v2.can_claim,true);
+  setState({active:{id:'in-progress'}});
+  assert.equal((await call('POST','/morning/claim',{date})).body.claimed,false);
+  setState({});
+  const claims=await Promise.all(Array.from({length:5},()=>call('POST','/morning/claim',{date})));
+  assert.equal(claims.filter(r=>r.body.claimed).length,1);
+  assert.equal((await call('POST','/morning/claim',{date})).body.claimed,false);
+  const tomorrow=shiftDate(date,1);
+  advance(tomorrow,'21:00');
+  assert.equal((await call('POST','/morning/claim',{date})).body.claimed,false);
+  assert.equal((await call('POST','/morning/claim',{date:tomorrow})).body.claimed,true);
+});

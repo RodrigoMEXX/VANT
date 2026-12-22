@@ -23,13 +23,12 @@ export default function MorningCheckin({morning,metrics,manual=false,onSave,onCl
   const busyRef=useRef(false)
   const [busy,setBusy]=useState(false),[error,setError]=useState(false)
   const [finished,setFinished]=useState([]),[override,setOverride]=useState(null)
-  const [minutes,setMinutes]=useState(morning.sleep_minutes ?? null)
+  const [minutes,setMinutes]=useState(morning.sleep_minutes ?? 360)
   const [choice,setChoice]=useState(null)
   const questions=questionsFor(morning,manual)
   const step=override || questions.find(q=>!finished.includes(q))
   const source={wearable:'Wearable estimate',adaptive:'Adaptive estimate',subjective:'Subjective estimate',predictive:'Estimated from training'}[morning.readiness?.mode]
   const sleepSource={manual:'Manual sleep',wearable:'Wearable sleep'}[morning.sleep?.source]
-  const progress=[...new Set([...finished,...questions])].length || 1
   useEffect(()=>{
     const node=dialog.current
     if (typeof node.showModal==='function') node.showModal()
@@ -47,9 +46,8 @@ export default function MorningCheckin({morning,metrics,manual=false,onSave,onCl
     catch {setError(true)}
     finally {busyRef.current=false;setBusy(false)}
   }
-  const adjust=delta=>setMinutes(value=>Math.max(0,Math.min(720,(value??480)+delta)))
   const setRange=event=>setMinutes(Number(event.currentTarget.value))
-  const duration=minutes===null?'—':fmtNum(Math.floor(minutes/60))+' h '+fmtNum(minutes%60).padStart(2,'0')+' min'
+  const duration=fmtNum(Math.floor(minutes/60))+' h '+fmtNum(minutes%60).padStart(2,'0')+' min'
   return <dialog ref={dialog} className="morning-checkin" aria-modal="true" aria-labelledby={titleId}
     onCancel={event=>{event.preventDefault();close()}}>
     <header className="morning-header">
@@ -57,39 +55,34 @@ export default function MorningCheckin({morning,metrics,manual=false,onSave,onCl
       <span className="morning-brand">VANT</span>
       <button type="button" className="iconbtn" aria-label={t('Close')} onClick={close}><Icon name="xmark"/></button>
     </header>
-    {step&&<div className="morning-progress" role="progressbar" aria-label={t('Assessment progress')}
-      aria-valuemin={0} aria-valuemax={progress} aria-valuenow={Math.min(finished.length,progress)}>
-      {Array.from({length:progress},(_,i)=><span key={i} className={i<=finished.length?'current':''}/>)}
-    </div>}
     <main className="morning-content">
       {step==='sleep'?<>
         <Icon name="moon" className="morning-symbol"/>
         <h2 ref={title} id={titleId} tabIndex={-1}>{t('How much did you sleep last night?')}</h2>
         <p className="muted">{t('Choose the duration you actually slept.')}</p>
         <div className="morning-duration" aria-live="polite">{duration}</div>
-        <input type="range" min={0} max={720} step={15} value={minutes??480}
-          aria-label={t('Sleep duration in minutes')} aria-valuetext={minutes===null?t('Not selected'):duration}
-          onInput={setRange} onChange={setRange} onPointerUp={event=>{if(minutes===null)setRange(event)}}/>
-        <div className="morning-stepper"><button type="button" className="btn plain" onClick={()=>adjust(-15)} disabled={minutes===0}>−15 min</button>
-          <button type="button" className="btn plain" onClick={()=>adjust(15)} disabled={minutes===720}>+15 min</button></div>
-        {minutes===null&&<button type="button" className="btn plain sm" onClick={()=>setMinutes(480)}>{t('Select 8 hours')}</button>}
+        <input type="range" min={0} max={720} step={15} value={minutes}
+          aria-label={t('Sleep duration in minutes')} aria-valuetext={duration}
+          onInput={setRange} onChange={setRange}/>
         {minutes===0&&<p className="small">{t('Continue to confirm that you did not sleep.')}</p>}
-        <Button type="button" variant="primary" disabled={minutes===null||busy} onClick={()=>submit({sleep_minutes:minutes})}>{t('Continue')}</Button>
+        <Button type="button" variant="primary" disabled={busy} onClick={()=>submit({sleep_minutes:minutes})}>{t('Continue')}</Button>
       </>:step==='recovery'?<>
+        <Icon name="bolt" className="morning-symbol"/>
         <h2 ref={title} id={titleId} tabIndex={-1}>{t('How recovered do you feel?')}</h2>
         <p className="muted">{t('Choose the option that best reflects how you feel today.')}</p>
-        <div className="morning-choices">{recoveryChoices.map(([key,label],i)=>
+        <div className="morning-choices">{recoveryChoices.map(([key,label])=>
           <Button key={key} type="button" disabled={busy} variant={choice===key?'tinted':'plain'}
             aria-pressed={choice===key} onClick={()=>{setChoice(key);submit({recovery:key})}}>
             <span className="morning-choice-label">{t(label)}</span>
-            <span className="morning-bars" aria-hidden="true">{Array.from({length:5},(_,n)=><i key={n} className={n<=i?'filled':''}/>)}</span>
+            {choice===key&&<Icon name="check" className="morning-choice-check"/>}
           </Button>)}</div>
       </>:step==='relative'?<>
+        <Icon name="heart" className="morning-symbol"/>
         <h2 ref={title} id={titleId} tabIndex={-1}>{t('Does this match how you feel?')}</h2>
         <p className="muted">{t('Your readiness today is {0}.',fmtNum(morning.readiness?.base??morning.readiness?.score)+'%')}</p>
-        <div className="morning-choices">{relativeChoices.map(([key,label])=><Button key={key} type="button" disabled={busy}
+        <div className="morning-choices morning-relative">{relativeChoices.map(([key,label])=><Button key={key} type="button" disabled={busy}
           variant={choice===key?'tinted':'plain'} aria-pressed={choice===key}
-          onClick={()=>{setChoice(key);submit({relative_feedback:key,assessment_revision:morning.readiness.revision})}}>{t(label)}</Button>)}</div>
+          onClick={()=>{setChoice(key);submit({relative_feedback:key,assessment_revision:morning.readiness.revision})}}><span className="morning-choice-label">{t(label)}</span>{choice===key&&<Icon name="check" className="morning-choice-check"/>}</Button>)}</div>
       </>:<>
         <Icon name="check" className="morning-symbol"/>
         <h2 ref={title} id={titleId} tabIndex={-1}>{t('All set')}</h2>

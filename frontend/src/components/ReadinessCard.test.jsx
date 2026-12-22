@@ -213,3 +213,22 @@ it('renders a valid Demand from its own frozen timezone/date during a zone chang
   await mount({renderStatus:metrics=><VantStatus metrics={metrics}/>})
   expect(host.textContent).toContain('13.14')
 })
+
+it('offers adaptive assessment at first eligible afternoon load once even after a remount', async()=>{
+  vi.setSystemTime(new Date(day+'T16:00:00Z'))
+  let morning={local_date:day,input_revision:0,sleep_minutes:null,sleep:{value:null,source:null},
+    readiness:{score:null,mode:'unavailable',revision:1},pending_questions:['sleep','recovery'],can_claim:true}
+  api.mockImplementation(async(path)=>{
+    if(path.includes('/morning/claim')){
+      morning={...morning,can_claim:false}
+      return {claimed:true,morning_v2:morning}
+    }
+    return {...response(),morning_v2:morning}
+  })
+  await mount()
+  expect(auto()).not.toBeNull()
+  await click(host.querySelector('.morning-header button[aria-label=Close]'))
+  await act(async()=>{root.unmount();root=createRoot(host);root.render(<ReadinessCard/>)})
+  expect(auto()).toBeNull()
+  expect(api.mock.calls.filter(([path])=>path.includes('/morning/claim'))).toHaveLength(1)
+})

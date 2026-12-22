@@ -2367,7 +2367,7 @@ paths:
       tags: [data]
       operationId: readinessMorningClaim
       summary: Claim the optional adaptive morning assessment once per local day
-      description: Shares the legacy claim; only eligible 06:00–12:00 without an active workout or completed assessment.
+      description: Shares the legacy daily claim; eligible from the local 06:00 cutoff until the end of the day without an active workout or completed assessment. The legacy claim remains 06:00–12:00.
       parameters:
         - { in: query, name: timezone, schema: { type: string }, description: IANA device zone. }
       requestBody:

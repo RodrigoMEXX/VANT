@@ -117,7 +117,9 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
     const todayClock = clockAt(now, todayZone);
     const todayCutoff = rowToday ? Date.parse(rowToday.evaluation_at) : atHour(local.date, 6, todayZone);
     const eligibleDate = now >= todayCutoff ? local.date : shiftDate(local.date, -1);
-    const inWindow = now >= todayCutoff && todayClock.date === local.date && todayClock.time < '12:00:00';
+    // The adaptive questionnaire follows the first eligible opening for the whole day; keep the legacy morning claim window.
+    const adaptiveWindow = now >= todayCutoff && todayClock.date === local.date;
+    const inWindow = adaptiveWindow && todayClock.time < '12:00:00';
     const training = new Map();
     let dirty = false;
     let candidates;
@@ -209,7 +211,7 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
       return {local_date:date,timezone,input_revision:input?.revision ?? 0,sleep_minutes:input?.sleep_minutes ?? null,
         sleep_recorded_at:input?.sleep_recorded_at ?? null,sleep,readiness,pending_questions,
         recovery:input?.recovery ?? null,recovery_recorded_at:input?.recovery_recorded_at ?? null,
-        relative_feedback:relative ?? null,can_claim:inWindow && !state.active && pending_questions.length>0 && !legacyRow?.prompt_presented_at};
+        relative_feedback:relative ?? null,can_claim:adaptiveWindow && !state.active && pending_questions.length>0 && !legacyRow?.prompt_presented_at};
     }
 
     function saveMorning(body) {
@@ -254,7 +256,7 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
 
     function claimMorning(date) {
       if (!enhanced) return {status:404,error:'adaptive status unavailable'};
-      if (!inWindow || state.active || date!==local.date) return {status:200,claimed:false,morning_v2:null};
+      if (!adaptiveWindow || state.active || date!==local.date) return {status:200,claimed:false,morning_v2:null};
       const legacyRow = evaluate(date);
       const morning = morningFor(date,todayZone,legacyRow);
       // One durable claim shared with the legacy client, even when no score is available.
