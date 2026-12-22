@@ -1510,6 +1510,7 @@ export default {
   '{0} weigh-in imported': '{0} pesaje importado',
   '{0} workout imported': '{0} entrenamiento importado',
   '{0} weigh-ins imported': '{0} pesajes importados',
+  'Your account changed. Open the file again.': 'Cambió tu cuenta. Abre el archivo de nuevo.',
   'Could not read that file': 'No se pudo leer ese archivo',
   'That file is empty': 'Ese archivo está vacío',
   'We don\'t recognise that file\'s columns. Check the docs for supported apps.': 'No reconocemos las columnas de ese archivo. Consulta la documentación para ver las apps compatibles.',

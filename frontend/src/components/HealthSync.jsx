@@ -21,14 +21,14 @@ import LineChart from './LineChart.jsx'
 import WorkoutStickers from './WorkoutStickers.jsx'
 
 const ROOT = '/api/healthsync'
-const launch = render => {
+const launch = (render, { allowLocal = false } = {}) => {
   const owner = useStore.getState().user?.id
-  useUI.getState().openSheet(close => <OwnerSheet owner={owner} render={render} close={close} />)
+  useUI.getState().openSheet(close => <OwnerSheet owner={owner} render={render} close={close} allowLocal={allowLocal} />)
 }
 export const openHealthWorkoutDay = launch
-function OwnerSheet({ owner, render, close }) {
+function OwnerSheet({ owner, render, close, allowLocal }) {
   const current = useStore(s => s.user?.id)
-  return owner && current === owner ? render(close) : null
+  return current === owner && (owner || allowLocal) ? render(close) : null
 }
 const notify = message => useUI.getState().toast(message)
 const request = (path, method, body) => api(ROOT + path, { method, ...(body && { body: JSON.stringify(body) }) })

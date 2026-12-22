@@ -123,3 +123,15 @@ it('keeps the notice until a foreground recheck confirms a recent upload', async
     else delete navigator.userAgent
   }
 })
+
+
+it('opens a local activity day but not after switching owner', async () => {
+  mocks.user = null
+  HealthSync.openHealthWorkoutDay(() => <div>Local activity day</div>, { allowLocal: true })
+  const render = mocks.sheet.mock.calls[0][0]
+  await act(async () => root.render(render(() => {})))
+  expect(host.textContent).toContain('Local activity day')
+  mocks.user = { id: 'other' }
+  await act(async () => root.render(render(() => {})))
+  expect(host.textContent).not.toContain('Local activity day')
+})

@@ -49,6 +49,30 @@ describe('the import summary’s dates', () => {
     expect(Object.keys(useStore.getState().S.activities)).toHaveLength(1)
   })
 
+  it('never imports a preview into a different account', async () => {
+    const previous = useStore.getState().user
+    try {
+      useStore.setState({ user: { id: 'synthetic-a' } })
+      await summaryFor(csv('2026-01-21'))
+      act(() => useStore.setState({ user: { id: 'synthetic-b' } }))
+      expect(host.textContent).toContain('Your account changed. Open the file again.')
+      const button = [...host.querySelectorAll('button')].find(b => b.textContent === 'Import')
+      if (button) act(() => button.click())
+      expect(useStore.getState().S.workouts).toHaveLength(0)
+    } finally { useStore.setState({ user: previous }) }
+  })
+
+  it('discard a file if the account changes while it is being read', async () => {
+    const previous = useStore.getState().user
+    try {
+      useStore.setState({ user: { id: 'synthetic-a' } })
+      importFromApp(new File([csv('2026-01-21')], 'export.csv'))
+      useStore.setState({ user: { id: 'synthetic-b' } })
+      await new Promise(r => setTimeout(r, 100))
+      expect(useUI.getState().sheets).toHaveLength(0)
+    } finally { useStore.setState({ user: previous }) }
+  })
+
   it('carry the year when the history spans two years', async () => {
     const text = await summaryFor(csv('2025-02-03', '2026-01-21'))
     expect(text).toContain('2025')

@@ -643,7 +643,7 @@ export default function Stats() {
           {imported.map(openImported)}
           {activities.map(row => <ActivityRow key={row.id} a={row} showDate={false} />)}
         </div>
-      </>)
+      </>, { allowLocal: imported.length === 0 })
     } else if (local.length === 1) workoutDetailSheet(local[0])
     else if (local.length) calendarSheet(iso)
     else dayOverrideSheet(iso)

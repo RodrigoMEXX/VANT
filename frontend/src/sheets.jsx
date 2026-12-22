@@ -606,7 +606,16 @@ const effortLine = (effort, n, scale) => effort === 'none'
 // the one action where "just try it" is expensive — it's someone's entire training
 // history — so the numbers, the unit conversion and the exercises we couldn't recognise
 // are all on screen before the confirm button.
-function ImportSummary({ parsed: initial, text, close }) {
+// Bind the file and its preview to the same active profile, including a cached signed-out copy.
+const importProfileKey = () => {
+  let owner = null
+  try { owner = localStorage.getItem('gym_owner') } catch { /* storage unavailable */ }
+  return JSON.stringify([useStore.getState().user?.id ?? null, owner])
+}
+const mayImportFor = key => key === importProfileKey() && !supervisedOf(useStore.getState())
+const importProfileChanged = () => toast(t('Your account changed. Open the file again.'))
+function ImportSummary({ parsed: initial, text, close, profileKey }) {
+  useStore(s => s.user?.id) // Re-render and redact the preview on an account change.
   const st = useStore(s => s.S)
   // What you chose under "Check and choose" (#931, #849): the file is read again with it, so the
   // tiles and lines below show what Import will do. Nothing is written before Import.
@@ -635,6 +644,7 @@ function ImportSummary({ parsed: initial, text, close }) {
   const unmatched = [...new Set([...(isBW ? [] : parsed.unmatchedNames), ...(plans?.unmatchedNames || [])])].sort()
 
   const doImport = () => {
+    if (!mayImportFor(profileKey)) { close(); importProfileChanged(); return }
     let res, planRes
     update(s => {
       res = mergeImport(s, parsed)
@@ -651,6 +661,10 @@ function ImportSummary({ parsed: initial, text, close }) {
       : [res.added || (!routinesLine && !sportLine) ? tn('{0} workout imported', '{0} workouts imported', res.added) : '', routinesLine, sportLine].filter(Boolean).join(' · '))
   }
 
+  if (!mayImportFor(profileKey)) return <>
+    <p>{t('Your account changed. Open the file again.')}</p>
+    <Button variant="ghost" onClick={close}>{t('Cancel')}</Button>
+  </>
   return <>
     <h3>{parsed.source ? t('Import from {0}', parsed.source) : t('Import history')}</h3>
     <div className="muted small" style={{ marginBottom: 12 }}>
@@ -734,8 +748,11 @@ function ImportChoicesFor({ parsed, plans, bounds, choices, setChoices, st, extr
 
 /** Read a CSV/XML/JSON export, then show what it would do. */
 export function importFromApp(file, onDone) {
+  const profileKey = importProfileKey()
+  if (!mayImportFor(profileKey)) return importProfileChanged()
   const rd = new FileReader()
   rd.onload = () => {
+    if (!mayImportFor(profileKey)) return importProfileChanged()
     let parsed
     // Read with the names you already gave exercises, so a pick made on an earlier import holds.
     try { parsed = parseImportFile(String(rd.result), choiceOpts(S(), freshChoices())) }
@@ -749,7 +766,7 @@ export function importFromApp(file, onDone) {
       toast(t('Nothing to import from that file')); return
     }
     const text = String(rd.result)
-    ui().openSheet(close => <ImportSummary parsed={parsed} text={text} close={close} />)
+    ui().openSheet(close => <ImportSummary parsed={parsed} text={text} close={close} profileKey={profileKey} />)
     onDone && onDone()
   }
   rd.onerror = () => toast(t('Could not read that file'))
