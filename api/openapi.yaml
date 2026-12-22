@@ -241,7 +241,7 @@ paths:
   /api/account/profile-setup:
     post:
       summary: Complete the signed-in athlete's one-time profile setup
-      description: Requires the managed profile setup feature and an exact X-OpenGym-Account header. Saves preferred name and completion together; an optional new photo hash must already be attached to the account and verified. Idempotent after completion.
+      description: Requires the managed profile setup feature and an exact X-OpenGym-Account header. Saves preferred name and completion together; an optional new photo hash must already be uploaded privately and verified. A durable pending intent can be explicitly resumed or discarded before completion. Idempotent after completion.
       parameters:
         - in: header
           name: X-OpenGym-Account
@@ -253,10 +253,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name]
               properties:
                 name: { type: string, minLength: 1, maxLength: 10 }
                 avatarHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+                avatarEdge: { type: integer, enum: [192, 256] }
+                resume: { type: boolean }
+                skipPhoto: { type: boolean }
       responses:
         '200': { description: Updated session user with completed setup. }
         '400': { description: Invalid name. }
@@ -7247,6 +7249,7 @@ components:
         name: { type: string }
         preferredName: { type: string, maxLength: 10 }
         profileSetupRequired: { type: boolean, description: Present only for eligible athletes when Profile Setup is enabled. }
+        profileSetupPending: { type: boolean, description: A previously submitted photo choice needs explicit resumption or discard. }
         owner: { type: boolean, description: Present (true) only for the instance owner. }
         admin: { type: boolean }
         oidc: { type: boolean, description: Present (true) when the profile is linked to the configured identity provider. }

@@ -1,7 +1,7 @@
 import {useEffect,useId,useRef,useState} from 'react'
 import {getLang,t as translate,useLang} from '../lib/i18n.js'
 import {api,apiUpload} from '../lib/api.js'
-import {avatarOf,setAvatarPhoto} from '../lib/avatar.js'
+import {avatarOf} from '../lib/avatar.js'
 import {useStore} from '../store/useStore.js'
 import Icon from './Icon.jsx'
 import {Button} from './ui.jsx'
@@ -27,6 +27,10 @@ const es = {
   'Enter VANT':'Entrar a VANT',
   'Could not save your profile. Try again.':'No se pudo guardar tu perfil. Inténtalo de nuevo.',
   'Saving…':'Guardando…',
+  'Finish your profile':'Termina tu perfil',
+  'Your previous photo choice was submitted. Retry to finish or continue without that photo.':'Tu elección de foto anterior se recibió. Intenta finalizar de nuevo o continúa sin esa foto.',
+  'Try again':'Reintentar',
+  'Continue without photo':'Continuar sin foto',
 }
 const t=(key,...args)=>translate(getLang()==='es'&&Object.hasOwn(es,key)?es[key]:key,...args)
 const clean=value=>String(value??'').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim()
@@ -38,7 +42,7 @@ export function profileSetupEligible({user,ready,settled,online,active,overlay})
 }
 
 // Uses the exact existing upload and sync paths. No custom state document or shared avatar grant.
-export async function completeProfileSetup(uid,{name,photo}) {
+export async function completeProfileSetup(uid,{name,photo,resume=false,skipPhoto=false}) {
   const check=()=>{
     const st=useStore.getState()
     if(st.user?.id!==uid||st.user.managedAccess?.required!==false||!st.ownsDeviceCopy(uid)||st.sync?.held)throw new Error('account-changed')
@@ -51,40 +55,41 @@ export async function completeProfileSetup(uid,{name,photo}) {
   if(latest?.id!==uid||latest.managedAccess?.required!==false||latest.managedAccess.role!=='athlete')throw new Error('account-changed')
   if(latest.profileSetupRequired===false)return latest
   if(latest.profileSetupRequired!==true)throw new Error('setup-unavailable')
-  if(photo) {
+  if(latest.profileSetupPending&&!resume)throw Object.assign(new Error('pending setup'),{code:'profile-setup-pending'})
+  if(photo&&!resume) {
     const {media,blob}=photo
     await apiUpload('/api/media/'+media.hash,blob,media.mime,{headers:{...headers,'X-Vant-Media-Purpose':'avatar'}})
-    // The upload is already private and confirmed; the normal avatar reader fetches/cache-checks
-    // it from the server. Do not write a blob into a browser cache after a possible account switch.
-    const st=check()
-    st.update(s=>setAvatarPhoto(s,media),true,true)
-    await st.pushState()
     check()
   }
-  const {user:result}=await api('/api/account/profile-setup',{method:'POST',headers,body:JSON.stringify({
-    name,...(photo?{avatarHash:photo.media.hash}:{})
-  })})
+  // The final account-bound endpoint attaches the uploaded blob and completes the setup.
+  // No full-document state PUT or pull is initiated by this flow; normal revision polling
+  // brings the avatar to each signed-in device.
+  const body=resume?{resume:true,skipPhoto}:{name,...(photo?{avatarHash:photo.media.hash,avatarEdge:photo.media.width}:{})}
+  const {user:result}=await api('/api/account/profile-setup',{method:'POST',headers,body:JSON.stringify(body)})
   check()
   if(result?.id!==uid||result.profileSetupRequired!==false)throw new Error('unconfirmed')
   return result
 }
 
-export default function ProfileSetup({user,onFinish,onComplete=fields=>completeProfileSetup(user.id,fields)}) {
+export default function ProfileSetup({user,onFinish,paused=false,onComplete=fields=>completeProfileSetup(user.id,fields)}) {
   useLang()
   const avatarRef=useStore(s=>s.S.avatar)
   const avatar=avatarOf({avatar:avatarRef})
   const dialog=useRef(null),scroll=useRef(null),title=useRef(null),file=useRef(null)
   const titleId=useId(),busyRef=useRef(false),alive=useRef(false)
   const [name,setName]=useState(()=>initialName(user))
-  const [step,setStep]=useState(0),[direction,setDirection]=useState('forward')
+  const [step,setStep]=useState(()=>user.profileSetupPending?1:0),[direction,setDirection]=useState('forward')
+  const [pending,setPending]=useState(!!user.profileSetupPending)
   const [selected,setSelected]=useState(null),[cropping,setCropping]=useState(null),[preview,setPreview]=useState(null)
   const [result,setResult]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
   useEffect(()=>{
-    alive.current=true
     const el=dialog.current
-    if(typeof el.showModal==='function')el.showModal();else el.open=true
-    return()=>{alive.current=false;if(el.open)el.close?.()}
-  },[])
+    if(paused){if(el.open)el.close?.();return}
+    if(!el.open){if(typeof el.showModal==='function')el.showModal();else el.open=true}
+    return()=>{if(el.open)el.close?.()}
+  },[paused])
+  useEffect(()=>{if(user.profileSetupPending){setPending(true);setStep(1);setCropping(null)}},[user.profileSetupPending])
   useEffect(()=>{
     if(!selected){setPreview(null);return}
     const url=URL.createObjectURL(selected.blob);setPreview(url)
@@ -99,16 +104,19 @@ export default function ProfileSetup({user,onFinish,onComplete=fields=>completeP
     const observer=typeof ResizeObserver==='function'?new ResizeObserver(measure):null
     observer?.observe(node);observer?.observe(content);window.addEventListener('resize',measure)
     return()=>{observer?.disconnect();window.removeEventListener('resize',measure)}
-  },[step,cropping])
+  },[step,cropping,paused])
   function go(next,dir='forward') {setDirection(dir);setError('');setStep(next)}
-  async function finish(photo) {
-    if(busyRef.current||!valid(name))return
+  async function finish(photo,options={}) {
+    if(busyRef.current||(!options.resume&&!valid(name)))return
     busyRef.current=true;setBusy(true);setError('')
     try {
-      const confirmed=await onComplete({name:clean(name),photo})
+      const confirmed=await onComplete({name:clean(name),photo,...options})
       if(!confirmed?.preferredName||confirmed.profileSetupRequired!==false)throw new Error('unconfirmed')
-      if(alive.current){setResult(confirmed);go(2)}
-    }catch{if(alive.current)setError(t('Could not save your profile. Try again.'))}
+      if(alive.current){setPending(false);setResult(confirmed);go(2)}
+    }catch(e){if(alive.current){
+      if(e?.code==='profile-setup-pending'){setPending(true);setStep(1);setCropping(null)}
+      setError(t('Could not save your profile. Try again.'))
+    }}
     finally{busyRef.current=false;if(alive.current)setBusy(false)}
   }
   function advanceName(event) {event.preventDefault();if(valid(name)){setName(clean(name));go(1)}}
@@ -117,7 +125,7 @@ export default function ProfileSetup({user,onFinish,onComplete=fields=>completeP
   return <dialog ref={dialog} className="morning-checkin profile-setup" aria-modal="true" aria-labelledby={titleId}
     onCancel={e=>e.preventDefault()}>
     <header className="morning-header">
-      {step===1&&!cropping?<button type="button" className="iconbtn" aria-label={t('Back')} disabled={busy} onClick={()=>go(0,'back')}><Icon name="chevronLeft"/></button>:<span className="profile-setup-spacer"/>}
+      {step===1&&!cropping&&!pending?<button type="button" className="iconbtn" aria-label={t('Back')} disabled={busy} onClick={()=>go(0,'back')}><Icon name="chevronLeft"/></button>:<span className="profile-setup-spacer"/>}
       <span className="morning-brand">VANT</span><span className="profile-setup-spacer"/>
     </header>
     <div className="morning-progress" role="progressbar" aria-label={t('Profile setup progress')} aria-valuemin={0} aria-valuemax={3} aria-valuenow={step+1}>
@@ -137,7 +145,16 @@ export default function ProfileSetup({user,onFinish,onComplete=fields=>completeP
             </label>
           </div>
           <Button type="submit" variant="primary" className="profile-setup-primary" disabled={!valid(name)}>{t('Continue')}</Button>
-        </form>:step===1&&cropping?<div className="profile-setup-crop" id={titleId}>
+        </form>:step===1&&pending?<>
+          <div className="profile-setup-center">
+            <Icon name="camera" className="morning-symbol"/>
+            <h2 ref={title} id={titleId} tabIndex={-1}>{t('Finish your profile')}</h2>
+            <p className="muted">{t('Your previous photo choice was submitted. Retry to finish or continue without that photo.')}</p>
+          </div>
+          {error&&<p role="alert" className="small profile-setup-error">{error}</p>}
+          <Button type="button" variant="primary" className="profile-setup-primary" disabled={busy} onClick={()=>finish(null,{resume:true})}>{t(busy?'Saving…':'Try again')}</Button>
+          <Button type="button" variant="ghost" className="morning-skip" disabled={busy} onClick={()=>finish(null,{resume:true,skipPhoto:true})}>{t('Continue without photo')}</Button>
+        </>:step===1&&cropping?<div className="profile-setup-crop" id={titleId}>
           <AvatarCropSheet file={cropping} close={()=>setCropping(null)} onPrepared={out=>{setSelected(out);setError('')}} onError={setError}/>
           {error&&<p role="alert" className="small profile-setup-error">{error}</p>}
         </div>:step===1?<>

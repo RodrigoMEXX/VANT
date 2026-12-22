@@ -711,15 +711,44 @@ test('profile setup verifies a newly attached private photo and does not change 
   const hash=crypto.createHash('sha256').update(bytes).digest('hex');
   const upload=await fetch(h.api+'/api/media/'+hash,{method:'PUT',headers:{Cookie:auth('a').cookie,Origin:ORIGIN,'Content-Type':'image/webp','X-OpenGym-Account':'a','X-Vant-Media-Purpose':'avatar'},body:bytes});
   assert.equal(upload.status,201);
-  const state={unit:'kg',routines:[],workouts:[{id:'w1',d:'2026-12-01',name:'Synthetic',entries:[]}],avatar:{m:{kind:'image',hash,mime:'image/webp',size:bytes.length,width:256,height:256,at:1}}};
+  const state={unit:'kg',routines:[],workouts:[{id:'w1',d:'2026-12-01',name:'Synthetic',entries:[]}]};
   assert.equal((await h.req('PUT','/api/data',{...auth('a'),body:{state}})).status,200);
   const before=(await h.req('GET','/api/data',auth('a'))).body.state;
   assert.equal((await h.req('POST','/api/account/profile-setup',{...auth('b'),body:{name:'Bob',avatarHash:hash}})).status,409);
-  const done=await h.req('POST','/api/account/profile-setup',{...auth('a'),body:{name:'Ana',avatarHash:hash}});
+  const done=await h.req('POST','/api/account/profile-setup',{...auth('a'),body:{name:'Ana',avatarHash:hash,avatarEdge:256}});
   assert.equal(done.status,200,JSON.stringify(done.body));
   assert.equal(done.body.user.profileSetupRequired,false);
   const after=(await h.req('GET','/api/data',auth('a'))).body.state;
-  assert.deepEqual(after,before);
+  assert.deepEqual(after.workouts,before.workouts);
+  assert.deepEqual(after.routines,before.routines);
+  assert.equal(after.avatar.m.hash,hash);
+  assert.equal((await h.req('POST','/api/account/profile-setup',{...auth('a'),body:{name:'Other',avatarHash:'f'.repeat(64),avatarEdge:256}})).body.user.preferredName,'Ana');
   assert.equal((await h.req('GET','/api/profile/avatar/status',auth('a'))).body.hash,hash);
   assert.equal((await h.req('GET','/api/profile/avatar/status',auth('b'))).body.hash,null);
+});
+
+test('profile setup interrupted photo intent requires explicit resume or discard, preserves older avatar',async t=>{
+  const hash='c'.repeat(64), media={kind:'image',hash,mime:'image/webp',size:100,width:256,height:256,at:1};
+  const h=await startServer(t,{env:{VANT_MANAGED_ACCESS:'1',VANT_ACCOUNT_POLICY:'1',VANT_PROFILE_SETUP:'1'},users:[
+    user('owner','Owner',{owner:true,admin:true,email:'owner@example.test'}),
+    user('a','A',{email:'a@example.test',independentAt:'2026-01-01',profileSetupPending:{name:'Ana',media,previousAvatar:{preset:'flame'}}})
+  ]});
+  const auth={cookie:`gymsid=${mintSession('a')}`,headers:{'X-OpenGym-Account':'a'}};
+  const state={unit:'kg',routines:[],workouts:[{id:'w1',d:'2026-12-01',name:'Synthetic',entries:[]}],avatar:{m:media}};
+  await h.req('PUT','/api/data',{...auth,body:{state}});
+  const before=(await h.req('GET','/api/data',auth)).body.state;
+  const me=(await h.req('GET','/api/me',auth)).body.user;
+  assert.equal(me.profileSetupRequired,true);
+  assert.equal(me.profileSetupPending,true);
+  const blocked=await h.req('POST','/api/account/profile-setup',{...auth,body:{name:'Other'}});
+  assert.equal(blocked.status,409);
+  assert.equal(blocked.body.code,'profile-setup-pending');
+  const discarded=await h.req('POST','/api/account/profile-setup',{...auth,body:{resume:true,skipPhoto:true}});
+  assert.equal(discarded.status,200);
+  assert.equal(discarded.body.user.preferredName,'Ana');
+  assert.equal(discarded.body.user.profileSetupPending,undefined);
+  assert.equal(discarded.body.user.profileSetupRequired,false);
+  const after=(await h.req('GET','/api/data',auth)).body.state;
+  assert.deepEqual(after.avatar,{preset:'flame'});
+  assert.deepEqual(after.workouts,before.workouts);
 });

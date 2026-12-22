@@ -424,13 +424,15 @@ function Shell() {
     online,active:!!S.active,overlay:sheetsOpen||!!tour}
   const profilePending = profileSetupEligible({...profileConditions,overlay:false})
   const profileEligible = profileSetupEligible(profileConditions)
-  const profileOpen = profileEligible || (profileSetupAccount===user?.id&&
-    profileSetupEligible({...profileConditions,settled:!sync.held&&!!useStore.getState().ownsDeviceCopy?.(user?.id),overlay:false,user:{...user,profileSetupRequired:true}})&&
+  const profileMounted = profileEligible || (profileSetupAccount===user?.id&&
+    profileSetupEligible({...profileConditions,settled:!sync.held&&!!useStore.getState().ownsDeviceCopy?.(user?.id),
+      online:true,active:false,overlay:false,user:{...user,profileSetupRequired:true}})&&
     typeof user?.profileSetupRequired==='boolean')
+  const profileOpen = profileMounted&&online&&!S.active&&!sheetsOpen&&!tour
   useEffect(()=>{
     if(profileEligible)setProfileSetupAccount(user.id)
-    else if(!profileOpen)setProfileSetupAccount(null)
-  },[profileEligible,profileOpen,user?.id])
+    else if(!profileMounted)setProfileSetupAccount(null)
+  },[profileEligible,profileMounted,user?.id])
   const setupDone = authed && ready && !needsMobileOnboarding && !permSteps && !profilePending && !profileOpen
   // Google Play: the one-time offer of sharper animations, once set up and not mid-workout.
   useAnimOffer(setupDone && !inWorkout)
@@ -515,8 +517,11 @@ function Shell() {
       {/* A circuit's clock, the whole screen (lib/circuit.js): opened from its card in the workout. */}
       <CircuitPlayer />
       <Modals />
-      {profileOpen&&<ProfileSetup key={user.id} user={user} onFinish={confirmed=>{
-        if(useStore.getState().user?.id===confirmed.id)useStore.getState().updateManagedUser(confirmed)
+      {profileMounted&&<ProfileSetup key={user.id} user={user} paused={!profileOpen} onFinish={confirmed=>{
+        const st=useStore.getState()
+        // Keep any newer access/benefit result from the managed session's verification.
+        if(st.user?.id===confirmed.id&&st.user.managedAccess?.role==='athlete'&&st.user.managedAccess.required===false)
+          st.updateManagedUser({...st.user,preferredName:confirmed.preferredName,profileSetupRequired:false,profileSetupPending:undefined})
         setProfileSetupAccount(null)
       }}/>}
       <SmartSyncPrompts enabled={!!setupDone && !tour && !loc.search && !loc.hash} />

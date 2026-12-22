@@ -14,3 +14,6 @@
 - [ ] UI tests ProfileSetup.test.jsx: validation, explicit skip photo, save retry, back, completion and gating; inline existing crop with callback. Mount gate in App.jsx and preserve independent Morning Assessment, Smart Sync and tour priority.
 - [ ] Run directed frontend/API regression tests, build, verify git diff; inspect visual layout at mobile and desktop sizes if feasible.
 - [ ] Independent Codex review exact SHA before deployment to existing Staging only. Confirm web/API SHAs, isolation, rollback, budget. Record evidence and user protocol; no merge.
+
+## Independent review 1 — NO APTO (54fa26f9)
+P1: no full-document PUT from this flow (account switch risk). P1: photo must not be applied by a losing concurrent device or silently retained after a failed completion/skip. P2: retain the draft during disconnected pauses. Correction: verified upload is unreferenced until account-bound server commit. A durable pending intent before the server's avatar-only state write makes interrupted writes resumable; only explicit Resume may complete a previously persisted selection. No client state push. Keep the component mounted and suspend the dialog when offline or a workout is active.

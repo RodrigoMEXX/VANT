@@ -603,7 +603,7 @@ function readStateCached(uid) {
 // joins the records and the document goes in one revision further. The devices see the new revision
 // on their next check (every half minute) and merge it. `skipIf(result)` true leaves the file alone.
 // A profile with no document on the server yet is refused: there is nothing of theirs to merge into.
-function writeStateAs(uid, fn, { skipIf = null, create = false } = {}) {
+function writeStateAs(uid, fn, { skipIf = null, create = false, profileAvatarOnly = false } = {}) {
   let cur = readStateStrict(uid);
   if (cur === UNREADABLE) throw new OrgError(503, 'state-unreadable', 'that profile cannot be read right now');
   if (!cur && create) cur = {};
@@ -627,14 +627,14 @@ function writeStateAs(uid, fn, { skipIf = null, create = false } = {}) {
     next.edited = { ...next.edited, supervisedSchedule: t };
   }
   if (skipIf && skipIf(result)) return result;
-  if (TRAINERS) reconcileOccurrenceSchedule(cur, next, Date.now());
+  if (TRAINERS && !profileAvatarOnly) reconcileOccurrenceSchedule(cur, next, Date.now());
   stampPut(cur, next, { stamped: true, now: t });
   const curRev = cur._rev || 0;
   next._rev = curRev + 1;
   next._ts = t;
   next._wids = [...(Array.isArray(cur._wids) ? cur._wids : []), ...(cur._wid ? [cur._wid] : [])].filter(x => typeof x === 'string').slice(-WID_KEEP);
   next._wid = crypto.randomBytes(8).toString('hex');
-  delete next.active;
+  if (!profileAvatarOnly) delete next.active;
   atomicWrite(stateFile(uid), JSON.stringify(next));
   stateCache.delete(uid);
   if (MEDIA_ON) { try { MEDIA.noteState(uid, next); } catch (e) { console.error('media noteState', e); } }
@@ -1617,7 +1617,7 @@ const acctKey = u => 'acct:' + u.id;
 const passkeyCount = u => db.creds.filter(c => c.userId === u.id).length;
 const profileSetupEligible = u => PROFILE_SETUP && commercialAthlete(u) && canUseManagedAccount(u) && managedAccess(u).role === 'athlete';
 const preferredNameValue = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim() : '';
-const publicUser = u => ({ id: u.id, name: u.name, ...(profileSetupEligible(u) ? { profileSetupRequired: !u.profileSetupCompletedAt } : {}), ...(u.preferredName ? { preferredName: u.preferredName } : {}), admin: isAdmin(u), ...(MANAGED_ACCESS ? { managedAccess: managedAccess(u), ...(scopedAccount(u) ? { accountBenefits: publicBenefits(u) } : {}) } : {}), ...(isOwner(u) ? { owner: true } : {}), ...(oidcWayIn(u) ? { oidc: true } : {}) });
+const publicUser = u => ({ id: u.id, name: u.name, ...(profileSetupEligible(u) ? { profileSetupRequired: !u.profileSetupCompletedAt, ...(u.profileSetupPending ? { profileSetupPending: true } : {}) } : {}), ...(u.preferredName ? { preferredName: u.preferredName } : {}), admin: isAdmin(u), ...(MANAGED_ACCESS ? { managedAccess: managedAccess(u), ...(scopedAccount(u) ? { accountBenefits: publicBenefits(u) } : {}) } : {}), ...(isOwner(u) ? { owner: true } : {}), ...(oidcWayIn(u) ? { oidc: true } : {}) });
 // A linked provider identity is a way in while the provider is configured (and the same issuer).
 const oidcWayIn = u => !!(OIDC.enabled && u?.oidc && String(u.oidc.iss || '').replace(/\/+$/, '') === OIDC.issuer);
 // The ways in besides passkeys, for "never remove the last one".
@@ -2979,23 +2979,59 @@ const routes = {
       if (readSession(req) !== user || !profileSetupEligible(user)) return json(res, 403, { error: 'account unavailable' });
       // A second device finishing the same setup receives the existing record, not an overwrite.
       if (user.profileSetupCompletedAt) return json(res, 200, { user: publicUser(user) });
-      const name = preferredNameValue(body?.name);
+      let pending = user.profileSetupPending;
+      if (pending && body?.resume !== true) return json(res, 409, { error: 'confirm pending profile setup', code: 'profile-setup-pending' });
+      if (!pending && body?.resume === true) return json(res, 409, { error: 'no pending setup', code: 'profile-setup-no-pending' });
+      const name = pending ? pending.name : preferredNameValue(body?.name);
       if (!name || [...name].length > 10) return json(res, 400, { error: 'preferred name must contain 1–10 characters' });
-      if (body.avatarHash != null) {
-        const hash = body.avatarHash;
+      if (!pending && body?.avatarHash != null) {
+        const hash = body.avatarHash, edge = body.avatarEdge;
+        const file = typeof hash === 'string' && HASH_RE.test(hash) && [192,256].includes(edge)
+          ? verifiedAvatarFile(MEDIA.file(user.id, hash), hash) : null;
+        if (!file) return json(res, 409, { error: 'profile photo not confirmed', code: 'avatar-not-confirmed' });
         const current = readStateStrict(user.id);
-        if (typeof hash !== 'string' || !HASH_RE.test(hash) || current?.avatar?.m?.hash !== hash ||
-            !verifiedAvatarFile(MEDIA.file(user.id, hash), hash)) {
-          return json(res, 409, { error: 'profile photo not confirmed', code: 'avatar-not-confirmed' });
+        if (current === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
+        // A durable intent precedes any photo reference. Request handling from here to the writes
+        // is synchronous; a competing setup cannot replace this choice or apply its own photo.
+        pending = { name, media: { kind:'image',hash,mime:file.mime,size:file.size,width:edge,height:edge,at:Date.now() },
+          previousAvatar: current?.avatar ?? null };
+        user.profileSetupPending = pending;
+        try { saveDb(); } catch (e) { delete user.profileSetupPending; throw e; }
+      }
+      if (pending) {
+        const current = readStateStrict(user.id);
+        if (current === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
+        const ownHash = pending.media.hash;
+        const currentAvatar = current?.avatar ?? null;
+        const applied = currentAvatar?.m?.hash === ownHash;
+        if (body.skipPhoto === true) {
+          // Discard only the pending photo, and never undo a newer independent avatar edit.
+          if (applied && !isDeepStrictEqual(currentAvatar,pending.previousAvatar)) {
+            writeStateAs(user.id,(next,t)=>{
+              if (pending.previousAvatar) next.avatar = pending.previousAvatar; else delete next.avatar;
+              next.edited = { ...next.edited, avatar:t };
+            },{create:true,profileAvatarOnly:true});
+          }
+        } else {
+          if (!verifiedAvatarFile(MEDIA.file(user.id,ownHash),ownHash)) return json(res,409,{error:'profile photo not confirmed',code:'avatar-not-confirmed'});
+          if (!applied) {
+            if (!isDeepStrictEqual(currentAvatar,pending.previousAvatar)) return json(res,409,{error:'profile photo changed',code:'avatar-conflict'});
+            writeStateAs(user.id,(next,t)=>{
+              next.avatar = { m:pending.media };
+              next.edited = { ...next.edited, avatar:t };
+            },{create:true,profileAvatarOnly:true});
+          }
         }
       }
       const previous = user.preferredName;
       user.preferredName = name;
       user.profileSetupCompletedAt = new Date().toISOString();
+      delete user.profileSetupPending;
       try { saveDb(); }
       catch (e) {
         if (previous === undefined) delete user.preferredName; else user.preferredName = previous;
         delete user.profileSetupCompletedAt;
+        if (pending) user.profileSetupPending = pending;
         throw e;
       }
       json(res, 200, { user: publicUser(user) });
