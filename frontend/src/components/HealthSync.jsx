@@ -1,7 +1,7 @@
 import HealthSyncWizard from './HealthSyncWizard.jsx'
 import { readGuide } from '../lib/healthsync-guide-state.js'
 import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { advancedOf } from '../lib/supervised.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -39,13 +39,19 @@ function OwnerSheet({ owner, render, close, allowLocal, localOwner }) {
   const current = useStore(s => s.user?.id)
   useStore(s => s.S) // Observe changes to the active local copy.
   const [localInvalidated, setLocalInvalidated] = useState(false)
-  useEffect(() => {
+  const localMatches = !current && localOwner !== undefined && localProfileOwner() === localOwner
+  useLayoutEffect(() => {
     if (owner || !allowLocal) return
+    const check = () => {
+      if (useStore.getState().user?.id || localOwner === undefined || localProfileOwner() !== localOwner) setLocalInvalidated(true)
+    }
     const onStorage = e => { if (e.key === null || ['gym_owner', 'gym_guest', 'gym_user'].includes(e.key)) setLocalInvalidated(true) }
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [owner, allowLocal])
-  const validLocal = allowLocal && !localInvalidated && localOwner !== undefined && localProfileOwner() === localOwner
+    const unsubscribe = useStore.subscribe?.(check)
+    check()
+    return () => { window.removeEventListener('storage', onStorage); unsubscribe?.() }
+  }, [owner, allowLocal, localOwner, localMatches])
+  const validLocal = allowLocal && !localInvalidated && localMatches
   return current === owner && (owner || validLocal) ? render(close) : null
 }
 const notify = message => useUI.getState().toast(message)

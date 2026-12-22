@@ -3,7 +3,7 @@ import { tempoSheet } from './components/Tempo.jsx'
 import { useCircuit } from './store/useCircuit.js'
 import { CircuitResults } from './components/CircuitCard.jsx'
 import { normalizeTempo, repSec } from './lib/tempo.js'
-import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from './store/useStore.js'
 import { exView, exUnitPin, exUnitOf, exUnitTag, withExUnit, profileUnit, viewTarget, storedTarget, storedBar, viewEntry, viewRow, shownWeight } from './lib/ex-unit.js'
 import { useUI } from './store/useUI.js'
@@ -618,15 +618,22 @@ function ImportSummary({ parsed: initial, text, close, profileKey }) {
   useStore(s => s.user?.id) // Re-render and redact the preview on an account change.
   const invalidated = useRef(false)
   const [storageChanged, setStorageChanged] = useState(false)
-  useEffect(() => {
-    const onStorage = e => {
-      if (e.key !== null && !['gym_owner', 'gym_guest', 'gym_user'].includes(e.key)) return
+  const profileMatches = mayImportFor(profileKey)
+  useLayoutEffect(() => {
+    const invalidate = () => {
       invalidated.current = true
       setStorageChanged(true)
     }
+    const check = () => { if (!mayImportFor(profileKey)) invalidate() }
+    const onStorage = e => {
+      if (e.key !== null && !['gym_owner', 'gym_guest', 'gym_user'].includes(e.key)) return
+      invalidate()
+    }
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
+    const unsubscribe = useStore.subscribe?.(check)
+    check()
+    return () => { window.removeEventListener('storage', onStorage); unsubscribe?.() }
+  }, [profileKey, profileMatches])
   const st = useStore(s => s.S)
   // What you chose under "Check and choose" (#931, #849): the file is read again with it, so the
   // tiles and lines below show what Import will do. Nothing is written before Import.
@@ -672,7 +679,7 @@ function ImportSummary({ parsed: initial, text, close, profileKey }) {
       : [res.added || (!routinesLine && !sportLine) ? tn('{0} workout imported', '{0} workouts imported', res.added) : '', routinesLine, sportLine].filter(Boolean).join(' · '))
   }
 
-  if (storageChanged || !mayImportFor(profileKey)) return <>
+  if (storageChanged || !profileMatches) return <>
     <p>{t('Your account changed. Open the file again.')}</p>
     <Button variant="ghost" onClick={close}>{t('Cancel')}</Button>
   </>

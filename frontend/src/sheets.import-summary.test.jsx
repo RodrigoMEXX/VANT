@@ -170,6 +170,31 @@ describe('cross-tab preview ownership', () => {
     useStore.setState(s => ({ S: { ...s.S, unit: 'kg', workouts: [], bodyweight: [], activities: {} } }))
   })
   afterEach(() => { if (root) act(() => root.unmount()); root = null; document.body.innerHTML = '' })
+  it('keeps a preview invalid after a same-tab owner change is observed and restored', async () => {
+    const previous = useStore.getState().user
+    const previousOwner = localStorage.getItem('gym_owner')
+    try {
+      useStore.setState({ user: null })
+      localStorage.setItem('gym_owner', 'synthetic-a')
+      await summaryFor(csv('2026-01-21'))
+      act(() => {
+        localStorage.setItem('gym_owner', 'synthetic-b')
+        useStore.setState(s => ({ S: { ...s.S } }))
+      })
+      expect(host.textContent).toContain('Your account changed. Open the file again.')
+      act(() => {
+        localStorage.setItem('gym_owner', 'synthetic-a')
+        useStore.setState(s => ({ S: { ...s.S } }))
+      })
+      expect(host.textContent).toContain('Your account changed. Open the file again.')
+      expect([...host.querySelectorAll('button')].some(b => b.textContent === 'Import')).toBe(false)
+    } finally {
+      if (previousOwner == null) localStorage.removeItem('gym_owner')
+      else localStorage.setItem('gym_owner', previousOwner)
+      useStore.setState({ user: previous })
+    }
+  })
+
   it('redacts a signed-out preview immediately on an owner storage event, even if the owner returns', async () => {
     const previous = useStore.getState().user
     const previousOwner = localStorage.getItem('gym_owner')
