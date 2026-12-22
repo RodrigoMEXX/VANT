@@ -9,7 +9,7 @@ Status: technical QA and independent review passed, deployed exclusively to Stag
 - API Staging deployment: `75af68b5-b2c8-476d-a274-8f91089c44f2`; Web: `7a0c0e99-60f1-4df1-b2ac-31d16f6879d8`. Both exact SHA, SUCCESS; /api/health and /api/config verified, avatar capability and bundled Profile Setup CSS verified.
 - Staging isolated; existing resources and included credit, no new infrastructure, spending limits or plans modified. Production Web/API unchanged at `ca655285382e810a1927c6b48067e5d96e88cc28`.
 - `VANT_PROFILE_SETUP=1` set only in Staging API. Adaptive Status allowlist preserved. Production flag absent.
-- Live read-only synthetic sign-in checks: Free pending, Premium pending, EDA pending, Owner excluded, Coach excluded. All passed; no profile setup was consumed or real data touched.
+- Live read-only synthetic sign-in checks: Free pending, Premium pending, EDA pending, Owner excluded, Coach excluded. All passed; no profile setup was consumed or real data touched. Fresh authenticated Chrome session (390×844) also auto-opened the actual deployed name dialog at step 1, with no simultaneous Morning Assessment; session logged out without completing.
 
 ## Test evidence
 - 8/8 directed API tests: validation, roles and account isolation, verified photo, concurrent completed intent, interrupted intent discard, GC pins and newer edits. Workout records and grants preserved.
