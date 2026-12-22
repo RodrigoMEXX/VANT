@@ -147,8 +147,8 @@ export default function MorningCheckin({morning,metrics,manual=false,onSave,onCl
           <h2 ref={title} id={titleId} tabIndex={-1}>{t('All set')}</h2>
           <p className="muted">{t('Your status reflects the data available today.')}</p>
           <VantStatus metrics={metrics}/>
-          <ReadinessVerdict readiness={morning.readiness}/>
         </div>
+        <ReadinessVerdict readiness={morning.readiness}/>
         <Button type="button" variant="primary" className="morning-home" onClick={close}>{t('Go to Home')}</Button>
       </>}
       {error&&<p role="alert" className="small">{t('Your response could not be confirmed. Try again.')}</p>}

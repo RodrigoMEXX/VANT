@@ -213,10 +213,12 @@ it('keeps recovery and result colors correct even when the app button styles loa
     const group=doc.querySelector('.morning-result-group')
     expect(group).not.toBeNull()
     expect(group.querySelector('h2').textContent).toBe('All set')
-    expect(group.contains(verdict)).toBe(true)
+    expect(group.nextElementSibling).toBe(verdict)
+    expect(group.contains(verdict)).toBe(false)
     expect(group.contains(home)).toBe(false)
     expect(style(group).justifyContent).toBe('center')
-    expect(style(verdict).textAlign).toBe('center')
+    expect(style(verdict).textAlign).toBe('left')
+    expect(style(doc.querySelector('.morning-result .morning-symbol')).width).toBe('60px')
     expect(style(doc.querySelector('.morning-result')).maxWidth).toBe('420px')
     expect(style(doc.querySelector('.morning-symbol')).color).toBe('#ffffff')
   } finally {await cssWindow.happyDOM.close()}
@@ -234,7 +236,7 @@ it('suppresses native scrolling for steps that fit but keeps overflow accessible
   height.mockRestore();scrollHeight.mockRestore()
 })
 
-it('places the double-size wearable heart at the upper part of the content',async()=>{
+it('uses the same 60px icon size as the result in the upper wearable content',async()=>{
   const cssWindow=new Window()
   const doc=cssWindow.document
   try{
@@ -244,6 +246,6 @@ it('places the double-size wearable heart at the upper part of the content',asyn
     const step=doc.querySelector('.morning-step')
     expect(step.classList.contains('morning-relative-step')).toBe(true)
     expect(cssWindow.getComputedStyle(step).justifyContent).toBe('flex-start')
-    expect(cssWindow.getComputedStyle(doc.querySelector('.morning-relative-heart')).width).toBe('64px')
+    expect(cssWindow.getComputedStyle(doc.querySelector('.morning-relative-heart')).width).toBe('60px')
   } finally {await cssWindow.happyDOM.close()}
 })
