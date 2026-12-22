@@ -82,3 +82,47 @@ describe('server config', () => {
     expect(useStore.getState().config.coach.enabled).toBe(true)
   })
 })
+
+describe('PWA sign-out keeps the public login methods without keeping account config', () => {
+  beforeEach(()=>localStorage.clear())
+  afterEach(()=>{localStorage.clear();useStore.setState({user:null,config:null})})
+  it('immediately retains password and registration policy, then refreshes as anonymous', async()=>{
+    useStore.setState({user:{id:'athlete-a',name:'A'},config:{
+      signed_in:true,password_login:true,allow_guest:false,registration_open:false,managed_access:true,
+      account_benefits:{advanced:true},adaptive_status_v2:true,coach:{enabled:true},api_tokens:true,healthsync:true,
+    }})
+    api.mockResolvedValueOnce({signed_in:false,password_login:true,allow_guest:false,registration_open:false,managed_access:true})
+    useStore.getState().setUser(null)
+    expect(useStore.getState().config).toMatchObject({password_login:true,allow_guest:false,registration_open:false})
+    for(const key of ['coach','adaptive_status_v2','account_benefits','api_tokens','healthsync'])expect(useStore.getState().config[key]).toBeUndefined()
+    await vi.waitFor(()=>expect(useStore.getState().config?.signed_in).toBe(false))
+    expect(api).toHaveBeenCalledTimes(1)
+  })
+  it('does not expose scoped data if logout races with an old authenticated config response',async()=>{
+    useStore.setState({user:{id:'athlete-b',name:'B'},config:{signed_in:true,password_login:true,coach:{enabled:true}}})
+    let resolve
+    api.mockImplementationOnce(()=>new Promise(r=>{resolve=r}))
+    const pending=useStore.getState().refreshConfig()
+    api.mockResolvedValueOnce({signed_in:true,password_login:true,coach:{enabled:true},adaptive_status_v2:true,account_benefits:{advanced:true}})
+    useStore.getState().setUser(null)
+    expect(useStore.getState().config?.password_login).toBe(true)
+    resolve({signed_in:true,password_login:true,coach:{enabled:true}})
+    await pending
+    await vi.waitFor(()=>expect(api).toHaveBeenCalledTimes(2))
+    await vi.waitFor(()=>expect(useStore.getState().config?.password_login).toBe(true))
+    expect(useStore.getState().config.coach).toBeUndefined()
+    expect(useStore.getState().config.adaptive_status_v2).toBeUndefined()
+    expect(useStore.getState().config.account_benefits).toBeUndefined()
+  })
+  it('fresh public server policy can turn off password login; offline sign-out preserves only public capabilities',async()=>{
+    useStore.setState({user:{id:'athlete-c',name:'C'},config:{password_login:true,allow_guest:false,coach:{enabled:true}}})
+    api.mockRejectedValueOnce(new Error('offline'))
+    useStore.getState().setUser(null)
+    await vi.waitFor(()=>expect(api).toHaveBeenCalledTimes(1))
+    expect(useStore.getState().config.password_login).toBe(true)
+    expect(useStore.getState().config.coach).toBeUndefined()
+    api.mockResolvedValueOnce({signed_in:false,allow_guest:false})
+    await useStore.getState().refreshConfig()
+    expect(useStore.getState().config.password_login).toBeUndefined()
+  })
+})

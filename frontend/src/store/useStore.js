@@ -71,6 +71,18 @@ const LOGOUT_OWED_KEY = 'gym_logout_owed'
 // question was open). Kept in storage so an app killed with the question open asks it again on
 // the next start instead of pushing the copy it still holds.
 const ADOPT_KEY = 'gym_adopt'
+// The sign-in screen needs instance policy, not the previous athlete's capabilities.
+// Keep an explicit public allowlist during the PWA's in-process sign-out.
+function publicAuthConfig(config) {
+  if (!config) return null
+  const keys = ['invite_only','allow_guest','source_commit','managed_access','account_policy',
+    'registration_open','managed_support','password_login','default_lang']
+  const safe = Object.fromEntries(keys.filter(key => Object.hasOwn(config,key)).map(key=>[key,config[key]]))
+  if (config.oidc) safe.oidc = {label:config.oidc.label,...(config.oidc.only===true?{only:true}:{})}
+  if (config.signed_in===false) safe.signed_in = false
+  return safe
+}
+
 // Reads the mark with no argument, sets or clears it with one. Storage that cannot be read owes nothing.
 function logoutOwed(on) {
   try {
@@ -1963,15 +1975,17 @@ export const useStore = create((set, get) => {
     // while a paired phone sits on the setup screen — that screen wants today's answer.
     // Two callers that ask at once get one request: signing in re-asks (setUser) and the pairing
     // flow awaits a refresh of its own immediately after, and there is one answer to have.
-    async refreshConfig() {
+    async refreshConfig({ publicOnly = false } = {}) {
       if (configFetch) return configFetch
       configFetch = (async () => {
         const tok = currentSession()
         try {
           const config = await api('/api/config')
           // The separate field lets older installed clients keep their existing behavior.
-          const c = config.asyncContextualSmartSync === true
-            ? { ...config, smartSync: true, contextualSmartSync: true } : config
+          const c = !tok.uid && (publicOnly || logoutOwed())
+            ? publicAuthConfig(config)
+            : config.asyncContextualSmartSync === true
+              ? { ...config, smartSync: true, contextualSmartSync: true } : config
           if (!isCurrent(tok)) return null
           if (!MOBILE) {
             if (c.managed_access) localStorage.setItem('vant_managed_access', '1')
@@ -2083,11 +2097,18 @@ export const useStore = create((set, get) => {
       if (uid !== was) {
         const previousConfig = get().config
         const pendingConfig = configFetch
-        set({ user: u, config: null, supervisedLive: undefined, supervisedCached: cachedSupervised(serverBase(), uid) })
+        const webSignOut = !u && !MOBILE
+        set({ user: u, config: webSignOut ? publicAuthConfig(previousConfig) : null, supervisedLive: undefined, supervisedCached: cachedSupervised(serverBase(), uid) })
         newSession()
-        if (u && (previousConfig || pendingConfig)) {
-          if (pendingConfig) pendingConfig.then(() => { if (get().user?.id === uid) get().refreshConfig() })
-          else get().refreshConfig()
+        // A PWA stays in the same JS session after logout; boot won't run again.
+        // Re-read public login policy even if no prior config was cached, and discard
+        // any pending authenticated reply before refreshing for the new identity.
+        if (webSignOut || u && (previousConfig || pendingConfig)) {
+          const refresh = () => {
+            if ((get().user?.id ?? null) === uid) get().refreshConfig({publicOnly:webSignOut})
+          }
+          if (pendingConfig) pendingConfig.then(refresh)
+          else refresh()
         }
       } else set({ user: u })
       setSync({ held: adoptHold })
