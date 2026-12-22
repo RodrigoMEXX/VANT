@@ -288,3 +288,20 @@ it('never loads pending goals from the previous account', async () => {
   expect(JSON.parse(localStorage.getItem(oldKey))).toHaveLength(1)
   expect(mock.toast).not.toHaveBeenCalled()
 })
+
+it('migrates a legacy pending goal once, without expiring it early at UTC midnight', async () => {
+  const late = Date.parse('2026-12-15T01:00:00Z') // 19:00 on Dec 14 in Mexico City
+  vi.setSystemTime(late)
+  seedPending({kind:'workout', day, workoutId:workout.id})
+  await paint(<SmartSyncPrompts enabled />)
+  expect(savedPending()[0]).toMatchObject({createdAt:late, workoutId:workout.id})
+  await paint(null)
+  vi.setSystemTime(late + 2 * 3600000)
+  await paint(<SmartSyncPrompts enabled />)
+  expect(savedPending()[0].createdAt).toBe(late)
+  await paint(null)
+  vi.setSystemTime(late + 24 * 3600000 + 1)
+  await paint(<SmartSyncPrompts enabled />)
+  expect(savedPending()).toEqual([])
+  expect(mock.toast).not.toHaveBeenCalled()
+})

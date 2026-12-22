@@ -127,8 +127,7 @@ const importKey = goal => JSON.stringify([goal.kind, goal.day, goal.workoutId])
 function livePending(goal, now = Date.now()) {
   if (!['sleep', 'recovery', 'workout'].includes(goal?.kind) || !/^\d{4}-\d{2}-\d{2}$/.test(goal.day) ||
       (goal.kind === 'workout' && typeof goal.workoutId !== 'string')) return false
-  // Older entries had no creation timestamp. Anchor them to their original day, not the remount.
-  const createdAt = goal.createdAt ?? Date.parse(goal.day + 'T00:00:00Z')
+  const createdAt = goal.createdAt
   return Number.isFinite(createdAt) && createdAt <= now && now - createdAt < PENDING_TTL_MS
 }
 
@@ -137,7 +136,11 @@ function usePendingImports(scope) {
   const [pending, setPending] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey))
-      return Array.isArray(saved) ? saved.filter(goal => livePending(goal)) : []
+      // Legacy entries lack a timestamp; goal.day is the activity date, not the request time.
+      // Give them one bounded migration window and persist the stamp (never refresh it on remount).
+      const now = Date.now()
+      return Array.isArray(saved) ? saved.map(goal => goal?.createdAt == null ? { ...goal, createdAt: now } : goal)
+        .filter(goal => livePending(goal, now)) : []
     } catch { return [] }
   })
   useEffect(() => {
