@@ -37,6 +37,8 @@ beforeEach(() => {
   mock.store.config.smartSync = true
   mock.store.config.contextualSmartSync = true
   mock.store.user = { id: 'pilot' }
+  mock.store.sync = { server: '' }
+  mock.store.config.healthsync = true
   mock.store.S = { reminder: { tz: 'UTC' }, workouts: [workout] }
   mock.ui.sheets = []
   daily = [previous]
@@ -218,7 +220,7 @@ it('keeps the new contextual experience off when only legacy Smart Sync is enabl
   mock.store.config.contextualSmartSync = true
 })
 
-const pendingKey = () => 'vant.smart-sync.pending:' + JSON.stringify(['', mock.store.user.id])
+const pendingKey = () => 'vant.smart-sync.pending:' + JSON.stringify([mock.store.sync?.server || '', mock.store.user.id])
 const savedPending = () => JSON.parse(localStorage.getItem(pendingKey()) || '[]')
 const seedPending = goal => localStorage.setItem(pendingKey(), JSON.stringify([goal]))
 
@@ -303,5 +305,35 @@ it('migrates a legacy pending goal once, without expiring it early at UTC midnig
   vi.setSystemTime(late + 24 * 3600000 + 1)
   await paint(<SmartSyncPrompts enabled />)
   expect(savedPending()).toEqual([])
+  expect(mock.toast).not.toHaveBeenCalled()
+})
+
+
+it('does not reuse a pending goal after moving to another server', async () => {
+  mock.store.sync.server = 'https://staging-a.example'
+  daily = [{ ...previous, d: day }]
+  seedPending({kind:'workout', day, workoutId:workout.id, createdAt:morning})
+  const oldKey = pendingKey()
+  await paint(<SmartSyncPrompts enabled />)
+  mock.store.sync.server = 'https://staging-b.example'
+  rows = [watch]
+  await paint(<SmartSyncPrompts enabled />)
+  await wait(60_000)
+  expect(savedPending()).toEqual([])
+  expect(JSON.parse(localStorage.getItem(oldKey))).toHaveLength(1)
+  expect(mock.toast).not.toHaveBeenCalled()
+})
+
+it('ignores a late receipt when eligibility is withdrawn during the in-flight check', async () => {
+  seedPending({kind:'sleep', day, createdAt:morning})
+  let finish
+  const delayed = new Promise(resolve => { finish = resolve })
+  mock.api.mockImplementation(async url => url.includes('days=14') ? delayed :
+    { connected:true, verifiedAt:1, scopes:['recovery','workouts'], lastSync:1, daily:[] })
+  await paint(<SmartSyncPrompts enabled />)
+  expect(mock.api.mock.calls.some(([url]) => url.includes('days=14'))).toBe(true)
+  mock.store.config.healthsync = false
+  await paint(<SmartSyncPrompts enabled />)
+  await act(async () => finish({connected:true,verifiedAt:1,scopes:['recovery'],daily:[{d:day,sleep:24000}]}))
   expect(mock.toast).not.toHaveBeenCalled()
 })
