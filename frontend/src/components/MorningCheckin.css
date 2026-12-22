@@ -39,12 +39,13 @@ html:has(.morning-checkin[open])::-webkit-scrollbar,body:has(.morning-checkin[op
 .morning-content .morning-relative-heart.icn,.morning-result .morning-symbol.icn {width:60px;height:60px;margin:0 auto;color:var(--label)}
 .morning-relative-preview {width:100%;flex:none}
 .morning-relative-preview .vs-card {background:transparent;padding:0;--vs-fg:var(--label);--vs-muted:var(--label-2)}
-.morning-relative-preview .vs-grid {grid-template-columns:1fr}
-.morning-relative-preview .vs-ring {width:clamp(110px,32vw,140px);max-width:none}
-.morning-relative-preview .vs-value {font-size:clamp(30px,29cqi,42px)}
-.morning-relative-preview .vs-label {font-size:12px}
+/* The shared three-column card CSS can load after this sheet. */
+.morning-relative-preview .vs-card .vs-grid {grid-template-columns:minmax(0,1fr);justify-items:center}
+.morning-relative-preview .vs-card .vs-ring {width:clamp(110px,32vw,140px);max-width:none}
+.morning-relative-preview .vs-card .vs-value {font-size:clamp(30px,29cqi,42px)}
+.morning-relative-preview .vs-card .vs-label {font-size:12px}
 @media (max-height:740px) {
-  .morning-relative-preview .vs-ring {width:112px}
+  .morning-relative-preview .vs-card .vs-ring {width:112px}
 }
 .morning-bars {display:flex;align-items:flex-end;justify-content:flex-end;gap:4px;flex:none;height:23px}
 .morning-bars i {display:block;width:6px;border-radius:2px;background:var(--label);opacity:.16;height:5px}

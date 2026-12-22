@@ -27,3 +27,9 @@ Status: technical QA and independent review passed, deployed exclusively to Stag
 
 ## Rollback (Staging only)
 Disable the feature flag first using the current API, and resolve or safely preserve any in-progress synthetic photo intents before rolling API back (older code does not pin them). Rollback candidates confirmed available: Web `832de7f6-e5df-49a8-990e-7d67a6b9b8f9` / `7564d29ae897397918962d04ee07e3bb5ada71eb`; API `453a2159-8619-4a06-bfd8-9177c0edf64e` / `f17dc24d378c65376278a4d818f3da1bc471acc0`. No schema migration; preserve identity/user files. Do not touch production, pilot or Public Launch.
+
+## Owner acceptance and wearable ring alignment — 2026-12-22
+
+Rodrigo physically tested Profile Setup and reported "todo bien". He identified a separate visual regression in the wearable Morning Assessment: the 94% readiness ring was left aligned. The shared card's three-column grid could override the single-column preview due to equal selector specificity. The fix is confined to MorningCheckin.css and explicitly scopes the preview's grid and ring styling to its card. No calculation, API, storage, profile flow, or ordinary three-ring card logic changed.
+
+Evidence: regression failed before the fix with three computed columns; after the fix 24/24 targeted MorningCheckin/ProfileSetup tests passed and the production frontend build succeeded. Chrome verified the actual compiled CSS with the real card renderer at 280, 350 and 400 px content widths in both themes: zero horizontal deviation for ring and label, 94% unchanged, ordinary card retains three columns. Owner authorized direct Staging Web deployment only; retain existing Staging API and production deployments. Physical confirmation of corrected ring remains pending.

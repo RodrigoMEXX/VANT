@@ -249,3 +249,24 @@ it('uses the same 60px icon size as the result in the upper wearable content',as
     expect(cssWindow.getComputedStyle(doc.querySelector('.morning-relative-heart')).width).toBe('60px')
   } finally {await cssWindow.happyDOM.close()}
 })
+
+it('centers the single readiness ring regardless of the shared card stylesheet load order',async()=>{
+  await mount({morning:{...morning,sleep:{source:'wearable',value:90},readiness:{base:94,score:84,mode:'wearable',revision:3},pending_questions:['relative']},onSave:vi.fn()})
+  const cssWindow=new Window()
+  const doc=cssWindow.document
+  try {
+    doc.body.innerHTML=host.innerHTML
+    for(const files of [['./MorningCheckin.css','./VantStatus.css'],['./VantStatus.css','./MorningCheckin.css']]){
+      doc.head.replaceChildren()
+      for(const path of files){const el=doc.createElement('style');el.textContent=readFileSync(new URL(path,import.meta.url),'utf8');doc.head.append(el)}
+      const grid=doc.querySelector('.morning-relative-preview .vs-grid')
+      expect(cssWindow.getComputedStyle(grid).gridTemplateColumns.replace(/\s/g,'')).toBe('minmax(0,1fr)')
+      expect(cssWindow.getComputedStyle(grid.querySelector('.vs-metric')).alignItems).toBe('center')
+      // The normal VANT Status card must retain three columns.
+      const normal=grid.closest('.vs-card').cloneNode(true)
+      doc.body.append(normal)
+      expect(cssWindow.getComputedStyle(normal.querySelector('.vs-grid')).gridTemplateColumns.replace(/\s/g,'')).toBe('repeat(3,minmax(0,1fr))')
+      normal.remove()
+    }
+  } finally {await cssWindow.happyDOM.close()}
+})
