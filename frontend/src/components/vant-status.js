@@ -95,7 +95,12 @@ function mount(container, options = {}) {
       arc.setAttribute('opacity',m.fraction > 0 ? '1' : '0');
       value.textContent = formatMetric(m,lang);
       value.classList.toggle('vs-value--compact',value.textContent.length > 5);
-      note.hidden = m.status === 'ready';
+      // The athlete wants a clean Demand ring. Preserve partial coverage in
+      // its accessible name and tooltip; only remove the redundant visual label.
+      const quietPartial = key === 'demand' && m.status === 'partial';
+      note.hidden = m.status === 'ready' || quietPartial;
+      if (quietPartial) item.title = t.partial;
+      else item.removeAttribute('title');
       note.textContent = note.hidden ? '' : t[m.status];
       const accessible = [label, m.value === null ? t[m.status] : formatMetric(m,lang), m.value !== null && m.status !== 'ready' ? t[m.status] : '', key==='readiness' && m.value !== null && m.band !== 'unknown' ? t[m.band] : ''].filter(Boolean).join(', ');
       item.setAttribute('aria-label',interactive ? `${t.open}: ${accessible}` : accessible);

@@ -65,9 +65,16 @@ it('retains the response on network failure, then allows explicit retry',async()
 it('renders the new index without dividing by ten and retains legacy AU display',async()=>{
   await act(async()=>root.render(<VantStatus metrics={metrics}/>))
   expect(host.textContent).toContain('20.37')
-  expect(host.textContent).toContain('Partial')
+  expect(host.textContent).not.toContain('Partial')
+  const demand=host.querySelectorAll('.vs-metric')[2]
+  expect(demand.getAttribute('aria-label')).toContain('Partial')
+  expect(demand.title).toBe('Partial')
+  expect(demand.querySelector('.vs-note').hidden).toBe(true)
+  // Missing data in the other rings remains visible.
+  expect(host.textContent).toContain('No data')
   await act(async()=>root.render(<VantStatus metrics={{...metrics,demand:{value:203.7,max:210}}}/>))
   expect(host.textContent).toContain('20.37')
+  expect(host.querySelectorAll('.vs-metric')[2].hasAttribute('title')).toBe(false)
 })
 
 it('uses Spanish labels and preserves the native slider keyboard semantics',async()=>{
