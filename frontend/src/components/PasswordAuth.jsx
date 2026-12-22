@@ -229,7 +229,7 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
         if (hasData(useStore.getState().S)) { await st.pushState(); toast(t('Profile created, and this device’s data moved into it')) }
         else { await st.pullState(); toast(t('Welcome, {0}', u.name)) }
       }
-      ui().openSheet(closeName => <PreferredNameSheet user={u} close={closeName} />)
+      if (!u.profileSetupRequired) ui().openSheet(closeName => <PreferredNameSheet user={u} close={closeName} />)
     } catch (e) { setErr(passwordError(e)) }
     finally { setBusy(false) }
   }

@@ -862,3 +862,29 @@ test('Adaptive Status 2.0 grants only Status to eligible managed athletes and ke
   }
   assert.equal((await call(null,'GET',endpoint)).status,401);
 });
+
+test('Profile Setup 1: Free, Premium and EDA eligible; owner, coach and restricted not eligible; no grants changed',async t=>{
+  const owner={...USERS[0],email:'owner@example.test'};
+  const coach={...USERS[1],email:'coach@example.test'};
+  const free={...USERS[3],email:'free@example.test',independentAt:'2026-01-01'};
+  const premium={...USERS[4],email:'premium@example.test',independentAt:'2026-01-01',rights:[{kind:'premium',startsAt:1,endsAt:null}]};
+  const eda={id:'u_eda',name:'EDA',email:'eda@example.test',independentAt:'2026-01-01',rights:[{kind:'eda',coachId:coach.id,startsAt:1,endsAt:null}]};
+  const blocked={id:'u_blocked',name:'Blocked',email:'blocked@example.test'};
+  const org={v:1,gyms:[],staff:[],memberships:[],trainers:[{userId:coach.id,managed:true}],consents:[],codes:[],grants:[{id:'eda',kind:'trainer',managed:true,memberId:eda.id,granteeId:coach.id,status:'active',edaTraining:true,scopes:{workouts:'view',plans:'apply'}}]};
+  const {call,dataDir}=await start(t,{VANT_MANAGED_ACCESS:'1',VANT_ACCOUNT_POLICY:'1',VANT_PROFILE_SETUP:'1'},[owner,coach,free,premium,eda,blocked],{'org.json':JSON.stringify(org)});
+  const before=fs.readFileSync(path.join(dataDir,'org.json'),'utf8');
+  for(const u of [free,premium,eda]){
+    const first=(await call(u.id,'GET','/api/me')).body.user;
+    assert.equal(first.profileSetupRequired,true);
+    const done=await call(u.id,'POST','/api/account/profile-setup',{name:'Athlete'},{'X-OpenGym-Account':u.id});
+    assert.equal(done.status,200,JSON.stringify(done.body));
+    assert.equal(done.body.user.profileSetupRequired,false);
+    assert.deepEqual(done.body.user.managedAccess,first.managedAccess);
+    assert.deepEqual(done.body.user.accountBenefits,first.accountBenefits);
+  }
+  for(const u of [owner,coach,blocked]){
+    assert.equal((await call(u.id,'GET','/api/me')).body.user.profileSetupRequired,undefined);
+    assert.equal((await call(u.id,'POST','/api/account/profile-setup',{name:'Athlete'},{'X-OpenGym-Account':u.id})).status,403);
+  }
+  assert.equal(fs.readFileSync(path.join(dataDir,'org.json'),'utf8'),before);
+});

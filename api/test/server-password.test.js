@@ -661,3 +661,65 @@ test('preferred name is saved for the signed-in profile without changing its sig
   assert.equal(h.db().users.find(u => u.id === 'u1').preferredName, 'AlexandraG');
   assert.equal((await h.req('POST', '/api/account/preferred-name', { body: { name: 'Other' } })).status, 401);
 });
+
+test('profile setup: required once per managed athlete, account-bound, validates and persists without changing identity', async t => {
+  const h = await startServer(t, { env: { VANT_MANAGED_ACCESS:'1', VANT_ACCOUNT_POLICY:'1', VANT_PROFILE_SETUP:'1' }, users: [
+    user('owner','Owner',{owner:true,admin:true,email:'owner@example.test'}),
+    user('a','Athlete One',{email:'a@example.test',independentAt:'2026-01-01',preferredName:'Ana'}),
+    user('b','Athlete Two',{email:'b@example.test',independentAt:'2026-01-01'}),
+    user('restricted','Restricted',{email:'r@example.test'})
+  ] });
+  const auth = id => ({cookie:`gymsid=${mintSession(id)}`,headers:{'X-OpenGym-Account':id}});
+  const me = id => h.req('GET','/api/me',auth(id));
+  const complete = (id,body,headers={}) => h.req('POST','/api/account/profile-setup',{...auth(id),body,headers:{...auth(id).headers,...headers}});
+  assert.equal((await me('a')).body.user.profileSetupRequired,true);
+  assert.equal((await me('b')).body.user.profileSetupRequired,true);
+  assert.notEqual((await me('owner')).body.user.profileSetupRequired,true);
+  assert.notEqual((await me('restricted')).body.user.profileSetupRequired,true);
+  assert.equal((await complete('owner',{name:'Owner'})).status,403);
+  assert.equal((await complete('restricted',{name:'Restricted'})).status,403);
+  assert.equal((await complete('a',{name:'   '})).status,400);
+  assert.equal((await complete('a',{name:'12345678901'})).status,400);
+  assert.equal((await complete('a',{name:'Anita'},{'X-OpenGym-Account':'b'})).status,409);
+  assert.equal((await complete('a',{name:'Anita',avatarHash:'a'.repeat(64)})).status,409);
+  const done=await complete('a',{name:'  Anita  '});
+  assert.equal(done.status,200);
+  assert.equal(done.body.user.preferredName,'Anita');
+  assert.equal(done.body.user.name,'Athlete One');
+  assert.equal(done.body.user.profileSetupRequired,false);
+  assert.equal((await me('a')).body.user.profileSetupRequired,false);
+  assert.equal((await me('b')).body.user.profileSetupRequired,true);
+  assert.equal((await complete('a',{name:'Other'})).body.user.preferredName,'Anita');
+  assert.ok(h.db().users.find(u=>u.id==='a').profileSetupCompletedAt);
+  assert.equal(h.db().users.find(u=>u.id==='b').profileSetupCompletedAt,undefined);
+});
+test('profile setup disabled by default', async t => {
+  const h=await startServer(t,{env:{VANT_MANAGED_ACCESS:'1',VANT_ACCOUNT_POLICY:'1',VANT_PROFILE_SETUP:''},users:[user('a','A',{email:'a@example.test',independentAt:'2026-01-01'})]});
+  const cookie=`gymsid=${mintSession('a')}`;
+  assert.equal((await h.req('GET','/api/me',{cookie})).body.user.profileSetupRequired,undefined);
+  assert.equal((await h.req('POST','/api/account/profile-setup',{cookie,headers:{'X-OpenGym-Account':'a'},body:{name:'A'}})).status,404);
+});
+
+test('profile setup verifies a newly attached private photo and does not change workouts',async t=>{
+  const h=await startServer(t,{env:{VANT_MANAGED_ACCESS:'1',VANT_ACCOUNT_POLICY:'1',VANT_PROFILE_SETUP:'1'},users:[
+    user('owner','Owner',{owner:true,admin:true,email:'owner@example.test'}),
+    user('a','A',{email:'a@example.test',independentAt:'2026-01-01'}),
+    user('b','B',{email:'b@example.test',independentAt:'2026-01-01'})
+  ]});
+  const auth=id=>({cookie:`gymsid=${mintSession(id)}`,headers:{'X-OpenGym-Account':id}});
+  const bytes=fs.readFileSync(new URL('./fixtures/profile-avatar-256.webp',import.meta.url));
+  const hash=crypto.createHash('sha256').update(bytes).digest('hex');
+  const upload=await fetch(h.api+'/api/media/'+hash,{method:'PUT',headers:{Cookie:auth('a').cookie,Origin:ORIGIN,'Content-Type':'image/webp','X-OpenGym-Account':'a','X-Vant-Media-Purpose':'avatar'},body:bytes});
+  assert.equal(upload.status,201);
+  const state={unit:'kg',routines:[],workouts:[{id:'w1',d:'2026-12-01',name:'Synthetic',entries:[]}],avatar:{m:{kind:'image',hash,mime:'image/webp',size:bytes.length,width:256,height:256,at:1}}};
+  assert.equal((await h.req('PUT','/api/data',{...auth('a'),body:{state}})).status,200);
+  const before=(await h.req('GET','/api/data',auth('a'))).body.state;
+  assert.equal((await h.req('POST','/api/account/profile-setup',{...auth('b'),body:{name:'Bob',avatarHash:hash}})).status,409);
+  const done=await h.req('POST','/api/account/profile-setup',{...auth('a'),body:{name:'Ana',avatarHash:hash}});
+  assert.equal(done.status,200,JSON.stringify(done.body));
+  assert.equal(done.body.user.profileSetupRequired,false);
+  const after=(await h.req('GET','/api/data',auth('a'))).body.state;
+  assert.deepEqual(after,before);
+  assert.equal((await h.req('GET','/api/profile/avatar/status',auth('a'))).body.hash,hash);
+  assert.equal((await h.req('GET','/api/profile/avatar/status',auth('b'))).body.hash,null);
+});

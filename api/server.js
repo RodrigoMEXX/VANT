@@ -90,6 +90,7 @@ const RP_NAME = process.env.RP_NAME || 'VANT';
 // self-hosted instance stays open.
 const ADMIN_UIDS = (process.env.ADMIN_UIDS || '').split(',').map(s => s.trim()).filter(Boolean);
 const MANAGED_ACCESS = /^(1|true|yes|on)$/i.test(process.env.VANT_MANAGED_ACCESS || '');
+const PROFILE_SETUP = MANAGED_ACCESS && /^(1|true|yes|on)$/i.test(process.env.VANT_PROFILE_SETUP || '');
 const ACCOUNT_POLICY = MANAGED_ACCESS && /^(1|true|yes|on)$/i.test(process.env.VANT_ACCOUNT_POLICY || '');
 const PUBLIC_SIGNUP = ACCOUNT_POLICY && /^(1|true|yes|on)$/i.test(process.env.VANT_PUBLIC_SIGNUP || '');
 const INVITE_ONLY = /^(1|true|yes|on)$/i.test(process.env.INVITE_ONLY || '');
@@ -1614,7 +1615,9 @@ function loginTarget(body) {
 }
 const acctKey = u => 'acct:' + u.id;
 const passkeyCount = u => db.creds.filter(c => c.userId === u.id).length;
-const publicUser = u => ({ id: u.id, name: u.name, ...(u.preferredName ? { preferredName: u.preferredName } : {}), admin: isAdmin(u), ...(MANAGED_ACCESS ? { managedAccess: managedAccess(u), ...(scopedAccount(u) ? { accountBenefits: publicBenefits(u) } : {}) } : {}), ...(isOwner(u) ? { owner: true } : {}), ...(oidcWayIn(u) ? { oidc: true } : {}) });
+const profileSetupEligible = u => PROFILE_SETUP && commercialAthlete(u) && canUseManagedAccount(u) && managedAccess(u).role === 'athlete';
+const preferredNameValue = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim() : '';
+const publicUser = u => ({ id: u.id, name: u.name, ...(profileSetupEligible(u) ? { profileSetupRequired: !u.profileSetupCompletedAt } : {}), ...(u.preferredName ? { preferredName: u.preferredName } : {}), admin: isAdmin(u), ...(MANAGED_ACCESS ? { managedAccess: managedAccess(u), ...(scopedAccount(u) ? { accountBenefits: publicBenefits(u) } : {}) } : {}), ...(isOwner(u) ? { owner: true } : {}), ...(oidcWayIn(u) ? { oidc: true } : {}) });
 // A linked provider identity is a way in while the provider is configured (and the same issuer).
 const oidcWayIn = u => !!(OIDC.enabled && u?.oidc && String(u.oidc.iss || '').replace(/\/+$/, '') === OIDC.issuer);
 // The ways in besides passkeys, for "never remove the last one".
@@ -2959,13 +2962,45 @@ const routes = {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
-    const name = typeof body.name === 'string' ? body.name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim() : '';
+    const name = preferredNameValue(body.name);
     if (!name) return json(res, 400, { error: 'name required' });
     if ([...name].length > 10) return json(res, 400, { error: 'preferred name exceeds 10 characters' });
     user.preferredName = name;
     saveDb();
     json(res, 200, { user: publicUser(user) });
   },
+  ...(PROFILE_SETUP ? {
+    'POST /api/account/profile-setup': async (req, res) => {
+      const user = readSession(req);
+      if (!user) return notSignedIn(res);
+      if (req.headers[ACCOUNT_HEADER] !== String(user.id)) return json(res, 409, ACCOUNT_MISMATCH);
+      if (!profileSetupEligible(user)) return json(res, 403, { error: 'athlete required' });
+      const body = await readBody(req);
+      if (readSession(req) !== user || !profileSetupEligible(user)) return json(res, 403, { error: 'account unavailable' });
+      // A second device finishing the same setup receives the existing record, not an overwrite.
+      if (user.profileSetupCompletedAt) return json(res, 200, { user: publicUser(user) });
+      const name = preferredNameValue(body?.name);
+      if (!name || [...name].length > 10) return json(res, 400, { error: 'preferred name must contain 1–10 characters' });
+      if (body.avatarHash != null) {
+        const hash = body.avatarHash;
+        const current = readStateStrict(user.id);
+        if (typeof hash !== 'string' || !HASH_RE.test(hash) || current?.avatar?.m?.hash !== hash ||
+            !verifiedAvatarFile(MEDIA.file(user.id, hash), hash)) {
+          return json(res, 409, { error: 'profile photo not confirmed', code: 'avatar-not-confirmed' });
+        }
+      }
+      const previous = user.preferredName;
+      user.preferredName = name;
+      user.profileSetupCompletedAt = new Date().toISOString();
+      try { saveDb(); }
+      catch (e) {
+        if (previous === undefined) delete user.preferredName; else user.preferredName = previous;
+        delete user.profileSetupCompletedAt;
+        throw e;
+      }
+      json(res, 200, { user: publicUser(user) });
+    }
+  } : {}),
   // 503 rather than a flag in a 200: the container healthcheck is `wget --spider`, which reads
   // the status and nothing else, and an instance that cannot write its data directory is exactly
   // what "unhealthy" is for. The 200 keeps the shape it had, plus the flag it is now asserting.

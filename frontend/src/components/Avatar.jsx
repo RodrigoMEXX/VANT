@@ -123,7 +123,7 @@ function AvatarPresetSheet({ close }) {
   </>
 }
 
-function AvatarCropSheet({ file, close }) {
+export function AvatarCropSheet({ file, close, onPrepared, onError }) {
   const update = useStore(s => s.update)
   const [pic, setPic] = useState(null)
   const [crop, setCrop] = useState({ x: 0, y: 0, zoom: 1 })
@@ -143,7 +143,7 @@ function AvatarCropSheet({ file, close }) {
       } catch (e) {
         if (!alive) return
         close()
-        toast(avatarErrorText(e))
+        if (onError) onError(avatarErrorText(e)); else toast(avatarErrorText(e))
       }
     })()
     return () => { alive = false; opened?.close() }
@@ -216,13 +216,14 @@ function AvatarCropSheet({ file, close }) {
     setBusy(true)
     try {
       const out = await renderAvatar(pic, VIEW, crop)
+      if (onPrepared) { await onPrepared(out); close(); return }
       // Pending: the sync sends it to a server that keeps avatars (media.avatar); anywhere else it
       // stays here, which is all a phone without a server or a guest needs.
       await mediaStore.put(out.media.hash, out.blob, { mime: out.media.mime, pending: true })
       update(s => { setAvatarPhoto(s, out.media) })
       close()
     } catch (e) {
-      toast(avatarErrorText(e))
+      if (onError) onError(avatarErrorText(e)); else toast(avatarErrorText(e))
       setBusy(false)
     }
   }

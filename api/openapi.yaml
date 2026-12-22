@@ -238,6 +238,32 @@ paths:
         '200': { description: Updated session user. }
         '400': { description: Name is empty or exceeds ten characters. }
         '401': { description: Not signed in. }
+  /api/account/profile-setup:
+    post:
+      summary: Complete the signed-in athlete's one-time profile setup
+      description: Requires the managed profile setup feature and an exact X-OpenGym-Account header. Saves preferred name and completion together; an optional new photo hash must already be attached to the account and verified. Idempotent after completion.
+      parameters:
+        - in: header
+          name: X-OpenGym-Account
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 10 }
+                avatarHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+      responses:
+        '200': { description: Updated session user with completed setup. }
+        '400': { description: Invalid name. }
+        '401': { description: Not signed in. }
+        '403': { description: Account not eligible. }
+        '404': { description: Profile setup disabled. }
+        '409': { description: Account mismatch or unconfirmed photo. }
   /api/health:
     get:
       tags: [meta]
@@ -7219,6 +7245,8 @@ components:
       properties:
         id: { type: string, description: Stable user id (16 base64url chars). }
         name: { type: string }
+        preferredName: { type: string, maxLength: 10 }
+        profileSetupRequired: { type: boolean, description: Present only for eligible athletes when Profile Setup is enabled. }
         owner: { type: boolean, description: Present (true) only for the instance owner. }
         admin: { type: boolean }
         oidc: { type: boolean, description: Present (true) when the profile is linked to the configured identity provider. }

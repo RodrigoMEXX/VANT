@@ -1,4 +1,5 @@
 import { SmartSyncPrompts } from './components/SmartSyncNotice.jsx'
+import ProfileSetup,{profileSetupEligible} from './components/ProfileSetup.jsx'
 import { advancedOf, complementaryOf, supervisedOf } from './lib/supervised.js'
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEMO } from './lib/demo.js'
@@ -409,7 +410,28 @@ function Shell() {
   // screen settles (lib/tour-offer.js): never over a sheet, a dialog or a workout, never right
   // after a tap, and only once the copy is the account's own.
   const tour = useTour()
-  const setupDone = authed && ready && !needsMobileOnboarding && !permSteps
+  // Profile setup precedes optional prompts; never interrupt an active or offline workout.
+  const sheetsOpen = useUI(s => s.sheets.length > 0)
+  const [profileSetupAccount,setProfileSetupAccount] = useState(null)
+  const [online,setOnline] = useState(() => navigator.onLine !== false)
+  useEffect(() => {
+    const refresh = () => setOnline(navigator.onLine !== false)
+    window.addEventListener('online',refresh);window.addEventListener('offline',refresh)
+    return () => {window.removeEventListener('online',refresh);window.removeEventListener('offline',refresh)}
+  },[])
+  const profileConditions = {user,ready:ready&&!needsMobileOnboarding&&!permSteps,
+    settled:!sync.held&&!sync.lastError&&!!user&&useStore.getState().ownsDeviceCopy?.(user.id),
+    online,active:!!S.active,overlay:sheetsOpen||!!tour}
+  const profilePending = profileSetupEligible({...profileConditions,overlay:false})
+  const profileEligible = profileSetupEligible(profileConditions)
+  const profileOpen = profileEligible || (profileSetupAccount===user?.id&&
+    profileSetupEligible({...profileConditions,settled:!sync.held&&!!useStore.getState().ownsDeviceCopy?.(user?.id),overlay:false,user:{...user,profileSetupRequired:true}})&&
+    typeof user?.profileSetupRequired==='boolean')
+  useEffect(()=>{
+    if(profileEligible)setProfileSetupAccount(user.id)
+    else if(!profileOpen)setProfileSetupAccount(null)
+  },[profileEligible,profileOpen,user?.id])
+  const setupDone = authed && ready && !needsMobileOnboarding && !permSteps && !profilePending && !profileOpen
   // Google Play: the one-time offer of sharper animations, once set up and not mid-workout.
   useAnimOffer(setupDone && !inWorkout)
   // A tapped NFC sticker (components/Nfc.jsx): one that opened the app waits for the setup.
@@ -493,6 +515,10 @@ function Shell() {
       {/* A circuit's clock, the whole screen (lib/circuit.js): opened from its card in the workout. */}
       <CircuitPlayer />
       <Modals />
+      {profileOpen&&<ProfileSetup key={user.id} user={user} onFinish={confirmed=>{
+        if(useStore.getState().user?.id===confirmed.id)useStore.getState().updateManagedUser(confirmed)
+        setProfileSetupAccount(null)
+      }}/>}
       <SmartSyncPrompts enabled={!!setupDone && !tour && !loc.search && !loc.hash} />
       <Toast />
       <TimerFlash />

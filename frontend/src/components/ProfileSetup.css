@@ -1,0 +1,21 @@
+/* Layout extensions only; header, progress, typography, motion, safe areas and colors
+   come from the Morning Assessment primitives in MorningCheckin.css. */
+.profile-setup-spacer{width:48px;height:48px;flex:none}
+.profile-setup .profile-setup-content{justify-content:space-between;gap:8px;padding-block:clamp(12px,3dvh,24px) 6px}
+.profile-setup-form{display:flex;flex-direction:column;flex:1;min-height:100%;gap:12px}
+.profile-setup-center{display:flex;flex:1;flex-direction:column;justify-content:center;gap:14px;min-width:0;padding-block:12px}
+.profile-setup-center>*{flex-shrink:0}
+.profile-setup-center .morning-symbol{margin-bottom:8px}
+.profile-setup .profile-setup-primary{width:100%;min-height:58px;font-size:1.05rem;border-radius:14px;background:var(--acc);color:var(--on-acc);flex-shrink:0}
+.profile-setup-field{display:flex;align-items:center;gap:12px;padding:0 16px;min-height:60px;border:1px solid var(--sep);border-radius:14px;background:var(--surface-2);margin-top:12px}
+.profile-setup-field input{flex:1;min-width:0;width:100%;font:inherit;font-size:1.42rem;text-align:start;color:var(--label);background:none;border:0;outline:none}
+.profile-setup-field:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.profile-setup-field span{font-size:var(--fs-footnote);color:var(--label-2);white-space:nowrap}
+.profile-setup-photo{width:clamp(124px,36vw,156px);height:clamp(124px,36vw,156px);border-radius:50%;position:relative;display:grid;place-items:center;align-self:center;border:1px solid var(--sep);background:var(--surface-2);color:var(--label);padding:0;margin-bottom:8px}
+.profile-setup-photo>.icn{width:54px;height:54px}
+.profile-setup-photo>img,.profile-setup-photo>.sp-avatar{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.profile-setup-camera-badge{position:absolute;bottom:0;right:0;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--surface-3);border:2px solid var(--surface);color:var(--label)}
+.profile-setup-error{color:var(--label);text-align:center}
+.profile-setup-crop{width:100%;display:flex;flex-direction:column;justify-content:center;gap:8px}
+.profile-setup .morning-skip{margin:0}
+@media(max-height:640px){.profile-setup-center{gap:8px;padding-block:6px}.profile-setup-photo{width:112px;height:112px}.profile-setup .profile-setup-primary{min-height:48px}}
