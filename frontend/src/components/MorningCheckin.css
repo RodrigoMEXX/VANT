@@ -1,29 +1,55 @@
 .morning-checkin {
   position:fixed; inset:0; margin:0; width:100%; max-width:none; height:100dvh; max-height:none;
-  box-sizing:border-box; border:0; background:var(--surface); color:var(--label); overflow:auto;
-  scrollbar-width:none;
-  padding:max(16px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
+  box-sizing:border-box; border:0; background:var(--surface); color:var(--label); overflow:hidden;
+  scrollbar-width:none; overscroll-behavior:none; border-radius:0;
+  /* Leave breathing room BELOW iOS's translucent status area, not inside it. */
+  padding:calc(max(env(safe-area-inset-top,0px),var(--sat,0px)) + 26px) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom),var(--sab,0px)) max(20px,env(safe-area-inset-left));
 }
-.morning-checkin::-webkit-scrollbar {display:none}
+.morning-checkin::-webkit-scrollbar,.morning-scroll::-webkit-scrollbar {display:none;width:0;height:0}
 .morning-checkin::backdrop { background:var(--surface); }
 .morning-checkin[open] { display:flex; flex-direction:column; }
 .morning-header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex:none; width:100%; max-width:420px; margin-inline:auto; }
-.morning-brand {font-weight:800;letter-spacing:.12em;font-size:clamp(1.45rem,6vw,1.85rem);line-height:1.1}
-.morning-content {display:flex;flex:1 0 auto;flex-direction:column;justify-content:center;gap:14px;width:100%;max-width:400px;margin-inline:auto;text-align:center;padding-block:22px 12px;box-sizing:border-box}
+.morning-header .iconbtn {min-width:48px;min-height:48px;padding:8px;display:grid;place-items:center;color:var(--label)}
+.morning-header .iconbtn .icn {width:34px;height:34px;font-size:34px}
+.morning-brand {font-weight:800;letter-spacing:.13em;font-size:clamp(1.7rem,7vw,2.1rem);line-height:1.1;color:var(--label)}
+.morning-progress {width:100%;max-width:400px;margin:14px auto 0;display:flex;gap:5px;height:4px;flex:none}
+.morning-progress span {flex:1;height:4px;border-radius:4px;background:var(--surface-3);transition:background-color .22s ease}
+.morning-progress span[data-filled=true] {background:var(--label)}
+.morning-scroll {flex:1;min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.morning-content {display:flex;min-height:100%;flex-direction:column;justify-content:center;gap:12px;width:100%;max-width:400px;margin-inline:auto;text-align:center;padding-block:20px 10px;box-sizing:border-box}
 .morning-content h2 {font:inherit;font-size:clamp(1.65rem,6vw,2.2rem);font-weight:700;line-height:1.15;margin:0}
 .morning-content h2:focus {outline:none}
 .morning-content p {margin:0}
-.morning-symbol.icn {width:clamp(64px,20vw,88px);height:clamp(64px,20vw,88px);flex:none;margin:0 auto 8px;color:var(--label)}
+.morning-symbol.icn {width:clamp(64px,20vw,88px);height:clamp(64px,20vw,88px);flex:none;margin:0 auto 6px;color:var(--label)}
 .morning-duration {font-size:clamp(2rem,9vw,3.6rem);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2;margin-top:12px}
 .morning-content input[type=range] {width:100%;min-height:44px;accent-color:var(--label);margin:0}
-.morning-content button {min-height:44px}
-.morning-choices {display:grid;gap:8px;margin-top:8px}
-.morning-choices .btn {box-sizing:border-box;display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:48px;border:1px solid var(--sep);border-radius:999px;padding:10px 20px;background:var(--surface-2);color:var(--label);text-align:start;font-weight:500;line-height:1.25}
-.morning-choices .btn[aria-pressed=true] {border-color:var(--label);background:var(--label);color:var(--surface);font-weight:600}
-.morning-choice-label {text-align:start;min-width:0}
+.morning-content button {min-height:44px;flex-shrink:0}
+.morning-choices {display:grid;gap:8px;margin-top:6px}
+.morning-choices .btn {box-sizing:border-box;display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:48px;border:1px solid var(--sep);border-radius:12px;padding:10px 15px;background:var(--surface-2);color:var(--label);text-align:start;font-weight:500;line-height:1.25}
+.morning-choices .btn > span {display:flex;align-items:center;justify-content:space-between;width:100%;gap:12px;color:inherit}
+.morning-choices .btn[aria-pressed=true] {border-color:var(--label);background:var(--surface-3);color:var(--label);font-weight:600}
+.morning-choice-label {text-align:start;min-width:0;flex:1}
 .morning-choice-check {flex:none}
+.morning-bars {display:flex;align-items:flex-end;justify-content:flex-end;gap:4px;flex:none;height:23px}
+.morning-bars i {display:block;width:6px;border-radius:2px;background:var(--label);opacity:.16;height:5px}
+.morning-bars i:nth-child(2) {height:9px}
+.morning-bars i:nth-child(3) {height:13px}
+.morning-bars i:nth-child(4) {height:18px}
+.morning-bars i:nth-child(5) {height:23px}
+.morning-bars i[data-filled=true] {opacity:1}
+.morning-verdict {text-align:center;padding:10px 8px}
+.morning-verdict h3 {margin:0 0 5px;font-weight:700;font-size:1.3rem}
+.morning-verdict p {color:var(--label-2);line-height:1.4}
+@media(prefers-reduced-motion:no-preference) {
+  .morning-step[data-direction=forward] {animation:morning-forward .24s cubic-bezier(.2,.7,.2,1) both}
+  .morning-step[data-direction=back] {animation:morning-back .24s cubic-bezier(.2,.7,.2,1) both}
+  @keyframes morning-forward {from{transform:translateX(14%);opacity:0}to{transform:translateX(0);opacity:1}}
+  @keyframes morning-back {from{transform:translateX(-14%);opacity:0}to{transform:translateX(0);opacity:1}}
+}
+@media(prefers-reduced-motion:reduce) {.morning-progress span {transition:none}}
 @media (max-height:740px) {
-  .morning-content {gap:10px;padding-block:14px 8px}
-  .morning-symbol.icn {width:64px;height:64px;margin-bottom:2px}
+  .morning-checkin {padding-top:calc(max(env(safe-area-inset-top,0px),var(--sat,0px)) + 18px)}
+  .morning-content {gap:8px;padding-block:12px 6px}
+  .morning-symbol.icn {width:60px;height:60px;margin-bottom:2px}
   .morning-choices {gap:6px;margin-top:4px}
 }

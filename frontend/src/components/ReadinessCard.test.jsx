@@ -21,12 +21,13 @@ const row = {
 let host, root, snapshot, claimed, denyWrite
 const response = () => ({ current: snapshot, local_date: day, timezone: 'UTC', can_claim: !claimed && !snapshot.feedback && snapshot.fused_readiness !== null })
 const mount = (props = {}) => act(async () => root.render(<ReadinessCard {...props} />))
-const button = text => [...host.querySelectorAll('button')].find(node => node.textContent === text)
+const button = text => [...host.querySelectorAll('button')].find(node => node.textContent === text || node.getAttribute('aria-label') === text)
 const click = node => act(async () => node.click())
 const auto = () => host.querySelector('dialog[open]')
 
 beforeEach(async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  vi.spyOn(window,'matchMedia').mockReturnValue({matches:false})
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
   vi.setSystemTime(new Date(day + 'T07:30:00Z'))
   await setLang('en')
@@ -60,6 +61,7 @@ afterEach(() => {
   useStore.setState({user:null})
   host.remove()
   vi.useRealTimers()
+  window.matchMedia.mockRestore()
 })
 
 it('automatically offers the same feedback buttons on the fused base; persists and replaces feedback', async () => {
@@ -182,7 +184,7 @@ it('opens adaptive assessment once with no readiness score and writes a partial 
     }
     return {...response(),morning_v2:morning,demand_v2}
   })
-  await mount({renderStatus:metrics=><VantStatus metrics={metrics}/>})
+  await mount({renderStatus:(metrics,notice)=><VantStatus metrics={metrics}>{notice}</VantStatus>})
   expect(auto().textContent).toContain('How much did you sleep last night?')
   await click(button('Skip for today'))
   await click(button('Well'))
@@ -192,6 +194,11 @@ it('opens adaptive assessment once with no readiness score and writes a partial 
   expect(auto()).toBeNull()
   expect(host.textContent).toContain('75%')
   expect(host.textContent).toContain('20.37')
+  const edit=button('Edit morning assessment')
+  expect(edit.closest('.vs-card')).not.toBeNull()
+  expect(edit.querySelector('[data-icon=pencil]')).not.toBeNull()
+  expect(host.textContent).not.toContain('Demand based on available training records.')
+  expect(host.textContent).not.toContain('Readiness details')
   await act(async()=>{window.dispatchEvent(new Event('focus'))})
   expect(api.mock.calls.filter(([path])=>path.includes('/morning/claim'))).toHaveLength(1)
   expect(auto()).toBeNull()
@@ -211,7 +218,7 @@ it('renders a valid Demand from its own frozen timezone/date during a zone chang
   vi.setSystemTime(new Date('2026-12-18T23:30:00Z'))
   api.mockImplementation(async()=>({...response(),local_date:'2026-12-18',timezone:'Asia/Tokyo',morning_v2:null,
     demand_v2:{value:13.14,max:21,unit:'index_0_21',status:'partial',local_date:'2026-12-19',timezone:'Asia/Tokyo'}}))
-  await mount({renderStatus:metrics=><VantStatus metrics={metrics}/>})
+  await mount({renderStatus:(metrics,notice)=><VantStatus metrics={metrics}>{notice}</VantStatus>})
   expect(host.textContent).toContain('13.14')
 })
 

@@ -310,32 +310,19 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
     demand:Number.isFinite(adaptiveDemand?.value)?adaptiveDemand:unavailable,
   }
   if (adaptive) {
-    const source={wearable:'Wearable estimate',adaptive:'Adaptive estimate',subjective:'Subjective estimate',predictive:'Estimated from training'}[adaptiveReadiness?.mode]
-    const sleepSource={manual:'Manual sleep',wearable:'Wearable sleep'}[adaptiveSleep?.source]
-    const status=renderStatus?.(adaptiveMetrics,advanced && !contextualSync && !adaptiveSleep?.source &&
+    const edit=adaptiveToday&&<button type="button" ref={feedbackButton} className="vs-edit" aria-haspopup="dialog" disabled={!canOpen}
+      aria-label={t(morning.input_revision>0?'Edit morning assessment':'Morning assessment')}
+      onClick={()=>openAdaptiveManually(morning.local_date)}>
+      <Icon name="pencil"/>
+    </button>
+    const notice=advanced && !contextualSync && !adaptiveSleep?.source &&
       <SmartSleepNotice day={adaptiveToday?morning.local_date:null} zone={data?.timezone} manual={adaptiveSleep?.source==='manual'}
-        blocked={blocked||active||sheetsOpen||open||!!error}/>)
+        blocked={blocked||active||sheetsOpen||open||!!error}/>
+    const status=renderStatus?.(adaptiveMetrics,<>{edit}{notice}</>)
     return <>
       {status}
-      {!renderStatus&&<section className="card"><h2 className="tt">{t('Readiness')}</h2>
+      {!renderStatus&&<section className="card vs-fallback"><h2 className="tt">{t('Readiness')}</h2>{edit}
         <strong>{adaptiveReadiness?.score==null?'—':fmtNum(adaptiveReadiness.score)+' / 100'}</strong></section>}
-      <div className="readiness-actions">
-        {adaptiveDemand?.status==='partial'&&<span className="small muted">{t('Demand based on available training records.')}</span>}
-        {source&&<span className="small muted">{t(source)}{adaptiveReadiness.confidence==='low'?' · '+t('Limited data'):''}</span>}
-        {sleepSource&&<span className="small muted">{t(sleepSource)}{adaptiveSleep.method==='sleep-duration-estimate'?' · '+t('Estimate from sleep duration'):''}</span>}
-        {adaptiveToday&&<button type="button" ref={feedbackButton} className="btn plain sm" aria-haspopup="dialog" disabled={!canOpen}
-          onClick={()=>openAdaptiveManually(morning.local_date)}>
-          {t(morning.input_revision>0?'Edit morning assessment':'Morning assessment')}
-        </button>}
-      </div>
-      {adaptiveDemand?.calculated_at&&<details className="small muted readiness-details">
-        <summary>{t('Readiness details')}</summary>
-        <p>{t('Updated {0}',new Intl.DateTimeFormat(dateLocale(),{dateStyle:'short',timeStyle:'short',timeZone:data.timezone}).format(new Date(adaptiveDemand.calculated_at)))}</p>
-        <p>{t('Today’s load')}: {adaptiveDemand.daily_au==null?'—':fmtNum(adaptiveDemand.daily_au)+' AU'} · {t('Weekly load')}: {adaptiveDemand.weekly_au==null?'—':fmtNum(adaptiveDemand.weekly_au)+' AU'}</p>
-        <Button type="button" size="sm" onClick={loadHistory}>{t('Last 7 days')}</Button>
-        {historyError&&<p role="status">{t('Readiness history is temporarily unavailable.')}</p>}
-        {!!history&&<ul>{(history.adaptive_snapshots||[]).map(row=><li key={row.local_date}>{fmtDate(row.local_date,true)} · {row.score==null?t('No score'):fmtNum(row.score)+' / 100'}</li>)}</ul>}
-      </details>}
       {!open&&error&&<p role="status" className="small">{t(error)} <Button type="button" size="sm" onClick={()=>setRefresh(n=>n+1)}>{t('Refresh')}</Button></p>}
       {open&&adaptiveToday&&<MorningCheckin morning={morning} metrics={adaptiveMetrics} manual={manualDate===morning.local_date}
         onSave={saveAdaptive} onClose={dismiss}/>}

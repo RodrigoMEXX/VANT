@@ -38,3 +38,11 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+/* Only the adaptive status manual edit affordance lives inside the rings card. */
+.vs-card:has(.vs-edit),.vs-fallback {position:relative}
+.vs-card:has(.vs-edit) .vs-header {padding-inline-end:44px;min-height:30px}
+.vs-card .vs-edit,.vs-fallback .vs-edit {position:absolute;top:6px;inset-inline-end:8px;width:44px;height:44px;display:grid;place-items:center;color:var(--vs-muted,var(--label-2));padding:0;border:0;background:transparent;border-radius:10px}
+.vs-edit .icn {width:19px;height:19px;font-size:19px}
+.vs-edit:disabled {opacity:.45;cursor:default}
+.vs-edit:focus-visible {outline:2px solid var(--acc);outline-offset:1px}

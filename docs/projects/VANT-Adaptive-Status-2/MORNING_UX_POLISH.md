@@ -1,0 +1,18 @@
+# Morning Assessment — visual polish after iPhone QA
+
+Owner approved the targeted design on 21-Dec: no technical block on Home; compact accessible top-right pencil; five rectangular response rows with increasing five-bar indicators, neutral text, larger wordmark/back/close below the OS blur, segmented horizontal progress, one question per screen, directional transition, and final verdict. Use source/confidence on result, not a new score. Preserve data, claim/permissions, wearable routing, manual sleep (6h suggested only), explicit save/skip, offline failures, no other features. No backend changes, no unapproved deployment.
+
+Approach: reuse existing MorningCheckin and VantStatus portal rather than introduce a parallel onboarding engine. Keep conditional questions and server-confirmed advance; scroll only internal content, not modal header, preserve accessibility and reduced motion. Existing backend classification determines verdict, low confidence is explicitly provisional; do not tell anyone to intensify beyond planned work if information is incomplete.
+
+Plan:
+- RED: progress segments reflect actual question count and result, previous navigation, meter icons, final classified and insufficient data copy, Home pencil within card with no technical block. Keep existing tests for skip, save, errors, zero sleep and role isolation.
+- GREEN: edit MorningCheckin jsx/css, readiness-copy, ReadinessCard jsx/css, and targeted tests only. CSS safe-area buffer, explicit 48px controls, dark/bright themes, reduced motion, touch scroll fallback; no new dependencies.
+- Verify focused frontend suites, build, inspect visual layout using synthetic data; identify unresolved iOS-only checks. Record candidate and request authorization before any public push or Staging. Rollback is current deployed f17dc24d on Web; API unchanged.
+
+## QA local
+- RED: 5 expected failures (missing progress, verdict, pencil/placement).
+- GREEN: 30/30 targeted tests, including locked page while confirmed write updates pending questions, no network write on skip, explicit zero and 6 h default, back navigation, low confidence and no score, existing modal/claim isolation. Tests exercise functional behavior under reduced motion; real browser verified transition direction.
+- Build: Vite 26.96 s, existing dynamic-import warnings only. No API/source/permissions/claims calculation changed; previous API and authentication evidence remains applicable.
+- Synthetic localhost browser at 390×844, dark and light: header begins y=70 with simulated 44px safe inset, brand 27.3px, nav touch targets 48px, final icon SVG 34px, modal height 844 and inner content fits (688px); five equal 12px-corner rows, white on dark / black on light, 15 active meter bars total, 1→2→3 progress, favorable verdict after confirm. Back returns 2→1 with reversed direction; 320×568 retains independent content scroll and reaches last response/close. iOS installed PWA blur/scrollbar still requires physical acceptance; synthetic Chromium is not native Safari.
+- Temporary fixture closed and removed. No deploy, no public push. Rollback Web to deployed f17dc24d; API remains on f17dc24d, no change to flag/allowlist.
+- Independent review package: compare deployed f17dc24d..candidate HEAD, ignore documentation-only previous commit when assessing behavior. Assess UI state/async confirm (including API updates while transition in flight), skip/back/close and reduced motion, conditional wearable routing, pencil accessible and source/partial handling, no API/role/data changes. Reuse tests and observed screenshots; do not write code, approve on Owner's behalf, deploy, publish or merge. Return APTO/NO APTO for Web-only Staging plus any P0/P1 findings and rollback.
