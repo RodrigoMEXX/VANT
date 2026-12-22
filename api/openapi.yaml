@@ -2317,6 +2317,8 @@ paths:
         When adaptive_status_v2 is enabled, demand_v2 is additive and provides a live residual load index (0–21),
         status ready/partial/missing, fatigue, frozen reference load/week, provenance confidence,
         calculated_at and known daily_au/weekly_au. Missing values are null; this index is not divided by ten.
+        When enabled, morning_v2 includes current local date, input revision and manual sleep record,
+        plus sleep score, source, duration, confidence, regularity and timestamp; null before the morning cutoff.
         Scores and load can be null.
       parameters:
         - { in: query, name: timezone, schema: { type: string }, description: IANA device zone used in the absence of a profile preference. }
@@ -2359,6 +2361,33 @@ paths:
       responses:
         '200': { description: Returns claimed true and the snapshot to display when this device wins. }
         '401': { description: A profile session is required. }
+
+  /api/readiness/morning:
+    put:
+      tags: [data]
+      operationId: readinessMorningInput
+      summary: Save today's explicit sleep duration for the signed-in athlete
+      parameters:
+        - { in: query, name: timezone, schema: { type: string }, description: IANA device zone. }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [date, revision, sleep_minutes]
+              properties:
+                date: { type: string, format: date }
+                revision: { type: integer, minimum: 0 }
+                sleep_minutes: { type: integer, minimum: 0, maximum: 720, multipleOf: 15 }
+      responses:
+        '200': { description: Saved manual input and effective sleep score. }
+        '400': { description: Invalid date, duration, revision or timezone. }
+        '401': { description: A profile session is required. }
+        '403': { description: Profile or account selection is not permitted. }
+        '404': { description: Adaptive Status is disabled for the caller. }
+        '409': { description: Date or input revision changed. Reload current data. }
 
   /api/readiness/feedback:
     put:

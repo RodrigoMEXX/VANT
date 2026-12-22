@@ -83,8 +83,15 @@ test('live API: concurrent devices, authenticated response, account isolation an
   assert.equal((await scoped.call('GET')).body.demand_v2.unit, 'index_0_21');
   assert.equal((await scoped.call('GET', '', null, other)).body.demand_v2, undefined);
   assert.deepEqual((await scoped.call('GET')).body.current, snapshot);
+  assert.equal((await scoped.call('GET')).body.morning_v2.sleep.value, null);
+  assert.equal((await scoped.call('PUT', '/morning', {date, revision:0, sleep_minutes:0},other)).status,404);
+  assert.equal((await scoped.call('PUT', '/morning', {date, revision:0, sleep_minutes:0},null)).status,401);
+  assert.equal((await scoped.call('PUT', '/morning', {date, revision:0, sleep_minutes:0})).status,200);
+  assert.equal((await scoped.call('GET')).body.morning_v2.sleep.value,0);
   scoped.child.kill();
   const all = await start('all');
   assert.equal((await all.config(other)).adaptive_status_v2, true);
   assert.equal((await all.call('GET', '', null, other)).body.demand_v2.value, null);
+  assert.equal((await all.call('GET')).body.morning_v2.sleep.value,0);
+  assert.equal((await all.call('GET', '', null, other)).body.morning_v2.sleep.value,null);
 });

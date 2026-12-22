@@ -21,9 +21,11 @@
 
 
 ## Fase B — Sleep
-- [ ] RED: manualSleep/INPUTS con 0 explícito vs null, límites, regularidad, persistencia y prioridad wearable, corrección posterior al mediodía sin falsificar timestamps.
-- [ ] GREEN: physiology.js y apple-health.js datos aditivos; mismo store top-level de entradas por fecha/versión, exportación propia y eliminación; endpoint autorizado con validación/CAS. No tocar scoring wearable legado.
-- [ ] Pruebas dirigidas, commit.
+- [x] RED: manualSleep/INPUTS con 0 explícito vs null, límites, regularidad, persistencia y prioridad wearable, corrección posterior al mediodía sin falsificar timestamps.
+- [x] GREEN: physiology.js y apple-health.js datos aditivos; mismo store top-level de entradas por fecha/versión, exportación propia y eliminación; endpoint autorizado con validación/CAS. No tocar scoring wearable legado.
+- [x] Pruebas dirigidas, commit.
+
+**Evidencia B:** RED contrato ausente; GREEN 23/23 pruebas dirigidas y 1/1 API real local (scope, off/on, escritura y reinicio). Duración manual 0–720 en 15 min, regularidad 7 noches/4 válidas, prioridad wearable sin alterar score v1, CAS, exportación privada y borrado en el mismo archivo. Objetivo fijo 480 min (no ajuste compatible existente). Revisar canal ZIP y retención en integración si rama base diverge. Sin despliegue.
 
 ## Fase C — Readiness
 - [ ] RED: fusión sin fisiología, parcial, sueño solo, percepción sola, wearable tardío, sin doble ajuste, v1/history/rollback, claim concurrente y privacidad.

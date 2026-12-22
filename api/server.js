@@ -1,5 +1,5 @@
 import { readinessRoutes } from './readiness/routes.js';
-import { readinessStore, removeReadiness, coachReadiness, exportReadiness } from './readiness/store.js';
+import { readinessStore, removeReadiness, coachReadiness, exportReadiness, exportMorningInputs } from './readiness/store.js';
 import { greetingHistory, assignGreeting, removeGreetings } from './greetings-store.js';
 /* opengym-api — passkey (WebAuthn) auth + per-user state storage for openGym
    No framework, JSON-file storage, signed session cookies.               */
@@ -3625,9 +3625,10 @@ const routes = {
       const state = readStateStrict(user.id);
       if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
       if (healthsync.hasStoredHistory() && !secureHealthTransport(req)) return healthHttpsRequired(res);
-      let snapshots, health;
+      let snapshots, morningInputs, health;
       try {
         snapshots = exportReadiness(DATA, user.id);
+        morningInputs = exportMorningInputs(DATA, user.id);
         health = healthsync.exportHistory(user.id);
       }
       catch { return json(res, 503, { error: 'account history temporarily unavailable' }); }
@@ -3637,7 +3638,7 @@ const routes = {
       });
       json(res, 200, { user: publicUser(user), email: user.email || null, state: forClient(state), sharing: org.memberRecord(user.id),
         attachments: { contents: 'manifest-only', files: attachments },
-        ...(snapshots.length ? { readiness: snapshots } : {}), ...(health ? { healthsync: health } : {}) },
+        ...(snapshots.length ? { readiness: snapshots } : {}), ...(morningInputs.length ? { morning_checkins: morningInputs } : {}), ...(health ? { healthsync: health } : {}) },
         { 'Content-Disposition': 'attachment; filename="vant-account.json"', 'Cache-Control': 'no-store' });
     }
   } : {}),

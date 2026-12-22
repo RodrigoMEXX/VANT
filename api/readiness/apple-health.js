@@ -22,7 +22,7 @@ export function appleHealthCandidates(rows, { athleteId, zone, now }) {
     candidates.push({
       athleteId, provider, valid: true, id: episode.sleepStart + ':' + episode.sleepEnd,
       metric: 'sleep', kind: 'sleep-duration-estimate', protocol: 'main-sleep', source: 'estimated', coverage: 'medium',
-      value: Math.min(100, 100 * episode.sleep / SLEEP_TARGET_SECONDS), endAt: episode.sleepEnd,
+      value: Math.min(100, 100 * episode.sleep / SLEEP_TARGET_SECONDS), durationMinutes: episode.sleep / 60, endAt: episode.sleepEnd,
     });
   }
 

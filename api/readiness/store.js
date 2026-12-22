@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { atHour, clockAt, shiftDate, validZone, weekOf } from './calendar.js';
 import { adjustReadiness, classification } from './lite.js';
 import { fuseReadiness } from './fusion.js';
-import { morningPhysiology } from './physiology.js';
+import { manualSleepScore, morningPhysiology, validManualMinutes } from './physiology.js';
 import { trainingFrom } from './training.js';
 
 export const VERSION = 'readiness-adaptive-1.1.0';
@@ -36,6 +36,10 @@ export function exportReadiness(dir, uid) {
   return Object.values(days).map(publicSnapshot);
 }
 
+export function exportMorningInputs(dir, uid) {
+  return Object.values(readDocument(filename(dir, uid)).morning_inputs || {});
+}
+
 export function removeReadiness(dir, uid) {
   fs.rmSync(filename(dir, uid), { force: true });
 }
@@ -65,10 +69,11 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
     const zone = validZone(state.reminder?.tz) || validZone(state.checkinReminder?.tz) || validZone(requestedZone);
     if (!zone) return null;
     const local = clockAt(now, zone);
+    const enhanced = adaptiveEnabled(athleteId);
     const rowToday = doc.days[local.date];
-    const todayZone = rowToday?.timezone || zone;
+    const todayZone = rowToday?.timezone || (enhanced && doc.morning_inputs?.[local.date]?.timezone) || zone;
     const todayClock = clockAt(now, todayZone);
-    const todayCutoff = rowToday ? Date.parse(rowToday.evaluation_at) : atHour(local.date, 6, zone);
+    const todayCutoff = rowToday ? Date.parse(rowToday.evaluation_at) : atHour(local.date, 6, todayZone);
     const eligibleDate = now >= todayCutoff ? local.date : shiftDate(local.date, -1);
     const inWindow = now >= todayCutoff && todayClock.date === local.date && todayClock.time < '12:00:00';
     const training = new Map();
@@ -98,25 +103,69 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
       return doc.weeks[week];
     }
 
+    function candidatesFor(date, timezone) {
+      const through = date < shiftDate(eligibleDate, -30) ? date : eligibleDate;
+      const window = timezone + '|' + through;
+      if (!candidatesByZone.has(window)) candidatesByZone.set(window, readPhysiology(athleteId, {
+        zone: timezone, now, from: shiftDate(through,-59), through,
+      }));
+      return candidatesByZone.get(window);
+    }
+
+    function morningFor(date, timezone) {
+      const input = doc.morning_inputs?.[date];
+      const samples = candidatesFor(date, timezone).filter(row => row.metric === 'sleep');
+      function night(day) {
+        return morningPhysiology(samples, { athleteId, date: day, zone: timezone, now,
+          firstSession: trainingFor(timezone).firstSession });
+      }
+      const { wearableSleep, sleepObservation } = night(date);
+      let sleep = { value:null, max:100, unit:'percent', source:null, duration_minutes:null, confidence:null,
+        regularity:null, prior_nights:0, observed_at:null };
+      const withSource = (observation, source) => ({ ...sleep, value:observation.score, source, duration_minutes:observation.duration_minutes,
+        confidence:observation.coverage, observed_at:observation.observed_at });
+      if (wearableSleep) sleep = withSource(wearableSleep,'wearable');
+      else if (validManualMinutes(input?.sleep_minutes)) {
+        const prior = Array.from({length:7},(_,i)=>shiftDate(date,-i-1)).map(day => {
+          const observations = night(day);
+          return observations.wearableSleep?.duration_minutes ?? doc.morning_inputs?.[day]?.sleep_minutes ?? observations.sleepObservation?.duration_minutes;
+        });
+        const scored = manualSleepScore(input.sleep_minutes,prior);
+        sleep = {...sleep,value:scored.score,source:'manual',duration_minutes:input.sleep_minutes,
+          confidence:'low',regularity:scored.regularity,prior_nights:scored.prior_nights,observed_at:input.sleep_recorded_at};
+      } else if (sleepObservation) sleep = withSource(sleepObservation,'manual');
+      return {local_date:date,timezone,input_revision:input?.revision ?? 0,sleep_minutes:input?.sleep_minutes ?? null,
+        sleep_recorded_at:input?.sleep_recorded_at ?? null,sleep};
+    }
+
+    function saveMorning(body) {
+      if (!adaptiveEnabled(athleteId)) return {status:404,error:'adaptive status unavailable'};
+      const { date, revision, sleep_minutes } = body;
+      if (!Number.isSafeInteger(revision) || revision < 0 || !validManualMinutes(sleep_minutes) ||
+        Object.keys(body).some(key=>!['date','revision','sleep_minutes'].includes(key))) return {status:400,error:'invalid morning input'};
+      if (eligibleDate !== local.date || date !== local.date || todayClock.date !== date) return {status:409,error:'morning date changed'};
+      const old = doc.morning_inputs?.[date];
+      if (old?.sleep_minutes === sleep_minutes && revision <= old.revision) return {status:200,morning_v2:morningFor(date,todayZone)};
+      if (revision !== (old?.revision ?? 0)) return {status:409,error:'morning input changed'};
+      (doc.morning_inputs ||= {})[date] = {...old,local_date:date,timezone:old?.timezone || todayZone,
+        revision:revision+1,sleep_minutes,sleep_recorded_at:iso(now)};
+      dirty = true;
+      save();
+      return {status:200,morning_v2:morningFor(date,todayZone)};
+    }
+
     function evaluate(date) {
       const old = doc.days[date];
       if (date > eligibleDate) return null;
       if (old && old.algorithm_version !== VERSION) return old;
-      const timezone = old?.timezone || zone;
+      const timezone = old?.timezone || (enhanced && doc.morning_inputs?.[date]?.timezone) || zone;
       const cutoff = old ? Date.parse(old.evaluation_at) : atHour(date, 6, timezone);
       if (cutoff > now) return null;
       const input = trainingFor(timezone);
       const week = weekOf(date);
       const reference = referenceFor(input, week, timezone);
       const lite = input.evaluate(date, cutoff, reference);
-      const through = date < shiftDate(eligibleDate, -30) ? date : eligibleDate;
-      const window = timezone + '|' + through;
-      if (!candidatesByZone.has(window)) {
-        candidatesByZone.set(window, readPhysiology(athleteId, {
-          zone: timezone, now, from: shiftDate(through, -59), through,
-        }));
-      }
-      candidates = candidatesByZone.get(window);
+      candidates = candidatesFor(date, timezone);
       const { selected, provenance, missing } = morningPhysiology(candidates, {
         athleteId, date, zone: timezone, now, firstSession: input.firstSession,
       });
@@ -174,12 +223,12 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
       const input = trainingFor(todayZone);
       const week = weekOf(local.date);
       const demand = input.recentDemand(local.date, now, doc.weeks[week] ?? input.weekly(week));
-      const enhanced = adaptiveEnabled(athleteId);
       // Live Demand follows the declared zone, even when a preference changes across a midnight.
       const demandDate = clockAt(now, todayZone).date;
       const demandV2 = enhanced ? input.residualDemand(demandDate, now, referenceFor(input, weekOf(demandDate), todayZone)) : null;
+      const morning = enhanced && eligibleDate === local.date && todayClock.date === local.date ? morningFor(local.date,todayZone) : null;
       save();
-      return { demand, ...(enhanced ? { demand_v2: demandV2 } : {}), current: publicSnapshot(current), previous: publicSnapshot(previous), local_date: local.date, timezone: todayZone,
+      return { demand, ...(enhanced ? { demand_v2: demandV2, morning_v2: morning } : {}), current: publicSnapshot(current), previous: publicSnapshot(previous), local_date: local.date, timezone: todayZone,
         can_claim: inWindow && !state.active && current?.fused_readiness != null && !current.feedback && !current.prompt_presented_at };
     }
 
@@ -232,7 +281,7 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
       return publicSnapshot(row);
     }
 
-    return { today, history, claim, respond, eligibleDate };
+    return { today, history, claim, respond, saveMorning, eligibleDate };
   }
 
   return { open };

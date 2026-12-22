@@ -2,6 +2,18 @@ import { atHour, clockAt, shiftDate } from './calendar.js';
 import { normalizePhysiology } from './fusion.js';
 import { median } from './training.js';
 
+export const validManualMinutes = minutes => Number.isInteger(minutes) && minutes >= 0 && minutes <= 720 && minutes % 15 === 0;
+
+export function manualSleepScore(minutes, priorMinutes, target = 480) {
+  if (!validManualMinutes(minutes)) return null;
+  const duration = Math.min(100, 100 * minutes / target);
+  const prior = priorMinutes.filter(n => Number.isFinite(n) && n >= 0 && n <= 1440);
+  const center = prior.length >= 4 ? median(prior) : null;
+  const mad = center === null ? null : prior.reduce((sum,n) => sum + Math.abs(n-center),0) / prior.length;
+  const regularity = mad === null ? null : Math.max(0,100*(1-mad/120));
+  return { score: regularity === null ? duration : 0.8*duration+0.2*regularity, regularity, prior_nights: prior.length };
+}
+
 const protocols = new Set(['overnight', 'waking', 'apple-health-morning']);
 
 // The source is server-side and must return only candidates still permitted for this athlete.
@@ -16,7 +28,7 @@ export function morningPhysiology(candidates, { athleteId, date, zone, now, firs
   const seen = new Set();
   const dailyReferences = new Map();
   const contextualSamples = new Map();
-  let sleep = null;
+  let sleep = null, wearableSleep = null;
   for (const row of candidates) {
     if (!row || row.athleteId !== athleteId || row.valid !== true || !row.id || !row.provider) continue;
     if (Number.isFinite(row.ingestedAt) && row.ingestedAt > now) continue;
@@ -41,6 +53,8 @@ export function morningPhysiology(candidates, { athleteId, date, zone, now, firs
           !['low', 'medium', 'high'].includes(row.coverage) ||
           !Number.isFinite(row.value) || row.value < 0 || row.value > 100) continue;
       if (!sleep || time > sleep.time || (time === sleep.time && String(row.id) < String(sleep.id))) sleep = { ...row, time };
+      if (row.source !== 'manual' && (!wearableSleep || time > wearableSleep.time ||
+        (time === wearableSleep.time && String(row.id) < String(wearableSleep.id)))) wearableSleep = { ...row, time };
       continue;
     }
     if (row.protocol === 'overnight' && row.mainSleep !== true) continue;
@@ -116,5 +130,10 @@ export function morningPhysiology(candidates, { athleteId, date, zone, now, firs
     selected.sleep = { score: sleep.value, directHigh: sleep.source === 'direct' && sleep.coverage === 'high' };
     provenance.sleep = { provider: sleep.provider, source: sleep.source, coverage: sleep.coverage, ids: [sleep.id] };
   } else missing.sleep = 'unavailable';
-  return { selected, provenance, missing };
+  const observation = row => row ? {
+    score: row.value, source: row.source, provider: row.provider, coverage: row.coverage,
+    duration_minutes: Number.isFinite(row.durationMinutes) && row.durationMinutes >= 0 && row.durationMinutes <= 1440 ? row.durationMinutes : null,
+    observed_at: new Date(row.time).toISOString(), directHigh: row.source === 'direct' && row.coverage === 'high',
+  } : null;
+  return { selected, provenance, missing, wearableSleep: observation(wearableSleep), sleepObservation: observation(sleep) };
 }
