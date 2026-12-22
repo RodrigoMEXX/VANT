@@ -1,0 +1,29 @@
+# VANT Profile Setup — Staging validation, 22 December 2026
+
+Status: technical QA and independent review passed, deployed exclusively to Staging; physical Owner acceptance pending. No merges or production deployment.
+
+- Approved base: b142bef38553f50775a5c1c372c45da5b2d0950b (Adaptive Status 2.0 closeout).
+- Isolated branch: codex/vant-profile-setup-qa.
+- Reviewed and deployed SHA: `54a91ef451f76d14ff911f18ae56c4b0c0b6aed0`.
+- Independent reviewer: GPT-6.2 Sol Medium, turn `01a29c8a-27f2-7302-8bb4-bde096fb0347`, APTO para Staging, no new P0/P1/P2. First and second findings and fixes documented in PLAN.md.
+- API Staging deployment: `75af68b5-b2c8-476d-a274-8f91089c44f2`; Web: `7a0c0e99-60f1-4df1-b2ac-31d16f6879d8`. Both exact SHA, SUCCESS; /api/health and /api/config verified, avatar capability and bundled Profile Setup CSS verified.
+- Staging isolated; existing resources and included credit, no new infrastructure, spending limits or plans modified. Production Web/API unchanged at `ca655285382e810a1927c6b48067e5d96e88cc28`.
+- `VANT_PROFILE_SETUP=1` set only in Staging API. Adaptive Status allowlist preserved. Production flag absent.
+- Live read-only synthetic sign-in checks: Free pending, Premium pending, EDA pending, Owner excluded, Coach excluded. All passed; no profile setup was consumed or real data touched.
+
+## Test evidence
+- 8/8 directed API tests: validation, roles and account isolation, verified photo, concurrent completed intent, interrupted intent discard, GC pins and newer edits. Workout records and grants preserved.
+- 35/35 media receive/GC/avatar regression tests. Red reproduction of the two recovery issues followed by green.
+- 44 directed frontend tests on final unchanged frontend correction, and successful build (14.07 s); prior targeted 87-test pass. Chrome synthetic fixture: 18 layouts (390×844, 320×568, 1080×800, light/dark, three steps), crop and preview. Physical keyboard/gallery/PWA are not claimed as passed.
+- Profile UI reuses the Morning Assessment header, progress, colors, transition and safe areas. Photo remains optional and uses existing private upload and avatar revision system. No full-document state push initiated by the onboarding.
+
+## Owner protocol
+1. Open https://vant-stg-web-vant-002-staging.up.railway.app/ with connection. Use a synthetic athlete account not yet completed. Sign out and reopen installed PWA if cached.
+2. Name step appears automatically. Blank cannot continue; 10 characters accepted, longer input limited. Back/close cannot omit name.
+3. Photo: choose a synthetic image, crop, preview and Continue. On another synthetic account use Skip for now. Existing photo remains unless explicitly changed.
+4. Complete. Confirm the success screen and Enter VANT. Close/reopen; the flow must not repeat. Sign in to another device with same account and verify preferred name and photo. Verify Free, Premium and EDA; owner/coach excluded.
+5. Verify dark/light, keyboard, Android/iOS PWA and offline transition while an active workout is preserved. Morning Assessment can appear after profile setup when eligible; never both at once.
+6. If an upload is interrupted, reopen with connection and explicitly resume or discard pending photo. Never use real athlete data to test.
+
+## Rollback (Staging only)
+Disable the feature flag first using the current API, and resolve or safely preserve any in-progress synthetic photo intents before rolling API back (older code does not pin them). Rollback candidates confirmed available: Web `832de7f6-e5df-49a8-990e-7d67a6b9b8f9` / `7564d29ae897397918962d04ee07e3bb5ada71eb`; API `453a2159-8619-4a06-bfd8-9177c0edf64e` / `f17dc24d378c65376278a4d818f3da1bc471acc0`. No schema migration; preserve identity/user files. Do not touch production, pilot or Public Launch.
