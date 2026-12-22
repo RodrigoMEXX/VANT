@@ -1,3 +1,4 @@
+import { registrationAvailable } from '../lib/account-surfaces.js'
 // Name-and-password sign-in next to passkeys (#118), on an instance that offers it
 // (GET /api/config → `password_login`). Everything a password needs on screen lives here:
 // signing in, redeeming the one-time code an admin hands out, creating a profile with a
@@ -205,7 +206,6 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
   const submit = async ev => {
     ev.preventDefault()
     if (busy) return
-    if (useStore.getState().config?.registration_open === false) { setErr(t('Registration is closed')); return }
     const n = name.trim()
     const mail = email.trim()
     const bad = !n ? t('Enter a name')
@@ -217,6 +217,11 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
     if (bad) { setErr(bad); return }
     setBusy(true); setErr(null)
     try {
+      const fresh = await useStore.getState().refreshConfig()
+      if (!fresh) { setErr(t('Could not verify registration availability')); return }
+      if (!registrationAvailable(fresh) || !fresh.password_login) { setErr(t('Registration is closed')); return }
+      if (fresh.managed_access && !looksLikeEmail(mail)) { setErr(t('That is not an e-mail address.')); return }
+      if (fresh.invite_only && !code.trim()) { setErr(t('An invite code is required')); return }
       const u = await passwordRegister(n, pw, code.trim(), mail)
       const st = useStore.getState()
       st.setUser(u); close()

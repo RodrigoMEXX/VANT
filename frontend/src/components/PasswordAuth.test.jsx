@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => {
   })
   state.snapshot = () => ({
     S: {}, config: { password_login: true, registration_open: state.registrationOpen },
+    refreshConfig: vi.fn(async () => ({ password_login: true, registration_open: state.remoteRegistrationOpen ?? state.registrationOpen })),
     user: state.setUser.mock.lastCall?.[0] || null, setUser: state.setUser, adoptProfile: state.adoptProfile, pushState: state.pushState, pullState: state.pullState,
   })
   return state
@@ -82,6 +83,7 @@ const click = async (host, text) => { act(() => button(host, text).click()); awa
 beforeEach(() => {
   mocks.webauthn = true
   mocks.registrationOpen = undefined
+  mocks.remoteRegistrationOpen = undefined
   mocks.hasData = false
   mocks.sheets.length = 0
   mocks.answers = {}
@@ -216,7 +218,7 @@ describe('PasswordRegisterForm', () => {
     type(byPlaceholder(host, 'Your name'), 'Cleo')
     type(byPlaceholder(host, 'Password'), 'correct horse battery')
     type(byPlaceholder(host, 'Repeat the password'), 'correct horse battery')
-    mocks.registrationOpen = false
+    mocks.remoteRegistrationOpen = false
     await submit(host)
     expect(alertText(host)).toBe('Registration is closed')
     expect(mocks.passwordRegister).not.toHaveBeenCalled()

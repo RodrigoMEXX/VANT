@@ -790,5 +790,6 @@ describe('cleanup E — privacy and registration surfaces', () => {
   it('does not offer registration when server registration is closed', () => {
     expect(hits('create passkey profile', { webauthn: true, registrationOpen: false })).not.toContain('Create passkey profile')
     expect(hits('create passkey profile', { webauthn: true, registrationOpen: true })).toContain('Create passkey profile')
+    expect(hits('create passkey profile', { webauthn: true, registrationOpen: true, oidcOnly: true })).not.toContain('Create passkey profile')
   })
 })

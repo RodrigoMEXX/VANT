@@ -461,7 +461,8 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   // Whether any custom exercise has a photo or video: the rows about them only show then.
   const hasMedia = referencedFiles(S).length > 0
   const registerHere = () => {
-    if (useStore.getState().config?.registration_open === false) { toast(t('Registration is closed')); return }
+    const policy = useStore.getState().config
+    if (policy?.registration_open === false || policy?.oidc?.only) { toast(t('Registration is closed')); return }
     useUI.getState().openSheet(close => <RegisterSheet close={close} />)
   }
   /* Disconnect (phone), Sign out, Sign out everywhere. None of them wipes this device while the
@@ -513,7 +514,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const nfcOK = useNfcSupported()
   const canVibrate = vibrateSupported()
   const ctx = {
-    user, supervised, advanced, zeppPaired, localAccountCopy: hasLocalAccountCopy(), registrationOpen: config?.registration_open, managedSupport: config?.managed_support, mobile: MOBILE, offline, android, ios: MOBILE && ios, appIcons: MOBILE && !!platformNow(), demo: DEMO, wakeOK, hasMedia, pwOn, webauthn: webauthnOK(),
+    user, supervised, advanced, zeppPaired, localAccountCopy: hasLocalAccountCopy(), registrationOpen: config?.registration_open, oidcOnly: !!config?.oidc?.only, managedSupport: config?.managed_support, mobile: MOBILE, offline, android, ios: MOBILE && ios, appIcons: MOBILE && !!platformNow(), demo: DEMO, wakeOK, hasMedia, pwOn, webauthn: webauthnOK(),
     sound: !!S.sound, playOnSilent: playOnSilentSupported(), canVibrate, vibrate: S.vibrate !== false,
     recordHints: recordHintsOn(S),
     profiles: (S.equipProfiles || []).length > 0, nameLang: EXERCISE_NAME_LANGS.includes(baseLang(lang)),

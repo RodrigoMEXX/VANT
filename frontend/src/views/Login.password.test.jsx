@@ -13,7 +13,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const mocks = vi.hoisted(() => {
   const state = { webauthn: true, config: null, sheets: [] }
   state.snapshot = () => ({
-    config: state.config, S: {},
+    config: state.config, S: {}, refreshConfig: vi.fn(async () => state.remoteConfig ?? state.config),
     setUser: vi.fn(), adoptProfile: vi.fn(), setGuest: vi.fn(), loadConfig: vi.fn(async () => state.config),
     pushState: vi.fn(), pullState: vi.fn(),
   })
@@ -49,7 +49,7 @@ function mount(el) {
 const buttons = host => [...host.querySelectorAll('button')].map(b => b.textContent)
 const button = (host, text) => [...host.querySelectorAll('button')].find(b => b.textContent === text)
 
-beforeEach(() => { mocks.webauthn = true; mocks.config = null; mocks.sheets.length = 0; passkeyRegister.mockReset() })
+beforeEach(() => { mocks.webauthn = true; mocks.config = null; mocks.remoteConfig = undefined; mocks.sheets.length = 0; passkeyRegister.mockReset() })
 afterEach(() => { act(() => { mounted.splice(0).forEach(({ root, host }) => { root.unmount(); host.remove() }) }) })
 
 describe('Login with password sign-in', () => {
@@ -132,10 +132,13 @@ it('the shared passkey sheet requires managed email and checks current registrat
   await act(async () => button(sheet, 'Create passkey').click())
   expect(passkeyRegister).not.toHaveBeenCalled()
   type(sheet.querySelector('input[type="email"]'), 'qa@example.test')
-  mocks.config.registration_open = false
+  mocks.remoteConfig = { ...mocks.config, registration_open: false }
   await act(async () => button(sheet, 'Create passkey').click())
   expect(passkeyRegister).not.toHaveBeenCalled()
-  mocks.config.registration_open = true
+  mocks.remoteConfig = { ...mocks.config, oidc: { only: true } }
+  await act(async () => button(sheet, 'Create passkey').click())
+  expect(passkeyRegister).not.toHaveBeenCalled()
+  mocks.remoteConfig = undefined
   await act(async () => button(sheet, 'Create passkey').click())
   expect(passkeyRegister).toHaveBeenCalledWith('QA', '', 'qa@example.test')
   expect(close).toHaveBeenCalledOnce()

@@ -15,6 +15,7 @@ import { askAddDeviceData } from '../sheets.jsx'
 import { looksLikeEmail, passwordOn, PasswordRegisterForm, openPasswordSignIn } from '../components/PasswordAuth.jsx'
 import { openDeviceLinkRedeem } from '../components/Passkeys.jsx'
 import { openLostAccess } from '../components/LostAccess.jsx'
+import { registrationAvailable } from '../lib/account-surfaces.js'
 import { oidcOn, oidcOnly, oidcLabel, startWebSignIn, oidcArrival, clearOidcArrival, oidcErrorText } from '../lib/oidc.js'
 
 export function RegisterSheet({ close }) {
@@ -31,24 +32,32 @@ export function RegisterSheet({ close }) {
   const pwOn = passwordOn(config)
   const passkeyOn = webauthnOK()
   const [how, setHow] = useState('passkey')
+  const [busy, setBusy] = useState(false)
   const ref = useRef(null)
   useEffect(() => { setTimeout(() => ref.current?.focus(), 250) }, [])
   // Boot already fetched this; retry here only if that attempt failed, so the invite field still
   // appears on an instance whose config arrived late rather than never.
   useEffect(() => { loadConfig() }, [loadConfig])
   const go = async () => {
-    if (useStore.getState().config?.registration_open === false) { useUI.getState().toast(t('Registration is closed')); return }
+    if (busy) return
     const n = name.trim()
     if (!n) { useUI.getState().toast(t('Enter a name')); return }
     if (managed && !looksLikeEmail(email.trim())) { useUI.getState().toast('Escribe un correo válido.'); return }
     if (inviteOnly && !code.trim()) { useUI.getState().toast(t('An invite code is required')); return }
+    setBusy(true)
     try {
-      const u = await passkeyRegister(n, code.trim(), managed ? email.trim() : undefined)
+      const fresh = await useStore.getState().refreshConfig()
+      if (!fresh) { useUI.getState().toast(t('Could not verify registration availability')); return }
+      if (!registrationAvailable(fresh)) { useUI.getState().toast(t('Registration is closed')); return }
+      if (fresh.managed_access && !looksLikeEmail(email.trim())) { useUI.getState().toast('Escribe un correo válido.'); return }
+      if (fresh.invite_only && !code.trim()) { useUI.getState().toast(t('An invite code is required')); return }
+      const u = await passkeyRegister(n, code.trim(), fresh.managed_access ? email.trim() : undefined)
       setUser(u); close()
       if (u.managedAccess?.required) return
       if (hasData(useStore.getState().S)) { await pushState(); useUI.getState().toast(t('Profile created, and this device’s data moved into it')) }
       else { await pullState(); useUI.getState().toast(t('Welcome, {0}', u.name)) }
     } catch (e) { if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') useUI.getState().toast(passkeyError(e, t('Registration failed'))) }
+    finally { setBusy(false) }
   }
   const choose = pwOn && passkeyOn && <>
     <Segmented options={[{ value: 'passkey', label: t('Passkey'), icon: 'fingerprint' }, { value: 'password', label: t('Password'), icon: 'key' }]}
@@ -79,7 +88,7 @@ export function RegisterSheet({ close }) {
     </>}
     {managed && !inviteOnly && !independent && <p className="dim small">Introduce el código de tu coach después de crear tu cuenta.</p>}
     <div style={{ height: 12 }} />
-    <Button variant="primary" onClick={go}>{t('Create passkey')}</Button>
+    <Button variant="primary" disabled={busy} onClick={go}>{t('Create passkey')}</Button>
   </section>
 }
 
