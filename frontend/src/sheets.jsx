@@ -608,14 +608,25 @@ const effortLine = (effort, n, scale) => effort === 'none'
 // are all on screen before the confirm button.
 // Bind the file and its preview to the same active profile, including a cached signed-out copy.
 const importProfileKey = () => {
-  let owner = null
-  try { owner = localStorage.getItem('gym_owner') } catch { /* storage unavailable */ }
-  return JSON.stringify([useStore.getState().user?.id ?? null, owner])
+  let owner = null, guest = null
+  try { owner = localStorage.getItem('gym_owner'); guest = localStorage.getItem('gym_guest') } catch { /* storage unavailable */ }
+  return JSON.stringify([useStore.getState().user?.id ?? null, owner, guest])
 }
 const mayImportFor = key => key === importProfileKey() && !supervisedOf(useStore.getState())
 const importProfileChanged = () => toast(t('Your account changed. Open the file again.'))
 function ImportSummary({ parsed: initial, text, close, profileKey }) {
   useStore(s => s.user?.id) // Re-render and redact the preview on an account change.
+  const invalidated = useRef(false)
+  const [storageChanged, setStorageChanged] = useState(false)
+  useEffect(() => {
+    const onStorage = e => {
+      if (e.key !== null && !['gym_owner', 'gym_guest', 'gym_user'].includes(e.key)) return
+      invalidated.current = true
+      setStorageChanged(true)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
   const st = useStore(s => s.S)
   // What you chose under "Check and choose" (#931, #849): the file is read again with it, so the
   // tiles and lines below show what Import will do. Nothing is written before Import.
@@ -644,7 +655,7 @@ function ImportSummary({ parsed: initial, text, close, profileKey }) {
   const unmatched = [...new Set([...(isBW ? [] : parsed.unmatchedNames), ...(plans?.unmatchedNames || [])])].sort()
 
   const doImport = () => {
-    if (!mayImportFor(profileKey)) { close(); importProfileChanged(); return }
+    if (invalidated.current || !mayImportFor(profileKey)) { close(); importProfileChanged(); return }
     let res, planRes
     update(s => {
       res = mergeImport(s, parsed)
@@ -661,7 +672,7 @@ function ImportSummary({ parsed: initial, text, close, profileKey }) {
       : [res.added || (!routinesLine && !sportLine) ? tn('{0} workout imported', '{0} workouts imported', res.added) : '', routinesLine, sportLine].filter(Boolean).join(' · '))
   }
 
-  if (!mayImportFor(profileKey)) return <>
+  if (storageChanged || !mayImportFor(profileKey)) return <>
     <p>{t('Your account changed. Open the file again.')}</p>
     <Button variant="ghost" onClick={close}>{t('Cancel')}</Button>
   </>

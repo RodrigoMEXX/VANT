@@ -161,3 +161,40 @@ describe('the import summary with routines', () => {
     expect(useUI.getState().sheets).toHaveLength(0)
   })
 })
+
+// The real storage event changes the store ownership state; run this isolation scenario last.
+describe('cross-tab preview ownership', () => {
+  beforeEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    useUI.setState({ sheets: [], toasts: [] })
+    useStore.setState(s => ({ S: { ...s.S, unit: 'kg', workouts: [], bodyweight: [], activities: {} } }))
+  })
+  afterEach(() => { if (root) act(() => root.unmount()); root = null; document.body.innerHTML = '' })
+  it('redacts a signed-out preview immediately on an owner storage event, even if the owner returns', async () => {
+    const previous = useStore.getState().user
+    const previousOwner = localStorage.getItem('gym_owner')
+    try {
+      useStore.setState({ user: null })
+      localStorage.setItem('gym_owner', 'synthetic-a')
+      await summaryFor(csv('2026-01-21'))
+      expect(host.textContent).toContain('Import')
+      act(() => {
+        localStorage.setItem('gym_owner', 'synthetic-b')
+        window.dispatchEvent(new StorageEvent('storage', { key: 'gym_owner', oldValue: 'synthetic-a', newValue: 'synthetic-b' }))
+      })
+      expect(host.textContent).toContain('Your account changed. Open the file again.')
+      expect([...host.querySelectorAll('button')].some(b => b.textContent === 'Import')).toBe(false)
+      act(() => {
+        localStorage.setItem('gym_owner', 'synthetic-a')
+        window.dispatchEvent(new StorageEvent('storage', { key: 'gym_owner', oldValue: 'synthetic-b', newValue: 'synthetic-a' }))
+      })
+      expect(host.textContent).toContain('Your account changed. Open the file again.')
+      expect(useStore.getState().S.workouts).toHaveLength(0)
+    } finally {
+      if (previousOwner == null) localStorage.removeItem('gym_owner')
+      else localStorage.setItem('gym_owner', previousOwner)
+      useStore.setState({ user: previous })
+    }
+  })
+
+})

@@ -125,8 +125,9 @@ it('keeps the notice until a foreground recheck confirms a recent upload', async
 })
 
 
-it('opens a local activity day but not after switching owner', async () => {
+it('opens an explicit guest activity day but not after switching owner', async () => {
   mocks.user = null
+  localStorage.setItem('gym_guest', '1')
   HealthSync.openHealthWorkoutDay(() => <div>Local activity day</div>, { allowLocal: true })
   const render = mocks.sheet.mock.calls[0][0]
   await act(async () => root.render(render(() => {})))
@@ -146,4 +147,35 @@ it('hides a cached local activity sheet after the cached profile changes without
   localStorage.setItem('gym_owner', 'synthetic-b')
   await act(async () => root.render(render(() => {})))
   expect(host.textContent).not.toContain('Local activity day')
+})
+
+
+it('does not render an unknown ownerless local copy as a guest', async () => {
+  mocks.user = null
+  HealthSync.openHealthWorkoutDay(() => <div>Private activity day</div>, { allowLocal: true })
+  const render = mocks.sheet.mock.calls[0][0]
+  await act(async () => root.render(render(() => {})))
+  expect(host.textContent).not.toContain('Private activity day')
+  localStorage.setItem('gym_guest', '1')
+  await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'gym_guest', newValue: '1' })))
+  expect(host.textContent).not.toContain('Private activity day')
+})
+
+it('invalidates an open guest sheet across tabs when a new owner appears and then signs out', async () => {
+  mocks.user = null
+  localStorage.setItem('gym_guest', '1')
+  HealthSync.openHealthWorkoutDay(() => <div>Guest activity day</div>, { allowLocal: true })
+  const render = mocks.sheet.mock.calls[0][0]
+  await act(async () => root.render(render(() => {})))
+  expect(host.textContent).toContain('Guest activity day')
+  await act(async () => {
+    localStorage.setItem('gym_owner', 'synthetic-b')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'gym_owner', newValue: 'synthetic-b' }))
+  })
+  expect(host.textContent).not.toContain('Guest activity day')
+  await act(async () => {
+    localStorage.removeItem('gym_owner')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'gym_owner', oldValue: 'synthetic-b', newValue: null }))
+  })
+  expect(host.textContent).not.toContain('Guest activity day')
 })

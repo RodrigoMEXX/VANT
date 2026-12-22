@@ -22,7 +22,12 @@ import WorkoutStickers from './WorkoutStickers.jsx'
 
 const ROOT = '/api/healthsync'
 const localProfileOwner = () => {
-  try { return localStorage.getItem('gym_owner') } catch { return undefined }
+  try {
+    const owner = localStorage.getItem('gym_owner')
+    if (owner) return JSON.stringify(['owner', owner])
+    if (localStorage.getItem('gym_guest') === '1' && !localStorage.getItem('gym_user')) return 'guest'
+  } catch { /* identity cannot be verified */ }
+  return undefined
 }
 const launch = (render, { allowLocal = false } = {}) => {
   const owner = useStore.getState().user?.id
@@ -33,14 +38,14 @@ export const openHealthWorkoutDay = launch
 function OwnerSheet({ owner, render, close, allowLocal, localOwner }) {
   const current = useStore(s => s.user?.id)
   useStore(s => s.S) // Observe changes to the active local copy.
-  const [, refreshOwner] = useState(0)
+  const [localInvalidated, setLocalInvalidated] = useState(false)
   useEffect(() => {
     if (owner || !allowLocal) return
-    const onStorage = e => { if (e.key === 'gym_owner' || e.key === null) refreshOwner(n => n + 1) }
+    const onStorage = e => { if (e.key === null || ['gym_owner', 'gym_guest', 'gym_user'].includes(e.key)) setLocalInvalidated(true) }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }, [owner, allowLocal])
-  const validLocal = allowLocal && localOwner !== undefined && localProfileOwner() === localOwner
+  const validLocal = allowLocal && !localInvalidated && localOwner !== undefined && localProfileOwner() === localOwner
   return current === owner && (owner || validLocal) ? render(close) : null
 }
 const notify = message => useUI.getState().toast(message)
