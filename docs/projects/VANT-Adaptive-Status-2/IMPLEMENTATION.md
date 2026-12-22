@@ -28,9 +28,11 @@
 **Evidencia B:** RED contrato ausente; GREEN 23/23 pruebas dirigidas y 1/1 API real local (scope, off/on, escritura y reinicio). Duración manual 0–720 en 15 min, regularidad 7 noches/4 válidas, prioridad wearable sin alterar score v1, CAS, exportación privada y borrado en el mismo archivo. Objetivo fijo 480 min (no ajuste compatible existente). Revisar canal ZIP y retención en integración si rama base diverge. Sin despliegue.
 
 ## Fase C — Readiness
-- [ ] RED: fusión sin fisiología, parcial, sueño solo, percepción sola, wearable tardío, sin doble ajuste, v1/history/rollback, claim concurrente y privacidad.
-- [ ] GREEN: fusion.js/store.js/routes.js mismo núcleo y snapshots efectivos versionados; revisión de entradas y claim únicos por fecha; flag off no modifica comportamiento legacy; política CSRF/session propia.
-- [ ] Pruebas dirigidas, commit, paquete para auditoría independiente backend.
+- [x] RED: fusión sin fisiología, parcial, sueño solo, percepción sola, wearable tardío, sin doble ajuste, v1/history/rollback, claim concurrente y privacidad.
+- [x] GREEN: fusion.js/store.js/routes.js mismo núcleo y snapshots efectivos versionados; revisión de entradas y claim únicos por fecha; flag off no modifica comportamiento legacy; política CSRF/session propia.
+- [x] Pruebas dirigidas, commit, paquete para auditoría independiente backend.
+
+**Evidencia C:** RED contrato ausente; GREEN 26/26 motor y rutas, 8/8 API/HealthySync locales. Reutiliza fusión wearable; adaptación 50/25/25, subjetiva provisional, solo sueño no produce Readiness; revisión CAS y claim durable compartido. Snapshots 2.0 en el mismo documento, cerrados sin recálculo; consentimiento HealthSync por generación privada, historial condicionado a consentimiento, borrado explícito quita derivados sin borrar respuestas manuales. Exportación y borrado de cuenta conservan ámbito propio. Revisión independiente pendiente, no integración ni despliegue.
 
 ## Fase D — frontend
 - [ ] RED: renderer 0–21 sin /10, flujo pregunta pendiente, omitir/parcial/confirmación, no modal duplicado, privacidad, Free sin ampliar derechos, teclado/accesibilidad y ES/EN.

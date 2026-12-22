@@ -2362,11 +2362,34 @@ paths:
         '200': { description: Returns claimed true and the snapshot to display when this device wins. }
         '401': { description: A profile session is required. }
 
+  /api/readiness/morning/claim:
+    post:
+      tags: [data]
+      operationId: readinessMorningClaim
+      summary: Claim the optional adaptive morning assessment once per local day
+      description: Shares the legacy claim; only eligible 06:00–12:00 without an active workout or completed assessment.
+      parameters:
+        - { in: query, name: timezone, schema: { type: string }, description: IANA device zone. }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date]
+              additionalProperties: false
+              properties:
+                date: { type: string, format: date }
+      responses:
+        '200': { description: Claimed and morning_v2 for the winning device; otherwise false. }
+        '401': { description: A profile session is required. }
+        '404': { description: Adaptive Status is disabled for the caller. }
+
   /api/readiness/morning:
     put:
       tags: [data]
       operationId: readinessMorningInput
-      summary: Save today's explicit sleep duration for the signed-in athlete
+      summary: Save an explicit morning assessment answer for the signed-in athlete
       parameters:
         - { in: query, name: timezone, schema: { type: string }, description: IANA device zone. }
       requestBody:
@@ -2376,11 +2399,14 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [date, revision, sleep_minutes]
+              required: [date, revision]
               properties:
                 date: { type: string, format: date }
                 revision: { type: integer, minimum: 0 }
                 sleep_minutes: { type: integer, minimum: 0, maximum: 720, multipleOf: 15 }
+                recovery: { type: string, enum: [nothing, little, moderate, well, fully] }
+                relative_feedback: { type: string, enum: [better, same, worse] }
+                assessment_revision: { type: integer, minimum: 1, description: Required for relative feedback; current adaptive score revision. }
       responses:
         '200': { description: Saved manual input and effective sleep score. }
         '400': { description: Invalid date, duration, revision or timezone. }

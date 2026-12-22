@@ -74,3 +74,28 @@ export function fuseReadiness({
   const confidence = confidenceFor(mode, trainingConfidence, H, R, S, physiologyCount);
   return { predicted, base, score, mode, confidence, classification: classification(score), components, effectiveWeights, flags, missing };
 }
+
+// Reuse the physiological fusion when it can provide a score. Otherwise blend the
+// same validated training prediction with explicit self reports; no missing value is zero.
+export const RECOVERY_SCORES = Object.freeze({ nothing:0, little:25, moderate:50, well:75, fully:100 });
+export function fuseAdaptiveReadiness({ predictive=null, trainingConfidence='none', hrv=null, rhr=null,
+  sleep=null, sleepSource=null, recovery=null, feedback=null } = {}) {
+  const legacy = fuseReadiness({predictive,trainingConfidence,hrv,rhr,sleep,feedback});
+  const hasWearable = validScore(hrv?.score) || validScore(rhr?.score) || (sleepSource==='wearable' && validScore(sleep?.score));
+  if (hasWearable && legacy.score !== null) return {...legacy,mode:'wearable',components:{...legacy.components,recovery:null}};
+  const components = {predictive:legacy.predicted, sleep:validScore(sleep?.score)?sleep.score:null,
+    recovery:typeof recovery==='string' && Object.hasOwn(RECOVERY_SCORES,recovery)?RECOVERY_SCORES[recovery]:null};
+  const keys = Object.keys(components).filter(key=>components[key]!==null);
+  const weights = {predictive:50,sleep:25,recovery:25};
+  const missing = Object.keys(components).filter(key=>components[key]===null);
+  if (components.predictive===null && components.recovery===null) return {
+    predicted:legacy.predicted,base:null,score:null,mode:'unavailable',confidence:'none',classification:null,
+    components,effectiveWeights:{},flags:legacy.flags,missing,
+  };
+  const total = keys.reduce((sum,k)=>sum+weights[k],0);
+  const score = Math.round(clamp(keys.reduce((sum,k)=>sum+weights[k]*components[k],0)/total));
+  const mode = keys.length===1 ? components.predictive!==null?'predictive':'subjective' : 'adaptive';
+  return {predicted:legacy.predicted,base:score,score,mode,confidence:mode==='predictive'?trainingConfidence:'low',
+    classification:classification(score),components,effectiveWeights:Object.fromEntries(keys.map(k=>[k,weights[k]/total])),
+    flags:legacy.flags,missing};
+}

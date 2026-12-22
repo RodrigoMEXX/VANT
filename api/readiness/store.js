@@ -3,10 +3,11 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { atHour, clockAt, shiftDate, validZone, weekOf } from './calendar.js';
 import { adjustReadiness, classification } from './lite.js';
-import { fuseReadiness } from './fusion.js';
+import { fuseAdaptiveReadiness, fuseReadiness, RECOVERY_SCORES } from './fusion.js';
 import { manualSleepScore, morningPhysiology, validManualMinutes } from './physiology.js';
 import { trainingFrom } from './training.js';
 
+export const ADAPTIVE_VERSION = 'readiness-adaptive-2.0.0';
 export const VERSION = 'readiness-adaptive-1.1.0';
 export const feedbackOptions = ['better', 'same', 'worse'];
 const filename = (dir, uid) => path.join(dir, 'readiness-' + createHash('sha256').update(uid).digest('hex') + '.json');
@@ -40,6 +41,23 @@ export function exportMorningInputs(dir, uid) {
   return Object.values(readDocument(filename(dir, uid)).morning_inputs || {});
 }
 
+const publicAdaptive = ({fingerprint,health_consent,...row})=>row;
+const visibleAdaptive = (row,consent)=>row.health_consent==null || row.health_consent===consent;
+export function exportAdaptiveReadiness(dir, uid, consent = null) {
+  return Object.values(readDocument(filename(dir,uid)).adaptive_days || {}).filter(row=>visibleAdaptive(row,consent)).map(publicAdaptive);
+}
+export function eraseAdaptivePhysiology(dir,uid,write) {
+  const file = filename(dir,uid);
+  const doc = readDocument(file);
+  if (!doc.adaptive_days) return;
+  const entries = Object.entries(doc.adaptive_days);
+  const kept = entries.filter(([,row])=>row.health_consent==null);
+  if (kept.length!==entries.length) {
+    doc.adaptive_days=Object.fromEntries(kept);
+    write(file,JSON.stringify(doc),0o600);
+  }
+}
+
 export function removeReadiness(dir, uid) {
   fs.rmSync(filename(dir, uid), { force: true });
 }
@@ -62,7 +80,7 @@ export function readinessSummary(rows) {
 
 // Like the existing account state, this uses synchronous read/modify/durable rename in the
 // single API process. The claim and its write contain no await point.
-export function readinessStore({ dir, write, readPhysiology = () => [], adaptiveEnabled = () => false }) {
+export function readinessStore({ dir, write, readPhysiology = () => [], adaptiveEnabled = () => false, readPhysiologyConsent = () => null }) {
   function open(athleteId, state, requestedZone, now) {
     const file = filename(dir, athleteId);
     const doc = readDocument(file);
@@ -112,14 +130,18 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
       return candidatesByZone.get(window);
     }
 
-    function morningFor(date, timezone) {
+    function morningFor(date, timezone, legacyRow = evaluate(date)) {
       const input = doc.morning_inputs?.[date];
-      const samples = candidatesFor(date, timezone).filter(row => row.metric === 'sleep');
+      const allSamples = candidatesFor(date, timezone);
+      const samples = allSamples.filter(row => row.metric === 'sleep');
       function night(day) {
         return morningPhysiology(samples, { athleteId, date: day, zone: timezone, now,
           firstSession: trainingFor(timezone).firstSession });
       }
-      const { wearableSleep, sleepObservation } = night(date);
+      const { selected, wearableSleep, sleepObservation } = morningPhysiology(allSamples, {
+        athleteId,date,zone:timezone,now,firstSession:trainingFor(timezone).firstSession,
+      });
+      let healthSleep = !!wearableSleep;
       let sleep = { value:null, max:100, unit:'percent', source:null, duration_minutes:null, confidence:null,
         regularity:null, prior_nights:0, observed_at:null };
       const withSource = (observation, source) => ({ ...sleep, value:observation.score, source, duration_minutes:observation.duration_minutes,
@@ -128,30 +150,97 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
       else if (validManualMinutes(input?.sleep_minutes)) {
         const prior = Array.from({length:7},(_,i)=>shiftDate(date,-i-1)).map(day => {
           const observations = night(day);
+          if (observations.wearableSleep?.duration_minutes != null) healthSleep = true;
           return observations.wearableSleep?.duration_minutes ?? doc.morning_inputs?.[day]?.sleep_minutes ?? observations.sleepObservation?.duration_minutes;
         });
         const scored = manualSleepScore(input.sleep_minutes,prior);
         sleep = {...sleep,value:scored.score,source:'manual',duration_minutes:input.sleep_minutes,
           confidence:'low',regularity:scored.regularity,prior_nights:scored.prior_nights,observed_at:input.sleep_recorded_at};
       } else if (sleepObservation) sleep = withSource(sleepObservation,'manual');
+      const metrics = {predictive:legacyRow?.predicted_readiness,trainingConfidence:legacyRow?.training_confidence,
+        hrv:selected.hrv,rhr:selected.rhr,sleep:sleep.value===null?null:{score:sleep.value,directHigh:wearableSleep?.directHigh===true},
+        sleepSource:sleep.source,recovery:input?.recovery ?? null};
+      const unadjusted = fuseAdaptiveReadiness(metrics);
+      // Never reinterpret an absolute response as relative feedback. Historic V1 feedback
+      // may inform a same-day wearable reading only when the athlete has not given an absolute answer.
+      const relative = input?.relative_feedback && (input.relative_recorded_at >= (input.recovery_recorded_at || '')) ? input.relative_feedback : (!input?.recovery ? legacyRow?.feedback : null);
+      const fused = unadjusted.mode==='wearable' && relative ? fuseAdaptiveReadiness({...metrics,feedback:relative}) : unadjusted;
+      const fields = {...fused,local_date:date,timezone,algorithm_version:ADAPTIVE_VERSION,
+        evaluation_at:legacyRow?.evaluation_at ?? iso(atHour(date,6,timezone)),sleep_source:sleep.source,
+        input_revision:input?.revision ?? 0,
+        health_consent:healthSleep || fused.mode==='wearable' ? readPhysiologyConsent(athleteId) ?? 'unverified' : null};
+      const fingerprint = hash(fields);
+      let row = doc.adaptive_days?.[date];
+      if (!row || row.fingerprint!==fingerprint) {
+        row = {...fields,fingerprint,revision:(row?.revision||0)+1,updated_at:iso(now)};
+        (doc.adaptive_days ||= {})[date] = row;
+        dirty = true;
+      }
+      const readiness = publicAdaptive(row);
+      const pending_questions = [];
+      if (sleep.value===null) pending_questions.push('sleep');
+      if (fused.mode==='wearable') {
+        if (!relative && !input?.recovery) pending_questions.push('relative');
+      } else if (!input?.recovery) pending_questions.push('recovery');
       return {local_date:date,timezone,input_revision:input?.revision ?? 0,sleep_minutes:input?.sleep_minutes ?? null,
-        sleep_recorded_at:input?.sleep_recorded_at ?? null,sleep};
+        sleep_recorded_at:input?.sleep_recorded_at ?? null,sleep,readiness,pending_questions,
+        recovery:input?.recovery ?? null,recovery_recorded_at:input?.recovery_recorded_at ?? null,
+        relative_feedback:relative ?? null,can_claim:inWindow && !state.active && pending_questions.length>0 && !legacyRow?.prompt_presented_at};
     }
 
     function saveMorning(body) {
-      if (!adaptiveEnabled(athleteId)) return {status:404,error:'adaptive status unavailable'};
-      const { date, revision, sleep_minutes } = body;
-      if (!Number.isSafeInteger(revision) || revision < 0 || !validManualMinutes(sleep_minutes) ||
-        Object.keys(body).some(key=>!['date','revision','sleep_minutes'].includes(key))) return {status:400,error:'invalid morning input'};
+      if (!enhanced) return {status:404,error:'adaptive status unavailable'};
+      const { date, revision, sleep_minutes, recovery, relative_feedback, assessment_revision } = body;
+      const hasSleep = Object.hasOwn(body,'sleep_minutes');
+      const hasRecovery = Object.hasOwn(body,'recovery');
+      const hasRelative = Object.hasOwn(body,'relative_feedback');
+      if (!Number.isSafeInteger(revision) || revision < 0 || !(hasSleep || hasRecovery || hasRelative) ||
+        hasSleep && !validManualMinutes(sleep_minutes) || hasRecovery && (typeof recovery !== 'string' || !Object.hasOwn(RECOVERY_SCORES,recovery)) ||
+        hasRelative && (!feedbackOptions.includes(relative_feedback) || !Number.isSafeInteger(assessment_revision) || assessment_revision<1) ||
+        (hasRecovery || hasSleep) && hasRelative || !hasRelative && Object.hasOwn(body,'assessment_revision') ||
+        Object.keys(body).some(key=>!['date','revision','sleep_minutes','recovery','relative_feedback','assessment_revision'].includes(key))) {
+        return {status:400,error:'invalid morning input'};
+      }
       if (eligibleDate !== local.date || date !== local.date || todayClock.date !== date) return {status:409,error:'morning date changed'};
       const old = doc.morning_inputs?.[date];
-      if (old?.sleep_minutes === sleep_minutes && revision <= old.revision) return {status:200,morning_v2:morningFor(date,todayZone)};
+      if (old && revision <= old.revision && (!hasSleep || old.sleep_minutes===sleep_minutes) &&
+        (!hasRecovery || old.recovery===recovery) && (!hasRelative || old.relative_feedback===relative_feedback && old.assessment_revision===assessment_revision)) {
+        const morning_v2 = morningFor(date,todayZone);
+        save();
+        return {status:200,morning_v2};
+      }
       if (revision !== (old?.revision ?? 0)) return {status:409,error:'morning input changed'};
-      (doc.morning_inputs ||= {})[date] = {...old,local_date:date,timezone:old?.timezone || todayZone,
-        revision:revision+1,sleep_minutes,sleep_recorded_at:iso(now)};
+      if (hasRecovery || hasRelative) {
+        const current = morningFor(date,todayZone);
+        if (hasRecovery && current.readiness.mode==='wearable' || hasRelative &&
+          (current.readiness.mode!=='wearable' || current.readiness.revision!==assessment_revision)) {
+          save();
+          return {status:409,error:'morning assessment changed'};
+        }
+      }
+      (doc.morning_inputs ||= {})[date] = {...old,local_date:date,timezone:old?.timezone || todayZone,revision:revision+1,
+        ...(hasSleep?{sleep_minutes,sleep_recorded_at:iso(now)}:{}),
+        ...(hasRecovery?{recovery,recovery_recorded_at:iso(now)}:{}),
+        ...(hasRelative?{relative_feedback,assessment_revision,relative_recorded_at:iso(now)}:{})};
       dirty = true;
+      const morning_v2 = morningFor(date,todayZone);
       save();
-      return {status:200,morning_v2:morningFor(date,todayZone)};
+      return {status:200,morning_v2};
+    }
+
+    function claimMorning(date) {
+      if (!enhanced) return {status:404,error:'adaptive status unavailable'};
+      if (!inWindow || state.active || date!==local.date) return {status:200,claimed:false,morning_v2:null};
+      const legacyRow = evaluate(date);
+      const morning = morningFor(date,todayZone,legacyRow);
+      // One durable claim shared with the legacy client, even when no score is available.
+      const claimed = !!legacyRow && morning.can_claim;
+      if (claimed) {
+        legacyRow.prompt_presented_at = iso(now);
+        dirty = true;
+      }
+      save();
+      return {status:200,claimed,morning_v2:claimed?{...morning,can_claim:false}:null};
     }
 
     function evaluate(date) {
@@ -226,7 +315,7 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
       // Live Demand follows the declared zone, even when a preference changes across a midnight.
       const demandDate = clockAt(now, todayZone).date;
       const demandV2 = enhanced ? input.residualDemand(demandDate, now, referenceFor(input, weekOf(demandDate), todayZone)) : null;
-      const morning = enhanced && eligibleDate === local.date && todayClock.date === local.date ? morningFor(local.date,todayZone) : null;
+      const morning = enhanced && eligibleDate === local.date && todayClock.date === local.date ? morningFor(local.date,todayZone,current) : null;
       save();
       return { demand, ...(enhanced ? { demand_v2: demandV2, morning_v2: morning } : {}), current: publicSnapshot(current), previous: publicSnapshot(previous), local_date: local.date, timezone: todayZone,
         can_claim: inWindow && !state.active && current?.fused_readiness != null && !current.feedback && !current.prompt_presented_at };
@@ -239,7 +328,9 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
         if (row) rows.push(publicSnapshot(row));
       }
       save();
-      return { snapshots: rows.reverse(), summary: readinessSummary(rows) };
+      const adaptive = enhanced ? Object.values(doc.adaptive_days || {}).filter(row=>row.local_date<=end && row.local_date>=shiftDate(end,-count+1))
+        .filter(row=>visibleAdaptive(row,readPhysiologyConsent(athleteId))).sort((a,b)=>b.local_date.localeCompare(a.local_date)).map(publicAdaptive) : null;
+      return { snapshots: rows.reverse(), summary: readinessSummary(rows), ...(enhanced?{adaptive_snapshots:adaptive}:{}) };
     }
 
     function claim(date) {
@@ -281,7 +372,7 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
       return publicSnapshot(row);
     }
 
-    return { today, history, claim, respond, saveMorning, eligibleDate };
+    return { today, history, claim, respond, saveMorning, claimMorning, eligibleDate };
   }
 
   return { open };

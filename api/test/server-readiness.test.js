@@ -47,10 +47,10 @@ test('live API: concurrent devices, authenticated response, account isolation an
       config: async uid => (await fetch(`http://127.0.0.1:${port}/api/config`, {
         headers: { Origin: origin, ...(uid ? { Cookie: 'gymsid=' + mint(uid) } : {}) },
       })).json(),
-      call: async (method, suffix = '', payload, uid = athlete) => {
+      call: async (method, suffix = '', payload, uid = athlete, requestOrigin = origin) => {
         const response = await fetch(`http://127.0.0.1:${port}/api/readiness${suffix}?timezone=${encodeURIComponent(zone)}`, {
           method, headers: {
-            'Content-Type': 'application/json', Origin: origin, ...(uid ? { Cookie: 'gymsid=' + mint(uid) } : {}),
+            'Content-Type': 'application/json', Origin: requestOrigin, ...(uid ? { Cookie: 'gymsid=' + mint(uid) } : {}),
           },
           ...(payload ? { body: JSON.stringify(payload) } : {}),
         });
@@ -88,10 +88,16 @@ test('live API: concurrent devices, authenticated response, account isolation an
   assert.equal((await scoped.call('PUT', '/morning', {date, revision:0, sleep_minutes:0},null)).status,401);
   assert.equal((await scoped.call('PUT', '/morning', {date, revision:0, sleep_minutes:0})).status,200);
   assert.equal((await scoped.call('GET')).body.morning_v2.sleep.value,0);
+  assert.equal((await scoped.call('POST','/morning/claim',{date})).body.claimed,false);
+  assert.equal((await scoped.call('PUT','/morning',{date,revision:1,recovery:'well'},athlete,'https://foreign.invalid')).status,403);
+  assert.equal((await scoped.call('PUT','/morning',{date,revision:1,recovery:'well'})).status,200);
   scoped.child.kill();
   const all = await start('all');
   assert.equal((await all.config(other)).adaptive_status_v2, true);
   assert.equal((await all.call('GET', '', null, other)).body.demand_v2.value, null);
   assert.equal((await all.call('GET')).body.morning_v2.sleep.value,0);
+  assert.equal((await all.call('GET')).body.morning_v2.recovery,'well');
+  const claimsB=await Promise.all(Array.from({length:5},()=>all.call('POST','/morning/claim',{date},other)));
+  assert.equal(claimsB.filter(r=>r.body.claimed).length,1);
   assert.equal((await all.call('GET', '', null, other)).body.morning_v2.sleep.value,null);
 });

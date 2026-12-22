@@ -1,5 +1,5 @@
 import { readinessRoutes } from './readiness/routes.js';
-import { readinessStore, removeReadiness, coachReadiness, exportReadiness, exportMorningInputs } from './readiness/store.js';
+import { readinessStore, removeReadiness, coachReadiness, exportReadiness, exportMorningInputs, exportAdaptiveReadiness, eraseAdaptivePhysiology } from './readiness/store.js';
 import { greetingHistory, assignGreeting, removeGreetings } from './greetings-store.js';
 /* opengym-api — passkey (WebAuthn) auth + per-user state storage for openGym
    No framework, JSON-file storage, signed session cookies.               */
@@ -2687,7 +2687,7 @@ const secureHealthTransport = healthTransport(process.env.VANT_HTTPS_PROXY_TOKEN
 const healthsync = createHealthSync({
   dataDir: DATA, key: process.env.VANT_HEALTHSYNC_KEY, origin: OAUTH_ORIGIN,
   requested: process.env.VANT_HEALTHSYNC === '1', json, readBody, readSession, sessionVersion,
-  findUser: id => db.users.find(user => user.id === id && !user.disabled && canUseManagedAccount(user) && premiumAvailable(user)), limitAddress, readState,
+  findUser: id => db.users.find(user => user.id === id && !user.disabled && canUseManagedAccount(user) && premiumAvailable(user)), limitAddress, readState, onRecoveryErase: uid => eraseAdaptivePhysiology(DATA,uid,atomicWrite),
 });
 if (healthsync.enabled) {
   const sweep = () => {
@@ -2866,7 +2866,7 @@ const MANAGED_ENTRY = new Set([
   'GET /api/sharing/export', 'GET /api/sharing/log'
 ]);
 
-const readiness = readinessStore({ dir: DATA, write: atomicWrite, readPhysiology: healthsync.readinessSamples, adaptiveEnabled: adaptiveStatusEnabled });
+const readiness = readinessStore({ dir: DATA, write: atomicWrite, readPhysiology: healthsync.readinessSamples, readPhysiologyConsent:healthsync.readinessConsent, adaptiveEnabled: adaptiveStatusEnabled });
 const healthHttpsRequired = res => json(res, 403, {
   error: 'HealthSync requires HTTPS', code: 'healthsync-https-required'
 }, { 'Cache-Control': 'no-store' });
@@ -3625,10 +3625,11 @@ const routes = {
       const state = readStateStrict(user.id);
       if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
       if (healthsync.hasStoredHistory() && !secureHealthTransport(req)) return healthHttpsRequired(res);
-      let snapshots, morningInputs, health;
+      let snapshots, morningInputs, adaptiveSnapshots, health;
       try {
         snapshots = exportReadiness(DATA, user.id);
         morningInputs = exportMorningInputs(DATA, user.id);
+        adaptiveSnapshots = exportAdaptiveReadiness(DATA, user.id, healthsync.readinessConsent(user.id));
         health = healthsync.exportHistory(user.id);
       }
       catch { return json(res, 503, { error: 'account history temporarily unavailable' }); }
@@ -3638,7 +3639,7 @@ const routes = {
       });
       json(res, 200, { user: publicUser(user), email: user.email || null, state: forClient(state), sharing: org.memberRecord(user.id),
         attachments: { contents: 'manifest-only', files: attachments },
-        ...(snapshots.length ? { readiness: snapshots } : {}), ...(morningInputs.length ? { morning_checkins: morningInputs } : {}), ...(health ? { healthsync: health } : {}) },
+        ...(snapshots.length ? { readiness: snapshots } : {}), ...(morningInputs.length ? { morning_checkins: morningInputs } : {}), ...(adaptiveSnapshots.length ? { adaptive_readiness: adaptiveSnapshots } : {}), ...(health ? { healthsync: health } : {}) },
         { 'Content-Disposition': 'attachment; filename="vant-account.json"', 'Cache-Control': 'no-store' });
     }
   } : {}),

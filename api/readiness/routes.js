@@ -36,6 +36,11 @@ export function readinessRoutes({ json, readBody, readSession, readState, store,
       if (!validDate(body.date)) return send(400, { error: 'valid date required' });
       return send(200, tx.claim(body.date));
     }, true),
+    'POST /api/readiness/morning/claim': route((tx, query, body, send) => {
+      if (!validDate(body.date) || Object.keys(body).some(key=>key!=='date')) return send(400,{error:'valid date required'});
+      const {status,...result} = tx.claimMorning(body.date);
+      return send(status,result);
+    }, true),
     'PUT /api/readiness/morning': route((tx, query, body, send) => {
       if (!validDate(body.date)) return send(400,{error:'valid date required'});
       const {status, ...result} = tx.saveMorning(body);
