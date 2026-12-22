@@ -31,7 +31,7 @@ beforeEach(async () => {
   vi.setSystemTime(new Date(day + 'T07:30:00Z'))
   await setLang('en')
   useUI.setState({ sheets: [] })
-  useStore.setState(s => ({ S: { ...s.S, active: null, reminder: { tz: 'UTC' } }, tourSandbox: false }))
+  useStore.setState(s => ({ user:{id:'synthetic-readiness'}, S: { ...s.S, active: null, reminder: { tz: 'UTC' } }, tourSandbox: false }))
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -57,6 +57,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   act(() => root.unmount())
+  useStore.setState({user:null})
   host.remove()
   vi.useRealTimers()
 })
@@ -286,5 +287,43 @@ it('a granted adaptive claim waits while a workout is active and opens when it e
   expect(auto()).toBeNull()
   await act(async()=>useStore.setState(s=>({S:{...s.S,active:null}})))
   expect(auto()).not.toBeNull()
+  expect(api.mock.calls.filter(([path])=>path.includes('/morning/claim'))).toHaveLength(1)
+})
+
+it('a granted response survives Home unmount while an athlete trains and is offered on return',async()=>{
+  const settle=delayedAdaptiveClaim()
+  await mount()
+  await act(async()=>root.unmount())
+  await act(async()=>settle())
+  root=createRoot(host)
+  await mount()
+  expect(auto()).not.toBeNull()
+  expect(api.mock.calls.filter(([path])=>path.includes('/morning/claim'))).toHaveLength(1)
+})
+
+it('an adaptive grant from yesterday never opens after local midnight before the date refresh',async()=>{
+  const settle=delayedAdaptiveClaim()
+  await mount()
+  const unrelated=document.createElement('div')
+  unrelated.setAttribute('aria-modal','true');document.body.append(unrelated)
+  try{
+    await act(async()=>settle())
+    expect(auto()).toBeNull()
+    // Clock changes but the 15-second period refresh has not fired yet.
+    vi.setSystemTime(new Date('2026-12-18T00:00:01Z'))
+    unrelated.remove()
+    await act(async()=>vi.advanceTimersByTimeAsync(1000))
+    expect(auto()).toBeNull()
+  }finally{unrelated.remove()}
+})
+
+it('clears a pending adaptive claim across sign-out and sign-in even for the same athlete',async()=>{
+  const settle=delayedAdaptiveClaim()
+  await mount()
+  await act(async()=>{root.unmount();useStore.setState({user:null});useStore.setState({user:{id:'synthetic-readiness'}})})
+  await act(async()=>settle())
+  root=createRoot(host)
+  await mount()
+  expect(auto()).toBeNull()
   expect(api.mock.calls.filter(([path])=>path.includes('/morning/claim'))).toHaveLength(1)
 })

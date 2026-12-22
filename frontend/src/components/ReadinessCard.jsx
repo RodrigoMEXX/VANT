@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { create } from 'zustand'
 import { api } from '../lib/api.js'
 import { fmtDate, fmtNum } from '../lib/format.js'
 import { readinessText as t } from '../lib/readiness-copy.js'
@@ -66,6 +67,17 @@ function sourceOf(row) {
   return sourceLabels[row.mode]
 }
 
+// Ephemeral UI-only claim state for the current signed-in browser session, not stored health data.
+// Home unmounts during a workout/navigation; a successful server claim must not be lost with it.
+// Reset on every account/server transition, so a slow previous session cannot hand off a grant.
+const useAdaptivePrompt = create(() => ({ entry: null }))
+const promptEntry = () => useAdaptivePrompt.getState().entry
+const setPromptEntry = entry => useAdaptivePrompt.setState({ entry })
+const samePrompt = entry => promptEntry() === entry
+useStore.subscribe?.((current, previous) => {
+  if (current.user?.id !== previous.user?.id || current.sync?.server !== previous.sync?.server) setPromptEntry(null)
+})
+
 export default function ReadinessCard({ blocked = false, renderStatus }) {
   useLang()
   const localZone = deviceZone()
@@ -77,7 +89,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const [refresh, setRefresh] = useState(0)
   const [period, setPeriod] = useState('')
   const [presented, setPresented] = useState(null)
-  const [pendingAdaptiveClaim, setPendingAdaptiveClaim] = useState(null)
+  const adaptiveEntry = useAdaptivePrompt(s=>s.entry)
   const [manualDate, setManualDate] = useState(null)
   const [history, setHistory] = useState(null)
   const [historyError, setHistoryError] = useState(false)
@@ -85,7 +97,6 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const [error, setError] = useState(null)
   const mounted = useRef(false)
   const attempted = useRef(null)
-  const manualInteraction = useRef(null)
   const prompt = useRef(null)
   const feedbackButton = useRef(null)
   const titleId = useId()
@@ -166,68 +177,68 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   }, [localZone, period, refresh, lastSynced, active])
 
   useEffect(() => {
-    if (!readyToClaim || blocked || active || sheetsOpen || smartSyncOpen || (adaptive ? !adaptiveToday || manualInteraction.current === data.local_date : !period.endsWith('-morning')) || attempted.current === data.local_date) return
+    if (!readyToClaim || !canOpen || (adaptive ? !adaptiveToday || adaptiveEntry?.date === data.local_date : !period.endsWith('-morning')) || attempted.current === data.local_date) return
     const date = data.local_date
     const claim = () => {
-      if (attempted.current === date || (adaptive && manualInteraction.current === date) || document.visibilityState === 'hidden' ||
-        document.querySelector('[aria-modal="true"], [role="alertdialog"]')) return
+      if (attempted.current === date || (adaptive && promptEntry()?.date === date) || document.visibilityState === 'hidden' ||
+        document.querySelector('[aria-modal="true"], [role="alertdialog"], dialog[open]')) return
+      // Check live clock before claiming, not the time of the last 15-second render.
+      if (adaptive && readinessPeriod(Date.now(), zone).slice(0,10) !== date) return
       attempted.current = date
+      const entry = adaptive ? {date,phase:'requested'} : null
+      if (entry) setPromptEntry(entry)
       post(requestPath(localZone, adaptive ? '/morning/claim' : '/claim'), 'POST', { date }).then(result => {
-        if (!mounted.current || !result.claimed) return
+        if (adaptive) {
+          // A stale reply after account/server switch or a manual visit cannot restore a grant.
+          if (!samePrompt(entry)) return
+          if (!result.claimed) {setPromptEntry(null);return}
+          setPromptEntry({...entry,phase:'granted'})
+        } else if (!result.claimed) return
+        if (!mounted.current) return
         setData(current => current?.local_date === date ? adaptive
           ? {...current,morning_v2:{...latestMorning(current.morning_v2,result.morning_v2),can_claim:false}}
           : { ...current, current: latestSnapshot(current.current, result.snapshot), can_claim: false } : current)
-        // The durable claim can finish while another dialog is opening or the athlete
-        // has already visited this assessment manually. Never present directly from a reply.
-        if (adaptive) {
-          if (manualInteraction.current !== date) setPendingAdaptiveClaim(date)
-        } else setPresented(date)
-      }).catch(() => {})
+        if (!adaptive) setPresented(date)
+      }).catch(() => {if(entry && samePrompt(entry))setPromptEntry(null)})
     }
     claim()
     const timer = setInterval(() => {
-      if (attempted.current === date || (adaptive && manualInteraction.current === date)) clearInterval(timer)
+      if (attempted.current === date || (adaptive && promptEntry()?.date === date)) clearInterval(timer)
       else claim()
     }, 1000)
     return () => clearInterval(timer)
-  }, [readyToClaim, data?.local_date, adaptive, adaptiveToday, blocked, active, sheetsOpen, smartSyncOpen, localZone, period])
+  }, [readyToClaim, data?.local_date, adaptive, adaptiveToday, adaptiveEntry, canOpen, localZone, period, zone])
 
-  // A successful claim is consumed on the server. Keep it pending locally until the
-  // current date, foreground state and all modal guards allow presentation; do not re-claim.
+  // A successful claim can arrive while Home is unmounted. A later Home only presents it
+  // in the same session, after fresh same-date data and all modal guards allow it.
   useEffect(() => {
-    const date = pendingAdaptiveClaim
-    if (!date) return
-    if (manualInteraction.current === date || period.slice(0,10) !== date ||
-        adaptiveToday && !morning.pending_questions?.length) {
-      setPendingAdaptiveClaim(null)
-      return
-    }
-    if (!canOpen || !adaptiveToday || data?.local_date !== date) return
+    const entry = adaptiveEntry
+    if (entry?.phase !== 'granted' || !adaptiveToday || !canOpen) return
+    const { date } = entry
     const present = () => {
-      if (manualInteraction.current === date || document.visibilityState === 'hidden' ||
+      if (!samePrompt(entry)) return
+      if (readinessPeriod(Date.now(),zone).slice(0,10) !== date) {setPromptEntry(null);return}
+      if (data?.local_date !== date || !morning.pending_questions?.length) {setPromptEntry(null);return}
+      if (document.visibilityState === 'hidden' ||
         document.querySelector('[aria-modal="true"], [role="alertdialog"], dialog[open]')) return
-      setPendingAdaptiveClaim(null)
+      setPromptEntry({...entry,phase:'presented'})
       setPresented(date)
     }
     present()
     const timer = setInterval(present, 1000)
     return () => clearInterval(timer)
-  }, [pendingAdaptiveClaim, canOpen, adaptiveToday, data?.local_date, period, morning?.pending_questions])
+  }, [adaptiveEntry, canOpen, adaptiveToday, data?.local_date, zone, morning?.pending_questions])
 
   function openAdaptiveManually(date) {
-    // A manual visit takes priority over an in-flight or deferred automatic claim.
-    manualInteraction.current = date
-    setPendingAdaptiveClaim(null)
+    // Replace the request token so neither an old response nor an already granted prompt reopens.
+    setPromptEntry({date,phase:'dismissed'})
     setPresented(null)
     setError(null)
     setManualDate(date)
   }
 
   function dismiss() {
-    if (adaptive && morning?.local_date) {
-      manualInteraction.current = morning.local_date
-      setPendingAdaptiveClaim(null)
-    }
+    if (adaptive && morning?.local_date) setPromptEntry({date:morning.local_date,phase:'dismissed'})
     if (prompt.current?.open) prompt.current.close?.()
     feedbackButton.current?.focus()
     setPresented(null)
