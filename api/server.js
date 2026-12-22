@@ -2427,7 +2427,14 @@ const passkeyRoutes = {
 // either way: an admin deleting a profile must still remove files uploaded while it was on.
 const MEDIA_LIMITS = mediaLimits(process.env);
 const MEDIA_ON = MEDIA_LIMITS.enabled;
-const MEDIA = createMediaStore({ dir: path.join(DATA, 'uploads'), limits: MEDIA_LIMITS, readState });
+const MEDIA = createMediaStore({ dir: path.join(DATA, 'uploads'), limits: MEDIA_LIMITS, readState,
+  protectedHashes: uid => {
+    // Keep both bounded private photos during recovery, including when the flag is disabled.
+    // The ordinary account-deletion path still removes that account's media directory.
+    const pending = db.users.find(u => u.id === uid)?.profileSetupPending;
+    return pending ? [pending.media?.hash, pending.previousAvatar?.m?.hash] : [];
+  }
+});
 // Leftovers of uploads the previous process was receiving when it stopped.
 try { MEDIA.cleanTmp(); } catch (e) { console.error('media: boot cleanup failed', e.message); }
 // Per profile, not per address: every upload is signed in, and behind a proxy one address can be
@@ -2994,7 +3001,7 @@ const routes = {
         // A durable intent precedes any photo reference. Request handling from here to the writes
         // is synchronous; a competing setup cannot replace this choice or apply its own photo.
         pending = { name, media: { kind:'image',hash,mime:file.mime,size:file.size,width:edge,height:edge,at:Date.now() },
-          previousAvatar: current?.avatar ?? null };
+          previousAvatar: current?.avatar ?? null, previousStamp:Number(current?.edited?.avatar)||0 };
         user.profileSetupPending = pending;
         try { saveDb(); } catch (e) { delete user.profileSetupPending; throw e; }
       }
@@ -3003,10 +3010,13 @@ const routes = {
         if (current === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
         const ownHash = pending.media.hash;
         const currentAvatar = current?.avatar ?? null;
-        const applied = currentAvatar?.m?.hash === ownHash;
+        const currentStamp = Number(current?.edited?.avatar)||0;
+        const applied = Number.isFinite(pending.appliedStamp)&&currentStamp===pending.appliedStamp&&isDeepStrictEqual(currentAvatar,{m:pending.media});
         if (body.skipPhoto === true) {
           // Discard only the pending photo, and never undo a newer independent avatar edit.
           if (applied && !isDeepStrictEqual(currentAvatar,pending.previousAvatar)) {
+            const previousHash=pending.previousAvatar?.m?.hash;
+            if(previousHash&&!MEDIA.file(user.id,previousHash))return json(res,409,{error:'previous photo unavailable',code:'avatar-not-confirmed'});
             writeStateAs(user.id,(next,t)=>{
               if (pending.previousAvatar) next.avatar = pending.previousAvatar; else delete next.avatar;
               next.edited = { ...next.edited, avatar:t };
@@ -3014,9 +3024,14 @@ const routes = {
           }
         } else {
           if (!verifiedAvatarFile(MEDIA.file(user.id,ownHash),ownHash)) return json(res,409,{error:'profile photo not confirmed',code:'avatar-not-confirmed'});
-          if (!applied) {
-            if (!isDeepStrictEqual(currentAvatar,pending.previousAvatar)) return json(res,409,{error:'profile photo changed',code:'avatar-conflict'});
+          if (!applied && currentAvatar?.m?.hash!==ownHash) {
+            if (!isDeepStrictEqual(currentAvatar,pending.previousAvatar)||currentStamp!==pending.previousStamp) return json(res,409,{error:'profile photo changed',code:'avatar-conflict'});
             writeStateAs(user.id,(next,t)=>{
+              // Record the exact edit stamp durably before writing the avatar. A crash before
+              // rename can retry, and an independent later edit (even same bytes) is not ours.
+              const previousAppliedStamp=pending.appliedStamp;
+              pending.appliedStamp=t;
+              try {saveDb()} catch(e){if(previousAppliedStamp===undefined)delete pending.appliedStamp;else pending.appliedStamp=previousAppliedStamp;throw e}
               next.avatar = { m:pending.media };
               next.edited = { ...next.edited, avatar:t };
             },{create:true,profileAvatarOnly:true});

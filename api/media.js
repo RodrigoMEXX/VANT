@@ -443,7 +443,7 @@ function streamToFile(req, file, { max, maxMB, idleMs }) {
  * profile's stored state, or null when there is none or it does not parse — the store sweeps
  * nobody it gets null for. `now` is injectable so the tests can walk the clock.
  */
-export function createMediaStore({ dir, limits, now = Date.now, readState = () => null, idleMs = 60000, log = console } = {}) {
+export function createMediaStore({ dir, limits, now = Date.now, readState = () => null, protectedHashes = () => [], idleMs = 60000, log = console } = {}) {
   const L = { ...mediaLimits({}), ...(limits || {}) };
   const quotaBytes = L.quotaMB > 0 ? Math.round(L.quotaMB * MB) : 0;
   const capMB = kind => (kind === 'video' ? L.videoMB : kind === 'gif' ? L.gifMB : kind === 'audio' ? L.audioMB : L.imageMB);
@@ -553,6 +553,13 @@ export function createMediaStore({ dir, limits, now = Date.now, readState = () =
     return S && typeof S === 'object' && !Array.isArray(S) ? S : null;
   }
 
+  // Additional references are server-owned, per-account recovery pins, never exposed in exports.
+  function retentionRefs(uid, state) {
+    const refs = referencedHashes(state);
+    for (const hash of protectedHashes(uid)) if (typeof hash === 'string' && HASH_RE.test(hash)) refs.add(hash);
+    return refs;
+  }
+
   function noteState(uid, state) {
     const id = safe(uid);
     // Nothing to do for a profile that never uploaded — and that is the common case, so it
@@ -561,7 +568,7 @@ export function createMediaStore({ dir, limits, now = Date.now, readState = () =
     const e = entry(uid);
     if (!e.hashes.size) return false;
     const marks = readMarks(e);
-    const changed = reconcile(e, referencedHashes(state), marks, now());
+    const changed = reconcile(e, retentionRefs(uid,state), marks, now());
     if (changed) writeMarks(e, marks);
     return changed;
   }
@@ -572,7 +579,7 @@ export function createMediaStore({ dir, limits, now = Date.now, readState = () =
     if (!e.hashes.size) return res;
     const S = stateOf(uid);
     if (!S) { res.skipped = true; return res; }   // never infer anything from a missing state
-    const refs = referencedHashes(S);
+    const refs = retentionRefs(uid,S);
     const marks = readMarks(e);
     const t = now();
     let changed = reconcile(e, refs, marks, t);
@@ -622,7 +629,7 @@ export function createMediaStore({ dir, limits, now = Date.now, readState = () =
 
   function markIfUnreferenced(uid, e, hash) {
     const S = stateOf(uid);
-    if (S && referencedHashes(S).has(hash)) return;
+    if (retentionRefs(uid,S).has(hash)) return;
     const marks = readMarks(e);
     marks[hash] = now();
     writeMarks(e, marks);

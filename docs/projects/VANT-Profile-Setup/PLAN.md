@@ -17,3 +17,6 @@
 
 ## Independent review 1 — NO APTO (54fa26f9)
 P1: no full-document PUT from this flow (account switch risk). P1: photo must not be applied by a losing concurrent device or silently retained after a failed completion/skip. P2: retain the draft during disconnected pauses. Correction: verified upload is unreferenced until account-bound server commit. A durable pending intent before the server's avatar-only state write makes interrupted writes resumable; only explicit Resume may complete a previously persisted selection. No client state push. Keep the component mounted and suspend the dialog when offline or a workout is active.
+
+## Independent review 2 — NO APTO (36263965)
+P1: pending previous photo could become unreferenced and be removed by media sweep before discard. P2: hash-only ownership could revert a user's newer re-selection of the same file. Correction: server-owned per-account recovery pins for both hashes during the durable intent (not exposed in export); persist exact avatar edit stamp before state write and require matching stamp plus metadata before undo. If a previous file is missing unexpectedly, refuse rather than claim successful restoration. Remove pins after the intent completes; regular GC then applies.

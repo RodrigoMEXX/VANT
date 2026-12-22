@@ -731,11 +731,11 @@ test('profile setup interrupted photo intent requires explicit resume or discard
   const hash='c'.repeat(64), media={kind:'image',hash,mime:'image/webp',size:100,width:256,height:256,at:1};
   const h=await startServer(t,{env:{VANT_MANAGED_ACCESS:'1',VANT_ACCOUNT_POLICY:'1',VANT_PROFILE_SETUP:'1'},users:[
     user('owner','Owner',{owner:true,admin:true,email:'owner@example.test'}),
-    user('a','A',{email:'a@example.test',independentAt:'2026-01-01',profileSetupPending:{name:'Ana',media,previousAvatar:{preset:'flame'}}})
+    user('a','A',{email:'a@example.test',independentAt:'2026-01-01',profileSetupPending:{name:'Ana',media,previousAvatar:{preset:'flame'},previousStamp:0,appliedStamp:12345}})
   ]});
   const auth={cookie:`gymsid=${mintSession('a')}`,headers:{'X-OpenGym-Account':'a'}};
-  const state={unit:'kg',routines:[],workouts:[{id:'w1',d:'2026-12-01',name:'Synthetic',entries:[]}],avatar:{m:media}};
-  await h.req('PUT','/api/data',{...auth,body:{state}});
+  const state={unit:'kg',routines:[],workouts:[{id:'w1',d:'2026-12-01',name:'Synthetic',entries:[]}],avatar:{m:media},edited:{avatar:12345}};
+  await h.req('PUT','/api/data',{...auth,body:{state,stamped:true}});
   const before=(await h.req('GET','/api/data',auth)).body.state;
   const me=(await h.req('GET','/api/me',auth)).body.user;
   assert.equal(me.profileSetupRequired,true);
@@ -751,4 +751,48 @@ test('profile setup interrupted photo intent requires explicit resume or discard
   const after=(await h.req('GET','/api/data',auth)).body.state;
   assert.deepEqual(after.avatar,{preset:'flame'});
   assert.deepEqual(after.workouts,before.workouts);
+});
+
+test('profile setup pending intent protects both photo files from explicit sweep and restores exact prior photo',async t=>{
+  const oldBytes=fs.readFileSync(new URL('./fixtures/profile-avatar-256.webp',import.meta.url));
+  const newBytes=Buffer.from(oldBytes); newBytes[newBytes.length-1]^=1;
+  // Ordinary upload accepts a valid WebP header; verification of the chosen image is required
+  // before a pending intent is originally created, not when discarding a persisted intent.
+  const oldHash=crypto.createHash('sha256').update(oldBytes).digest('hex'), newHash=crypto.createHash('sha256').update(newBytes).digest('hex');
+  const media=(hash,at)=>({kind:'image',hash,mime:'image/webp',size:oldBytes.length,width:256,height:256,at});
+  const oldAvatar={m:media(oldHash,1)}, newAvatar={m:media(newHash,2)};
+  const h=await startServer(t,{env:{VANT_MANAGED_ACCESS:'1',VANT_ACCOUNT_POLICY:'1',VANT_PROFILE_SETUP:'1',MEDIA_GC_GRACE_DAYS:'0'},users:[
+    user('owner','Owner',{owner:true,admin:true,email:'owner@example.test'}),
+    user('a','A',{email:'a@example.test',independentAt:'2026-01-01',profileSetupPending:{name:'Ana',media:newAvatar.m,previousAvatar:oldAvatar,previousStamp:1,appliedStamp:12345}})
+  ]});
+  const auth={cookie:`gymsid=${mintSession('a')}`,headers:{'X-OpenGym-Account':'a'}};
+  for(const [hash,bytes] of [[oldHash,oldBytes],[newHash,newBytes]]){
+    const r=await fetch(h.api+'/api/media/'+hash,{method:'PUT',headers:{Cookie:auth.cookie,Origin:ORIGIN,'Content-Type':'image/webp','X-OpenGym-Account':'a'},body:bytes});
+    assert.equal(r.status,201);
+  }
+  const state={unit:'kg',routines:[],workouts:[],avatar:newAvatar,edited:{avatar:12345}};
+  assert.equal((await h.req('PUT','/api/data',{...auth,body:{state,stamped:true}})).status,200);
+  const sweep=await h.req('POST','/api/media/sweep',{...auth,body:{}});
+  assert.equal(sweep.status,200);
+  assert.equal(sweep.body.removed,0,'pending old photo is pinned');
+  assert.equal((await fetch(h.api+'/api/media/'+oldHash,{headers:{Cookie:auth.cookie}})).status,200);
+  const discard=await h.req('POST','/api/account/profile-setup',{...auth,body:{resume:true,skipPhoto:true}});
+  assert.equal(discard.status,200,JSON.stringify(discard.body));
+  assert.deepEqual((await h.req('GET','/api/data',auth)).body.state.avatar,oldAvatar);
+  assert.equal((await h.req('POST','/api/media/sweep',{...auth,body:{}})).body.removed,1,'discard releases unused new photo');
+  assert.equal((await fetch(h.api+'/api/media/'+oldHash,{headers:{Cookie:auth.cookie}})).status,200);
+});
+test('profile setup discard does not revert a newer independent selection of identical bytes',async t=>{
+  const media={kind:'image',hash:'c'.repeat(64),mime:'image/webp',size:100,width:256,height:256,at:1};
+  const h=await startServer(t,{env:{VANT_MANAGED_ACCESS:'1',VANT_ACCOUNT_POLICY:'1',VANT_PROFILE_SETUP:'1'},users:[
+    user('owner','Owner',{owner:true,admin:true,email:'owner@example.test'}),
+    user('a','A',{email:'a@example.test',independentAt:'2026-01-01',profileSetupPending:{name:'Ana',media,previousAvatar:{preset:'flame'},previousStamp:5,appliedStamp:10}})
+  ]});
+  const auth={cookie:`gymsid=${mintSession('a')}`,headers:{'X-OpenGym-Account':'a'}};
+  const state={unit:'kg',routines:[],workouts:[],avatar:{m:{...media,at:20}},edited:{avatar:20}};
+  await h.req('PUT','/api/data',{...auth,body:{state,stamped:true}});
+  const before=(await h.req('GET','/api/data',auth)).body.state.avatar;
+  const answer=await h.req('POST','/api/account/profile-setup',{...auth,body:{resume:true,skipPhoto:true}});
+  assert.equal(answer.status,200);
+  assert.deepEqual((await h.req('GET','/api/data',auth)).body.state.avatar,before);
 });
