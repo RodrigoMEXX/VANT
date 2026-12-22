@@ -77,6 +77,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const [refresh, setRefresh] = useState(0)
   const [period, setPeriod] = useState('')
   const [presented, setPresented] = useState(null)
+  const [pendingAdaptiveClaim, setPendingAdaptiveClaim] = useState(null)
   const [manualDate, setManualDate] = useState(null)
   const [history, setHistory] = useState(null)
   const [historyError, setHistoryError] = useState(false)
@@ -84,6 +85,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const [error, setError] = useState(null)
   const mounted = useRef(false)
   const attempted = useRef(null)
+  const manualInteraction = useRef(null)
   const prompt = useRef(null)
   const feedbackButton = useRef(null)
   const titleId = useId()
@@ -164,10 +166,10 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   }, [localZone, period, refresh, lastSynced, active])
 
   useEffect(() => {
-    if (!readyToClaim || blocked || active || sheetsOpen || smartSyncOpen || (adaptive ? !adaptiveToday : !period.endsWith('-morning')) || attempted.current === data.local_date) return
+    if (!readyToClaim || blocked || active || sheetsOpen || smartSyncOpen || (adaptive ? !adaptiveToday || manualInteraction.current === data.local_date : !period.endsWith('-morning')) || attempted.current === data.local_date) return
     const date = data.local_date
     const claim = () => {
-      if (attempted.current === date || document.visibilityState === 'hidden' ||
+      if (attempted.current === date || (adaptive && manualInteraction.current === date) || document.visibilityState === 'hidden' ||
         document.querySelector('[aria-modal="true"], [role="alertdialog"]')) return
       attempted.current = date
       post(requestPath(localZone, adaptive ? '/morning/claim' : '/claim'), 'POST', { date }).then(result => {
@@ -175,18 +177,57 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
         setData(current => current?.local_date === date ? adaptive
           ? {...current,morning_v2:{...latestMorning(current.morning_v2,result.morning_v2),can_claim:false}}
           : { ...current, current: latestSnapshot(current.current, result.snapshot), can_claim: false } : current)
-        setPresented(date)
+        // The durable claim can finish while another dialog is opening or the athlete
+        // has already visited this assessment manually. Never present directly from a reply.
+        if (adaptive) {
+          if (manualInteraction.current !== date) setPendingAdaptiveClaim(date)
+        } else setPresented(date)
       }).catch(() => {})
     }
     claim()
     const timer = setInterval(() => {
-      if (attempted.current === date) clearInterval(timer)
+      if (attempted.current === date || (adaptive && manualInteraction.current === date)) clearInterval(timer)
       else claim()
     }, 1000)
     return () => clearInterval(timer)
   }, [readyToClaim, data?.local_date, adaptive, adaptiveToday, blocked, active, sheetsOpen, smartSyncOpen, localZone, period])
 
+  // A successful claim is consumed on the server. Keep it pending locally until the
+  // current date, foreground state and all modal guards allow presentation; do not re-claim.
+  useEffect(() => {
+    const date = pendingAdaptiveClaim
+    if (!date) return
+    if (manualInteraction.current === date || period.slice(0,10) !== date ||
+        adaptiveToday && !morning.pending_questions?.length) {
+      setPendingAdaptiveClaim(null)
+      return
+    }
+    if (!canOpen || !adaptiveToday || data?.local_date !== date) return
+    const present = () => {
+      if (manualInteraction.current === date || document.visibilityState === 'hidden' ||
+        document.querySelector('[aria-modal="true"], [role="alertdialog"], dialog[open]')) return
+      setPendingAdaptiveClaim(null)
+      setPresented(date)
+    }
+    present()
+    const timer = setInterval(present, 1000)
+    return () => clearInterval(timer)
+  }, [pendingAdaptiveClaim, canOpen, adaptiveToday, data?.local_date, period, morning?.pending_questions])
+
+  function openAdaptiveManually(date) {
+    // A manual visit takes priority over an in-flight or deferred automatic claim.
+    manualInteraction.current = date
+    setPendingAdaptiveClaim(null)
+    setPresented(null)
+    setError(null)
+    setManualDate(date)
+  }
+
   function dismiss() {
+    if (adaptive && morning?.local_date) {
+      manualInteraction.current = morning.local_date
+      setPendingAdaptiveClaim(null)
+    }
     if (prompt.current?.open) prompt.current.close?.()
     feedbackButton.current?.focus()
     setPresented(null)
@@ -272,7 +313,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
         {source&&<span className="small muted">{t(source)}{adaptiveReadiness.confidence==='low'?' · '+t('Limited data'):''}</span>}
         {sleepSource&&<span className="small muted">{t(sleepSource)}{adaptiveSleep.method==='sleep-duration-estimate'?' · '+t('Estimate from sleep duration'):''}</span>}
         {adaptiveToday&&<button type="button" ref={feedbackButton} className="btn plain sm" aria-haspopup="dialog" disabled={!canOpen}
-          onClick={()=>{setError(null);setManualDate(morning.local_date)}}>
+          onClick={()=>openAdaptiveManually(morning.local_date)}>
           {t(morning.input_revision>0?'Edit morning assessment':'Morning assessment')}
         </button>}
       </div>

@@ -232,3 +232,59 @@ it('offers adaptive assessment at first eligible afternoon load once even after 
   expect(auto()).toBeNull()
   expect(api.mock.calls.filter(([path])=>path.includes('/morning/claim'))).toHaveLength(1)
 })
+
+function delayedAdaptiveClaim(){
+  vi.setSystemTime(new Date(day+'T16:00:00Z'))
+  let morning={local_date:day,input_revision:0,sleep_minutes:null,sleep:{value:null,source:null},
+    readiness:{score:null,mode:'unavailable',revision:1},pending_questions:['sleep','recovery'],can_claim:true}
+  let resolveClaim
+  api.mockImplementation(async path=>{
+    if(path.includes('/morning/claim'))return new Promise(resolve=>{resolveClaim=()=>{
+      morning={...morning,can_claim:false}
+      resolve({claimed:true,morning_v2:morning})
+    }})
+    return {...response(),morning_v2:morning}
+  })
+  return ()=>resolveClaim()
+}
+
+it('defers a late adaptive claim response until another visible dialog has closed',async()=>{
+  const settle=delayedAdaptiveClaim()
+  await mount()
+  expect(auto()).toBeNull()
+  const unrelated=document.createElement('div')
+  unrelated.setAttribute('role','dialog');unrelated.setAttribute('aria-modal','true')
+  document.body.append(unrelated)
+  try{
+    await act(async()=>settle())
+    expect(auto()).toBeNull()
+    unrelated.remove()
+    await act(async()=>vi.advanceTimersByTimeAsync(1000))
+    expect(auto()).not.toBeNull()
+    expect(api.mock.calls.filter(([path])=>path.includes('/morning/claim'))).toHaveLength(1)
+  }finally{unrelated.remove()}
+})
+
+it('a late adaptive claim cannot reopen a manually opened and dismissed assessment',async()=>{
+  const settle=delayedAdaptiveClaim()
+  await mount()
+  await click(button('Morning assessment'))
+  expect(auto()).not.toBeNull()
+  await click(host.querySelector('.morning-header button[aria-label=Close]'))
+  expect(auto()).toBeNull()
+  await act(async()=>settle())
+  await act(async()=>vi.advanceTimersByTimeAsync(1000))
+  expect(auto()).toBeNull()
+  expect(api.mock.calls.filter(([path])=>path.includes('/morning/claim'))).toHaveLength(1)
+})
+
+it('a granted adaptive claim waits while a workout is active and opens when it ends',async()=>{
+  const settle=delayedAdaptiveClaim()
+  await mount()
+  await act(async()=>useStore.setState(s=>({S:{...s.S,active:{id:'started'}}})))
+  await act(async()=>settle())
+  expect(auto()).toBeNull()
+  await act(async()=>useStore.setState(s=>({S:{...s.S,active:null}})))
+  expect(auto()).not.toBeNull()
+  expect(api.mock.calls.filter(([path])=>path.includes('/morning/claim'))).toHaveLength(1)
+})
