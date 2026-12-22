@@ -80,6 +80,9 @@ test('shared daily claim, partial answers, restart, wearable transition and froz
   eraseAdaptivePhysiology(dir,id,atomicWrite);
   assert.equal(exportAdaptiveReadiness(dir,id,'grant-a').length,1);
   assert.equal(exportMorningInputs(dir,id)[0].recovery,'well');
+  // Deletion removes old scores but retains only a revision marker.
+  const doc=JSON.parse(fs.readFileSync(path.join(dir,fs.readdirSync(dir)[0]),'utf8'));
+  assert.deepEqual(doc.adaptive_days[date],{local_date:date,revision:adjusted.readiness.revision,erased:true});
   disable();
   assert.equal(open().today().morning_v2,undefined);
   assert.equal(open().history(date,1).adaptive_snapshots,undefined);

@@ -131,7 +131,7 @@ export function morningPhysiology(candidates, { athleteId, date, zone, now, firs
     provenance.sleep = { provider: sleep.provider, source: sleep.source, coverage: sleep.coverage, ids: [sleep.id] };
   } else missing.sleep = 'unavailable';
   const observation = row => row ? {
-    score: row.value, source: row.source, provider: row.provider, coverage: row.coverage,
+    score: row.value, kind:row.kind, source: row.source, provider: row.provider, coverage: row.coverage,
     duration_minutes: Number.isFinite(row.durationMinutes) && row.durationMinutes >= 0 && row.durationMinutes <= 1440 ? row.durationMinutes : null,
     observed_at: new Date(row.time).toISOString(), directHigh: row.source === 'direct' && row.coverage === 'high',
   } : null;

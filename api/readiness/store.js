@@ -42,7 +42,7 @@ export function exportMorningInputs(dir, uid) {
 }
 
 const publicAdaptive = ({fingerprint,health_consent,...row})=>row;
-const visibleAdaptive = (row,consent)=>row.health_consent==null || row.health_consent===consent;
+const visibleAdaptive = (row,consent)=>!row.erased && (row.health_consent==null || row.health_consent===consent);
 export function exportAdaptiveReadiness(dir, uid, consent = null) {
   return Object.values(readDocument(filename(dir,uid)).adaptive_days || {}).filter(row=>visibleAdaptive(row,consent)).map(publicAdaptive);
 }
@@ -51,9 +51,11 @@ export function eraseAdaptivePhysiology(dir,uid,write) {
   const doc = readDocument(file);
   if (!doc.adaptive_days) return;
   const entries = Object.entries(doc.adaptive_days);
-  const kept = entries.filter(([,row])=>row.health_consent==null);
-  if (kept.length!==entries.length) {
-    doc.adaptive_days=Object.fromEntries(kept);
+  if (entries.some(([,row])=>row.health_consent!=null)) {
+    // Keep only a revision tombstone so another device cannot retain a deleted score
+    // by preferring a previously received, numerically higher revision.
+    doc.adaptive_days=Object.fromEntries(entries.map(([date,row])=>[date,row.health_consent==null?row:
+      {local_date:date,revision:row.revision,erased:true}]));
     write(file,JSON.stringify(doc),0o600);
   }
 }
@@ -142,10 +144,10 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
         athleteId,date,zone:timezone,now,firstSession:trainingFor(timezone).firstSession,
       });
       let healthSleep = !!wearableSleep;
-      let sleep = { value:null, max:100, unit:'percent', source:null, duration_minutes:null, confidence:null,
+      let sleep = { value:null, max:100, unit:'percent', source:null, method:null, duration_minutes:null, confidence:null,
         regularity:null, prior_nights:0, observed_at:null };
       const withSource = (observation, source) => ({ ...sleep, value:observation.score, source, duration_minutes:observation.duration_minutes,
-        confidence:observation.coverage, observed_at:observation.observed_at });
+        confidence:observation.coverage, method:observation.kind, observed_at:observation.observed_at });
       if (wearableSleep) sleep = withSource(wearableSleep,'wearable');
       else if (validManualMinutes(input?.sleep_minutes)) {
         const prior = Array.from({length:7},(_,i)=>shiftDate(date,-i-1)).map(day => {
@@ -155,7 +157,7 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
         });
         const scored = manualSleepScore(input.sleep_minutes,prior);
         sleep = {...sleep,value:scored.score,source:'manual',duration_minutes:input.sleep_minutes,
-          confidence:'low',regularity:scored.regularity,prior_nights:scored.prior_nights,observed_at:input.sleep_recorded_at};
+          confidence:'low',method:'sleep-duration-estimate',regularity:scored.regularity,prior_nights:scored.prior_nights,observed_at:input.sleep_recorded_at};
       } else if (sleepObservation) sleep = withSource(sleepObservation,'manual');
       const metrics = {predictive:legacyRow?.predicted_readiness,trainingConfidence:legacyRow?.training_confidence,
         hrv:selected.hrv,rhr:selected.rhr,sleep:sleep.value===null?null:{score:sleep.value,directHigh:wearableSleep?.directHigh===true},
