@@ -29,3 +29,10 @@ El correo oficial `VANT_SUPPORT_EMAIL` sigue pendiente de decisión del Owner en
 5. C+D: aplicar protocolos descritos en sus propios informes, sin repetir las pruebas locales ya aprobadas. Confirmar frontend y API de Staging por SHA, aislamiento, rollback web y API. No incorporar a public-launch, pilot ni producción.
 
 Rollback: volver al despliegue web previo de Staging; API no tiene cambios en E. No activar funcionalidades públicas ni modificar variables críticas.
+
+## Despliegue acumulado C+D+E · 21 dic 2026
+
+- Owner autorizó únicamente Staging. Web publicado en `20e1b92cb0e232a883b3853d9cef727c53a571df`. Deployment Railway `440b7d8a-9916-4bd3-b297-ed1ed61b0cf3` SUCCESS.
+- API conservada en `7908b877b742ecfb64b13b78a0a3854a168449dd` (no hay cambios en API en C+D+E). Se verificaron Inicio, /api/health (ok), /api/config (SHA API), aislamiento del proxy/volumen, crédito incluido disponible antes de desplegar y rollbacks de ambos servicios. IDs de producción pilot intactos.
+- Rollback Web: despliegue A/B `712cfd47-9fa1-447a-b6f3-4a563f589983` (`672cbe3e`), API sin cambio. No se modificaron flags ni volúmenes.
+- El navegador de QA automatizado no inició; por ello no se acredita una nueva validación de interfaz por perfil tras publicar. Configuración pública anónima no anuncia Smart Sync/HealthySync y no publica correo de soporte. No se ampliaron flags para forzar ensayos. QA física de C, D y E sigue pendiente; no modificar datos reales. El candidato no se ha fusionado en ninguna rama.
