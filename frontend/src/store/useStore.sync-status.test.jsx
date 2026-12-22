@@ -221,7 +221,8 @@ describe('the web boot', () => {
     it('a session that ended is still told as one: the copy stays with its owner and the screen says why', async () => {
       useStore.setState({ S: { ...clone(DEF), _ts: 100, workouts: [workout('w1')] } })
       await bootWith({ allow_guest: true, signed_in: false }, never, USER)
-      expect(paths()).toEqual(['GET /api/config'])
+      // The transition to signed out refreshes public login policy without asking /api/me.
+      expect(paths()).toEqual(['GET /api/config', 'GET /api/config'])
       expect(useStore.getState().user).toBeNull()
       expect(ids(useStore.getState().S.workouts)).toEqual(['w1'])
       expect(localStorage.getItem('gym_owner')).toBe(USER.id)
@@ -242,7 +243,8 @@ describe('the web boot', () => {
       ['a config that could not be read', null]
     ])('%s is asked as before, and its 401 still signs out', async (_, config) => {
       await bootWith(config, () => { throw httpError(401) }, USER)
-      expect(paths()).toEqual(['GET /api/config', 'GET /api/me'])
+      // An expired session refreshes the public sign-in policy, not the account.
+      expect(paths()).toEqual(['GET /api/config', 'GET /api/me', 'GET /api/config'])
       expect(useStore.getState().user).toBeNull()
       await bootWith(config, () => ({ user: USER }))
       expect(useStore.getState().user).toEqual(USER)
@@ -282,7 +284,8 @@ describe('signing out never loses a change silently', () => {
     api.mockResolvedValue({ ok: true, rev: 2 })
     expect(await useStore.getState().signOut()).toEqual({ owed: false })
     expect(useStore.getState().user).toBeNull()
-    expect(paths()).toEqual(['PUT /api/data', 'POST /api/logout'])
+    // After the logout succeeds, the login screen receives refreshed public policy.
+    expect(paths()).toEqual(['PUT /api/data', 'POST /api/logout', 'GET /api/config'])
   })
 
   it('"sign out anyway" keeps the owed copy aside and brings it back on the next sign-in to this account', async () => {

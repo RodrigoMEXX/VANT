@@ -11,11 +11,12 @@ vi.mock('../lib/api.js', () => ({ api: vi.fn() }))
 import { api } from '../lib/api.js'
 import { useStore } from './useStore.js'
 
-beforeEach(() => { api.mockReset(); useStore.setState({ config: null }) })
-afterEach(() => { useStore.setState({ config: null }) })
+beforeEach(() => { api.mockReset(); useStore.setState({ user: null, config: null }) })
+afterEach(() => { useStore.setState({ user: null, config: null }) })
 
 describe('server config', () => {
   it('loadConfig fetches once and then answers from the cache', async () => {
+    useStore.setState({ user: {id:'coach-test'} })
     api.mockResolvedValue({ invite_only: true, allow_guest: false, coach: { enabled: true } })
     expect(await useStore.getState().loadConfig()).toEqual({ invite_only: true, allow_guest: false, coach: { enabled: true } })
     expect(await useStore.getState().loadConfig()).toMatchObject({ coach: { enabled: true } })
@@ -24,6 +25,7 @@ describe('server config', () => {
   })
 
   it('refreshConfig always asks the server, so a Coach switched on after boot is seen', async () => {
+    useStore.setState({ user: {id:'coach-test'} })
     api.mockResolvedValueOnce({ invite_only: true, allow_guest: false })
     await useStore.getState().loadConfig()
     expect(useStore.getState().config.coach).toBeUndefined()
@@ -76,6 +78,7 @@ describe('server config', () => {
   })
 
   it('an unreachable server leaves the cached config alone', async () => {
+    useStore.setState({ user: {id:'coach-test'} })
     useStore.setState({ config: { coach: { enabled: true } } })
     api.mockRejectedValueOnce(new Error('offline'))
     expect(await useStore.getState().refreshConfig()).toBeNull()
@@ -113,6 +116,31 @@ describe('PWA sign-out keeps the public login methods without keeping account co
     expect(useStore.getState().config.coach).toBeUndefined()
     expect(useStore.getState().config.adaptive_status_v2).toBeUndefined()
     expect(useStore.getState().config.account_benefits).toBeUndefined()
+  })
+  it('every subsequent signed-out refresh discards account data even when another tab has signed in', async()=>{
+    const publicConfig = {password_login:true,registration_open:true,allow_guest:false,
+      media:{imageMB:10,builtin:true},oidc:{label:'SSO',only:true},default_lang:'es'}
+    const privateConfig = {...publicConfig,signed_in:true,account_benefits:{advanced:true},adaptive_status_v2:true,
+      coach:{enabled:true},trainers:{roles:['owner']},healthsync:true,healthsync_history:true,
+      api_tokens:true,api_tokens_create:true,integrations:{providers:['webhook']},legacy_webhooks:true,
+      asyncContextualSmartSync:true,shared:{enabled:true}}
+    useStore.setState({user:{id:'athlete-a',name:'A'},config:privateConfig})
+    api.mockResolvedValueOnce(privateConfig)
+    useStore.getState().setUser(null)
+    await vi.waitFor(()=>expect(api).toHaveBeenCalledTimes(1))
+    api.mockResolvedValue(privateConfig)
+    const result = await useStore.getState().refreshConfig()
+    expect(result).toEqual(publicConfig)
+    expect(useStore.getState().config).toEqual(publicConfig)
+    expect(useStore.getState().user).toBeNull()
+    expect(localStorage.getItem('gym_logout_owed')).toBeNull()
+    expect(api.mock.calls.length).toBeGreaterThanOrEqual(2)
+  })
+  it('a fresh web tab without a local account never holds authenticated account config before /api/me', async()=>{
+    useStore.setState({user:null,config:null})
+    api.mockResolvedValueOnce({signed_in:true,password_login:true,coach:{enabled:true},api_tokens:true})
+    expect(await useStore.getState().loadConfig()).toEqual({password_login:true})
+    expect(useStore.getState().config).toEqual({password_login:true})
   })
   it('fresh public server policy can turn off password login; offline sign-out preserves only public capabilities',async()=>{
     useStore.setState({user:{id:'athlete-c',name:'C'},config:{password_login:true,allow_guest:false,coach:{enabled:true}}})

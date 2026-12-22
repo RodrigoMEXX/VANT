@@ -72,12 +72,17 @@ const LOGOUT_OWED_KEY = 'gym_logout_owed'
 // the next start instead of pushing the copy it still holds.
 const ADOPT_KEY = 'gym_adopt'
 // The sign-in screen needs instance policy, not the previous athlete's capabilities.
-// Keep an explicit public allowlist during the PWA's in-process sign-out.
+// Keep an explicit public allowlist whenever the web client has no local account.
 function publicAuthConfig(config) {
   if (!config) return null
   const keys = ['invite_only','allow_guest','source_commit','managed_access','account_policy',
     'registration_open','managed_support','password_login','default_lang']
   const safe = Object.fromEntries(keys.filter(key => Object.hasOwn(config,key)).map(key=>[key,config[key]]))
+  // The API exposes only instance-wide media limits, including to anonymous guests.
+  if (config.media && typeof config.media === 'object') {
+    const mediaKeys = ['imageMB','gifMB','videoMB','videoSec','audioMB','quotaMB','workouts','days','sets','sounds','avatar','builtin']
+    safe.media = Object.fromEntries(mediaKeys.filter(key => Object.hasOwn(config.media,key)).map(key=>[key,config.media[key]]))
+  }
   if (config.oidc) safe.oidc = {label:config.oidc.label,...(config.oidc.only===true?{only:true}:{})}
   if (config.signed_in===false) safe.signed_in = false
   return safe
@@ -1975,14 +1980,14 @@ export const useStore = create((set, get) => {
     // while a paired phone sits on the setup screen — that screen wants today's answer.
     // Two callers that ask at once get one request: signing in re-asks (setUser) and the pairing
     // flow awaits a refresh of its own immediately after, and there is one answer to have.
-    async refreshConfig({ publicOnly = false } = {}) {
+    async refreshConfig() {
       if (configFetch) return configFetch
       configFetch = (async () => {
         const tok = currentSession()
         try {
           const config = await api('/api/config')
           // The separate field lets older installed clients keep their existing behavior.
-          const c = !tok.uid && (publicOnly || logoutOwed())
+          const c = !tok.uid && (!MOBILE || logoutOwed())
             ? publicAuthConfig(config)
             : config.asyncContextualSmartSync === true
               ? { ...config, smartSync: true, contextualSmartSync: true } : config
@@ -2105,7 +2110,7 @@ export const useStore = create((set, get) => {
         // any pending authenticated reply before refreshing for the new identity.
         if (webSignOut || u && (previousConfig || pendingConfig)) {
           const refresh = () => {
-            if ((get().user?.id ?? null) === uid) get().refreshConfig({publicOnly:webSignOut})
+            if ((get().user?.id ?? null) === uid) get().refreshConfig()
           }
           if (pendingConfig) pendingConfig.then(refresh)
           else refresh()
