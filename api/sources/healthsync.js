@@ -29,7 +29,7 @@ const isoDay = value => {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
 };
 
-export function createHealthSync({ dataDir, key, origin, requested, json, readBody, readSession, sessionVersion, findUser, limitAddress, readState }) {
+export function createHealthSync({ dataDir, key, origin, requested, json, readBody, readSession, sessionVersion, findUser, limitAddress, readState, onRecoveryErase = () => {} }) {
   const keyAvailable = /^[a-f0-9]{64}$/i.test(key || '');
   const authorized = requested && /^https:\/\//i.test(origin) && keyAvailable;
   if (requested && !authorized) console.warn('HealthSync disabled: requires HTTPS origin and a 32-byte storage key.');
@@ -222,13 +222,19 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
     return handler(req, res, user);
   };
 
-  function readinessSamples(owner, { zone, now, from, through }) {
-    if (!authorized) return [];
+  function readinessConsent(owner) {
+    if (!authorized) return null;
     const user = findUser(owner);
-    if (!user || user.disabled) return [];
+    if (!user || user.disabled) return null;
     const link = connection(owner);
-    if (!link?.hash || link.version !== sessionVersion(user) ||
-      !JSON.parse(link.consent).scopes.includes('recovery')) return [];
+    if (!link?.hash || link.version !== sessionVersion(user)) return null;
+    const consent = JSON.parse(link.consent);
+    if (!consent.scopes.includes('recovery')) return null;
+    // A renewed consent cannot restore visibility to derived results from an older grant.
+    return hash(JSON.stringify([consent.at,link.version,link.hash]));
+  }
+  function readinessSamples(owner, { zone, now, from, through }) {
+    if (!readinessConsent(owner)) return [];
     const rows = all(`SELECT * FROM records WHERE owner=? AND metric IN (${RECOVERY})
       AND date BETWEEN ? AND ? AND payload IS NOT NULL ORDER BY date DESC,started DESC,id LIMIT ?`,
     owner, shiftDate(from, -2), shiftDate(through, 2), SAMPLE_LIMIT + 1);
@@ -239,7 +245,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
   }
 
   return {
-    enabled: authorized, historyAvailable, removeUser, pruneExpired, readinessSamples,
+    enabled: authorized, historyAvailable, removeUser, pruneExpired, readinessSamples, readinessConsent,
     hasStoredHistory: () => !!db || fs.existsSync(file),
     trainingWorkouts(owner, { from = '0001-01-01', to = '9999-12-31' } = {}) {
       if (!historyAvailable() || (!db && !fs.existsSync(file))) return [];
@@ -438,6 +444,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         return json(res, 200, { ok: true });
       }, true),
       ['DELETE ' + ROOT]: session((_req, res, user) => {
+        onRecoveryErase(user.id);
         removeUser(user.id);
         return json(res, 200, { ok: true });
       }, true),

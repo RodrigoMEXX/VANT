@@ -804,3 +804,61 @@ test('VANT-005: managed accounts and exports stay within the authenticated subje
   assert.equal(own.status, 200);
   assert.match(own.headers.get('cache-control'), /no-store/);
 });
+
+test('Adaptive Status 2.0 grants only Status to eligible managed athletes and keeps exports private', async t => {
+  const zoneOffset = ((8 - new Date().getUTCHours() + 36) % 24) - 12;
+  const zone = zoneOffset === 0 ? 'UTC' : `Etc/GMT${zoneOffset < 0 ? '+' : '-'}${Math.abs(zoneOffset)}`;
+  const day = new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const owner={...USERS[0],email:'owner@example.test'};
+  const coach={...USERS[1],email:'coach@example.test'};
+  const free={...USERS[3],email:'free@example.test',independentAt:'2026-01-01'};
+  const premium={...USERS[4],email:'premium@example.test',independentAt:'2026-01-01',rights:[{kind:'premium',startsAt:1,endsAt:null}]};
+  const eda={id:'u_eda',name:'EDA',email:'eda@example.test',independentAt:'2026-01-01',
+    rights:[{kind:'eda',coachId:coach.id,startsAt:1,endsAt:null}]};
+  const blocked={id:'u_blocked',name:'Blocked',email:'blocked@example.test'};
+  const users=[owner,coach,free,premium,eda,blocked];
+  const org={v:1,gyms:[],staff:[],memberships:[],trainers:[{userId:coach.id,managed:true}],
+    consents:[],codes:[],grants:[{id:'eda',kind:'trainer',managed:true,memberId:eda.id,
+      granteeId:coach.id,status:'active',edaTraining:true,scopes:{workouts:'view',plans:'apply'}}]};
+  const env={VANT_MANAGED_ACCESS:'1',VANT_ACCOUNT_POLICY:'1',VANT_ADAPTIVE_STATUS_2:'all'};
+  const {call}=await start(t,env,users,{'org.json':JSON.stringify(org)});
+  const endpoint='/api/readiness?timezone='+encodeURIComponent(zone);
+  const save='/api/readiness/morning?timezone='+encodeURIComponent(zone);
+  const freeConfig=(await call(free.id,'GET','/api/config')).body;
+  assert.equal(freeConfig.adaptive_status_v2,true);
+  assert.equal(freeConfig.account_benefits.advanced,false);
+  for(const [i,user] of [free,premium,eda].entries()){
+    const config=(await call(user.id,'GET','/api/config')).body;
+    assert.equal(config.adaptive_status_v2,true);
+    assert.equal(config.account_benefits.advanced,i!==0);
+    const status=await call(user.id,'GET',endpoint);
+    assert.equal(status.status,200,JSON.stringify(status.body));
+    assert.equal(status.body.morning_v2.sleep_minutes,null);
+    const saved=await call(user.id,'PUT',save,{date:day,revision:0,sleep_minutes:i*60});
+    assert.equal(saved.status,200,JSON.stringify(saved.body));
+    const exported=await call(user.id,'GET','/api/managed/export');
+    assert.equal(exported.status,200);
+    assert.equal(exported.body.morning_checkins[0].sleep_minutes,i*60);
+    assert.equal(exported.body.morning_checkins.length,1);
+  }
+  assert.equal((await call(free.id,'GET',endpoint)).body.morning_v2.sleep_minutes,0);
+  const claimed=await call(free.id,'POST','/api/readiness/morning/claim?timezone='+encodeURIComponent(zone),{date:day});
+  assert.equal(claimed.status,200);
+  assert.equal(claimed.body.claimed,true);
+  const history=await call(free.id,'GET','/api/readiness/history?timezone='+encodeURIComponent(zone)+'&days=1');
+  assert.equal(history.status,200);
+  assert.equal(history.body.adaptive_snapshots.length,1);
+  const ownExport=await call(free.id,'GET','/api/managed/export?athlete_id='+premium.id);
+  assert.equal(ownExport.body.user.id,free.id);
+  assert.equal(ownExport.body.morning_checkins[0].sleep_minutes,0);
+  assert.equal((await call(free.id,'PUT',save,{date:day,revision:1,sleep_minutes:30,athlete_id:premium.id})).status,403);
+  assert.equal((await call(free.id,'POST','/api/healthsync/connect',{consent:true,scopes:['recovery']})).body.code,'premium-required');
+  assert.equal((await call(free.id,'POST','/api/watch/pair',{})).body.code,'premium-required');
+  assert.equal((await call(free.id,'POST','/api/readiness/claim?timezone='+zone,{date:day})).body.code,'premium-required');
+  for(const user of [coach,owner,blocked]){
+    assert.equal((await call(user.id,'GET','/api/config')).body.adaptive_status_v2,undefined);
+    assert.equal((await call(user.id,'GET',endpoint)).status,403);
+    assert.equal((await call(user.id,'PUT',save,{date:day,revision:0,sleep_minutes:0})).status,403);
+  }
+  assert.equal((await call(null,'GET',endpoint)).status,401);
+});

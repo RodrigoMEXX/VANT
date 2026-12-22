@@ -9,6 +9,7 @@ export function readinessRoutes({ json, readBody, readSession, readState, store,
     const user = readSession(req);
     if (!user) return send(res, 401, { error: 'not signed in' });
     if (!allowed(user)) return send(res, 403, { error: 'profile unavailable' });
+    if (write && (!body || typeof body !== 'object' || Array.isArray(body))) return send(res,400,{ error:'invalid request body' });
     const query = new URL(req.url, 'http://localhost').searchParams;
     if (query.has('athlete_id') || body && ('athlete_id' in body || 'userId' in body)) {
       return send(res, 403, { error: 'readiness is managed by the athlete' });
@@ -34,6 +35,16 @@ export function readinessRoutes({ json, readBody, readSession, readState, store,
     'POST /api/readiness/claim': route((tx, query, body, send) => {
       if (!validDate(body.date)) return send(400, { error: 'valid date required' });
       return send(200, tx.claim(body.date));
+    }, true),
+    'POST /api/readiness/morning/claim': route((tx, query, body, send) => {
+      if (!validDate(body.date) || Object.keys(body).some(key=>key!=='date')) return send(400,{error:'valid date required'});
+      const {status,...result} = tx.claimMorning(body.date);
+      return send(status,result);
+    }, true),
+    'PUT /api/readiness/morning': route((tx, query, body, send) => {
+      if (!validDate(body.date)) return send(400,{error:'valid date required'});
+      const {status, ...result} = tx.saveMorning(body);
+      return send(status,result);
     }, true),
     'PUT /api/readiness/feedback': route((tx, query, body, send) => {
       if (!validDate(body.date) || !feedbackOptions.includes(body.feedback) ||

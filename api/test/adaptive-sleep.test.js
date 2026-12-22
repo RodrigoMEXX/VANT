@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { atomicWrite } from '../durable.js';
+import { shiftDate } from '../readiness/calendar.js';
+import { readinessStore, exportMorningInputs, removeReadiness } from '../readiness/store.js';
+import { manualSleepScore } from '../readiness/physiology.js';
+import { readinessRoutes } from '../readiness/routes.js';
+
+const date = '2026-12-17', zone = 'America/Mexico_City', uid = 'synthetic-a';
+const at = (day, hhmm = '08:00') => Date.parse(day + 'T' + hhmm + ':00-06:00');
+function setup(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vant-sleep-'));
+  t.after(() => fs.rmSync(dir, {recursive:true,force:true}));
+  let samples = [], enabled = true;
+  const make = () => readinessStore({dir,write:atomicWrite,adaptiveEnabled: id=>enabled && id===uid,readPhysiology:()=>samples});
+  const open = (day=date,hhmm='08:00',id=uid) => make().open(id,{},zone,at(day,hhmm));
+  const save = (minutes,revision=0,day=date,hhmm='08:00') => open(day,hhmm).saveMorning({date:day,revision,sleep_minutes:minutes});
+  return {dir,make,open,save,setSamples:value=>samples=value,disable:()=>enabled=false};
+}
+test('manual duration: explicit zero, no imputation, regularity from at least four valid nights', () => {
+  assert.equal(manualSleepScore(0,[]).score,0);
+  assert.equal(manualSleepScore(360,[480,480,480]).score,75);
+  assert.deepEqual(manualSleepScore(360,[360,420,480,540]),{score:70,regularity:50,prior_nights:4});
+  assert.equal(manualSleepScore(720,[]).score,100);
+});
+test('private same-day input, correction after noon, compare-and-set, no implicit defaults',t=>{
+  const {open,save,dir,disable}=setup(t);
+  const initial=open().today();
+  assert.equal(initial.morning_v2.sleep.value,null);
+  assert.equal(initial.morning_v2.sleep_minutes,null);
+  assert.equal(open(date,'05:00').today().morning_v2,null);
+  assert.equal(save(13).status,400);
+  assert.equal(save(735).status,400);
+  assert.equal(save(0).status,200);
+  assert.equal(open().today().morning_v2.sleep.value,0);
+  assert.equal(save(0).status,200);
+  assert.equal(save(360).status,409);
+  assert.equal(save(360,1,date,'15:00').status,200);
+  const result=open(date,'15:00').today();
+  assert.equal(result.morning_v2.sleep.value,75);
+  assert.equal(result.morning_v2.sleep_recorded_at,new Date(at(date,'15:00')).toISOString());
+  assert.equal(result.current.final_readiness,initial.current.final_readiness);
+  assert.equal(open(date,'15:00','synthetic-b').today().morning_v2,undefined);
+  assert.equal(exportMorningInputs(dir,'synthetic-b').length,0);
+  assert.equal(exportMorningInputs(dir,uid)[0].sleep_minutes,360);
+  disable();
+  assert.equal(open().today().morning_v2,undefined);
+  assert.equal(save(480,2).status,404);
+  removeReadiness(dir,uid);
+  assert.equal(exportMorningInputs(dir,uid).length,0);
+});
+test('last seven calendar nights only; valid wearable wins without overwriting manual',t=>{
+  const {open,save,setSamples}=setup(t);
+  [360,420,480,540].forEach((m,i)=>assert.equal(save(m,0,shiftDate(date,-i-1)).status,200));
+  save(720,0,shiftDate(date,-8));
+  save(360);
+  assert.equal(open().today().morning_v2.sleep.value,70);
+  const sample={athleteId:uid,provider:'Apple Health',valid:true,id:'sleep-1',metric:'sleep',kind:'sleep-duration-estimate',protocol:'main-sleep',source:'estimated',coverage:'medium',value:100,durationMinutes:540,endAt:at(date,'07:00')};
+  setSamples([sample,{...sample,athleteId:'unrelated',value:10,id:'foreign'}]);
+  const wearable=open().today().morning_v2;
+  assert.equal(wearable.sleep.value,100);
+  assert.equal(wearable.sleep.source,'wearable');
+  assert.equal(wearable.sleep.duration_minutes,540);
+  assert.equal(wearable.sleep_minutes,360);
+  setSamples([]);
+  assert.equal(open().today().morning_v2.sleep.value,70);
+});
+test('route rejects unauthorized, malformed, cross-account and previous date writes',async t=>{
+  const {make}=setup(t);
+  const routes=readinessRoutes({json:(_,status,body)=>({status,body}),readBody:async req=>req.body,readSession:req=>req.id?{id:req.id}:null,readState:()=>({}),store:make(),now:()=>at(date)});
+  const call=(body,id=uid)=>routes['PUT /api/readiness/morning']({id,body,url:'/api/readiness/morning?timezone='+zone},{});
+  assert.equal((await call(null,null)).status,401);
+  assert.equal((await call(null)).status,400);
+  assert.equal((await call({date,revision:0,sleep_minutes:480,athlete_id:'b'})).status,403);
+  assert.equal((await call({date,revision:0,sleep_minutes:480,score:100})).status,400);
+  assert.equal((await call({date:shiftDate(date,-1),revision:0,sleep_minutes:480})).status,409);
+  assert.equal((await call({date,revision:0,sleep_minutes:480},'b')).status,404);
+  assert.equal((await call({date,revision:0,sleep_minutes:480})).status,200);
+});

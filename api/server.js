@@ -1,5 +1,5 @@
 import { readinessRoutes } from './readiness/routes.js';
-import { readinessStore, removeReadiness, coachReadiness, exportReadiness } from './readiness/store.js';
+import { readinessStore, removeReadiness, coachReadiness, exportReadiness, exportMorningInputs, exportAdaptiveReadiness, eraseAdaptivePhysiology } from './readiness/store.js';
 import { greetingHistory, assignGreeting, removeGreetings } from './greetings-store.js';
 /* opengym-api — passkey (WebAuthn) auth + per-user state storage for openGym
    No framework, JSON-file storage, signed session cookies.               */
@@ -2688,11 +2688,20 @@ const smartSyncOwners = new Set(process.env.VANT_SMART_SYNC === '1'
 const contextualSyncOwner = process.env.VANT_CONTEXTUAL_SYNC === '1'
   ? (process.env.VANT_CONTEXTUAL_SYNC_OWNER || '').trim() : '';
 const contextualSyncForAll = process.env.VANT_CONTEXTUAL_SYNC === 'all';
+// Independent rollout: Status only, including Free athletes. Never changes premium/EDA rights.
+const adaptiveStatusForAll = process.env.VANT_ADAPTIVE_STATUS_2 === 'all';
+const adaptiveStatusOwners = new Set(process.env.VANT_ADAPTIVE_STATUS_2 === '1'
+  ? (process.env.VANT_ADAPTIVE_STATUS_2_OWNERS || '').split(',').map(id => id.trim()).filter(Boolean)
+  : []);
+const adaptiveStatusEnabled = id => adaptiveStatusForAll || adaptiveStatusOwners.has(id);
+const adaptiveStatusFor = user => !!user && !user.disabled && canUseManagedAccount(user) &&
+  (!MANAGED_ACCESS || managedAccess(user).role === 'athlete') && adaptiveStatusEnabled(user.id);
+
 const secureHealthTransport = healthTransport(process.env.VANT_HTTPS_PROXY_TOKEN);
 const healthsync = createHealthSync({
   dataDir: DATA, key: process.env.VANT_HEALTHSYNC_KEY, origin: OAUTH_ORIGIN,
   requested: process.env.VANT_HEALTHSYNC === '1', json, readBody, readSession, sessionVersion,
-  findUser: id => db.users.find(user => user.id === id && !user.disabled && canUseManagedAccount(user) && premiumAvailable(user)), limitAddress, readState,
+  findUser: id => db.users.find(user => user.id === id && !user.disabled && canUseManagedAccount(user) && premiumAvailable(user)), limitAddress, readState, onRecoveryErase: uid => eraseAdaptivePhysiology(DATA,uid,atomicWrite),
 });
 if (healthsync.enabled) {
   const sweep = () => {
@@ -2853,6 +2862,10 @@ const HEALTHSYNC_OWN_DATA = new Set([
   'GET /api/healthsync/workouts', 'GET /api/healthsync/samples', 'GET /api/healthsync/batches',
   'POST /api/healthsync/disconnect', 'DELETE /api/healthsync'
 ]);
+const ADAPTIVE_STATUS_ROUTES = new Set([
+  'GET /api/readiness','GET /api/readiness/history',
+  'PUT /api/readiness/morning','POST /api/readiness/morning/claim',
+]);
 const premiumRoute = (path, key) => (
   path.startsWith('/api/readiness') ||
   (path.startsWith('/api/healthsync') && !HEALTHSYNC_OWN_DATA.has(key)) ||
@@ -2872,7 +2885,7 @@ const MANAGED_ENTRY = new Set([
   'GET /api/sharing/export', 'GET /api/sharing/log'
 ]);
 
-const readiness = readinessStore({ dir: DATA, write: atomicWrite, readPhysiology: healthsync.readinessSamples });
+const readiness = readinessStore({ dir: DATA, write: atomicWrite, readPhysiology: healthsync.readinessSamples, readPhysiologyConsent:healthsync.readinessConsent, adaptiveEnabled: adaptiveStatusEnabled });
 const healthHttpsRequired = res => json(res, 403, {
   error: 'HealthSync requires HTTPS', code: 'healthsync-https-required'
 }, { 'Cache-Control': 'no-store' });
@@ -2993,6 +3006,7 @@ const routes = {
       ...(MANAGED_ACCESS && readSession(req) && (ACCOUNT_POLICY || scopedAccount(readSession(req))) ? {
         account_benefits: publicBenefits(readSession(req))
       } : {}),
+      ...(adaptiveStatusFor(readSession(req)) ? { adaptive_status_v2: true } : {}),
       ...(healthsync.historyAvailable() && readSession(req) ? { healthsync_history: true } : {}),
       ...(healthsync.enabled && readSession(req) && premiumAvailable(readSession(req)) ? {
         healthsync: true,
@@ -3640,9 +3654,11 @@ const routes = {
       const state = readStateStrict(user.id);
       if (state === UNREADABLE) return json(res, 503, { error: 'state unreadable' });
       if (healthsync.hasStoredHistory() && !secureHealthTransport(req)) return healthHttpsRequired(res);
-      let snapshots, health;
+      let snapshots, morningInputs, adaptiveSnapshots, health;
       try {
         snapshots = exportReadiness(DATA, user.id);
+        morningInputs = exportMorningInputs(DATA, user.id);
+        adaptiveSnapshots = exportAdaptiveReadiness(DATA, user.id, healthsync.readinessConsent(user.id));
         health = healthsync.exportHistory(user.id);
       }
       catch { return json(res, 503, { error: 'account history temporarily unavailable' }); }
@@ -3652,7 +3668,7 @@ const routes = {
       });
       json(res, 200, { user: publicUser(user), email: user.email || null, state: forClient(state), sharing: org.memberRecord(user.id),
         attachments: { contents: 'manifest-only', files: attachments },
-        ...(snapshots.length ? { readiness: snapshots } : {}), ...(health ? { healthsync: health } : {}) },
+        ...(snapshots.length ? { readiness: snapshots } : {}), ...(morningInputs.length ? { morning_checkins: morningInputs } : {}), ...(adaptiveSnapshots.length ? { adaptive_readiness: adaptiveSnapshots } : {}), ...(health ? { healthsync: health } : {}) },
         { 'Content-Disposition': 'attachment; filename="vant-account.json"', 'Cache-Control': 'no-store' });
     }
   } : {}),
@@ -4352,7 +4368,8 @@ const server = http.createServer(async (req, res) => {
     if (user && scopedAccount(user) && !edaTrainingGrant(user.id) && url.pathname.startsWith('/api/shared')) {
       return json(res, 403, { error: 'community unavailable for this account', code: 'community-unavailable' });
     }
-    if (user && !premiumAvailable(user) && premiumRoute(url.pathname, key)) {
+    if (user && !premiumAvailable(user) && premiumRoute(url.pathname, key) &&
+        !(ADAPTIVE_STATUS_ROUTES.has(key) && adaptiveStatusFor(user))) {
       return json(res, 403, { error: 'premium access required', code: 'premium-required' });
     }
     if (user && key.split(' ')[1].startsWith('/api/trainer') && !managedCoach(user.id)) {

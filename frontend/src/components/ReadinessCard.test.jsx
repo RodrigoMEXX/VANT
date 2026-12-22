@@ -7,6 +7,7 @@ import ReadinessCard, { readinessPeriod } from './ReadinessCard.jsx'
 import { api } from '../lib/api.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
+import {statusAvailableOf,advancedOf} from '../lib/supervised.js'
 import { setLang } from '../lib/i18n.js'
 
 vi.mock('../lib/api.js', async importOriginal => ({ ...await importOriginal(), api: vi.fn() }))
@@ -160,4 +161,47 @@ it('renders Sleep and numeric Demand and updates only the Readiness score after 
   expect(value('Readiness')).toBe('92%')
   expect(value('Sleep')).toBe('64%')
   expect(value('Demand')).toBe('36')
+})
+
+it('opens adaptive assessment once with no readiness score and writes a partial explicit answer', async()=>{
+  let morning={local_date:day,input_revision:0,sleep_minutes:null,sleep:{value:null,source:null},
+    readiness:{score:null,mode:'unavailable',revision:1},pending_questions:['sleep','recovery'],can_claim:true}
+  const demand_v2={value:20.37,max:21,unit:'index_0_21',status:'partial'}
+  api.mockImplementation(async(path,init)=>{
+    if(path.includes('/morning/claim')) {
+      morning={...morning,can_claim:false}
+      return {claimed:true,morning_v2:morning}
+    }
+    if(path.includes('/morning?')) {
+      const saved=JSON.parse(init.body)
+      expect(saved).toEqual({date:day,revision:0,recovery:'well'})
+      morning={...morning,input_revision:1,recovery:'well',readiness:{score:75,mode:'subjective',revision:2,confidence:'low'},
+        pending_questions:['sleep']}
+      return {morning_v2:morning}
+    }
+    return {...response(),morning_v2:morning,demand_v2}
+  })
+  await mount({renderStatus:metrics=><VantStatus metrics={metrics}/>})
+  expect(auto().textContent).toContain('How much did you sleep last night?')
+  await click(button('Skip for today'))
+  await click(button('Well'))
+  expect(auto().textContent).toContain('All set')
+  expect(auto().textContent).toContain('Subjective estimate')
+  await click(button('Go to Home'))
+  expect(auto()).toBeNull()
+  expect(host.textContent).toContain('75%')
+  expect(host.textContent).toContain('20.37')
+  await act(async()=>{window.dispatchEvent(new Event('focus'))})
+  expect(api.mock.calls.filter(([path])=>path.includes('/morning/claim'))).toHaveLength(1)
+  expect(auto()).toBeNull()
+  await click(button('Edit morning assessment'))
+  expect(auto()).not.toBeNull()
+})
+it('grants only Status to Free under the scoped flag; authenticated other roles remain excluded',()=>{
+  const free={user:{id:'free',managedAccess:{role:'athlete'},accountBenefits:{advanced:false}},config:{adaptive_status_v2:true}}
+  expect(statusAvailableOf(free)).toBe(true)
+  expect(advancedOf(free)).toBe(false)
+  expect(statusAvailableOf({...free,config:{}})).toBe(false)
+  expect(statusAvailableOf({...free,user:{...free.user,managedAccess:{role:'coach'}}})).toBe(false)
+  expect(statusAvailableOf({...free,user:null})).toBe(false)
 })

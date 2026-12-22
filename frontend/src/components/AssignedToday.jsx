@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { openConnection, openHealthHistory, usePendingHealthGuide, useHealthSync, useHealthSyncEnabled } from './HealthSync.jsx'
-import { advancedOf, canStartSupervisedWorkout } from '../lib/supervised.js'
+import { statusAvailableOf, canStartSupervisedWorkout } from '../lib/supervised.js'
 import Icon from './Icon.jsx'
 import { formOf, isRough } from '../lib/daily-form.js'
 import { assignedToday } from '../lib/assigned-today.js'
@@ -79,7 +79,7 @@ function Recovery({ state, today, readinessBlocked }) {
   const server = useStore(s => s.sync?.server)
   const enabled = useHealthSyncEnabled()
   const smartSync = useStore(s => s.config?.smartSync)
-  const advanced = useStore(advancedOf)
+  const statusAvailable = useStore(statusAvailableOf)
   const contextualSync = useStore(s => s.config?.contextualSmartSync === true)
   const pending = usePendingHealthGuide()
   const health = useHealthSync(enabled, 7, 1, today)
@@ -92,7 +92,7 @@ function Recovery({ state, today, readinessBlocked }) {
     ['hrv', 'heart', 'HRV (SDNN)', hrv ? fmtNum(hrv.hrv) + ' ms' : '—', hrv ? fmtDate(hrv.d) : missing],
   ]
   return <>
-    {advanced && user && (!user.managedAccess || user.managedAccess.role === 'athlete')
+    {statusAvailable
       ? <ReadinessCard blocked={readinessBlocked} key={(server || '') + '|' + user.id}
           renderStatus={(metrics, notice) => <VantStatus metrics={metrics}>{notice}</VantStatus>} />
       : null}
