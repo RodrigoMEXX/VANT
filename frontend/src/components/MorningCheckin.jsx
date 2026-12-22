@@ -37,7 +37,7 @@ export function questionsFor(morning,manual) {
 
 export default function MorningCheckin({morning,metrics,manual=false,onSave,onClose}) {
   useLang()
-  const dialog=useRef(null), title=useRef(null), panel=useRef(null), scroll=useRef(null), titleId=useId()
+  const dialog=useRef(null), title=useRef(null), scroll=useRef(null), titleId=useId()
   const busyRef=useRef(false)
   const [busy,setBusy]=useState(false),[error,setError]=useState(false)
   const [finished,setFinished]=useState([]),[override,setOverride]=useState(null)
@@ -51,8 +51,6 @@ export default function MorningCheckin({morning,metrics,manual=false,onSave,onCl
   const flow=[...new Set([...finished,...(step?[step]:[]),...questions])]
   const total=flow.length+1
   const current=step?Math.min(finished.length+1,total-1):total
-  const source={wearable:'Wearable estimate',adaptive:'Adaptive estimate',subjective:'Subjective estimate',predictive:'Estimated from training'}[morning.readiness?.mode]
-  const sleepSource={manual:'Manual sleep',wearable:'Wearable sleep'}[morning.sleep?.source]
   useEffect(()=>{
     const node=dialog.current
     if (typeof node.showModal==='function') node.showModal()
@@ -61,15 +59,10 @@ export default function MorningCheckin({morning,metrics,manual=false,onSave,onCl
   },[])
   useEffect(()=>{if(scroll.current)scroll.current.scrollTop=0;title.current?.focus({preventScroll:true})},[step])
   const close=()=>{dialog.current?.close?.();onClose()}
-  async function transition(nextDirection,update) {
-    const node=panel.current
-    // Keep the header still and move only the current page. Do not delay users
-    // who prefer reduced motion or browsers without Web Animations.
-    if (node?.animate && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
-      const animation=node.animate([{transform:'translateX(0)',opacity:1},{transform:`translateX(${nextDirection==='forward'?'-14%':'14%'})`,opacity:0}],{duration:130,easing:'ease-in',fill:'forwards'})
-      try {await animation.finished} catch { /* cancellation is safe */ }
-      animation.cancel()
-    }
+  function transition(nextDirection,update) {
+    // The dialog/header and its opaque background never remount or fade.
+    // Animate only the incoming content (translation without an opacity gap).
+    // A single transition avoids the previous fade-out/cancel/remount flash.
     if(!dialog.current?.open)return
     setDirection(nextDirection)
     update()
@@ -101,7 +94,7 @@ export default function MorningCheckin({morning,metrics,manual=false,onSave,onCl
       {Array.from({length:total},(_,i)=><span key={i} data-filled={i<current}/>)}
     </div>
     <main ref={scroll} className="morning-scroll">
-      <div key={step||'result'} ref={panel} className="morning-content morning-step" data-direction={direction}>
+      <div key={step||'result'} className={`morning-content morning-step${step?'':' morning-result'}`} data-direction={direction}>
       {step==='sleep'?<>
         <Icon name="moon" className="morning-symbol"/>
         <h2 ref={title} id={titleId} tabIndex={-1}>{t('How much did you sleep last night?')}</h2>
@@ -135,12 +128,10 @@ export default function MorningCheckin({morning,metrics,manual=false,onSave,onCl
         <p className="muted">{t('Your status reflects the data available today.')}</p>
         <VantStatus metrics={metrics}/>
         <ReadinessVerdict readiness={morning.readiness}/>
-        {(source||sleepSource)&&<p className="small muted">{[source,sleepSource].filter(Boolean).map(label=>t(label)).join(' · ')}</p>}
-        <p className="small muted">{t('Estimates are not medical measurements.')}</p>
         <Button type="button" variant="primary" onClick={close}>{t('Go to Home')}</Button>
       </>}
       {error&&<p role="alert" className="small">{t('Your response could not be confirmed. Try again.')}</p>}
-      {step&&<Button type="button" variant="ghost" disabled={busy} onClick={()=>navigate(advance)}>{t('Skip for today')}</Button>}
+      {step&&<Button type="button" variant="ghost" className="morning-skip" disabled={busy} onClick={()=>navigate(advance)}>{t('Skip for today')}</Button>}
       </div>
     </main>
   </dialog>

@@ -145,3 +145,15 @@ it('does not invent a readiness verdict when the available score is absent',asyn
   await click(button('Skip for today'))
   expect(host.querySelector('.morning-verdict').textContent).toContain('Readiness being estimated')
 })
+
+it('shows the compact result and verdict card without redundant source or medical footnotes', async()=>{
+  await mount({morning:{...morning,sleep:{source:'manual',value:75},readiness:{score:65,mode:'adaptive',classification:'moderate',confidence:'medium'},pending_questions:['recovery']},onSave:vi.fn(async()=>true)})
+  expect(button('Skip for today').classList.contains('morning-skip')).toBe(true)
+  await click(button('Moderately'))
+  const result=host.querySelector('.morning-result')
+  expect(result).not.toBeNull()
+  expect(result.querySelector('.morning-verdict h3').textContent).toBe('Moderate readiness')
+  expect(result.textContent).not.toMatch(/Adaptive estimate|Manual sleep|Estimates are not medical measurements/)
+  expect(result.querySelector('.vs-card')).not.toBeNull()
+  expect(button('Go to Home')).toBeDefined()
+})

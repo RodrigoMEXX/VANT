@@ -15,11 +15,13 @@
 .morning-progress {width:100%;max-width:400px;margin:14px auto 0;display:flex;gap:5px;height:4px;flex:none}
 .morning-progress span {flex:1;height:4px;border-radius:4px;background:var(--surface-3);transition:background-color .22s ease}
 .morning-progress span[data-filled=true] {background:var(--label)}
-.morning-scroll {flex:1;min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.morning-scroll {flex:1;min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--surface);isolation:isolate}
 .morning-content {display:flex;min-height:100%;flex-direction:column;justify-content:center;gap:12px;width:100%;max-width:400px;margin-inline:auto;text-align:center;padding-block:20px 10px;box-sizing:border-box}
 .morning-content h2 {font:inherit;font-size:clamp(1.65rem,6vw,2.2rem);font-weight:700;line-height:1.15;margin:0}
 .morning-content h2:focus {outline:none}
 .morning-content p {margin:0}
+.morning-content .muted {color:var(--label)}
+.morning-content .btn.morning-skip {align-self:center;width:auto;max-width:100%;min-height:44px;padding:8px 12px;font-size:var(--fs-footnote);font-weight:400;letter-spacing:0;color:var(--label);background:none;text-wrap:balance}
 .morning-symbol.icn {width:clamp(64px,20vw,88px);height:clamp(64px,20vw,88px);flex:none;margin:0 auto 6px;color:var(--label)}
 .morning-duration {font-size:clamp(2rem,9vw,3.6rem);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2;margin-top:12px}
 .morning-content input[type=range] {width:100%;min-height:44px;accent-color:var(--label);margin:0}
@@ -37,14 +39,16 @@
 .morning-bars i:nth-child(4) {height:18px}
 .morning-bars i:nth-child(5) {height:23px}
 .morning-bars i[data-filled=true] {opacity:1}
-.morning-verdict {text-align:center;padding:10px 8px}
+.morning-content.morning-result {justify-content:flex-start;gap:10px;padding-block:12px 8px}
+.morning-result .morning-symbol.icn {width:clamp(44px,13vw,60px);height:clamp(44px,13vw,60px);margin-bottom:0}
+.morning-verdict {text-align:center;padding:14px 12px;border-radius:16px;background:var(--surface-2);border:1px solid var(--sep)}
 .morning-verdict h3 {margin:0 0 5px;font-weight:700;font-size:1.3rem}
-.morning-verdict p {color:var(--label-2);line-height:1.4}
+.morning-verdict p {color:var(--label);line-height:1.4}
 @media(prefers-reduced-motion:no-preference) {
   .morning-step[data-direction=forward] {animation:morning-forward .24s cubic-bezier(.2,.7,.2,1) both}
   .morning-step[data-direction=back] {animation:morning-back .24s cubic-bezier(.2,.7,.2,1) both}
-  @keyframes morning-forward {from{transform:translateX(14%);opacity:0}to{transform:translateX(0);opacity:1}}
-  @keyframes morning-back {from{transform:translateX(-14%);opacity:0}to{transform:translateX(0);opacity:1}}
+  @keyframes morning-forward {from{transform:translateX(7%)}to{transform:translateX(0)}}
+  @keyframes morning-back {from{transform:translateX(-7%)}to{transform:translateX(0)}}
 }
 @media(prefers-reduced-motion:reduce) {.morning-progress span {transition:none}}
 @media (max-height:740px) {
@@ -52,4 +56,7 @@
   .morning-content {gap:8px;padding-block:12px 6px}
   .morning-symbol.icn {width:60px;height:60px;margin-bottom:2px}
   .morning-choices {gap:6px;margin-top:4px}
+  .morning-content.morning-result {gap:8px;padding-block:8px 6px}
+  .morning-result .morning-symbol.icn {width:44px;height:44px}
+  .morning-verdict {padding:10px 12px}
 }
