@@ -32,10 +32,10 @@ test('live API: concurrent devices, authenticated response, account isolation an
     const payload = `${uid}:${now + 3600_000}:0`;
     return payload + '.' + crypto.createHmac('sha256', secret).update(payload).digest('base64url');
   }
-  const start = async () => {
+  const start = async (mode = '', owners = '') => {
     const child = spawn(process.execPath, ['server.js'], {
       cwd: api, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, PORT: '0', DATA_DIR: data, ORIGIN: origin, RP_ID: 'localhost' },
+      env: { ...process.env, PORT: '0', DATA_DIR: data, ORIGIN: origin, RP_ID: 'localhost', VANT_ADAPTIVE_STATUS_2: mode, VANT_ADAPTIVE_STATUS_2_OWNERS: owners },
     });
     let log = '';
     child.stdout.on('data', chunk => { log += chunk; });
@@ -44,6 +44,9 @@ test('live API: concurrent devices, authenticated response, account isolation an
     const port = await boundPort(child, () => log);
     return {
       child,
+      config: async uid => (await fetch(`http://127.0.0.1:${port}/api/config`, {
+        headers: { Origin: origin, ...(uid ? { Cookie: 'gymsid=' + mint(uid) } : {}) },
+      })).json(),
       call: async (method, suffix = '', payload, uid = athlete) => {
         const response = await fetch(`http://127.0.0.1:${port}/api/readiness${suffix}?timezone=${encodeURIComponent(zone)}`, {
           method, headers: {
@@ -70,4 +73,18 @@ test('live API: concurrent devices, authenticated response, account isolation an
   const restarted = await start();
   assert.deepEqual((await restarted.call('GET')).body.current, snapshot);
   assert.equal((await restarted.call('POST', '/claim', { date })).body.claimed, false);
+  assert.equal((await restarted.call('GET')).body.demand_v2, undefined);
+  assert.equal((await restarted.config(athlete)).adaptive_status_v2, undefined);
+  restarted.child.kill();
+  const scoped = await start('1', athlete);
+  assert.equal((await scoped.config(athlete)).adaptive_status_v2, true);
+  assert.equal((await scoped.config(other)).adaptive_status_v2, undefined);
+  assert.equal((await scoped.config(null)).adaptive_status_v2, undefined);
+  assert.equal((await scoped.call('GET')).body.demand_v2.unit, 'index_0_21');
+  assert.equal((await scoped.call('GET', '', null, other)).body.demand_v2, undefined);
+  assert.deepEqual((await scoped.call('GET')).body.current, snapshot);
+  scoped.child.kill();
+  const all = await start('all');
+  assert.equal((await all.config(other)).adaptive_status_v2, true);
+  assert.equal((await all.call('GET', '', null, other)).body.demand_v2.value, null);
 });

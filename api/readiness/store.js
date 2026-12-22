@@ -58,7 +58,7 @@ export function readinessSummary(rows) {
 
 // Like the existing account state, this uses synchronous read/modify/durable rename in the
 // single API process. The claim and its write contain no await point.
-export function readinessStore({ dir, write, readPhysiology = () => [] }) {
+export function readinessStore({ dir, write, readPhysiology = () => [], adaptiveEnabled = () => false }) {
   function open(athleteId, state, requestedZone, now) {
     const file = filename(dir, athleteId);
     const doc = readDocument(file);
@@ -81,15 +81,7 @@ export function readinessStore({ dir, write, readPhysiology = () => [] }) {
       return training.get(timezone);
     }
 
-    function evaluate(date) {
-      const old = doc.days[date];
-      if (date > eligibleDate) return null;
-      if (old && old.algorithm_version !== VERSION) return old;
-      const timezone = old?.timezone || zone;
-      const cutoff = old ? Date.parse(old.evaluation_at) : atHour(date, 6, timezone);
-      if (cutoff > now) return null;
-      const input = trainingFor(timezone);
-      const week = weekOf(date);
+    function referenceFor(input, week, timezone) {
       if (!doc.weeks[week]) {
         const past = Object.keys(doc.weeks).filter(key => key < week && !doc.weeks[key].provisional).sort().at(-1);
         let ref = input.weekly(week, doc.weeks[past]?.k);
@@ -103,7 +95,19 @@ export function readinessStore({ dir, write, readPhysiology = () => [] }) {
         doc.weeks[week] = { ...ref, timezone, version: VERSION };
         dirty = true;
       }
-      const reference = doc.weeks[week];
+      return doc.weeks[week];
+    }
+
+    function evaluate(date) {
+      const old = doc.days[date];
+      if (date > eligibleDate) return null;
+      if (old && old.algorithm_version !== VERSION) return old;
+      const timezone = old?.timezone || zone;
+      const cutoff = old ? Date.parse(old.evaluation_at) : atHour(date, 6, timezone);
+      if (cutoff > now) return null;
+      const input = trainingFor(timezone);
+      const week = weekOf(date);
+      const reference = referenceFor(input, week, timezone);
       const lite = input.evaluate(date, cutoff, reference);
       const through = date < shiftDate(eligibleDate, -30) ? date : eligibleDate;
       const window = timezone + '|' + through;
@@ -170,8 +174,12 @@ export function readinessStore({ dir, write, readPhysiology = () => [] }) {
       const input = trainingFor(todayZone);
       const week = weekOf(local.date);
       const demand = input.recentDemand(local.date, now, doc.weeks[week] ?? input.weekly(week));
+      const enhanced = adaptiveEnabled(athleteId);
+      // Live Demand follows the declared zone, even when a preference changes across a midnight.
+      const demandDate = clockAt(now, todayZone).date;
+      const demandV2 = enhanced ? input.residualDemand(demandDate, now, referenceFor(input, weekOf(demandDate), todayZone)) : null;
       save();
-      return { demand, current: publicSnapshot(current), previous: publicSnapshot(previous), local_date: local.date, timezone: todayZone,
+      return { demand, ...(enhanced ? { demand_v2: demandV2 } : {}), current: publicSnapshot(current), previous: publicSnapshot(previous), local_date: local.date, timezone: todayZone,
         can_claim: inWindow && !state.active && current?.fused_readiness != null && !current.feedback && !current.prompt_presented_at };
     }
 

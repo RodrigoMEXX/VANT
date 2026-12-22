@@ -21,14 +21,20 @@ export function referenceLoad(dailyLoads, previousK = null) {
   return { k: Math.max(CONFIG.minK, percentile), provisional: false, stale: false };
 }
 
-export function residualFatigue(sessions, cutoffMs, k) {
+export function residualFatigue(sessions, cutoffMs, k, { includeCutoff = false } = {}) {
   if (!Number.isFinite(cutoffMs) || !Number.isFinite(k) || k < CONFIG.minK) throw new RangeError('Invalid cutoff or reference');
   return sessions.reduce((total, session) => {
     const hours = (cutoffMs - session.completedAtMs) / HOUR;
-    if (!Number.isFinite(hours) || hours <= 0 || hours > CONFIG.windowHours) return total;
+    if (!Number.isFinite(hours) || hours < 0 || (!includeCutoff && hours === 0) || hours > CONFIG.windowHours) return total;
     if (!Number.isFinite(session.load) || session.load < 0) return total;
     return total + session.load / k * 2 ** (-hours / CONFIG.halfLifeHours);
   }, 0);
+}
+
+// Demand is a load index, not a physiological readiness score. Keep full precision.
+export function demandIndex(fatigue) {
+  if (!Number.isFinite(fatigue) || fatigue < 0) throw new RangeError('Invalid fatigue');
+  return -21 * Math.expm1(-1.435 * fatigue);
 }
 
 export function classification(score) {

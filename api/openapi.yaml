@@ -342,6 +342,9 @@ paths:
                       advanced: { type: boolean }
                       complementary: { type: boolean }
                       preserve_assigned: { type: boolean }
+                  adaptive_status_v2:
+                    type: boolean
+                    description: Present only for an eligible signed-in athlete when Adaptive Status 2.0 is enabled; independent of advanced benefits.
                   healthsync_history:
                     type: boolean
                     description: Previously stored wearable data is readable by its owner.
@@ -2308,7 +2311,13 @@ paths:
       tags: [data]
       operationId: readinessToday
       summary: Read today's adaptive Readiness
-      description: Returns the caller's morning snapshot, previous dated estimate if needed, presentation eligibility, and seven-day session load in arbitrary units. Before 06:00 the morning snapshot is from the prior date. Scores and load can be null.
+      description: >-
+        Returns the caller's morning snapshot, previous dated estimate, presentation eligibility,
+        and legacy seven-day session load in AU. Before 06:00 the morning snapshot is from the prior date.
+        When adaptive_status_v2 is enabled, demand_v2 is additive and provides a live residual load index (0–21),
+        status ready/partial/missing, fatigue, frozen reference load/week, provenance confidence,
+        calculated_at and known daily_au/weekly_au. Missing values are null; this index is not divided by ten.
+        Scores and load can be null.
       parameters:
         - { in: query, name: timezone, schema: { type: string }, description: IANA device zone used in the absence of a profile preference. }
       responses:

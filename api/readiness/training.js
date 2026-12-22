@@ -1,7 +1,7 @@
 import { reportedWorkoutDuration } from '../trainers/workout-history.js';
 import { sessionRpeOf } from '../trainers/session-rpe.js';
 import { clockAt, shiftDate, validDate, weekday, weekOf } from './calendar.js';
-import { CONFIG, coverageState, referenceLoad, residualFatigue, scoreFromFatigue, sessionLoad } from './lite.js';
+import { CONFIG, coverageState, demandIndex, referenceLoad, residualFatigue, scoreFromFatigue, sessionLoad } from './lite.js';
 
 const MINUTE = 60_000;
 const WINDOW = CONFIG.windowHours * 60 * MINUTE;
@@ -53,6 +53,7 @@ function completedSessions(state) {
     workouts.push({
       id: 'activity:' + id, ids: [], day: a.d, start, end, endSource: 'estimated',
       minutes: a.min, reportedRpe: a.sessionRpe, group: 'sport:' + a.sport,
+      activitySource: a.src || 'unknown', sport: a.sport, meters: Number.isFinite(a.km) ? a.km * 1000 : null,
     });
   }
   return workouts;
@@ -198,6 +199,62 @@ export function trainingFrom(state, zone) {
     return { value: activeDays ? total : null, max: activeDays ? reference.k * activeDays : null, incomplete };
   }
 
+  // The legacy projection above is intentionally unchanged. Reuse the same normalized
+  // completed sessions and loadOf, with a stricter receipt boundary for the live index.
+  function residualDemand(date, now, reference) {
+    const oldest = clockAt(now - WINDOW, zone).date;
+    const candidates = sessions.filter(s => validDate(s.day) && s.day >= oldest && s.day <= date &&
+      (s.end === null ? s.start === null || s.start <= now : s.end >= now - WINDOW && s.end <= now));
+    const imported = s => ['ah', 'hc', 'import', 'or'].includes(s.activitySource);
+    const overlaps = (a, b) => a.start !== null && a.end !== null && b.start !== null && b.end !== null &&
+      a.start < b.end && b.start < a.end;
+    // Native imports already use an overlapping locally logged workout as the owner.
+    // Apply that rule again after edits/imports; don't suppress separate manual entries.
+    const local = candidates.filter(s => !s.activitySource);
+    const selected = candidates.filter(s => !imported(s));
+    const matchesActivity = (a, b) => a.activitySource && b.activitySource && a.sport === b.sport &&
+      a.sport !== 'other' && overlaps(a, b) && Math.abs(a.start - b.start) <= 90_000 &&
+      Math.abs(a.minutes - b.minutes) <= 2 &&
+      (a.meters == null || b.meters == null || Math.abs(a.meters - b.meters) <= Math.max(100, a.meters * 0.04));
+    const importCandidates = candidates.filter(imported).sort((a, b) =>
+      Number(rpe(sessionRpeOf(b.reportedRpe)?.value ?? b.reportedRpe)) - Number(rpe(sessionRpeOf(a.reportedRpe)?.value ?? a.reportedRpe)) ||
+      (a.start ?? Infinity) - (b.start ?? Infinity) || a.id.localeCompare(b.id));
+    for (const s of importCandidates) {
+      if (local.some(w => overlaps(s, w)) || selected.some(w => matchesActivity(s, w))) continue;
+      selected.push(s);
+    }
+    const entries = selected.map(s => ({
+      day: s.day, ...loadOf({ ...s, reportedRpe: sessionRpeOf(s.reportedRpe)?.value ?? s.reportedRpe }),
+    }));
+    const valid = entries.filter(s => Number.isFinite(s.load));
+    const observedDays = new Set(valid.map(s => s.day));
+    const uncertainDays = new Set(entries.filter(s => s.load === null).map(s => s.day));
+    const explicitRest = d => !observedDays.has(d) && !uncertainDays.has(d) && state.dayNotes?.[d]?.tag === 'rest';
+    let complete = true, allRest = true;
+    for (let d = oldest; d <= date; d = shiftDate(d, 1)) {
+      if (!explicitRest(d)) allRest = false;
+      // Missing or uncompleted planned sessions lower confidence, never add load.
+      if (!explicitRest(d) && (!observedDays.has(d) || uncertainDays.has(d) || coverage(d) !== 'active')) complete = false;
+    }
+    const fatigue = valid.length || allRest ? residualFatigue(valid, now, reference.k, { includeCutoff: true }) : null;
+    const estimated = valid.some(s => s.source !== 'reported');
+    const sumFor = (from, through) => {
+      const rows = valid.filter(s => s.day >= from && s.day <= through);
+      if (rows.length) return rows.reduce((sum, s) => sum + s.load, 0);
+      for (let d = from; d <= through; d = shiftDate(d, 1)) if (!explicitRest(d)) return null;
+      return 0;
+    };
+    const incomplete = !complete || estimated || !!reference.provisional || !!reference.stale;
+    return {
+      algorithm_version: 'demand-residual-2.0.0', local_date: date, timezone: zone,
+      value: fatigue === null ? null : demandIndex(fatigue), max: 21, unit: 'index_0_21', fatigue,
+      status: fatigue === null ? 'missing' : incomplete ? 'partial' : 'ready', incomplete, estimated,
+      reference_load: reference.k, reference_week: weekOf(date), reference_provisional: !!reference.provisional,
+      reference_stale: !!reference.stale, calculated_at: new Date(now).toISOString(),
+      daily_au: sumFor(date, date), weekly_au: sumFor(shiftDate(date, -6), date),
+    };
+  }
+
   function firstSession(date) {
     // An untimed session prevents confirming that a measurement was taken before training.
     const activeStart = state.active?.start;
@@ -205,5 +262,5 @@ export function trainingFrom(state, zone) {
       clockAt(activeStart, zone).date === date;
     return Math.min(firstByDay.get(date) ?? Infinity, activeToday ? activeStart : Infinity);
   }
-  return { weekly, recoverReference, evaluate, recentDemand, firstSession };
+  return { weekly, recoverReference, evaluate, recentDemand, residualDemand, firstSession };
 }

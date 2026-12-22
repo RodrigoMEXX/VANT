@@ -2674,6 +2674,15 @@ const smartSyncOwners = new Set(process.env.VANT_SMART_SYNC === '1'
 const contextualSyncOwner = process.env.VANT_CONTEXTUAL_SYNC === '1'
   ? (process.env.VANT_CONTEXTUAL_SYNC_OWNER || '').trim() : '';
 const contextualSyncForAll = process.env.VANT_CONTEXTUAL_SYNC === 'all';
+// Independent rollout: Status only, including Free athletes. Never changes premium/EDA rights.
+const adaptiveStatusForAll = process.env.VANT_ADAPTIVE_STATUS_2 === 'all';
+const adaptiveStatusOwners = new Set(process.env.VANT_ADAPTIVE_STATUS_2 === '1'
+  ? (process.env.VANT_ADAPTIVE_STATUS_2_OWNERS || '').split(',').map(id => id.trim()).filter(Boolean)
+  : []);
+const adaptiveStatusEnabled = id => adaptiveStatusForAll || adaptiveStatusOwners.has(id);
+const adaptiveStatusFor = user => !!user && !user.disabled && canUseManagedAccount(user) &&
+  (!MANAGED_ACCESS || managedAccess(user).role === 'athlete') && adaptiveStatusEnabled(user.id);
+
 const secureHealthTransport = healthTransport(process.env.VANT_HTTPS_PROXY_TOKEN);
 const healthsync = createHealthSync({
   dataDir: DATA, key: process.env.VANT_HEALTHSYNC_KEY, origin: OAUTH_ORIGIN,
@@ -2857,7 +2866,7 @@ const MANAGED_ENTRY = new Set([
   'GET /api/sharing/export', 'GET /api/sharing/log'
 ]);
 
-const readiness = readinessStore({ dir: DATA, write: atomicWrite, readPhysiology: healthsync.readinessSamples });
+const readiness = readinessStore({ dir: DATA, write: atomicWrite, readPhysiology: healthsync.readinessSamples, adaptiveEnabled: adaptiveStatusEnabled });
 const healthHttpsRequired = res => json(res, 403, {
   error: 'HealthSync requires HTTPS', code: 'healthsync-https-required'
 }, { 'Cache-Control': 'no-store' });
@@ -2977,6 +2986,7 @@ const routes = {
       ...(MANAGED_ACCESS && readSession(req) && (ACCOUNT_POLICY || scopedAccount(readSession(req))) ? {
         account_benefits: publicBenefits(readSession(req))
       } : {}),
+      ...(adaptiveStatusFor(readSession(req)) ? { adaptive_status_v2: true } : {}),
       ...(healthsync.historyAvailable() && readSession(req) ? { healthsync_history: true } : {}),
       ...(healthsync.enabled && readSession(req) && premiumAvailable(readSession(req)) ? {
         healthsync: true,
