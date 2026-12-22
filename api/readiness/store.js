@@ -165,7 +165,7 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
       const unadjusted = fuseAdaptiveReadiness(metrics);
       // Never reinterpret an absolute response as relative feedback. Historic V1 feedback
       // may inform a same-day wearable reading only when the athlete has not given an absolute answer.
-      const relative = input?.relative_feedback && (input.relative_recorded_at >= (input.recovery_recorded_at || '')) ? input.relative_feedback : (!input?.recovery ? legacyRow?.feedback : null);
+      const relative = input?.relative_feedback && (input.relative_revision ?? 0) >= (input.recovery_revision ?? 0) ? input.relative_feedback : (!input?.recovery ? legacyRow?.feedback : null);
       const fused = unadjusted.mode==='wearable' && relative ? fuseAdaptiveReadiness({...metrics,feedback:relative}) : unadjusted;
       const fields = {...fused,local_date:date,timezone,algorithm_version:ADAPTIVE_VERSION,
         evaluation_at:legacyRow?.evaluation_at ?? iso(atHour(date,6,timezone)),sleep_source:sleep.source,
@@ -222,8 +222,8 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
       }
       (doc.morning_inputs ||= {})[date] = {...old,local_date:date,timezone:old?.timezone || todayZone,revision:revision+1,
         ...(hasSleep?{sleep_minutes,sleep_recorded_at:iso(now)}:{}),
-        ...(hasRecovery?{recovery,recovery_recorded_at:iso(now)}:{}),
-        ...(hasRelative?{relative_feedback,assessment_revision,relative_recorded_at:iso(now)}:{})};
+        ...(hasRecovery?{recovery,recovery_recorded_at:iso(now),recovery_revision:revision+1}:{}),
+        ...(hasRelative?{relative_feedback,assessment_revision,relative_recorded_at:iso(now),relative_revision:revision+1}:{})};
       dirty = true;
       const morning_v2 = morningFor(date,todayZone);
       save();

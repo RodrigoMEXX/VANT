@@ -25,6 +25,10 @@ test('adaptive fusion uses only valid data, never promotes sleep alone or double
   const device={...p,sleep:{score:80},sleepSource:'wearable',hrv:{score:70,mature:true}};
   assert.equal(fuseAdaptiveReadiness({...device,recovery:'nothing'}).score,fuseReadiness(device).score);
   assert.equal(fuseAdaptiveReadiness({...device,feedback:'better',recovery:'nothing'}).score,fuseReadiness({...device,feedback:'better'}).score);
+  const all={...device,rhr:{score:80,mature:true},sleep:{score:75,directHigh:true}};
+  assert.equal(fuseAdaptiveReadiness(all).score,fuseReadiness(all).score);
+  assert.equal(fuseAdaptiveReadiness({hrv:{score:80,mature:true},recovery:'moderate'}).score,50);
+  assert.equal(fuseAdaptiveReadiness({hrv:{score:80,mature:true}}).score,null);
 });
 function setup(t){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vant-adaptive-'));
@@ -98,4 +102,25 @@ test('only perception available, no fake physiological reading, revocation recom
   assert.equal((await call('PUT','/morning',{date,revision:1,relative_feedback:'better',assessment_revision:1})).status,409);
   assert.equal((await call('PUT','/morning',{date,revision:1,recovery:'invalid'})).status,400);
   assert.equal((await call('PUT','/morning',{date,revision:1,recovery:'well',relative_feedback:'same',assessment_revision:1})).status,400);
+});
+
+test('same-file synthetic restore preserves inputs, revisions and v1 rollback writes',t=>{
+  const {dir,open,disable}=setup(t);
+  assert.equal(open().saveMorning({date,revision:0,sleep_minutes:480}).status,200);
+  assert.equal(open().saveMorning({date,revision:1,recovery:'well'}).status,200);
+  const original=open().today().morning_v2;
+  const restored=fs.mkdtempSync(path.join(os.tmpdir(),'vant-adaptive-restore-'));
+  t.after(()=>fs.rmSync(restored,{recursive:true,force:true}));
+  for(const file of fs.readdirSync(dir))fs.copyFileSync(path.join(dir,file),path.join(restored,file));
+  const cold=flag=>readinessStore({dir:restored,write:atomicWrite,adaptiveEnabled:()=>flag}).open(id,{workouts:[workout]},zone,at(date));
+  // Flag-off reading and a legacy write must not discard v2 fields.
+  assert.equal(cold(false).today().morning_v2,undefined);
+  cold(false).claim(date);
+  const after=cold(true).today().morning_v2;
+  assert.equal(after.sleep_minutes,original.sleep_minutes);
+  assert.equal(after.recovery,original.recovery);
+  assert.equal(after.input_revision,original.input_revision);
+  assert.equal(after.readiness.score,original.readiness.score);
+  disable();
+  assert.equal(open().today().morning_v2,undefined);
 });

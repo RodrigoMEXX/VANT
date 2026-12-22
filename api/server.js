@@ -2847,6 +2847,10 @@ const HEALTHSYNC_OWN_DATA = new Set([
   'GET /api/healthsync/workouts', 'GET /api/healthsync/samples', 'GET /api/healthsync/batches',
   'POST /api/healthsync/disconnect', 'DELETE /api/healthsync'
 ]);
+const ADAPTIVE_STATUS_ROUTES = new Set([
+  'GET /api/readiness','GET /api/readiness/history',
+  'PUT /api/readiness/morning','POST /api/readiness/morning/claim',
+]);
 const premiumRoute = (path, key) => (
   path.startsWith('/api/readiness') ||
   (path.startsWith('/api/healthsync') && !HEALTHSYNC_OWN_DATA.has(key)) ||
@@ -4330,7 +4334,8 @@ const server = http.createServer(async (req, res) => {
     if (user && scopedAccount(user) && !edaTrainingGrant(user.id) && url.pathname.startsWith('/api/shared')) {
       return json(res, 403, { error: 'community unavailable for this account', code: 'community-unavailable' });
     }
-    if (user && !premiumAvailable(user) && premiumRoute(url.pathname, key)) {
+    if (user && !premiumAvailable(user) && premiumRoute(url.pathname, key) &&
+        !(ADAPTIVE_STATUS_ROUTES.has(key) && adaptiveStatusFor(user))) {
       return json(res, 403, { error: 'premium access required', code: 'premium-required' });
     }
     if (user && key.split(' ')[1].startsWith('/api/trainer') && !managedCoach(user.id)) {
