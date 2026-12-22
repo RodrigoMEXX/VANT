@@ -135,3 +135,15 @@ it('opens a local activity day but not after switching owner', async () => {
   await act(async () => root.render(render(() => {})))
   expect(host.textContent).not.toContain('Local activity day')
 })
+
+it('hides a cached local activity sheet after the cached profile changes without login', async () => {
+  mocks.user = null
+  localStorage.setItem('gym_owner', 'synthetic-a')
+  HealthSync.openHealthWorkoutDay(() => <div>Local activity day</div>, { allowLocal: true })
+  const render = mocks.sheet.mock.calls[0][0]
+  await act(async () => root.render(render(() => {})))
+  expect(host.textContent).toContain('Local activity day')
+  localStorage.setItem('gym_owner', 'synthetic-b')
+  await act(async () => root.render(render(() => {})))
+  expect(host.textContent).not.toContain('Local activity day')
+})

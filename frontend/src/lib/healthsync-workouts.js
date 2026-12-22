@@ -1,5 +1,6 @@
 import { doneUnits, modeOf } from './history.js'
 import { activitiesOf } from './activities.js'
+import { hashId } from './weigh-ins.js'
 
 const DAY = 86400e3
 const START_TOLERANCE = 15 * 60000
@@ -17,11 +18,13 @@ export function healthActivitySources(state, rows = []) {
   // Only reconcile unambiguous XML/native copies with the same recorded start, sport and duration.
   // Never delete stored activities or collapse manually entered records or ambiguous matches.
   const native = allActivities.filter(item => item.src === 'ah' || item.src === 'hc')
-  const imports = allActivities.filter(item => item.src === 'import')
+  const isXml = item => item.src === 'import' && !item.title && !item.note &&
+    item.id === 'i' + hashId(`${item.at}|${item.sport}|${item.min}`)
+  const imports = allActivities.filter(isXml)
   const exactCopy = (a, b) => a.d === b.d && a.at > 0 && b.at > 0 &&
     Math.abs(a.at - b.at) <= 1000 && a.min === b.min && matchesActivity(summary(a), summary(b))
   const activities = allActivities.filter(item => {
-    if (item.src !== 'import') return true
+    if (!isXml(item)) return true
     const copies = native.filter(row => exactCopy(item, row))
     return copies.length !== 1 || imports.filter(row => exactCopy(row, copies[0])).length !== 1
   })

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { matchStrengthWorkouts } from './healthsync-workouts.js'
+import { hashId } from './weigh-ins.js'
 
 const start = Date.parse('2026-10-10T11:00:00Z')
 const lift = (id, offset = 0) => ({
@@ -48,9 +49,18 @@ it('counts exact imported copies once and preserves the confirmed link', async (
 it('resolves native and XML copies without a remote row, retaining distinct sessions', async () => {
   const { healthActivitySources } = await import('./healthsync-workouts.js')
   const base = { d: '2026-10-10', sport: 'run', min: 42, at: start, km: 8.2 }
-  const state = { activities: { xml: { ...base, src: 'import' }, native: { ...base, src: 'ah' },
+  const xmlId = 'i' + hashId(`${start}|run|42`)
+  const state = { activities: { [xmlId]: { ...base, src: 'import' }, native: { ...base, src: 'ah' },
     later: { ...base, at: start + 3600000, src: 'import' } } }
   const before = structuredClone(state)
   expect(healthActivitySources(state, []).activities.map(a => a.id).sort()).toEqual(['later', 'native'])
   expect(state).toEqual(before)
+})
+
+it('does not hide CSV activities with distinct notes or labels', async () => {
+  const { healthActivitySources } = await import('./healthsync-workouts.js')
+  const base = { d: '2026-10-10', sport: 'run', min: 42, at: start, km: 8.2 }
+  const state = { activities: { csv: { ...base, src: 'import', title: 'Tempo', note: 'Track' },
+    native: { ...base, src: 'ah' } } }
+  expect(healthActivitySources(state, []).activities.map(a => a.id).sort()).toEqual(['csv', 'native'])
 })
