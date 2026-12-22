@@ -105,10 +105,23 @@ it('preserves previously confirmed manual sleep when editing, including zero', a
   await click(button('Skip for today'))
   expect(save).not.toHaveBeenCalled()
 })
-it('places a large illustration before the relative feedback question and options',async()=>{
-  await mount({morning:{...morning,sleep:{source:'wearable',value:90},readiness:{score:82,base:82,mode:'wearable',revision:3},pending_questions:['relative']},onSave:vi.fn()})
-  expect(host.querySelector('.morning-symbol[data-icon=heart] + h2')).not.toBeNull()
+it('shows the calculated readiness base prominently in a single ring below the heart',async()=>{
+  await mount({morning:{...morning,sleep:{source:'wearable',value:90},readiness:{score:75,base:65,classification:'favorable',mode:'wearable',revision:3},pending_questions:['relative']},onSave:vi.fn()})
+  const preview=host.querySelector('.morning-relative-preview')
+  expect(preview).not.toBeNull()
+  expect(host.querySelector('.morning-symbol[data-icon=heart] + .morning-relative-preview')).toBe(preview)
+  expect(preview.querySelectorAll('.vs-metric')).toHaveLength(1)
+  expect(preview.querySelector('.vs-value').textContent).toBe('65%')
+  expect(preview.querySelector('.vs-arc').getAttribute('stroke')).toBe('#F5C451')
+  expect(preview.querySelector('.vs-metric').getAttribute('aria-label')).toContain('65%')
+  expect(host.querySelector('.morning-relative-preview + h2')).not.toBeNull()
+  expect(host.querySelector('input[type=range]')).toBeNull()
   expect(host.querySelectorAll('.morning-choices button')).toHaveLength(3)
+})
+it('does not fabricate a percentage if the relative reading is missing',async()=>{
+  await mount({morning:{...morning,readiness:{score:null,base:null,mode:'wearable',revision:3},pending_questions:['relative']},onSave:vi.fn()})
+  expect(host.querySelector('.morning-relative-preview .vs-value')?.textContent).toBe('—')
+  expect(host.textContent).not.toMatch(/NaN%|null%|0%/)
 })
 
 it('shows the verdict only on the final screen using the confirmed classification', async()=>{
@@ -201,4 +214,16 @@ it('keeps recovery and result colors correct even when the app button styles loa
     expect(style(doc.querySelector('.morning-result')).maxWidth).toBe('420px')
     expect(style(doc.querySelector('.morning-symbol')).color).toBe('#ffffff')
   } finally {await cssWindow.happyDOM.close()}
+})
+
+it('suppresses native scrolling for steps that fit but keeps overflow accessible',async()=>{
+  const height=vi.spyOn(HTMLElement.prototype,'clientHeight','get').mockImplementation(function(){return this.classList?.contains('morning-scroll')?600:0})
+  const scrollHeight=vi.spyOn(HTMLElement.prototype,'scrollHeight','get').mockImplementation(function(){return this.classList?.contains('morning-scroll')?600:0})
+  await mount({onSave:vi.fn()})
+  const scroll=host.querySelector('.morning-scroll')
+  expect(scroll.dataset.fits).toBe('true')
+  scrollHeight.mockImplementation(function(){return this.classList?.contains('morning-scroll')?780:0})
+  await click(button('Skip for today'))
+  expect(scroll.dataset.fits).toBe('false')
+  height.mockRestore();scrollHeight.mockRestore()
 })

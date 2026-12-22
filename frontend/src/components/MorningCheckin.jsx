@@ -58,6 +58,20 @@ export default function MorningCheckin({morning,metrics,manual=false,onSave,onCl
     return ()=>{if(node.open) node.close?.()}
   },[])
   useEffect(()=>{if(scroll.current)scroll.current.scrollTop=0;title.current?.focus({preventScroll:true})},[step])
+  // iOS can draw a native overlay indicator even on an auto-scroll container
+  // that has no meaningful overflow. Only enable vertical scroll when needed.
+  useEffect(()=>{
+    const node=scroll.current, content=node?.firstElementChild
+    if(!node||!content)return
+    const measure=()=>{
+      if(node.clientHeight>0)node.dataset.fits=String(node.scrollHeight<=node.clientHeight+1)
+    }
+    measure()
+    const observer=typeof ResizeObserver==='function'?new ResizeObserver(measure):null
+    observer?.observe(node);observer?.observe(content)
+    window.addEventListener('resize',measure)
+    return()=>{observer?.disconnect();window.removeEventListener('resize',measure)}
+  },[step])
   const close=()=>{dialog.current?.close?.();onClose()}
   function transition(nextDirection,update) {
     // The dialog/header and its opaque background never remount or fade.
@@ -82,6 +96,11 @@ export default function MorningCheckin({morning,metrics,manual=false,onSave,onCl
     finally {busyRef.current=false;setBusy(false)}
   }
   const setRange=event=>setMinutes(Number(event.currentTarget.value))
+  // Compare subjective feedback with the unadjusted base, not today's
+  // already adjusted score. The visual bands mirror the server's 75/50 split.
+  const base=Number.isFinite(morning.readiness?.base)?morning.readiness.base:morning.readiness?.score
+  const relativeMetric=Number.isFinite(base)&&base>=0&&base<=100
+    ?{value:base,band:base>=75?'high':base>=50?'moderate':'low'}:{status:'missing'}
   const duration=fmtNum(Math.floor(minutes/60))+' h '+fmtNum(minutes%60).padStart(2,'0')+' min'
   return <dialog ref={dialog} className="morning-checkin" aria-modal="true" aria-labelledby={titleId}
     onCancel={event=>{event.preventDefault();close()}}>
@@ -116,9 +135,9 @@ export default function MorningCheckin({morning,metrics,manual=false,onSave,onCl
             <RecoveryBars level={index+1}/>
           </Button>)}</div>
       </>:step==='relative'?<>
-        <Icon name="heart" className="morning-symbol"/>
+        <Icon name="heart" className="morning-symbol morning-relative-heart"/>
+        <div className="morning-relative-preview"><VantStatus metrics={{readiness:relativeMetric}} singleReadiness/></div>
         <h2 ref={title} id={titleId} tabIndex={-1}>{t('Does this match how you feel?')}</h2>
-        <p className="muted">{t('Your readiness today is {0}.',fmtNum(morning.readiness?.base??morning.readiness?.score)+'%')}</p>
         <div className="morning-choices morning-relative">{relativeChoices.map(([key,label])=><Button key={key} type="button" disabled={busy}
           variant={choice===key?'tinted':'plain'} aria-pressed={choice===key}
           onClick={()=>{setChoice(key);submit({relative_feedback:key,assessment_revision:morning.readiness.revision})}}><span className="morning-choice-label">{t(label)}</span>{choice===key&&<Icon name="check" className="morning-choice-check"/>}</Button>)}</div>

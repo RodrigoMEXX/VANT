@@ -72,9 +72,9 @@ function mount(container, options = {}) {
     const arrow = svgEl('svg',{viewBox:'0 0 24 24',width:18,height:18,'aria-hidden':'true',fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round'});
     arrow.append(svgEl('path',{d:'m9 6 6 6-6 6'})); header.append(arrow);
   }
-  card.append(header);
+  if (!options.singleReadiness) card.append(header);
   const grid = el('div','vs-grid');
-  for (const key of ['sleep','readiness','demand']) {
+  for (const key of options.singleReadiness ? ['readiness'] : ['sleep','readiness','demand']) {
     const interactive = typeof options.onMetric === 'function' && (!options.canOpenMetric || options.canOpenMetric(key));
     const item = el(interactive?'button':'div','vs-metric');
     if (interactive) { item.type='button'; item.addEventListener('click',()=>options.onMetric(key)); }

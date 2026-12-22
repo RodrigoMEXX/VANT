@@ -4,7 +4,7 @@ import { getLang, useLang } from '../lib/i18n.js'
 import { mount, update } from './vant-status.js'
 import './VantStatus.css'
 
-export default function VantStatus({ metrics, children }) {
+export default function VantStatus({ metrics, children, singleReadiness = false }) {
   useLang()
   const locale = getLang()
   const container = useRef(null)
@@ -13,12 +13,13 @@ export default function VantStatus({ metrics, children }) {
 
   useLayoutEffect(() => {
     const element = container.current
-    if (mountedLocale.current === locale) update(element, metrics)
+    const key = locale + (singleReadiness ? ":readiness" : ":all")
+    if (mountedLocale.current === key) update(element, metrics)
     else {
-      setCard(mount(element, { locale, metrics }))
-      mountedLocale.current = locale
+      setCard(mount(element, { locale, metrics, singleReadiness }))
+      mountedLocale.current = key
     }
-  }, [locale, metrics])
+  }, [locale, metrics, singleReadiness])
 
   return <><div ref={container} />{card && children && createPortal(children, card)}</>
 }

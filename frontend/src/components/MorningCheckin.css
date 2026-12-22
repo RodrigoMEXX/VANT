@@ -5,6 +5,8 @@
   /* Leave breathing room BELOW iOS's translucent status area, not inside it. */
   padding:calc(max(env(safe-area-inset-top,0px),var(--sat,0px)) + 26px) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom),var(--sab,0px)) max(20px,env(safe-area-inset-left));
 }
+html:has(.morning-checkin[open]),body:has(.morning-checkin[open]) {overflow:hidden;overscroll-behavior:none;scrollbar-width:none}
+html:has(.morning-checkin[open])::-webkit-scrollbar,body:has(.morning-checkin[open])::-webkit-scrollbar,
 .morning-checkin::-webkit-scrollbar,.morning-scroll::-webkit-scrollbar {display:none;width:0;height:0}
 .morning-checkin::backdrop { background:var(--surface); }
 .morning-checkin[open] { display:flex; flex-direction:column; }
@@ -15,7 +17,8 @@
 .morning-progress {width:100%;max-width:400px;margin:14px auto 0;display:flex;gap:5px;height:4px;flex:none}
 .morning-progress span {flex:1;height:4px;border-radius:4px;background:var(--surface-3);transition:background-color .22s ease}
 .morning-progress span[data-filled=true] {background:var(--label)}
-.morning-scroll {flex:1;min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--surface);isolation:isolate}
+.morning-scroll {flex:1;min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;overscroll-behavior:none;background:var(--surface);isolation:isolate}
+.morning-scroll[data-fits=true] {overflow-y:hidden;touch-action:pan-x pinch-zoom}
 .morning-content {display:flex;min-height:100%;flex-direction:column;justify-content:center;gap:12px;width:100%;max-width:400px;margin-inline:auto;text-align:center;padding-block:20px 10px;box-sizing:border-box}
 .morning-content h2 {font:inherit;font-size:clamp(1.65rem,6vw,2.2rem);font-weight:700;line-height:1.15;margin:0}
 .morning-content h2:focus {outline:none}
@@ -32,6 +35,16 @@
 .morning-checkin .morning-choices .btn[aria-pressed=true] {border-color:var(--label);background:var(--surface-3);color:var(--label);font-weight:600}
 .morning-checkin .morning-choice-label {text-align:start;min-width:0;flex:1;color:var(--label)}
 .morning-choice-check {flex:none}
+.morning-content .morning-relative-heart.icn {width:32px;height:32px;margin:0 auto}
+.morning-relative-preview {width:100%;flex:none}
+.morning-relative-preview .vs-card {background:transparent;padding:0;--vs-fg:var(--label);--vs-muted:var(--label-2)}
+.morning-relative-preview .vs-grid {grid-template-columns:1fr}
+.morning-relative-preview .vs-ring {width:clamp(110px,32vw,140px);max-width:none}
+.morning-relative-preview .vs-value {font-size:clamp(30px,29cqi,42px)}
+.morning-relative-preview .vs-label {font-size:12px}
+@media (max-height:740px) {
+  .morning-relative-preview .vs-ring {width:112px}
+}
 .morning-bars {display:flex;align-items:flex-end;justify-content:flex-end;gap:4px;flex:none;height:23px}
 .morning-bars i {display:block;width:6px;border-radius:2px;background:var(--label);opacity:.16;height:5px}
 .morning-bars i:nth-child(2) {height:9px}
