@@ -39,13 +39,16 @@
 .morning-bars i:nth-child(4) {height:18px}
 .morning-bars i:nth-child(5) {height:23px}
 .morning-bars i[data-filled=true] {opacity:1}
-.morning-content.morning-result {justify-content:flex-start;gap:14px;padding-block:20px 8px}
+/* Distribute the spare height across the entire result, not one large gap before the CTA. */
+.morning-checkin:has(.morning-result) {padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
+.morning-content.morning-result {justify-content:space-between;gap:clamp(14px,2.6dvh,22px);max-width:420px;padding-block:22px 8px}
+.morning-result > * {flex-shrink:0}
 .morning-result .morning-symbol.icn {width:clamp(40px,12vw,52px);height:clamp(40px,12vw,52px);margin-bottom:0;color:var(--label)}
 .morning-result .vs-card {--vs-bg:var(--surface);border:1px solid var(--sep)}
 .morning-verdict {text-align:start;padding:4px 0;background:transparent;border:0;border-radius:0}
 .morning-verdict h3 {margin:0 0 8px;font-weight:700;font-size:1.3rem;line-height:1.25}
 .morning-verdict p {color:var(--label);line-height:1.4}
-.morning-result .btn.primary.morning-home {margin-top:auto;min-height:58px;padding:16px 18px;width:100%;font-size:1.1rem;font-weight:700;background:var(--acc);color:var(--on-acc);border-radius:14px}
+.morning-result .btn.primary.morning-home {margin-top:0;min-height:64px;padding:16px 18px;width:100%;font-size:1.1rem;font-weight:700;background:var(--acc);color:var(--on-acc);border-radius:14px}
 .morning-result .btn.primary.morning-home:active {background:var(--acc-2)}
 @media(prefers-reduced-motion:no-preference) {
   .morning-step[data-direction=forward] {animation:morning-forward .24s cubic-bezier(.2,.7,.2,1) both}

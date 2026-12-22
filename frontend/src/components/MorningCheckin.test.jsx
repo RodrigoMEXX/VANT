@@ -195,8 +195,10 @@ it('keeps recovery and result colors correct even when the app button styles loa
     expect(style(verdict).backgroundColor).toBe('transparent')
     expect(style(verdict.querySelector('h3')).fontWeight).toBe('700')
     expect(style(home).backgroundColor).toBe('#1fd1c2')
-    expect(style(home).minHeight).toBe('58px')
-    expect(style(home).marginTop).toBe('auto')
+    expect(style(home).minHeight).toBe('64px')
+    expect(style(home).marginTop).toBe('0px')
+    expect(style(doc.querySelector('.morning-result')).justifyContent).toBe('space-between')
+    expect(style(doc.querySelector('.morning-result')).maxWidth).toBe('420px')
     expect(style(doc.querySelector('.morning-symbol')).color).toBe('#ffffff')
   } finally {await cssWindow.happyDOM.close()}
 })
