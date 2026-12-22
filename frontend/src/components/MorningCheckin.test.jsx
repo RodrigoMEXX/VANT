@@ -5,6 +5,8 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import MorningCheckin from './MorningCheckin.jsx'
 import VantStatus from './VantStatus.jsx'
 import {setLang} from '../lib/i18n.js'
+import {readFileSync} from 'node:fs'
+import {Window} from 'happy-dom'
 
 let host,root
 const morning={local_date:'2026-12-17',input_revision:0,sleep_minutes:null,sleep:{value:null,source:null},
@@ -146,7 +148,7 @@ it('does not invent a readiness verdict when the available score is absent',asyn
   expect(host.querySelector('.morning-verdict').textContent).toContain('Readiness being estimated')
 })
 
-it('shows the compact result and verdict card without redundant source or medical footnotes', async()=>{
+it('shows the compact result and unboxed verdict without redundant source or medical footnotes', async()=>{
   await mount({morning:{...morning,sleep:{source:'manual',value:75},readiness:{score:65,mode:'adaptive',classification:'moderate',confidence:'medium'},pending_questions:['recovery']},onSave:vi.fn(async()=>true)})
   expect(button('Skip for today').classList.contains('morning-skip')).toBe(true)
   await click(button('Moderately'))
@@ -155,5 +157,39 @@ it('shows the compact result and verdict card without redundant source or medica
   expect(result.querySelector('.morning-verdict h3').textContent).toBe('Moderate readiness')
   expect(result.textContent).not.toMatch(/Adaptive estimate|Manual sleep|Estimates are not medical measurements/)
   expect(result.querySelector('.vs-card')).not.toBeNull()
-  expect(button('Go to Home')).toBeDefined()
+  expect(result.querySelector('.morning-symbol[data-icon=checkCircle]')).not.toBeNull()
+  expect(button('Go to Home').matches('.btn.primary.morning-home')).toBe(true)
+})
+
+it('keeps recovery and result colors correct even when the app button styles load last', async()=>{
+  // Use an isolated DOM with actual source CSS in the problematic production order.
+  const cssWindow=new Window()
+  const doc=cssWindow.document
+  for(const path of ['./MorningCheckin.css','../index.css']){
+    const el=doc.createElement('style');el.textContent=readFileSync(new URL(path,import.meta.url),'utf8');doc.head.append(el)
+  }
+  const html=doc.documentElement
+  const style=el=>cssWindow.getComputedStyle(el)
+  try {
+    html.dataset.accent='brand'
+    await mount({morning:{...morning,readiness:{score:78,mode:'adaptive',classification:'favorable',confidence:'medium'},pending_questions:['recovery']},onSave:vi.fn(async()=>true)})
+    doc.body.innerHTML=host.innerHTML
+    for (const [theme,color] of [['dark','#ffffff'],['light','#000000']]){
+      html.dataset.theme=theme
+      const labels=[...doc.querySelectorAll('.morning-choice-label')]
+      expect(labels).toHaveLength(5)
+      for(const label of labels)expect(style(label).color).toBe(color)
+    }
+    html.dataset.theme='dark'
+    await click(button('Well'))
+    doc.body.innerHTML=host.innerHTML
+    const verdict=doc.querySelector('.morning-verdict')
+    const home=doc.querySelector('.morning-home')
+    expect(style(verdict).backgroundColor).toBe('transparent')
+    expect(style(verdict.querySelector('h3')).fontWeight).toBe('700')
+    expect(style(home).backgroundColor).toBe('#1fd1c2')
+    expect(style(home).minHeight).toBe('58px')
+    expect(style(home).marginTop).toBe('auto')
+    expect(style(doc.querySelector('.morning-symbol')).color).toBe('#ffffff')
+  } finally {await cssWindow.happyDOM.close()}
 })

@@ -123,12 +123,12 @@ export default function MorningCheckin({morning,metrics,manual=false,onSave,onCl
           variant={choice===key?'tinted':'plain'} aria-pressed={choice===key}
           onClick={()=>{setChoice(key);submit({relative_feedback:key,assessment_revision:morning.readiness.revision})}}><span className="morning-choice-label">{t(label)}</span>{choice===key&&<Icon name="check" className="morning-choice-check"/>}</Button>)}</div>
       </>:<>
-        <Icon name="check" className="morning-symbol"/>
+        <Icon name="checkCircle" className="morning-symbol"/>
         <h2 ref={title} id={titleId} tabIndex={-1}>{t('All set')}</h2>
         <p className="muted">{t('Your status reflects the data available today.')}</p>
         <VantStatus metrics={metrics}/>
         <ReadinessVerdict readiness={morning.readiness}/>
-        <Button type="button" variant="primary" onClick={close}>{t('Go to Home')}</Button>
+        <Button type="button" variant="primary" className="morning-home" onClick={close}>{t('Go to Home')}</Button>
       </>}
       {error&&<p role="alert" className="small">{t('Your response could not be confirmed. Try again.')}</p>}
       {step&&<Button type="button" variant="ghost" className="morning-skip" disabled={busy} onClick={()=>navigate(advance)}>{t('Skip for today')}</Button>}
