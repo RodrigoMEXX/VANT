@@ -696,7 +696,7 @@ describe('translations', () => {
   const packs = import.meta.glob('../locales/*.js', { eager: true, import: 'default' })
   it('every page and searchable row title has a word in each pack', () => {
     // VANT's existing account controls ship with Spanish and the app's English fallback.
-    const vantCopy = new Set(['Edit profile', 'Pair a compatible app'])
+    const vantCopy = new Set(['Edit profile', 'Pair a compatible app', 'Contact support'])
     const keys = [...new Set([...PAGE_IDS.map(id => PAGES[id].title), ...SEARCH.map(e => e.translationKey || e.title)])]
     for (const [file, pack] of Object.entries(packs)) {
       const missing = keys.filter(k => (!vantCopy.has(k) || file.endsWith('/es.js')) && (!Object.hasOwn(pack, k) || !String(pack[k]).trim()))
@@ -751,4 +751,44 @@ it('keeps notification settings discoverable without offering actions the browse
   expect(searchSettings('send test notification', account, s => s)).toEqual([])
   expect(searchSettings('reminder time', account, s => s)).toEqual([])
   expect(searchSettings('push notification', account, s => s).map(hit => hit.title)).toContain('Push notifications')
+})
+
+describe('cleanup E — privacy and registration surfaces', () => {
+  const hits = (q, ctx) => searchSettings(q, { ...guestWeb, ...ctx }, s => s).map(h => h.title)
+  it('hides reset for signed-in athletes and cached account copies, but preserves local-only deletion', () => {
+    mocks.user = { id: 'free', name: 'Free' }
+    mount('data')
+    expect(rowTitled('Reset everything')).toBeUndefined()
+    expect(rowTitled('Delete workouts only')).toBeTruthy()
+    expect(hits('reset everything', { user: mocks.user })).not.toContain('Reset everything')
+    expect(hits('reset everything', { localAccountCopy: true })).not.toContain('Reset everything')
+    expect(hits('reset everything', {})).toContain('Reset everything')
+    expect(hits('delete workouts only', { supervised: true })).not.toContain('Delete workouts only')
+  })
+  it('hides account deletion only for the Owner, retaining normal account deletion', () => {
+    mocks.user = { id: 'owner', name: 'Owner', owner: true }
+    mount('account')
+    expect(rowTitled('Delete my account')).toBeUndefined()
+    expect(hits('delete my account', { user: mocks.user })).not.toContain('Delete my account')
+    expect(hits('delete my account', { user: { managedAccess: { role: 'owner' } } })).not.toContain('Delete my account')
+    mocks.user = { id: 'free', name: 'Free' }
+    mount('account')
+    expect(rowTitled('Delete my account')).toBeTruthy()
+    expect(hits('delete my account', { user: mocks.user })).toContain('Delete my account')
+  })
+  it('only offers support when the server provides a valid address', () => {
+    mocks.user = { id: 'free', name: 'Free' }
+    mocks.config = { managed_access: true }
+    mount('account')
+    expect(rowTitled('Contact support')).toBeUndefined()
+    mocks.config.managed_support = 'qa@example.test'
+    mount('account')
+    expect(rowTitled('Contact support')).toBeTruthy()
+    expect(hits('contact support', { user: mocks.user, managedSupport: 'qa@example.test' })).toContain('Contact support')
+    expect(hits('contact support', { user: mocks.user, managedSupport: 'qa@example.test?bcc=bad@example.test' })).not.toContain('Contact support')
+  })
+  it('does not offer registration when server registration is closed', () => {
+    expect(hits('create passkey profile', { webauthn: true, registrationOpen: false })).not.toContain('Create passkey profile')
+    expect(hits('create passkey profile', { webauthn: true, registrationOpen: true })).toContain('Create passkey profile')
+  })
 })

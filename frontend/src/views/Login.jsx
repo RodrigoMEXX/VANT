@@ -17,7 +17,7 @@ import { openDeviceLinkRedeem } from '../components/Passkeys.jsx'
 import { openLostAccess } from '../components/LostAccess.jsx'
 import { oidcOn, oidcOnly, oidcLabel, startWebSignIn, oidcArrival, clearOidcArrival, oidcErrorText } from '../lib/oidc.js'
 
-function RegisterSheet({ close }) {
+export function RegisterSheet({ close }) {
   const { setUser, pushState, pullState, loadConfig } = useStore()
   const config = useStore(s => s.config)
   const [name, setName] = useState('')
@@ -37,6 +37,7 @@ function RegisterSheet({ close }) {
   // appears on an instance whose config arrived late rather than never.
   useEffect(() => { loadConfig() }, [loadConfig])
   const go = async () => {
+    if (useStore.getState().config?.registration_open === false) { useUI.getState().toast(t('Registration is closed')); return }
     const n = name.trim()
     if (!n) { useUI.getState().toast(t('Enter a name')); return }
     if (managed && !looksLikeEmail(email.trim())) { useUI.getState().toast('Escribe un correo válido.'); return }

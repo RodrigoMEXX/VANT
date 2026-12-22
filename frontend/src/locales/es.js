@@ -3149,6 +3149,8 @@ export default {
   'Delete forever': 'Eliminar para siempre',
   'That is not your account name.': 'Ese no es el nombre de tu cuenta.',
   'You’re the only admin here, and other profiles still use this server. Make someone else an admin first.': 'Eres el único administrador aquí y otros perfiles siguen usando este servidor. Haz administrador a otra persona primero.',
+  'Registration is closed': 'El registro está cerrado',
+  'Contact support': 'Contactar con soporte',
   'Could not confirm the account deletion. Contact support if you can no longer sign in.': 'No se pudo confirmar la baja. Contacta con soporte si ya no puedes iniciar sesión.',
   'Account deletion is pending. The server will retry. Contact support for status.': 'La baja sigue pendiente. El servidor reintentará la eliminación. Contacta con soporte para consultar el estado.',
   'Your account is gone. Thanks for every rep.': 'Tu cuenta ya no existe. Gracias por cada repetición.',

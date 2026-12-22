@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => {
     return a ?? {}
   })
   state.snapshot = () => ({
-    S: {}, config: { password_login: true },
+    S: {}, config: { password_login: true, registration_open: state.registrationOpen },
     user: state.setUser.mock.lastCall?.[0] || null, setUser: state.setUser, adoptProfile: state.adoptProfile, pushState: state.pushState, pullState: state.pullState,
   })
   return state
@@ -81,6 +81,7 @@ const click = async (host, text) => { act(() => button(host, text).click()); awa
 
 beforeEach(() => {
   mocks.webauthn = true
+  mocks.registrationOpen = undefined
   mocks.hasData = false
   mocks.sheets.length = 0
   mocks.answers = {}
@@ -106,7 +107,8 @@ describe('passwordError', () => {
 })
 
 describe('PasswordSignInSheet', () => {
-  it('signs in with the name and password, then carries on like a passkey sign-in', async () => {
+  it('signs in with the name and password, then carries on like a passkey sign-in even when registration is closed', async () => {
+    mocks.registrationOpen = false
     mocks.passwordLogin.mockResolvedValue({ id: 'u1', name: 'Ana' })
     const close = vi.fn()
     const host = mount(<PasswordSignInSheet close={close} />)
@@ -209,6 +211,16 @@ describe('PasswordRegisterForm', () => {
     const [code, setCode] = React.useState('')
     return <PasswordRegisterForm close={() => {}} inviteOnly={inviteOnly} name={name} setName={setName} code={code} setCode={setCode} />
   }
+  it('refuses submission if registration closes while the form is open', async () => {
+    const host = mount(<Harness />)
+    type(byPlaceholder(host, 'Your name'), 'Cleo')
+    type(byPlaceholder(host, 'Password'), 'correct horse battery')
+    type(byPlaceholder(host, 'Repeat the password'), 'correct horse battery')
+    mocks.registrationOpen = false
+    await submit(host)
+    expect(alertText(host)).toBe('Registration is closed')
+    expect(mocks.passwordRegister).not.toHaveBeenCalled()
+  })
   it('checks the invite and the repeated password here, then creates the profile', async () => {
     mocks.passwordRegister.mockResolvedValue({ id: 'u9', name: 'Cleo' })
     const host = mount(<Harness inviteOnly />)

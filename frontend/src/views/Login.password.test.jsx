@@ -2,7 +2,8 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import Login from './Login.jsx'
+import Login, { RegisterSheet } from './Login.jsx'
+import { passkeyRegister } from '../lib/api.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -48,7 +49,7 @@ function mount(el) {
 const buttons = host => [...host.querySelectorAll('button')].map(b => b.textContent)
 const button = (host, text) => [...host.querySelectorAll('button')].find(b => b.textContent === text)
 
-beforeEach(() => { mocks.webauthn = true; mocks.config = null; mocks.sheets.length = 0 })
+beforeEach(() => { mocks.webauthn = true; mocks.config = null; mocks.sheets.length = 0; passkeyRegister.mockReset() })
 afterEach(() => { act(() => { mounted.splice(0).forEach(({ root, host }) => { root.unmount(); host.remove() }) }) })
 
 describe('Login with password sign-in', () => {
@@ -116,4 +117,26 @@ describe('Login with password sign-in', () => {
     expect(buttons(sheet)).toContain('Create passkey')
     expect(sheet.querySelector('input[placeholder="Invite code"]').value).toBe('TEST-CODE')
   })
+})
+
+it('the shared passkey sheet requires managed email and checks current registration policy', async () => {
+  mocks.config = { managed_access: true, account_policy: true, registration_open: true }
+  passkeyRegister.mockResolvedValue({ id: 'u', name: 'QA', managedAccess: { required: true } })
+  const close = vi.fn()
+  const sheet = mount(<RegisterSheet close={close} />)
+  const type = (el, value) => act(() => {
+    Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value').set.call(el, value)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  type(sheet.querySelector('input[placeholder="Your name"]'), 'QA')
+  await act(async () => button(sheet, 'Create passkey').click())
+  expect(passkeyRegister).not.toHaveBeenCalled()
+  type(sheet.querySelector('input[type="email"]'), 'qa@example.test')
+  mocks.config.registration_open = false
+  await act(async () => button(sheet, 'Create passkey').click())
+  expect(passkeyRegister).not.toHaveBeenCalled()
+  mocks.config.registration_open = true
+  await act(async () => button(sheet, 'Create passkey').click())
+  expect(passkeyRegister).toHaveBeenCalledWith('QA', '', 'qa@example.test')
+  expect(close).toHaveBeenCalledOnce()
 })

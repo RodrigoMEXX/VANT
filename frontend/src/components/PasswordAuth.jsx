@@ -205,6 +205,7 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
   const submit = async ev => {
     ev.preventDefault()
     if (busy) return
+    if (useStore.getState().config?.registration_open === false) { setErr(t('Registration is closed')); return }
     const n = name.trim()
     const mail = email.trim()
     const bad = !n ? t('Enter a name')

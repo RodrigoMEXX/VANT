@@ -6,6 +6,7 @@ import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import BrandLogo from './BrandLogo.jsx'
 import { DeleteAccountSheet } from './DeleteAccount.jsx'
+import { supportMailto, isOwnerAccount } from '../lib/account-surfaces.js'
 import { looksLikeEmail, ProveOwner } from './PasswordAuth.jsx'
 import { Button } from './ui.jsx'
 import Modals from './Modals.jsx'
@@ -180,12 +181,12 @@ function AccessPage({ user, access, connection, refresh }) {
     <details className="card small">
       <summary>Ayuda, privacidad y baja</summary>
       <p>Comparte este ID con el Owner para solicitar acceso, una reasignación o ayuda. ID de cuenta <code>{user.id}</code></p>
-      {support && <p><a href={`mailto:${support}`}>Contactar con soporte</a></p>}
+      {supportMailto(support) && <p><a href={supportMailto(support)}>Contactar con soporte</a></p>}
       <p>La exportación JSON incluye historial, consentimientos y un listado de adjuntos. El archivo ZIP incluye los adjuntos disponibles e identifica los que faltan. Para eliminar la cuenta, confirma tu identidad.</p>
       <Button onClick={download}>Exportar mis datos</Button>
       <Button onClick={downloadMedia}>Exportar datos y adjuntos ZIP</Button>
-      {!deleting ? <Button onClick={() => setDeleting(true)}>Eliminar mi cuenta</Button>
-        : <DeleteAccountSheet close={() => setDeleting(false)} exportBackup={download} />}
+      {!isOwnerAccount(user) && (!deleting ? <Button onClick={() => setDeleting(true)}>Eliminar mi cuenta</Button>
+        : <DeleteAccountSheet close={() => setDeleting(false)} exportBackup={download} />)}
     </details>
     {error && <p role="alert">{error}</p>}
     <Button variant="ghost" onClick={signOut}>Cerrar sesión</Button>
