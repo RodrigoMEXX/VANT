@@ -43,3 +43,9 @@ Owner reported that VANT Status and the weekly calendar touched. Reproduced agai
 Final candidate: 46/46 targeted tests passed (Home, ReadinessCard and MorningCheckin); frontend build passed; compiled CSS and Home component class verified.
 
 Deployment verified: Web Staging `75e3d0c9427cc38359e87e589d17998cebe03845`, deployment `be3a1efb-b086-462a-938f-07fcf5747225`, SUCCESS; API `54a91ef4` and both production services unchanged. Previous Web rollback available. Real deployed synthetic Premium browser measured Status→calendar and calendar→Health and recovery = exactly 12 CSS px in both themes at 320, 390 and 430 px (6/6 checks). Physical iPhone visual confirmation remains optional. No merge or production deployment.
+
+## Home VANT Status — ring hierarchy (2026-12-25)
+
+Owner approved 1:1.4:1 diameter proportions. Use the existing Home wrapper for the three-ring layout (including the assigned athlete Home); maintain horizontal center alignment and a common label row, a responsive maximum width, current solid ring colors, values and metric calculations. Single-ring and final Morning Assessment cards remain unchanged. Synthetic Premium live browser baseline 1.000×; candidate CSS probe at 320, 390, 430 and 640 px in light and dark measured 1.3996–1.4002×, center alignment within 0.02 CSS px and label alignment within 0.05 px. At 390 px ring diameters: 90.58 / 126.83 / 90.58 CSS px before the SVG inset. No backend, data or flags changed.
+
+Targeted regression suite 38/38 passed; build passed and compiled ratio CSS verified.

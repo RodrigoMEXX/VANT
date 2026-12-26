@@ -94,7 +94,7 @@ function Recovery({ state, today, readinessBlocked }) {
   return <>
     {statusAvailable
       ? <ReadinessCard blocked={readinessBlocked} key={(server || '') + '|' + user.id}
-          renderStatus={(metrics, notice) => <VantStatus metrics={metrics}>{notice}</VantStatus>} />
+          renderStatus={(metrics, notice) => <VantStatus metrics={metrics} className="home-status-slot">{notice}</VantStatus>} />
       : null}
     <section className="card assigned-today-recovery">
     <div className="assigned-readiness-summary">

@@ -23,3 +23,12 @@
 :root[data-theme="light"] .vs-card { --vs-bg:var(--surface); --vs-track:var(--surface-2); --vs-fg:var(--label); --vs-muted:var(--label-2); }
 :root[data-theme="light"] .vs-card :is(.vs-header,.vs-note) { color:var(--vs-muted); }
 .vs-demand-context { margin:0; text-align:center; }
+/* Home hierarchy: Readiness is 1.4× either side ring (diameter).
+   Equal top/bottom spacing on side rings aligns centers and label rows. */
+.home-status-slot .vs-card .vs-grid {
+  grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);
+  max-width:412.4px;
+  margin-inline:auto;
+}
+.home-status-slot .vs-card .vs-ring { max-width:none; }
+.home-status-slot .vs-card .vs-metric:nth-child(odd) .vs-ring { margin-block:20%; }

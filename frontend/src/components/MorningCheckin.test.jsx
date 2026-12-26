@@ -270,3 +270,20 @@ it('centers the single readiness ring regardless of the shared card stylesheet l
     }
   } finally {await cssWindow.happyDOM.close()}
 })
+
+it('gives only the Home status card a 1:1.4:1 ring grid while preserving the assessment grid',async()=>{
+  await act(async()=>root.render(<><VantStatus className="home-status-slot" metrics={metrics}/><VantStatus metrics={metrics}/></>))
+  const cssWindow=new Window()
+  try {
+    const doc=cssWindow.document
+    doc.body.innerHTML=host.innerHTML
+    const css=doc.createElement('style')
+    const path='./VantStatus.css'
+    css.textContent=readFileSync(new URL(path,import.meta.url),'utf8')
+    doc.head.append(css)
+    const home=doc.querySelector('.home-status-slot .vs-grid')
+    const assessment=[...doc.querySelectorAll('.vs-grid')][1]
+    expect(cssWindow.getComputedStyle(home).gridTemplateColumns.replace(/\s/g,'')).toBe('minmax(0,1fr)minmax(0,1.4fr)minmax(0,1fr)')
+    expect(cssWindow.getComputedStyle(assessment).gridTemplateColumns.replace(/\s/g,'')).toBe('repeat(3,minmax(0,1fr))')
+  } finally {await cssWindow.happyDOM.close()}
+})
