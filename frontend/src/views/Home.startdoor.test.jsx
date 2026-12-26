@@ -53,6 +53,23 @@ describe('Home — the way to the Start screen when a plan already owns today', 
     expect(host.querySelector('.home-greeting-container').children).toHaveLength(1)
   })
 
+  it('displays a planned session in its own section before the weekly calendar', () => {
+    setS(); mount()
+    const section = host.querySelector('.vds-today-sessions')
+    const calendar = host.querySelector('.vds-home-calendar')
+    expect(section).toBeTruthy()
+    expect(section.querySelectorAll('.today-row')).toHaveLength(1)
+    expect(section.compareDocumentPosition(calendar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(calendar.querySelector('.today-row')).toBeNull()
+  })
+
+  it('does not create an empty sessions section on rest days; the existing rest action stays in the calendar', () => {
+    setS({ week: {} }); mount()
+    expect(host.querySelector('.vds-today-sessions')).toBeNull()
+    expect(host.querySelector('.vds-home-calendar .today-row')).toBeTruthy()
+    expect(door()).toBeTruthy()
+  })
+
   it('opens the start picker (#930) without starting anything', () => {
     setS(); mount()
     act(() => { door().dispatchEvent(new MouseEvent('click', { bubbles: true })) })

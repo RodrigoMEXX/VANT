@@ -78,8 +78,7 @@ export function AssignedHome({ readinessBlocked = false }) {
         </button>}
       </div>
     </div>
-    <AssignedWeek week={week} today={today} />
-    <AssignedToday readinessBlocked={readinessBlocked} />
+    <AssignedToday readinessBlocked={readinessBlocked} calendar={<AssignedWeek week={week} today={today} />} />
   </div>
 }
 

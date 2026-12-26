@@ -22,3 +22,116 @@
   font-family:var(--vds-title-font);
   font-weight:700;
 }
+
+/* Shared card and dialog title elements use the same display face; metric labels, numbers,
+   button text and item names remain the system family. */
+#app .card-head-title,#app .home-status-slot .vs-title,.sheet h3 {
+  font-family:var(--vds-title-font);
+  font-weight:700;
+}
+
+/* VDS-001 · Official portrait backgrounds and material primitives.
+   Artwork is static, local SVG, never rendered as a bitmap or animated.
+   Interaction colors, typography of measurements and accessible states remain in index.css. */
+:root {
+  --vds-ground:#000;
+  --vds-signature:url('./assets/vant/backgrounds/dark-signature.svg');
+  --vds-ambient:url('./assets/vant/backgrounds/dark-ambient.svg');
+  --vds-focus:url('./assets/vant/backgrounds/dark-focus.svg');
+  --vds-backdrop:var(--vds-ambient);
+  --vds-glass-top:rgba(38,38,38,.94);
+  --vds-glass-base:rgba(16,16,16,.94);
+  --vds-glass-solid:#1a1a1a;
+  --vds-glass-rim:rgba(255,255,255,.16);
+  --vds-glass-highlight:rgba(255,255,255,.085);
+  --vds-glass-shadow:rgba(0,0,0,.14);
+  --vds-ring-track:#343434;
+}
+:root[data-theme="light"] {
+  --vds-ground:#f1f2f3;
+  --vds-signature:url('./assets/vant/backgrounds/light-signature.svg');
+  --vds-ambient:url('./assets/vant/backgrounds/light-ambient.svg');
+  --vds-focus:url('./assets/vant/backgrounds/light-focus.svg');
+  --vds-glass-top:rgba(255,255,255,.92);
+  --vds-glass-base:rgba(247,247,248,.84);
+  --vds-glass-solid:#f8f8f9;
+  --vds-glass-rim:rgba(255,255,255,.98);
+  --vds-glass-highlight:rgba(255,255,255,.8);
+  --vds-glass-shadow:rgba(27,32,38,.065);
+  --vds-ring-track:#dfe1e4;
+}
+/* The routes already supply data-path. These selectors do not participate in routing,
+   authentication, or gestures, and the hidden back-swipe preview cannot select a background. */
+:root:has(#app > .page:not(.under)[data-path="/home"]),
+:root:has(#app > .page:not(.under)[data-path^="/onboarding"]) {
+  --vds-backdrop:var(--vds-signature);
+}
+:root:has(#app > .page:not(.under):is([data-path^="/workout"],[data-path^="/plan/r/"],[data-path="/settings/workout"],[data-path^="/exercise/"],[data-path^="/exercises/"],[data-path^="/plan/exercise"])) {
+  --vds-backdrop:var(--vds-focus);
+}
+@supports selector(:has(*)) {
+  html:has(#app > .page:not(.under)) {background:var(--vds-ground)}
+  body:has(#app > .page:not(.under)) {background:transparent}
+  body:has(#app > .page:not(.under))::before {
+    content:''; position:fixed; inset:0; z-index:-1; pointer-events:none;
+    background-color:var(--vds-ground);
+    background-image:var(--vds-backdrop);
+    background-repeat:no-repeat; background-position:center top; background-size:cover;
+  }
+}
+.morning-checkin[open] {
+  background-color:var(--vds-ground);
+  background-image:var(--vds-signature);
+  background-size:cover; background-position:center top; background-repeat:no-repeat;
+}
+.morning-checkin[open] .morning-scroll {background:transparent}
+
+/* Glass is the surface, not the backdrop. A translucent fill with an opaque
+   fallback and a static inner rim: no per-row backdrop filters, no excess layering. */
+#app :where(.card,.list > .lrow,.today-row,.assigned-session-card) {
+  background:var(--vds-glass-solid);
+  background:linear-gradient(162deg,var(--vds-glass-top),var(--vds-glass-base));
+  box-shadow:inset 0 0 0 1px var(--vds-glass-rim),inset 0 1px 0 var(--vds-glass-highlight),0 3px 12px var(--vds-glass-shadow);
+}
+#app :where(.card .today-row,.card .assigned-session-card) {
+  background-color:var(--surface-2);
+  background-image:none;
+  box-shadow:none;
+}
+#app .home-status-slot .vs-card {
+  --vs-track:var(--vds-ring-track);
+  --vs-fg:var(--label);
+  --vs-muted:var(--label-2);
+  background:transparent; box-shadow:none; border:none;
+  padding-inline:8px;
+}
+#app .home-status-slot .vs-card .vs-title {font-weight:700;letter-spacing:.105em;font-size:var(--fs-subhead)}
+#app .home-status-slot .vs-card .vs-edit {
+  background:var(--vds-glass-solid);
+  background:linear-gradient(162deg,var(--vds-glass-top),var(--vds-glass-base));
+  box-shadow:inset 0 0 0 1px var(--vds-glass-rim),0 2px 8px var(--vds-glass-shadow);
+  border-radius:50%; color:var(--label);
+}
+#app .vds-today-sessions {margin-bottom:12px}
+#app .vds-today-sessions .today-row {margin-top:0;margin-bottom:8px;padding:12px 14px;border-radius:var(--r-card)}
+#app .vds-today-sessions .today-row:last-child {margin-bottom:0}
+#app .vds-home-calendar .week {margin-block:0}
+#tabbar {
+  inset-inline-start:max(8px,env(safe-area-inset-left));
+  inset-inline-end:max(8px,env(safe-area-inset-right));
+  bottom:calc(6px + var(--sab));
+  padding-bottom:8px;
+  border-radius:20px;
+  background:var(--vds-glass-solid);
+  background:linear-gradient(162deg,var(--vds-glass-top),var(--vds-glass-base));
+  border-top-color:var(--vds-glass-rim);
+  box-shadow:inset 0 1px 0 var(--vds-glass-highlight),0 -3px 16px var(--vds-glass-shadow);
+}
+:root[data-theme="light"] #tabbar {background:linear-gradient(162deg,var(--vds-glass-top),var(--vds-glass-base))}
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more) {
+  body:has(#app > .page:not(.under))::before,.morning-checkin[open] {background-image:none}
+  #app :where(.card,.list > .lrow,.today-row,.assigned-session-card),#tabbar,:root[data-theme="light"] #tabbar {
+    background-color:var(--vds-glass-solid); background-image:none;
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+  }
+}

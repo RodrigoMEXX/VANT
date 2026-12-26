@@ -74,12 +74,20 @@ function SleepHistory({ daily, today, canImport }) {
   </figure>
 }
 
-function Recovery({ state, today, readinessBlocked }) {
+// Same Status gating and key; separated from the recovery panel only to establish its visual order.
+function AssignedStatus({ readinessBlocked }) {
   const user = useStore(s => s.user)
   const server = useStore(s => s.sync?.server)
+  const statusAvailable = useStore(statusAvailableOf)
+  return statusAvailable
+    ? <ReadinessCard blocked={readinessBlocked} key={(server || '') + '|' + user.id}
+        renderStatus={(metrics, notice) => <VantStatus metrics={metrics} className="home-status-slot">{notice}</VantStatus>} />
+    : null
+}
+
+function Recovery({ state, today }) {
   const enabled = useHealthSyncEnabled()
   const smartSync = useStore(s => s.config?.smartSync)
-  const statusAvailable = useStore(statusAvailableOf)
   const contextualSync = useStore(s => s.config?.contextualSmartSync === true)
   const pending = usePendingHealthGuide()
   const health = useHealthSync(enabled, 7, 1, today)
@@ -92,10 +100,6 @@ function Recovery({ state, today, readinessBlocked }) {
     ['hrv', 'heart', 'HRV (SDNN)', hrv ? fmtNum(hrv.hrv) + ' ms' : '—', hrv ? fmtDate(hrv.d) : missing],
   ]
   return <>
-    {statusAvailable
-      ? <ReadinessCard blocked={readinessBlocked} key={(server || '') + '|' + user.id}
-          renderStatus={(metrics, notice) => <VantStatus metrics={metrics} className="home-status-slot">{notice}</VantStatus>} />
-      : null}
     <section className="card assigned-today-recovery">
     <div className="assigned-readiness-summary">
       <h3>{t('Daily assessment')}</h3>
@@ -111,7 +115,7 @@ function Recovery({ state, today, readinessBlocked }) {
   </>
 }
 
-export default function AssignedToday({ readinessBlocked = false }) {
+export default function AssignedToday({ readinessBlocked = false, calendar = null }) {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const ready = useStore(s => s.ready)
@@ -149,6 +153,8 @@ export default function AssignedToday({ readinessBlocked = false }) {
   const earlierResults = (view.completed || []).filter(workout => workout !== view.result).reverse()
   const cardCount = (primary ? 1 : 0) + other.length + earlierResults.length
   return <>
+    <AssignedStatus readinessBlocked={readinessBlocked} />
+    {cardCount === 0 && calendar}
     <section className="card assigned-today" data-today-state={view.kind}>
       <div className="assigned-session-header">
         <h2>{t('Today')}</h2>
@@ -185,6 +191,7 @@ export default function AssignedToday({ readinessBlocked = false }) {
         </li>)}
       </ul>}
     </section>
-    <Recovery state={S} today={today} readinessBlocked={readinessBlocked} />
+    {cardCount > 0 && calendar}
+    <Recovery state={S} today={today} />
   </>
 }

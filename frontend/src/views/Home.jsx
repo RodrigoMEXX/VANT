@@ -160,47 +160,9 @@ function PersonalHome({ readinessBlocked }) {
   const apartSessions = S.active ? [] : todaySessions.filter(x => x.routines.length)
   const splitDay = apartSessions.length > 1
 
-  return <div className="narrow">
-    <div className="hdr vant-home-header">
-      <SeasonDeco spot="header-bats" />
-      <div className="home-greeting-container">{user ? <Greeting user={user} training={todayRoutines.length > 0} plannedRest={S.dayPlan?.[todayKey] === 'rest'} /> : <h1>VANT</h1>}</div>
-      <div className="home-header-actions">
-        {on('motivation') && <button type="button" className="home-streak" aria-label={t('{0} week streak', streak.current)}
-          aria-haspopup="dialog" onClick={() => calendarSheet()}>
-          <span className="streak-flame-wrap" aria-hidden="true"><StreakFlame lit={streak.current > 0} /><SeasonDeco spot="streak-flame" /></span>
-          <span>{streak.current}</span>
-        </button>}
-      </div>
-    </div>
-    <TrainerNotice />
-    {statusAvailable &&
-      <ReadinessCard blocked={readinessBlocked} key={(server || '') + '|' + user.id}
-        renderStatus={(metrics, notice) => <VantStatus metrics={metrics} className="home-status-slot">{notice}</VantStatus>} />}
-    <HealthSyncWelcome />
-
-    <div className="card">
-      <div className="row between" style={{ marginBottom: 8 }}>
-        <button className="iconbtn" style={{ width: 30, height: 30, fontSize: 'var(--fs-subhead)' }} onClick={() => setWeekOffset(w => w - 1)} aria-label={t('Previous week')}><Icon name="chevronLeft" /></button>
-        <div className="small muted" style={{ fontWeight: 500 }}>{wkLabel}</div>
-        <button className="iconbtn" style={{ width: 30, height: 30, fontSize: 'var(--fs-subhead)' }} onClick={() => setWeekOffset(w => w + 1)} aria-label={t('Next week')}><Icon name="chevronRight" /></button>
-      </div>
-      <div className="week">{strip}</div>
-      {/* A running programme (lib/programmes.js) wrote this week's plan: where it stands, one tap from its screen. */}
-      {progChip && <button type="button" className="chip ichip prog-chip" onClick={() => nav('/plan/programmes')}><Icon name="calendar" /><span>{progChip}</span></button>}
-      {rotating && (queue ? <QueueRow S={S} today={todayKey} onStart={onQueueStart} managed={managedQueue} /> : <div className="empty">
-        {t('No rotation yet. Add routines to it in Plan.')}
-        <div style={{ marginTop: 10 }}><Button size="sm" variant="tinted" onClick={() => nav('/plan')}>{t('Set up in Plan')}</Button></div>
-      </div>)}
-      {/* The week's plan as a countdown (#753, lib/week-left.js): "2 of 4 left this week". */}
-      {left && <div className={'small dim wkleft' + (left.left > 0 ? '' : ' done')}>
-        {left.left > 0 ? tn('{0} of {1} left this week', '{0} of {1} left this week', left.left, left.of) : t('All done this week. Nice.')}
-      </div>}
-      {/* Once today's session is logged the row stops asking for it. The week strip already
-          knew (its dot goes 'done'); this row did not, so a finished day kept showing the
-          routine name behind a green Start tag and read as still outstanding (issue #4).
-          An in-progress session still wins — that one is happening right now. Tapping the
-          row keeps working, so a second session in one day is a tap away, just not urged. */}
-      {splitDay ? apartSessions.map((x, i) => {
+  // This presentation split does not change the session, action, or source of truth.
+  const hasTodaySession = splitDay || !!S.active || !!doneToday || !!routine
+  const todayRows = splitDay ? apartSessions.map((x, i) => {
         const name = deriveSessionName(x.routines.map(r => r.name))
         return <div key={x.ids.join('+')} className="today-row today-split" data-tour={i ? undefined : 'today'} {...tappable(() => startOrPreview(x.ids, { planned: true }))}>
           <div className="row" style={{ gap: 9, minWidth: 0 }}>
@@ -235,7 +197,48 @@ function PersonalHome({ readinessBlocked }) {
           : doneToday ? <span className="tag" style={{ color: 'var(--green)', background: 'color-mix(in srgb,var(--green) 16%,transparent)' }}>{t('Done')}</span>
           : routine ? <span className="row" style={{ gap: 8 }}><MiniBodyMap routines={todayRoutines} body={S.body} /><span className="tag acc">{t('Start')}</span></span>
           : <Icon name="plus" className="chev" />}
+      </div>
+
+  return <div className="narrow">
+    <div className="hdr vant-home-header">
+      <SeasonDeco spot="header-bats" />
+      <div className="home-greeting-container">{user ? <Greeting user={user} training={todayRoutines.length > 0} plannedRest={S.dayPlan?.[todayKey] === 'rest'} /> : <h1>VANT</h1>}</div>
+      <div className="home-header-actions">
+        {on('motivation') && <button type="button" className="home-streak" aria-label={t('{0} week streak', streak.current)}
+          aria-haspopup="dialog" onClick={() => calendarSheet()}>
+          <span className="streak-flame-wrap" aria-hidden="true"><StreakFlame lit={streak.current > 0} /><SeasonDeco spot="streak-flame" /></span>
+          <span>{streak.current}</span>
+        </button>}
+      </div>
+    </div>
+    <TrainerNotice />
+    {statusAvailable &&
+      <ReadinessCard blocked={readinessBlocked} key={(server || '') + '|' + user.id}
+        renderStatus={(metrics, notice) => <VantStatus metrics={metrics} className="home-status-slot">{notice}</VantStatus>} />}
+    <HealthSyncWelcome />
+    {hasTodaySession && <section className="vds-today-sessions" aria-label={t('Today')}>
+      <h2 className="sec">{t('Today')}</h2>
+      {todayRows}
+    </section>}
+
+    <div className="card vds-home-calendar">
+      <div className="row between" style={{ marginBottom: 8 }}>
+        <button className="iconbtn" style={{ width: 30, height: 30, fontSize: 'var(--fs-subhead)' }} onClick={() => setWeekOffset(w => w - 1)} aria-label={t('Previous week')}><Icon name="chevronLeft" /></button>
+        <div className="small muted" style={{ fontWeight: 500 }}>{wkLabel}</div>
+        <button className="iconbtn" style={{ width: 30, height: 30, fontSize: 'var(--fs-subhead)' }} onClick={() => setWeekOffset(w => w + 1)} aria-label={t('Next week')}><Icon name="chevronRight" /></button>
+      </div>
+      <div className="week">{strip}</div>
+      {/* A running programme (lib/programmes.js) wrote this week's plan: where it stands, one tap from its screen. */}
+      {progChip && <button type="button" className="chip ichip prog-chip" onClick={() => nav('/plan/programmes')}><Icon name="calendar" /><span>{progChip}</span></button>}
+      {rotating && (queue ? <QueueRow S={S} today={todayKey} onStart={onQueueStart} managed={managedQueue} /> : <div className="empty">
+        {t('No rotation yet. Add routines to it in Plan.')}
+        <div style={{ marginTop: 10 }}><Button size="sm" variant="tinted" onClick={() => nav('/plan')}>{t('Set up in Plan')}</Button></div>
+      </div>)}
+      {/* The week's plan as a countdown (#753, lib/week-left.js): "2 of 4 left this week". */}
+      {left && <div className={'small dim wkleft' + (left.left > 0 ? '' : ' done')}>
+        {left.left > 0 ? tn('{0} of {1} left this week', '{0} of {1} left this week', left.left, left.of) : t('All done this week. Nice.')}
       </div>}
+      {!hasTodaySession && todayRows}
       {/* openNutrition's fasting window (lib/sister-nutrition.js), when this device is linked. */}
       <FastingLine />
       {/* The row above starts today's plan in one tap, and so does the Start button in the tab
