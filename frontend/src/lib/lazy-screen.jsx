@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useRef } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { t } from './i18n.js'
 
 // Deferred route UI: a stable, accessible page scaffold, never an empty panel.
@@ -51,7 +51,10 @@ export function createLazyScreen(loader, label) {
   }
   Lazy = lazy(preload)
   function DeferredScreen(props) {
-    return View ? <View {...props} /> : <Suspense fallback={<RouteLoading label={label} />}><Lazy {...props} /></Suspense>
+    // A cold screen must keep its original tree after resolving. Switching from
+    // Suspense to the bare view on a parent render remounts the entire screen.
+    const [{ Ready, Deferred }] = useState(() => ({ Ready: View, Deferred: Lazy }))
+    return Ready ? <Ready {...props} /> : <Suspense fallback={<RouteLoading label={label} />}><Deferred {...props} /></Suspense>
   }
   DeferredScreen.preload = preload
   return DeferredScreen

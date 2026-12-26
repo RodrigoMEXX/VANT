@@ -54,9 +54,11 @@
 .xm-flake{
   position:absolute;top:-16px;width:var(--s);height:var(--s);margin-left:calc(var(--s) / -2);
   border-radius:50%;background:var(--xm-flake);opacity:0;
-  will-change:transform,opacity;
-  animation:xm-fall var(--d) linear var(--delay) 3 both;
+  /* Let the browser promote running animations. Delayed and finished flakes
+     are already transparent, so they need neither layer hints nor fill. */
+  animation:xm-fall var(--d) linear var(--delay) var(--iterations);
 }
+.xm-snowfall[data-paused] .xm-flake{animation-play-state:paused}
 .xm-flake.xm-star{background:none;width:calc(var(--s) * 1.8);height:calc(var(--s) * 1.8)}
 .xm-flakesvg{display:block;width:100%;height:100%;fill:none;stroke:var(--xm-flake);stroke-width:1.6;stroke-linecap:round}
 @keyframes xm-fall{

@@ -57,6 +57,38 @@ describe('the snow', () => {
     expect(host.querySelector('.xm-snowfall')).toBeNull()
   })
 
+  it('keeps falling flakes in place and finishes when entering a decorated workout', async () => {
+    const { Layer } = await load()
+    render(<Layer hidden={false} fresh />)
+    const snowfall = host.querySelector('.xm-snowfall')
+    const flakes = [...snowfall.querySelectorAll('.xm-flake')]
+    render(<Layer hidden fresh workout />)
+    const remaining = [...snowfall.querySelectorAll('.xm-flake')]
+    expect(remaining).toHaveLength(6)
+    remaining.forEach((flake, i) => expect(flake).toBe(flakes[i * 2]))
+    act(() => remaining.forEach(flake => flake.dispatchEvent(new Event('animationend', { bubbles: true }))))
+    expect(host.querySelector('.xm-snowfall')).toBeNull()
+  })
+
+  it('pauses an existing fall in the background and resumes the same flakes', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    try {
+      const { Layer } = await load()
+      render(<Layer hidden={false} fresh />)
+      const snowfall = host.querySelector('.xm-snowfall')
+      const first = snowfall.querySelector('.xm-flake')
+      hidden.mockReturnValue(true)
+      act(() => document.dispatchEvent(new Event('visibilitychange')))
+      expect(snowfall.hasAttribute('data-paused')).toBe(true)
+      hidden.mockReturnValue(false)
+      act(() => document.dispatchEvent(new Event('visibilitychange')))
+      expect(snowfall.hasAttribute('data-paused')).toBe(false)
+      expect(host.querySelector('.xm-flake')).toBe(first)
+    } finally {
+      hidden.mockRestore()
+    }
+  })
+
   it('stops for reduced motion: no snow, no sleigh', async () => {
     reduce = true
     const { Layer } = await load()

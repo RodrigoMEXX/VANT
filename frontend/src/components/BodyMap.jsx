@@ -43,21 +43,30 @@ function View({ view, levels, onMuscle, selected, silent }) {
     <svg className="bm-v" viewBox={view.vb} role={onMuscle ? 'group' : 'img'}>
       {INERT.map(slug => (view.p[slug] || []).map((d, i) =>
         <path key={slug + i} className="bm-sil" d={d} />))}
-      {MUSCLES.map(slug => (view.p[slug] || []).map((d, i) =>
-        <path
-          key={slug + i}
-          className={'bm-m l' + regionLevel(levels, slug, view) + (isSel(selected, slug) ? ' sel' : '')}
-          d={d}
-          onClick={onMuscle ? () => onMuscle(slug) : undefined}
-          onKeyDown={heard(slug, i) ? event => activate(event, slug) : undefined}
-          role={heard(slug, i) ? 'button' : undefined}
-          tabIndex={heard(slug, i) ? 0 : undefined}
-          aria-label={heard(slug, i) ? t(MUSCLE_NAME[slug]) : undefined}
-          aria-pressed={heard(slug, i) ? isSel(selected, slug) : undefined}
-          aria-hidden={onMuscle && !heard(slug, i) ? 'true' : undefined}
-        >
-          <title>{t(MUSCLE_NAME[slug])}</title>
-        </path>))}
+      {MUSCLES.map(slug => {
+        const shapes = view.p[slug]
+        if (!shapes?.length) return null
+        const label = t(MUSCLE_NAME[slug])
+        const selectedMuscle = isSel(selected, slug)
+        const className = 'bm-m l' + regionLevel(levels, slug, view) + (selectedMuscle ? ' sel' : '')
+        return shapes.map((d, i) => {
+          const keyboardTarget = heard(slug, i)
+          return <path
+            key={slug + i}
+            className={className}
+            d={d}
+            onClick={onMuscle ? () => onMuscle(slug) : undefined}
+            onKeyDown={keyboardTarget ? event => activate(event, slug) : undefined}
+            role={keyboardTarget ? 'button' : undefined}
+            tabIndex={keyboardTarget ? 0 : undefined}
+            aria-label={keyboardTarget ? label : undefined}
+            aria-pressed={keyboardTarget ? selectedMuscle : undefined}
+            aria-hidden={onMuscle && !keyboardTarget ? 'true' : undefined}
+          >
+            <title>{label}</title>
+          </path>
+        })
+      })}
     </svg>
   )
 }

@@ -34,6 +34,28 @@ describe('premium deferred screen presentation',()=>{
   await act(async()=>root.render(<Screen/>))
   expect(host.querySelector('.route-loading')).toBeNull()
  })
+ it('keeps a cold view mounted once when the parent renders after loading',async()=>{
+  let finish
+  const mounted=vi.fn(),unmounted=vi.fn()
+  function StatefulView(){
+   const [count,setCount]=React.useState(0)
+   React.useEffect(()=>{mounted();return unmounted},[])
+   return <button onClick={()=>setCount(count+1)}>{count}</button>
+  }
+  const loader=vi.fn(()=>new Promise(res=>{finish=res}))
+  const Screen=createLazyScreen(loader,'Plan')
+  await act(async()=>root.render(<Screen revision={0}/>))
+  expect(host.querySelector('.route-loading')).toBeTruthy()
+  await act(async()=>{finish({default:StatefulView});await Promise.resolve()})
+  const button=host.querySelector('button')
+  await act(async()=>button.click())
+  await act(async()=>root.render(<Screen revision={1}/>))
+  expect(mounted).toHaveBeenCalledTimes(1)
+  expect(unmounted).not.toHaveBeenCalled()
+  expect(host.querySelector('button')).toBe(button)
+  expect(button.textContent).toBe('1')
+  expect(loader).toHaveBeenCalledTimes(1)
+ })
  it('warms only one view at a time, then cancels when leaving the eligible page',async()=>{
   vi.useFakeTimers()
   let finish;const first={preload:vi.fn(()=>new Promise(res=>{finish=res}))},second={preload:vi.fn(async()=>{})}

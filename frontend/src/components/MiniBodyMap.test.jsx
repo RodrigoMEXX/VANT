@@ -2,8 +2,9 @@
 // The routine thumbnail: shaded like the big map, hidden from screen readers, nothing for an empty routine.
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import MiniBodyMap from './MiniBodyMap.jsx'
+import * as i18n from '../lib/i18n.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 let host, root
@@ -22,6 +23,19 @@ describe('MiniBodyMap', () => {
   it('adds up several routines of one day', async () => {
     await render(<MiniBodyMap routines={[{ ex: [{ id: 'bench', sets: 3, muscleWeights: { chest: 1, triceps: 0.4 } }] }, { ex: [{ id: 'squat', sets: 3, muscleWeights: { quadriceps: 1, gluteal: 0.5 } }] }]} body="male" />)
     expect(host.querySelectorAll('.bm-m.l4, .bm-m.l3').length).toBeGreaterThan(1)
+  })
+  it('reuses the translated label across shapes for the same muscle and view', async () => {
+    const translate = vi.spyOn(i18n, 't')
+    try {
+      await render(<MiniBodyMap routines={[{ ex: [{ id: 'bench', sets: 3, muscleWeights: { chest: 1 } }] }]} body="male" />)
+      const labels = [...host.querySelectorAll('.bm-v')].map(view =>
+        [...view.querySelectorAll('title')].map(title => title.textContent))
+      expect(labels).toHaveLength(2)
+      expect(labels.flat().length).toBeGreaterThan(labels.flatMap(view => [...new Set(view)]).length)
+      expect(translate).toHaveBeenCalledTimes(labels.flatMap(view => [...new Set(view)]).length)
+    } finally {
+      translate.mockRestore()
+    }
   })
   it('renders nothing for a routine without exercises', async () => {
     await render(<MiniBodyMap routines={[{ ex: [] }]} body="male" />)

@@ -333,14 +333,25 @@ const FLAKES = [
   [63, 5, 17, 5.5, -20], [74, 10, 13, 0.8, 12], [85, 6, 16, 3.4, -16], [94, 7, 14, 6.2, 10], [35, 4, 18, 9, 14],
   [70, 4, 19, 10.5, -12], [12, 5, 17, 11.5, 20],
 ]
+const FALL_ITERATIONS = 3
+// Both densities include the longest fall (its table index is even).
+const endTime = ([, , duration, delay]) => duration * FALL_ITERATIONS + delay
+const lastFlake = FLAKES.reduce((last, flake, i) => endTime(flake) > endTime(FLAKES[last]) ? i : last, 0)
+
 function Snow({ few, onGone }) {
-  const flakes = few ? FLAKES.filter((_, i) => i % 2 === 0) : FLAKES
-  const left = useRef(flakes.length)
-  return <div className="xm-snowfall" aria-hidden="true">
-    {flakes.map(([x, size, dur, delay, drift], i) => (
+  const ref = useRef(null)
+  useEffect(() => {
+    const layer = ref.current
+    const update = () => layer.toggleAttribute('data-paused', document.hidden)
+    update()
+    document.addEventListener('visibilitychange', update)
+    return () => document.removeEventListener('visibilitychange', update)
+  }, [])
+  return <div ref={ref} className="xm-snowfall" aria-hidden="true" style={{ '--iterations': FALL_ITERATIONS }}>
+    {FLAKES.map(([x, size, dur, delay, drift], i) => few && i % 2 !== 0 ? null : (
       <span key={i} className={'xm-flake' + (i % 3 === 0 ? ' xm-star' : '')}
         style={{ left: x + '%', '--s': size + 'px', '--d': dur + 's', '--delay': delay + 's', '--drift': drift + 'px' }}
-        onAnimationEnd={e => { if (e.target === e.currentTarget && --left.current === 0) onGone() }}>
+        onAnimationEnd={i === lastFlake ? e => { if (e.target === e.currentTarget) onGone() } : undefined}>
         {i % 3 === 0 ? <Flake /> : null}
       </span>
     ))}
