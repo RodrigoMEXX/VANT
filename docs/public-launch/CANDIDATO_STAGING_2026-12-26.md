@@ -32,3 +32,6 @@
 
 ### Actualización VDS-003 (26 dic 00:56)
 Web Staging da254d30: se elimina la transición a opacidad cero que provocaba parpadeo al cambiar las cuatro pestañas principales. 4/4 pruebas dirigidas, build y 4/4 capturas de transición post-despliegue (opacidad mínima 1). API 54a91ef4 y producción ca655285 intactas; rollback Web 57bf6ca6 disponible. Pendiente validación física del Owner; no declarar QS-06 de campo satisfecho.
+
+### Actualización VDS-004 (26 dic 01:21)
+Web Staging f15b92e5 verificado: 44 tests, build, CSS real minificado, health OK y smoke Chrome móvil 4/4 (contenido totalmente visible/opaco), transición de scrim sin blur global ni tap-through y reduced-motion correcto. API 54a91ef4, producción ca655285 intactas; rollback Web da254d30. Físico iPhone aún pendiente. No supone aceptación QS-06 de campo. [Informe](../projects/VANT-Design-System/VDS-004_INTERACTION_FLASH.md).
