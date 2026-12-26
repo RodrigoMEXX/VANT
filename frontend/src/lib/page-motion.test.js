@@ -36,3 +36,13 @@ it('a page that slid in keeps no background or shadow once the slide is over', a
     expect(frames, name).not.toMatch(/box-shadow|background/)
   }
 })
+
+// A ready route replaces the old page rather than cross-fading over it. Starting the
+// replacement at zero alpha exposes the background even though content is already available.
+it('keeps ready tab content opaque throughout the entrance motion', async () => {
+  const { readFileSync } = await import('node:fs')
+  const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8')
+  const frames = css.match(/@keyframes viewfade\s*\{([\s\S]*?\}\s*\})/)?.[1] || ''
+  expect(frames).toMatch(/transform/)
+  expect(frames).not.toMatch(/opacity\s*:/)
+})
