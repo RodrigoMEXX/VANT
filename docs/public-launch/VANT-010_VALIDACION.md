@@ -1,0 +1,13 @@
+# VANT-010 · Resultados e integraciones opcionales — revisión de candidato acumulado
+
+**Candidato Web Staging:** 58bddedd158a368f8bdd1ed472ef9493abaf7306. **API Staging:** 54a91ef451f76d14ff911f18ae56c4b0c0b6aed0. 26 dic 2026, CDMX. Sin cambios de comportamiento en esta fase; se reutiliza Functional Cleanup C/D, Adaptive Status 2.0 y QA físico previo del Owner.
+
+## Resultado técnico
+- Se conservan los entrenamientos y la ruta manual sin wearable; VANT Status admite ausencia de datos y la evaluación manual. Prueba viva del mismo candidato Premium sintético: Home sin sueño/readiness disponibles (—, no datos), Plan accesible y navegación operativa con las seis variantes del sistema visual; no se simula una lectura inexistente.
+- Revalidación puntual local, no repetición del protocolo físico: 73/73 pruebas en 5 archivos (healthsync-workouts, healthsync-freshness, import-csv.twice, health-sync.read y health-safety). Cubren consolidación de duplicados exactos, copia nativa/XML, distinción de actividades diferentes, coincidencias ambiguas y enlace confirmado; segunda lectura/importación idempotente, permisos revocados/no otorgados, ausencia de datos y semántica de avisos.
+- Se conserva el dictamen independiente de Functional Cleanup C/D y la aceptación física reportada por Rodrigo en Functional Cleanup E. No hay cambios de API, datos, cálculos, derechos, credenciales, permisos ni flags en VDS-001.
+- Smart Sync contextual comprueba datos recibidos; no es un disparador silencioso de HealthySync. No prometer transferencia inmediata con PWA ni simularla mediante polling indefinido. No activar integraciones ocultas (VANT AI, checkout, coaches externos, etc.).
+
+## Pendiente físico B-08 (no declarar recepción verificada)
+Con cuenta sintética elegible y consentimiento explícito: (1) registrar una sesión sin wearable y comprobar guardado único e historial; (2) habilitar la integración solo si ya está disponible; (3) importar la misma sesión transferida y comprobar una única actividad, misma identidad, fuente, duración y distancia; (4) reimportar y verificar no hay duplicado; (5) revocar permiso y confirmar que la ruta manual sigue funcionando, que no se reciben datos nuevos sin permiso y que las ausencias/estimaciones están identificadas. Si no hay dispositivo o cuenta elegible, no forzar flags ni usar datos reales: documentar como diferido; la integración opcional no puede bloquear una sesión manual.
+**Dictamen:** evidencia técnica favorable de las rutas locales y de deduplicación; B-08 físico/procedencia real pendiente. QS-09 y salida de lanzamiento no se dan por cerrados sin el protocolo aplicable.
