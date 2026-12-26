@@ -1,6 +1,6 @@
 // Only navigation metadata is persisted. Never persist a token, URL, samples or payloads.
 export const GUIDE_VERSION = 1
-export const STEPS = ['intro','install','destination','consent','url','token','test','fitness','permissions','access-history','sync','verify','success']
+export const STEPS = ['intro','device','install','open','destination','consent','url','token','test','accepted','fitness','access','permissions','access-history','routes','sync','verify','success']
 export const DEFAULT_SCOPES = ['workouts','recovery']
 const key = owner => `vant.healthsync.guide.v${GUIDE_VERSION}.${owner}`
 export function readGuide(storage, owner) {

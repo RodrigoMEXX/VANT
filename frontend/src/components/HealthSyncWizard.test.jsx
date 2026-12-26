@@ -8,7 +8,6 @@ vi.mock('../lib/healthsync-freshness.js',()=>({isHealthSyncIPhone:()=>true}))
 vi.mock('../lib/mobile.js',()=>({MOBILE:false}))
 vi.mock('../lib/api.js',()=>({api:vi.fn().mockResolvedValue({connected:true,verifiedAt:1,scopes:['workouts','recovery']})}))
 vi.mock('../lib/i18n.js',()=>({t:s=>s,getLang:()=> 'es'}))
-vi.mock('../lib/clipboard.js',()=>({copyText:mocks.copy}))
 vi.mock('../lib/format.js',()=>({todayISO:()=> '2026-12-02',fmtDate:s=>s}))
 vi.mock('../lib/nav.js',()=>({closeThenNav:vi.fn()}))
 vi.mock('../lib/use-healthsync-workouts.js',()=>({dayOffset:()=> '2026-11-02',refreshHealthWorkouts:mocks.refresh}))
@@ -21,11 +20,26 @@ const props=()=>({close,request,useHealthSync:()=>({data:mocks.data})})
 const render=()=>act(async()=>root.render(<Wizard {...props()}/>))
 const find=label=>[...host.querySelectorAll('button')].find(x=>x.textContent===label)
 const click=label=>act(async()=>{const b=find(label);expect(b).toBeTruthy();b.click()})
-beforeEach(()=>{localStorage.clear();mocks.owner='a';mocks.config={};mocks.data={connected:false};request=vi.fn().mockResolvedValue({url:'https://vant.example',token:'TEST_SECRET'});close=vi.fn();host=document.createElement('div');document.body.append(host);root=createRoot(host)})
-afterEach(()=>{act(()=>root.unmount());host.remove()})
-it('creates a credential only at explicit consent and copies each value separately',async()=>{await render();await click('Comenzar');await click('Ya instalé HealthySync');await click('Ya lo seleccioné');expect(request).not.toHaveBeenCalled();await click('Aceptar y continuar');expect(request).toHaveBeenCalledWith('/connect','POST',{consent:true,scopes:['workouts','recovery']});await click('Copiar dirección de VANT');await click('Ya pegué la dirección');await click('Copiar código privado');await click('Ya pegué el código');expect(mocks.copy).toHaveBeenCalledWith('TEST_SECRET');expect(readGuide(localStorage,'a').step).toBe('test');expect(JSON.stringify({...localStorage})).not.toContain('TEST_SECRET')})
-it('resumes with no credential and requires explicit repair or confirmation',async()=>{mocks.data={connected:true,scopes:['workouts','recovery']};saveGuide(localStorage,'a',{step:'token',baseline:null});await render();expect(find('Ya pegué el código').disabled).toBe(false);expect(request).not.toHaveBeenCalled();await click('Ya pegué el código');expect(host.textContent).toContain('Comprueba la conexión');expect(request).not.toHaveBeenCalled()})
-it('a green connection and stale data do not show success; a new usable sync does',async()=>{mocks.data={connected:true,lastSync:10,lastData:9,scopes:['workouts','recovery']};saveGuide(localStorage,'a',{step:'verify',baseline:10,pasted:true});await render();expect(host.textContent).not.toContain('¡Ya estás conectado!');mocks.data={...mocks.data,lastSync:11,verifiedAt:null,metrics:['hrv_sdnn'],workoutCount:1};await render();expect(host.textContent).not.toContain('¡Ya estás conectado!');mocks.data={...mocks.data,verifiedAt:11};await render();expect(host.textContent).toContain('¡Ya estás conectado!');expect(host.textContent).toContain('Sin datos todavía');expect(readGuide(localStorage,'a')).toBeNull();expect(request).not.toHaveBeenCalled()})
+beforeEach(()=>{
+  localStorage.clear()
+  mocks.owner='a'
+  mocks.config={}
+  mocks.data={connected:false}
+  mocks.copy.mockReset().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'clipboard', { configurable:true, value:{ writeText:mocks.copy } })
+  request=vi.fn().mockImplementation(async ()=>{
+    mocks.data={connected:true,scopes:['workouts','recovery']}
+    return {url:'https://vant.example',token:'TEST_SECRET'}
+  })
+  close=vi.fn()
+  host=document.createElement('div')
+  document.body.append(host)
+  root=createRoot(host)
+})
+afterEach(()=>{act(()=>root.unmount());host.remove();delete navigator.clipboard})
+it('creates a credential only at explicit consent and copies each value separately',async()=>{await render();await click('Comenzar');await click('Continuar');await click('Ya instalé HealthySync');await click('Continuar');await click('Ya lo seleccioné');expect(request).not.toHaveBeenCalled();await click('Aceptar y continuar');expect(request).toHaveBeenCalledWith('/connect','POST',{consent:true,scopes:['workouts','recovery']});await click('Copiar dirección de VANT');await click('Ya pegué la dirección');await click('Copiar código privado');await click('Ya pegué el código');expect(mocks.copy).toHaveBeenCalledWith('TEST_SECRET');expect(readGuide(localStorage,'a').step).toBe('test');expect(JSON.stringify({...localStorage})).not.toContain('TEST_SECRET')})
+it('resumes with no credential and requires explicit repair or confirmation',async()=>{mocks.data={connected:true,scopes:['workouts','recovery']};saveGuide(localStorage,'a',{step:'token',baseline:null});await render();expect(find('Ya pegué el código').disabled).toBe(false);expect(request).not.toHaveBeenCalled();await click('Ya pegué el código');expect(host.textContent).toContain('Prueba la configuración');expect(request).not.toHaveBeenCalled()})
+it('a green connection and stale data do not show success; a new usable sync does',async()=>{mocks.data={connected:true,lastSync:10,lastData:9,scopes:['workouts','recovery']};saveGuide(localStorage,'a',{step:'verify',baseline:10,pasted:true});await render();expect(host.textContent).not.toContain('Todo listo');mocks.data={...mocks.data,lastSync:11,verifiedAt:null,metrics:['hrv_sdnn'],workoutCount:1};await render();expect(host.textContent).not.toContain('Todo listo');mocks.data={...mocks.data,verifiedAt:11};await render();expect(host.textContent).toContain('Todo listo');expect(host.textContent).toContain('Sin datos todavía');expect(readGuide(localStorage,'a')).toBeNull();expect(request).not.toHaveBeenCalled()})
 
 it('identifies the source of the workout count and offers to import sleep history', async () => {
   mocks.data = { connected: true, lastSync: 10, lastData: 9, verifiedAt: 10, scopes: ['workouts', 'recovery'], workoutCount: 0 }
@@ -34,7 +48,7 @@ it('identifies the source of the workout count and offers to import sleep histor
   expect(host.textContent).toContain('El historial de VANT también incluye sesiones registradas en la app.')
   mocks.data = { ...mocks.data, workoutCount: 2 }
   await render()
-  expect(host.textContent).toContain('2 recibidos')
+  expect(host.textContent).toContain('2 disponibles')
   await click('Importar sueño y entrenamientos anteriores')
   expect(host.textContent).toContain('sueño y los entrenamientos')
   expect(request).not.toHaveBeenCalled()
@@ -68,4 +82,153 @@ it('does not offer engine or wrapper installation in contextual sync',async()=>{
   mocks.config={smartSync:true,contextualSmartSync:false,healthsync:false}
   await render()
   expect(host.querySelector('a[href^="shortcuts:"]')).toBeNull()
+})
+
+it('keeps the saved step without showing paste instructions while status is unavailable', async () => {
+  mocks.data = undefined
+  saveGuide(localStorage, 'a', { step: 'url', baseline: null })
+  await render()
+  expect(host.querySelector('h3').textContent).toBe('Copia la dirección de VANT')
+  expect(host.textContent).not.toContain('pega la dirección de VANT')
+  expect(find('Ya pegué ambos valores')).toBeUndefined()
+  expect(request).not.toHaveBeenCalled()
+})
+
+it('keeps the private code out of the DOM and separates test acceptance from receipt', async () => {
+  saveGuide(localStorage, 'a', { step: 'consent', baseline: null })
+  await render()
+  await click('Aceptar y continuar')
+  await click('Ya pegué la dirección')
+  expect(host.textContent).toContain('En HealthySync, pega tu código en el campo Auth token.')
+  expect(host.innerHTML).not.toContain('TEST_SECRET')
+  await click('Ya pegué el código')
+  await click('Apareció el mensaje verde')
+  expect(host.querySelector('h3').textContent).toBe('Prueba aceptada')
+  expect(host.textContent).toContain('HealthySync aceptó la configuración')
+  expect(host.textContent).not.toContain('Datos recibidos')
+})
+
+it('offers explicit reconfiguration when a live code is revoked', async () => {
+  saveGuide(localStorage, 'a', { step: 'consent', baseline: null })
+  await render()
+  await click('Aceptar y continuar')
+  mocks.data = { connected: true, scopes: ['workouts', 'recovery'] }
+  await render()
+  expect(find('Copiar dirección de VANT')).toBeTruthy()
+
+  mocks.data = { connected: false, disconnected: true, scopes: ['workouts', 'recovery'] }
+  await render()
+  expect(find('Copiar dirección de VANT')).toBeUndefined()
+  expect(find('Revisar consentimiento')).toBeTruthy()
+  expect(request).toHaveBeenCalledTimes(1)
+  await click('Revisar consentimiento')
+  expect(request).toHaveBeenCalledTimes(1)
+  await click('Aceptar y continuar')
+  expect(request).toHaveBeenCalledTimes(2)
+})
+
+it('ignores a usable receipt while status is pending and recovers from a status error', async () => {
+  saveGuide(localStorage, 'a', { step: 'verify', baseline: 10, pasted: true })
+  const status = { pending: true, data: { connected: true, verifiedAt: 11, lastSync: 11, lastData: 10, scopes: ['activity'] } }
+  const draw = () => act(async () => root.render(<Wizard {...props()} useHealthSync={() => status} />))
+  await draw()
+  expect(host.querySelector('h3').textContent).toBe('Comprobando tu conexión')
+  Object.assign(status, { pending: false, error: true })
+  await draw()
+  expect(find('Reintentar')).toBeTruthy()
+  expect(host.textContent).not.toContain('Todo listo')
+  Object.assign(status, { error: false })
+  await draw()
+  expect(host.querySelector('h3').textContent).toBe('Todo listo')
+})
+
+it('consents to exactly the selected categories and offers a retry after an issuance error', async () => {
+  saveGuide(localStorage, 'a', { step: 'consent', baseline: null })
+  request.mockRejectedValueOnce(new Error('SYNTHETIC_ERROR_DETAIL'))
+  await render()
+  const categories = [...host.querySelectorAll('input[type="checkbox"]')]
+  await act(async () => categories.filter(input => input.checked).forEach(input => input.click()))
+  expect(find('Aceptar y continuar').disabled).toBe(true)
+  await act(async () => categories[2].click())
+  await click('Aceptar y continuar')
+  expect(host.querySelector('[role="alert"]').textContent).toContain('Intenta nuevamente')
+  expect(host.innerHTML).not.toContain('SYNTHETIC_ERROR_DETAIL')
+  await click('Aceptar y continuar')
+  expect(request.mock.calls).toEqual(Array(2).fill(['/connect', 'POST', { consent: true, scopes: ['activity'] }]))
+  for (const value of ['TEST_SECRET', 'https://vant.example']) {
+    expect(host.innerHTML).not.toContain(value)
+    expect(JSON.stringify(localStorage)).not.toContain(value)
+    expect(location.href).not.toContain(value)
+  }
+})
+
+it('keeps credentials out of the document when copying is refused', async () => {
+  saveGuide(localStorage, 'a', { step: 'consent', baseline: null })
+  await render()
+  await click('Aceptar y continuar')
+  mocks.copy.mockRejectedValueOnce(new Error('clipboard refused'))
+  const execCommand = vi.fn(() => { throw new Error('legacy clipboard unavailable') })
+  Object.defineProperty(document, 'execCommand', { configurable: true, value: execCommand })
+  try {
+    await click('Copiar dirección de VANT')
+    expect(host.querySelector('[role="alert"]').textContent).toContain('No se pudo copiar')
+    expect(document.querySelectorAll('textarea')).toHaveLength(0)
+    expect(execCommand).not.toHaveBeenCalled()
+  } finally {
+    document.querySelectorAll('textarea').forEach(element=>element.remove())
+    delete document.execCommand
+  }
+})
+
+it('does not copy from a previous owner’s button after the active account changes', async () => {
+  saveGuide(localStorage, 'a', { step: 'consent', baseline: null })
+  await render()
+  await click('Aceptar y continuar')
+  mocks.owner='b'
+  await click('Copiar dirección de VANT')
+  expect(mocks.copy).not.toHaveBeenCalled()
+  expect(readGuide(localStorage, 'b')).toBeNull()
+})
+
+it('labels a later account receipt and distinguishes historical rows after an external rotation', async () => {
+  saveGuide(localStorage, 'a', { step: 'verify', baseline: 10, pasted: true })
+  const historical = { connected: true, scopes: ['workouts', 'recovery'], workoutCount: 3, metrics: ['hrv_sdnn'], lastSync: 10, lastData: 9 }
+  mocks.data = { ...historical, verifiedAt: 10 }
+  await render()
+  expect(host.querySelector('h3').textContent).toBe('Conexión verificada')
+  expect(host.textContent).not.toContain('de esta configuración')
+  // External rotation retains account aggregates and clears verification until a usable upload.
+  mocks.data = { ...historical, verifiedAt: null }
+  await render()
+  expect(host.textContent).not.toContain('Todo listo')
+  mocks.data = { ...historical, lastSync: 12, verifiedAt: 12, metrics: [...historical.metrics, 'sleep_analysis'] }
+  await render()
+  expect(host.querySelector('h3').textContent).toBe('Todo listo')
+  expect(host.querySelector('[role="status"]').textContent).toBe('Tu cuenta de VANT recibió datos utilizables de Apple Salud.')
+  expect(host.textContent).toContain('La lista puede incluir datos importados anteriormente.')
+  const rows = [...host.querySelectorAll('.vhs-metrics li')].map(row => row.lastElementChild.textContent)
+  expect(rows).toEqual(['✓ 3 disponibles', '✓ Datos disponibles', '○ Sin datos todavía', '✓ Datos disponibles', '○ Sin datos todavía'])
+  expect(request).not.toHaveBeenCalled()
+})
+
+it('hides live copy actions while a refresh is pending or failed and restores them after retry', async () => {
+  saveGuide(localStorage, 'a', { step: 'consent', baseline: null })
+  const status = { pending: false, error: false }
+  const draw = () => act(async () => root.render(<Wizard {...props()} useHealthSync={() => ({ data: mocks.data, ...status })} />))
+  await draw()
+  await click('Aceptar y continuar')
+  status.pending = true
+  await draw()
+  expect(find('Copiar dirección de VANT')).toBeUndefined()
+  expect(find('Ya pegué la dirección')).toBeUndefined()
+  Object.assign(status, { pending: false, error: true })
+  await draw()
+  expect(find('Copiar dirección de VANT')).toBeUndefined()
+  expect(find('Ya pegué la dirección')).toBeUndefined()
+  await click('Reintentar')
+  Object.assign(status, { error: false })
+  await draw()
+  await click('Copiar dirección de VANT')
+  expect(mocks.copy).toHaveBeenCalledWith('https://vant.example')
+  expect(request).toHaveBeenCalledTimes(1)
 })

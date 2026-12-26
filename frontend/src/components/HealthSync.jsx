@@ -1,7 +1,7 @@
 import HealthSyncWizard from './HealthSyncWizard.jsx'
 import { readGuide } from '../lib/healthsync-guide-state.js'
 import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { advancedOf } from '../lib/supervised.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -80,27 +80,57 @@ export function useHealthSync(enabled, days = 30, page = 1, refresh = 0, statusO
   const userId = useStore(s => s.user?.id)
   const [result, setResult] = useState(null)
   const [resume, setResume] = useState(0)
+  const statusRequest = useRef(null)
+  const current = enabled && result?.userId === userId ? result : null
+  const pending = !current || current.refresh !== refresh || current.resume !== resume
   useEffect(() => {
     if (!enabled) return
-    const reload = () => { if (!document.hidden) setResume(value => value + 1) }
+    let checkedForeground = false
+    const resetForeground = () => { checkedForeground = false }
+    const reload = () => {
+      if (document.hidden) {
+        resetForeground()
+        return
+      }
+      // A single return can fire both visibilitychange and focus.
+      if (statusOnly && checkedForeground) return
+      checkedForeground = true
+      if (statusRequest.current) statusRequest.current.recheck = true
+      else setResume(value => value + 1)
+    }
     window.addEventListener('focus', reload)
     document.addEventListener('visibilitychange', reload)
-    window.addEventListener(HEALTHSYNC_UPDATED, reload)
+    if (statusOnly) window.addEventListener('blur', resetForeground)
+    // The guide already refreshes its own status. Workout refreshes also fire when it shows a receipt.
+    if (!statusOnly) window.addEventListener(HEALTHSYNC_UPDATED, reload)
     return () => {
       window.removeEventListener('focus', reload)
       document.removeEventListener('visibilitychange', reload)
-      window.removeEventListener(HEALTHSYNC_UPDATED, reload)
+      if (statusOnly) window.removeEventListener('blur', resetForeground)
+      if (!statusOnly) window.removeEventListener(HEALTHSYNC_UPDATED, reload)
     }
-  }, [enabled])
+  }, [enabled, statusOnly])
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
+    const flight = statusOnly ? { recheck: false } : null
+    statusRequest.current = flight
+    const settle = response => {
+      if (controller.signal.aborted) return
+      statusRequest.current = null
+      // Keep pending until a request started after the return has settled.
+      if (flight?.recheck) setResume(value => value + 1)
+      else setResult({ userId, ...response, refresh, resume })
+    }
     api(ROOT + (statusOnly ? '?status=1' : '?days=' + days + '&page=' + page + '&through=' + todayISO()), { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) setResult({ userId, data }) })
-      .catch(() => { if (!controller.signal.aborted) setResult({ userId, error: true }) })
-    return () => controller.abort()
+      .then(data => settle({ data }), () => settle({ error: true }))
+    return () => {
+      controller.abort()
+      statusRequest.current = null
+    }
   }, [enabled, userId, days, page, refresh, statusOnly, resume])
-  return enabled && result?.userId === userId ? result : null
+  if (!statusOnly || !enabled) return current
+  return { ...current, pending }
 }
 
 function connectionState(data, error) {

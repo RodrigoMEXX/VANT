@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const mocks = vi.hoisted(() => ({
-  user: { id: 'athlete' }, config: { healthsync: true }, api: vi.fn(), sheet: vi.fn(),
+  user: { id: 'athlete' }, config: { healthsync: true }, api: vi.fn(), sheet: vi.fn(), sheets: [], closeSheet: vi.fn(),
 }))
 
 vi.mock('../store/useStore.js', () => {
@@ -15,7 +15,7 @@ vi.mock('../store/useStore.js', () => {
   return { useStore }
 })
 vi.mock('../store/useUI.js', () => {
-  const snapshot = () => ({ openSheet: mocks.sheet, toast: vi.fn() })
+  const snapshot = () => ({ openSheet: mocks.sheet, toast: vi.fn(), sheets: mocks.sheets, closeSheet: mocks.closeSheet })
   const useUI = select => select(snapshot())
   useUI.getState = snapshot
   return { useUI }
@@ -25,12 +25,14 @@ vi.mock('../lib/mobile.js', () => ({ MOBILE: false }))
 vi.mock('../lib/i18n.js', () => ({ t: label => label, getLang: () => 'en' }))
 
 import * as HealthSync from './HealthSync.jsx'
+import Modals from './Modals.jsx'
 
 let host, root
 beforeEach(() => {
   localStorage.clear()
   mocks.api.mockReset().mockResolvedValue({ connected: false })
   mocks.sheet.mockReset()
+  mocks.sheets = []
   mocks.user = { id: 'athlete' }
   mocks.config = { healthsync: true }
   host = document.createElement('div')
@@ -194,4 +196,253 @@ it('keeps a local sheet invalid after a same-tab owner change is observed and re
   localStorage.setItem('gym_owner', 'synthetic-a')
   await act(async () => root.render(render(() => {})))
   expect(host.textContent).not.toContain('Local activity day')
+})
+
+it('unmounts the connection wizard on account switch and ignores late issuance', async () => {
+  const { saveGuide, readGuide } = await import('../lib/healthsync-guide-state.js')
+  saveGuide(localStorage, 'athlete', { step: 'consent', baseline: null })
+  let issue
+  mocks.api.mockImplementation(path => path.endsWith('/connect')
+    ? new Promise(resolve => { issue = resolve })
+    : Promise.resolve({ connected: false }))
+  const onConnect = vi.fn()
+  HealthSync.openConnection(onConnect)
+  const paint = mocks.sheet.mock.calls[0][0]
+  const close = vi.fn()
+  await act(async () => root.render(paint(close)))
+  await act(async () => button('Accept and continue').click())
+  expect(typeof issue).toBe('function')
+
+  mocks.user = { id: 'second-athlete' }
+  await act(async () => root.render(paint(close)))
+  expect(host.textContent).toBe('')
+  await act(async () => issue({ token: 'SYNTHETIC_LATE', url: 'https://synthetic.invalid' }))
+  expect(onConnect).not.toHaveBeenCalled()
+  expect(readGuide(localStorage, 'athlete').step).toBe('consent')
+  expect(readGuide(localStorage, 'second-athlete')).toBeNull()
+  expect(JSON.stringify(localStorage)).not.toContain('SYNTHETIC_LATE')
+})
+
+it('waits for a fresh status on entering verify instead of promoting a cached receipt', async () => {
+  const { saveGuide } = await import('../lib/healthsync-guide-state.js')
+  saveGuide(localStorage, 'athlete', { step: 'sync', baseline: 10, pasted: true })
+  const cached = { connected: true, lastSync: 11, verifiedAt: 11, lastData: 9, scopes: ['activity'] }
+  let reply
+  mocks.api.mockResolvedValueOnce(cached).mockImplementation(() => new Promise(resolve => { reply = resolve }))
+  HealthSync.openConnection()
+  await act(async () => root.render(mocks.sheet.mock.calls[0][0](vi.fn())))
+  await act(async () => button('Check in VANT').click())
+  expect(host.querySelector('h3').textContent).toBe('Checking your connection')
+  expect(host.textContent).not.toContain('All set')
+  await act(async () => reply({ connected: false, disconnected: true }))
+  expect(host.querySelector('h3').textContent).toBe('Connection inactive')
+  expect(button('Review consent')).toBeTruthy()
+})
+
+it('keeps the integration behind the existing advanced entitlement and feature flag', async () => {
+  const draw = () => act(async () => root.render(<HealthSync.HealthSyncIntegration />))
+  mocks.user = { id: 'athlete', accountBenefits: { advanced: false } }
+  await draw()
+  expect(host.textContent).toBe('')
+  mocks.user = { id: 'athlete', accountBenefits: { advanced: true }, managedAccess: { role: 'athlete' } }
+  await draw()
+  expect(host.textContent).toContain('HealthySync')
+  mocks.config = { healthsync: false }
+  await draw()
+  expect(host.textContent).toBe('')
+  expect(mocks.api).not.toHaveBeenCalled()
+})
+
+it('protects a resumed activity-only guide through delayed status, failure, navigation and retry', async () => {
+  const { saveGuide, readGuide } = await import('../lib/healthsync-guide-state.js')
+  saveGuide(localStorage, 'athlete', { step: 'fitness', baseline: 10, pasted: true })
+  let rejectStatus, resolveStatus
+  mocks.api
+    .mockImplementationOnce(() => new Promise((_, reject) => { rejectStatus = reject }))
+    .mockImplementationOnce(() => new Promise(resolve => { resolveStatus = resolve }))
+  HealthSync.openConnection()
+  await act(async () => root.render(mocks.sheet.mock.calls[0][0](vi.fn())))
+  const assertBlocked = () => {
+    expect(host.textContent).not.toMatch(/Sessions, duration|resting heart rate|Steps, active calories/)
+    expect(button('I selected the data')).toBeUndefined()
+    expect(button('Copy private code')).toBeUndefined()
+    expect(button('Continue')).toBeUndefined()
+  }
+  assertBlocked()
+  expect(readGuide(localStorage, 'athlete').step).toBe('fitness')
+  await act(async () => button('Back').click())
+  assertBlocked()
+  await act(async () => rejectStatus(new Error('synthetic failed GET')))
+  assertBlocked()
+  expect(host.querySelector('[role="alert"]')).toBeTruthy()
+  await act(async () => button('Retry').click())
+  assertBlocked()
+  await act(async () => resolveStatus({ connected: true, scopes: ['activity'] }))
+  expect(button('Continue')).toBeTruthy()
+  await act(async () => button('Continue').click())
+  expect(host.textContent).toContain('Steps, active calories')
+  expect(host.textContent).not.toMatch(/Sessions, duration|resting heart rate/)
+  for (let i = 0; i < 5; i++) await act(async () => button('Back').click())
+  expect([...host.querySelectorAll('input:checked')].map(input => input.closest('label').querySelector('strong').textContent)).toEqual(['Daily activity'])
+  expect(mocks.api.mock.calls.map(([path]) => path)).toEqual(Array(2).fill('/api/healthsync?status=1'))
+})
+
+it('keeps copy and scope instructions gated until the queued foreground status arrives', async () => {
+  const { saveGuide } = await import('../lib/healthsync-guide-state.js')
+  saveGuide(localStorage, 'athlete', { step: 'consent', baseline: null })
+  const stale = Promise.withResolvers(), fresh = Promise.withResolvers()
+  const oldScope = { connected: true, scopes: ['workouts', 'recovery'] }
+  let remote = oldScope, captured
+  mocks.api
+    .mockResolvedValueOnce({ connected: false })
+    .mockResolvedValueOnce({ token: 'SYNTHETIC_CODE', url: 'https://synthetic.invalid' })
+    .mockImplementationOnce(() => { captured = remote; return stale.promise })
+    .mockImplementationOnce(() => fresh.promise)
+  HealthSync.openConnection()
+  await act(async () => root.render(mocks.sheet.mock.calls[0][0](vi.fn())))
+  await act(async () => button('Accept and continue').click())
+  const assertBlocked = () => {
+    expect(host.textContent).not.toMatch(/Sessions, duration|resting heart rate|Steps, active calories|paste the VANT address/)
+    expect(button('Copy VANT address')).toBeUndefined()
+    expect(button('Address pasted')).toBeUndefined()
+    expect(button('I selected the data')).toBeUndefined()
+  }
+  expect(captured).toBe(oldScope)
+  assertBlocked()
+  remote = { connected: true, scopes: ['activity'] }
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+  expect(mocks.api).toHaveBeenCalledTimes(3)
+  expect(mocks.api.mock.calls[2][1].signal.aborted).toBe(false)
+  await act(async () => stale.resolve(captured))
+  assertBlocked()
+  expect(mocks.api).toHaveBeenCalledTimes(4)
+  await act(async () => fresh.resolve(remote))
+  expect(button('Copy VANT address')).toBeTruthy()
+  for (const label of ['Address pasted', 'Code pasted', 'The green confirmation appeared', 'Continue']) {
+    await act(async () => button(label).click())
+  }
+  expect(host.textContent).toContain('Steps, active calories')
+  expect([...host.querySelectorAll('.vhs-panel strong')].map(label => label.textContent)).toEqual(['Daily activity'])
+  expect(mocks.api.mock.calls.map(([path]) => path)).toEqual([
+    '/api/healthsync?status=1', '/api/healthsync/connect', '/api/healthsync?status=1', '/api/healthsync?status=1',
+  ])
+})
+
+it('drops a prior owner’s queued foreground check when the owner changes', async () => {
+  const { saveGuide } = await import('../lib/healthsync-guide-state.js')
+  const late = Promise.withResolvers()
+  saveGuide(localStorage, 'athlete', { step: 'fitness', baseline: null })
+  saveGuide(localStorage, 'second-athlete', { step: 'fitness', baseline: null })
+  mocks.api.mockReturnValueOnce(late.promise).mockResolvedValueOnce({ connected: true, scopes: ['activity'] })
+  HealthSync.openConnection()
+  const previousSheet = mocks.sheet.mock.calls[0][0]
+  const close = vi.fn()
+  await act(async () => root.render(previousSheet(close)))
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  mocks.user = { id: 'second-athlete' }
+  await act(async () => root.render(previousSheet(close)))
+  expect(host.textContent).toBe('')
+  HealthSync.openConnection()
+  await act(async () => root.render(mocks.sheet.mock.calls[1][0](vi.fn())))
+  expect(mocks.api.mock.calls[0][1].signal.aborted).toBe(true)
+  await act(async () => late.resolve({ connected: true, scopes: ['workouts', 'recovery'] }))
+  expect(host.textContent).toContain('Steps, active calories')
+  expect(host.textContent).not.toMatch(/Sessions, duration|resting heart rate/)
+  expect(mocks.api).toHaveBeenCalledTimes(2)
+})
+
+it('lets an 18-second verification request settle and stops automatic polling at 90 seconds', async () => {
+  vi.useFakeTimers()
+  const { saveGuide } = await import('../lib/healthsync-guide-state.js')
+  saveGuide(localStorage, 'athlete', { step: 'verify', baseline: 10, pasted: true })
+  const response = { connected: true, lastSync: 10, lastData: 9, verifiedAt: 10, scopes: ['activity'] }
+  mocks.api.mockImplementationOnce(() => new Promise((_, reject) => setTimeout(() => reject(Error('synthetic')), 18000)))
+    .mockResolvedValue(response)
+  try {
+    HealthSync.openConnection()
+    await act(async () => root.render(mocks.sheet.mock.calls[0][0](vi.fn())))
+    await act(async () => vi.advanceTimersByTimeAsync(15000))
+    expect(mocks.api).toHaveBeenCalledTimes(1)
+    await act(async () => vi.advanceTimersByTimeAsync(3000))
+    expect(button('Retry')).toBeTruthy()
+    await act(async () => button('Retry').click())
+    expect(mocks.api).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('h3').textContent).toBe('Connection verified')
+    for (let i = 0; i < 4; i++) await act(async () => vi.advanceTimersByTimeAsync(15000))
+    expect(mocks.api).toHaveBeenCalledTimes(6)
+    await act(async () => vi.advanceTimersByTimeAsync(60000))
+    expect(mocks.api).toHaveBeenCalledTimes(6)
+    await act(async () => button('Check again').click())
+    expect(mocks.api).toHaveBeenCalledTimes(7)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('restores verify heading focus only if polling removes the focused help control', async () => {
+  vi.useFakeTimers()
+  try {
+    const { saveGuide } = await import('../lib/healthsync-guide-state.js')
+    saveGuide(localStorage, 'athlete', { step: 'verify', baseline: 10, pasted: true })
+    const response = { connected: true, lastSync: 10, scopes: ['activity'] }
+    const poll = Promise.withResolvers(), nextPoll = Promise.withResolvers()
+    mocks.api.mockResolvedValueOnce(response).mockReturnValueOnce(poll.promise).mockReturnValueOnce(nextPoll.promise)
+    HealthSync.openConnection()
+    await act(async () => root.render(mocks.sheet.mock.calls[0][0](vi.fn())))
+    await act(async () => vi.advanceTimersByTimeAsync(100))
+    const help = host.querySelector('summary')
+    help.focus()
+    expect(document.activeElement).toBe(help)
+    await act(async () => vi.advanceTimersByTimeAsync(14900))
+    expect(host.querySelector('summary')).toBeNull()
+    expect(document.activeElement).toBe(host.querySelector('h3'))
+    await act(async () => poll.resolve(response))
+
+    const exit = button('Save and exit')
+    exit.focus()
+    await act(async () => vi.advanceTimersByTimeAsync(15000))
+    expect(exit.isConnected).toBe(true)
+    expect(document.activeElement).toBe(exit)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('focuses the resumed heading and restores the real sheet opener', async () => {
+  const { saveGuide } = await import('../lib/healthsync-guide-state.js')
+  saveGuide(localStorage, 'athlete', { step: 'fitness', baseline: 10, pasted: true })
+  mocks.api.mockResolvedValue({ connected: true, scopes: ['activity'] })
+  const push = vi.spyOn(history, 'pushState').mockImplementation(() => {})
+  const go = vi.spyOn(history, 'go').mockImplementation(() => {})
+  const draw = () => act(async () => root.render(<><button onClick={() => HealthSync.openConnection()}>Open setup</button><Modals /></>))
+  try {
+    await draw()
+    const opener = button('Open setup')
+    opener.focus()
+    await act(async () => opener.click())
+    mocks.sheets = [{ id: 1, kind: 'sheet', render: mocks.sheet.mock.calls[0][0] }]
+    await draw()
+    await act(async () => new Promise(resolve => requestAnimationFrame(resolve)))
+    expect(document.activeElement).toBe(host.querySelector('.vhs-guided h3'))
+    expect(document.activeElement.textContent).toBe('Select your health data')
+    mocks.sheets = []
+    await draw()
+    expect(document.activeElement).toBe(opener)
+  } finally {
+    push.mockRestore()
+    go.mockRestore()
+  }
+})
+
+it('keeps a confirmed receipt visible when refreshing workout readers', async () => {
+  const { saveGuide } = await import('../lib/healthsync-guide-state.js')
+  saveGuide(localStorage, 'athlete', { step: 'verify', baseline: 10, pasted: true })
+  mocks.api.mockResolvedValueOnce({ connected: true, scopes: ['activity'], verifiedAt: 12, lastSync: 12, lastData: 9 })
+    .mockImplementation(() => new Promise(() => {}))
+  HealthSync.openConnection()
+  await act(async () => root.render(mocks.sheet.mock.calls[0][0](vi.fn())))
+  expect(host.querySelector('[role="status"]').textContent).toBe('Your VANT account received usable Apple Health data.')
+  expect(button('Back to VANT')).toBeTruthy()
+  expect(mocks.api).toHaveBeenCalledTimes(1)
 })

@@ -1,24 +1,23 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { getLang, t } from '../lib/i18n.js'
-import { copyText } from '../lib/clipboard.js'
 import { todayISO, fmtDate } from '../lib/format.js'
 import { closeThenNav } from '../lib/nav.js'
 import { dayOffset, refreshHealthWorkouts } from '../lib/use-healthsync-workouts.js'
 import { useSmartSync as useLegacySmartSync } from '../lib/smart-sync-legacy.js'
 import { AUTOSYNC_ENGINE_INSTALL, AUTOSYNC_INSTALL, AUTOSYNC_RUN, useSmartSyncScope } from '../lib/smart-sync.js'
 import { Button } from './ui.jsx'
+import Icon from './Icon.jsx'
+import { DEMO } from '../lib/demo.js'
+import { trapTab } from '../lib/focus-trap.js'
 import { STEPS, DEFAULT_SCOPES, readGuide, saveGuide, firstGuide, received, metricStatus } from '../lib/healthsync-guide-state.js'
 import welcome from '../assets/healthsync-guide/welcome.jpg'
 import destination from '../assets/healthsync-guide/destination-choice.jpg'
-import form from '../assets/healthsync-guide/destination-form.jpg'
 import fitness from '../assets/healthsync-guide/fitness.jpg'
 import access from '../assets/healthsync-guide/health-access.jpg'
 import historyPermission from '../assets/healthsync-guide/history-permission.jpg'
 import dashboard from '../assets/healthsync-guide/dashboard.jpg'
 import historical from '../assets/healthsync-guide/historical.jpg'
-import connectionError from '../assets/healthsync-guide/connection-error.jpg'
-import connectionSuccess from '../assets/healthsync-guide/connection-success.jpg'
 import './HealthSyncWizard.css'
 
 // New microcopy is bilingual; other locales use English, matching the actual HealthySync UI.
@@ -26,10 +25,11 @@ const es = () => /^es(?:-|$)/i.test(getLang())
 const L = (en, spanish) => es() ? spanish : en
 const STORE = 'https://apps.apple.com/mx/app/healthysync/id6776575569'
 const settingsTarget = () => 'missing'
+const guideStorage = () => { try { return globalThis.localStorage } catch { return null } }
 function AutoSyncSettings() {
   const sync = useLegacySmartSync({ enabled: true, lookup: settingsTarget, targetKey: 'settings' })
   return <details>
-    <summary>{t('Set up AutoSync')}</summary>
+    <summary tabIndex={0}>{t('Set up AutoSync')}</summary>
     <p>{L('First-time setup only: install the engine, then the wrapper. Run the wrapper once with your iPhone unlocked and accept any iOS permissions. You do not need personal automations.', 'Solo la primera vez: instala el motor y luego el wrapper. Ejecútalo una vez con el iPhone desbloqueado y acepta los permisos que pida iOS. No necesitas automatizaciones personales.')}</p>
     <p><a href={AUTOSYNC_ENGINE_INSTALL} target="_blank" rel="noreferrer">{L('Install engine', 'Instalar motor')}</a>
       {' · '}<a href={AUTOSYNC_INSTALL} target="_blank" rel="noreferrer">{L('Install wrapper', 'Instalar wrapper')}</a>
@@ -42,10 +42,7 @@ function AutoSyncSettings() {
 const crops = {
   welcome: [welcome,508,1100, .86,.14,.06,.91,.88,.065],
   destination: [destination,508,1100,.31,.34,.06,.355,.88,.125],
-  url: [form,508,1100,.48,.29,.10,.545,.80,.052],
-  token: [form,508,1100,.48,.29,.10,.635,.80,.047],
-  test: [form,508,1100,.48,.32,.10,.692,.80,.063],
-  fitness: [fitness,508,1100,.42,.32,.05,.535,.90,.097],
+  accessButton: [fitness,508,1100,.85,.15,.05,.89,.90,.06],
   access: [access,508,1100,.14,.72,.105,.73,.79,.068],
   historyPermission: [historyPermission,null,null,0,1,.05,.55,.90,.32],
   sync: [dashboard,415,900,.58,.25,.08,.657,.84,.063],
@@ -65,7 +62,7 @@ function GuideVideo() {
   const [open, setOpen] = useState(false)
   const src = `${import.meta.env.BASE_URL}guides/healthsync-guide.mp4`
   return <details className="vhs-help vhs-video" data-healthsync-video onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>{L('Watch the setup video (in English)', 'Ver video de conexión (en inglés)')}</summary>
+    <summary tabIndex={0}>{L('Watch the setup video (in English)', 'Ver video de conexión (en inglés)')}</summary>
     {open && <div><video controls playsInline preload="none" src={src} aria-label={L('HealthySync setup video', 'Video para conectar HealthySync')} />
       <a href={src} target="_blank" rel="noreferrer">{L('Open video separately', 'Abrir video por separado')}</a></div>}
   </details>
@@ -78,14 +75,24 @@ function Crop({ name, label }) {
       <span aria-hidden="true" className="vhs-mark" style={{left:`${x*100}%`,top:`${(y-start)/fraction*100}%`,width:`${width*100}%`,height:`${height/fraction*100}%`}} />
     </div> : <img className="vhs-full" src={src} alt={label} />}
     <figcaption>{label}</figcaption>
-    <details className="vhs-original"><summary>{L('See full screen','Ver pantalla completa')}</summary><img className="vhs-full" src={src} alt={label} loading="lazy" /></details>
+    <details className="vhs-original"><summary tabIndex={0}>{L('See full screen','Ver pantalla completa')}</summary><img className="vhs-full" src={src} alt={label} loading="lazy" /></details>
   </figure>
 }
 function StatusRows({ data, scopes }) {
   const labels = metricLabels()
-  return <ul className="vhs-metrics">{metricStatus(data, scopes).map(([id,ok])=><li key={id}><span>{labels[id]}</span><span className={ok?'vhs-ok':'vhs-muted'}>{ok?'✓ ': '○ '}{ok ? (id === 'workouts' ? data.workoutCount.toLocaleString() + ' ' + L('received', 'recibidos') : L('Received','Recibidos')) : L('No data yet','Sin datos todavía')}</span></li>)}</ul>
+  return <>
+    <p className="vhs-muted">{L('Data available in your account. The list may include previously imported data.', 'Datos disponibles en tu cuenta. La lista puede incluir datos importados anteriormente.')}</p>
+    <ul className="vhs-metrics">{metricStatus(data, scopes).map(([id, ok]) => {
+      const label = id === 'workouts' && ok
+        ? data.workoutCount.toLocaleString() + ' ' + L('available', 'disponibles')
+        : L('Data available', 'Datos disponibles')
+      return <li key={id}><span>{labels[id]}</span><span className={ok ? 'vhs-ok' : 'vhs-muted'}>
+        {ok ? '✓ ' + label : '○ ' + L('No data yet', 'Sin datos todavía')}
+      </span></li>
+    })}</ul>
+  </>
 }
-function Help({ children }) {return <details className="vhs-help"><summary>{L('Need help?','¿Necesitas ayuda?')}</summary><div>{children}</div></details>}
+function Help({ children, detailsRef }) {return <details ref={detailsRef} className="vhs-help"><summary tabIndex={0}>{L('Need help?','¿Necesitas ayuda?')}</summary><div>{children}</div></details>}
 function Primary({ children, ...props }) { return <Button variant="primary" {...props}>{children}</Button> }
 function Footer({ back, close, busy, children }) { return <footer className="vhs-footer">{children}<div className="vhs-nav">{back&&<Button variant="ghost" disabled={busy} onClick={back}>{t('Back')}</Button>}<Button variant="ghost" disabled={busy} onClick={close}>{L('Save and exit','Guardar y salir')}</Button></div></footer> }
 function History({ close, back }) {
@@ -109,41 +116,85 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
   const autoSync = !!useSmartSyncScope(!contextual)
   const [refresh,setRefresh]=useState(0)
   const state=useHealthSync(true,7,1,refresh,true), data=state?.data
-  const [draft,setDraft]=useState(null),[initialized,setInitialized]=useState(false)
-  const [scopes,setScopes]=useState(DEFAULT_SCOPES),[credential,setCredential]=useState(null)
+  const [draft,setDraft]=useState(()=>readGuide(guideStorage(),owner)),[initialized,setInitialized]=useState(false)
+  const [editedScopes,setEditedScopes]=useState(null),[credential,setCredential]=useState(null)
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[copyResult,setCopyResult]=useState('')
   const [history,setHistory]=useState(showHistory),[deleteCheck,setDeleteCheck]=useState(false)
-  const heading=useRef(null), lock=useRef(false), alive=useRef(true)
+  const [direction,setDirection]=useState('forward')
+  const heading=useRef(null), scroll=useRef(null), lock=useRef(false), alive=useRef(true)
+  const restoreVerifyFocus = useRef(false)
+  const verifyHelpRef = useCallback(node => {
+    if (!node) return
+    return () => { restoreVerifyFocus.current = node.contains(document.activeElement) }
+  }, [])
   const activeOwner=()=>!!owner&&useStore.getState().user?.id===owner
   useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
-  const storage=()=>{try{return globalThis.localStorage}catch{return null}}
-  const update=next=>{setDraft(next);saveGuide(storage(),owner,next)}
+  const update=next=>{setDraft(next);saveGuide(guideStorage(),owner,next)}
   const reload=()=>setRefresh(n=>n+1)
+  const statusReady = !!data && !state?.pending && !state?.error
+  const savedScopes = statusReady && Array.isArray(data.scopes) ? data.scopes : []
+  const authorizedScopes = statusReady && data.connected && savedScopes.length ? savedScopes : null
+  const consentScopes = !statusReady ? [] : editedScopes ?? (savedScopes.length || data.connected ? savedScopes : DEFAULT_SCOPES)
   useEffect(()=>{
-    if(initialized||!data)return
-    setScopes(data.scopes?.length?data.scopes:DEFAULT_SCOPES)
-    const saved=readGuide(storage(),owner)
-    const initial=firstGuide(data,saved)
-    setDraft(initial); saveGuide(storage(),owner,initial); setInitialized(true)
-  },[data,initialized,owner])
+    if(initialized||!statusReady)return
+    if (!draft) update(firstGuide(data,null))
+    setInitialized(true)
+  },[statusReady,data,initialized,owner])
   const step=draft?.step, index=STEPS.indexOf(step)
-  const go=(next,extra={})=>{setError('');setCopyResult('');update({...draft,...extra,step:next})}
+  const inactive = statusReady && data.connected === false
+  const needsReconnect = inactive && index >= STEPS.indexOf('url') && step !== 'verify'
+  const scopeGate = step === 'consent' ? !statusReady
+    : index >= STEPS.indexOf('url') && step !== 'verify' && !authorizedScopes && !needsReconnect
+  useEffect(()=>{
+    if(inactive) setCredential(null)
+  },[inactive])
+  const go=(next,extra={})=>{
+    setDirection(STEPS.indexOf(next)<index?'back':'forward')
+    setError('')
+    setCopyResult('')
+    if(next==='verify' && step!=='verify') reload()
+    update({...draft,...extra,step:next})
+  }
   const next=()=>go(STEPS[index+1])
   const back=()=>go(STEPS[Math.max(0,index-1)])
-  useLayoutEffect(()=>{heading.current?.closest('.sheet, .center')?.scrollTo?.(0,0);heading.current?.focus({preventScroll:true})},[step,history])
-  // Refresh only while verifying, on return to VANT and while visible. No new health upload is initiated here.
+  useLayoutEffect(()=>{
+    if (scroll.current) scroll.current.scrollTop = 0
+  },[step,history,needsReconnect])
+  useLayoutEffect(() => {
+    if (step === 'verify' && !authorizedScopes && restoreVerifyFocus.current && document.activeElement === document.body) {
+      heading.current?.focus({ preventScroll: true })
+    }
+    restoreVerifyFocus.current = false
+  }, [step, authorizedScopes])
+  useEffect(() => {
+    // Let the sheet capture its opener before the guide takes focus.
+    const frame = requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }))
+    return () => cancelAnimationFrame(frame)
+  }, [step, history, needsReconnect])
+  const fromHeading = event => {
+    if (event.key !== 'Tab' || !event.shiftKey) return
+    const target = trapTab(event.currentTarget.closest('.vhs-guided'), null, true)
+    if (!target) return
+    event.preventDefault()
+    event.stopPropagation()
+    target.focus()
+  }
+  // Poll only while verifying and visible. The host handles foreground checks separately.
+  const poll = useEffectEvent(() => {
+    if (document.visibilityState !== 'hidden' && !state?.pending) reload()
+  })
   useEffect(()=>{
     if(step!=='verify')return
-    const check=()=>{if(document.visibilityState!=='hidden')reload()}
-    check()
-    const id=setInterval(check,15000)
-    return()=>clearInterval(id)
+    const deadline=Date.now()+90000
+    const id=setInterval(()=>{if(Date.now()<deadline)poll()},15000)
+    const stop=setTimeout(()=>clearInterval(id),90000)
+    return()=>{clearInterval(id);clearTimeout(stop)}
   },[step])
   useEffect(()=>{
-    if(step==='verify'&&!state?.error&&received(data,draft?.baseline)){
+    if(step==='verify'&&authorizedScopes&&received(data,draft?.baseline)){
       update({...draft,step:'success'});setCredential(null);refreshHealthWorkouts()
     }
-  },[step,data,state?.error])
+  },[step,data,authorizedScopes])
   async function task(fn){
     if(lock.current||!activeOwner())return
     lock.current=true;setBusy(true);setError('')
@@ -152,28 +203,30 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
   }
   const valid=()=>alive.current&&activeOwner()
   const issue=()=>task(async()=>{
+    if(DEMO||!statusReady||!consentScopes.length)return
     const baseline=data?.lastSync??null
-    const result=await request('/connect','POST',{consent:true,scopes})
+    const result=await request('/connect','POST',{consent:true,scopes:consentScopes})
     if(!valid())return
     if(typeof result?.token!=='string'||typeof result?.url!=='string')throw Error('invalid credentials')
-    setCredential(result);go('url',{baseline,pasted:false});onConnect?.();reload()
+    setEditedScopes(null);setCredential(result);go('url',{baseline,pasted:false});onConnect?.();reload()
   })
   const copy=async(field)=>{
-    if(!credential||!activeOwner())return
-    try{const ok=await copyText(credential[field]);if(valid())setCopyResult(ok?'ok':'failed')}
+    if(!credential||!authorizedScopes||!activeOwner())return
+    // Keep credentials out of the DOM even if the clipboard refuses the write.
+    try{await navigator.clipboard.writeText(credential[field]);if(valid())setCopyResult('ok')}
     catch{if(valid())setCopyResult('failed')}
   }
-  const start=()=>{setScopes(data?.scopes?.length?data.scopes:DEFAULT_SCOPES);setCredential(null);update({step:'intro',baseline:data?.lastSync??null,pasted:false})}
+  const start=()=>{setEditedScopes(null);setCredential(null);update({step:'intro',baseline:data?.lastSync??null,pasted:false})}
   const finish=()=>{setCredential(null);update(null);close()}
   const openHistory=()=>{update(null);setCredential(null);setHistory(true)}
   if(history)return <History close={close} back={()=>setHistory(false)}/>
-  if(!initialized)return <section className="vhs"><h3>VANT Connect · Apple Health</h3><p role="status">{state?.error?L('Could not reach VANT.','No se pudo conectar con VANT.'):L('Loading…','Cargando…')}</p>{state?.error&&<Button onClick={reload}>{L('Retry','Reintentar')}</Button>}<Button variant="ghost" onClick={close}>{t('Close')}</Button></section>
-  if(!step)return <section className="vhs"><header><p className="vhs-eyebrow">VANT CONNECT</p><h3>{L('Apple Health connection','Conexión con Apple Salud')}</h3><p role="status">{state?.error?L('Could not refresh the connection.','No se pudo actualizar la conexión.'):data?.connected?(data.verifiedAt&&data.lastData?L('Connected · data received','Conectado · datos recibidos'):L('Code created · waiting for HealthySync data','Código creado · esperando datos de HealthySync')):L('Disconnected','Desconectado')}</p></header>
+  if(!step && (!initialized || !statusReady))return <section className="vhs"><h3 ref={heading} tabIndex={-1}>VANT Connect · Apple Health</h3><p role="status">{state?.error&&!state.pending?L('Could not reach VANT.','No se pudo conectar con VANT.'):L('Loading…','Cargando…')}</p>{state?.error&&!state.pending&&<Button onClick={reload}>{L('Retry','Reintentar')}</Button>}<Button variant="ghost" onClick={close}>{t('Close')}</Button></section>
+  if(!step)return <section className="vhs"><header><p className="vhs-eyebrow">VANT CONNECT</p><h3 ref={heading} tabIndex={-1}>{L('Apple Health connection','Conexión con Apple Salud')}</h3><p role="status">{data.connected?(data.verifiedAt&&data.lastData?L('Connected · data received','Conectado · datos recibidos'):L('Code created · waiting for HealthySync data','Código creado · esperando datos de HealthySync')):L('Disconnected','Desconectado')}</p></header>
     {data?.lastSync!=null&&<p className="vhs-muted">{L('Last upload with records','Última recepción de registros')}: {new Date(data.lastSync).toLocaleString()}</p>}
     {data?.lastData!=null&&<p className="vhs-muted">{L('Latest recorded measurement','Medición más reciente')}: {new Date(data.lastData).toLocaleString()}</p>}
     {autoSync && data?.connected && <AutoSyncSettings />}
     {data?.connected&&<p className="vhs-muted">{L('The list shows what you allowed in VANT. To check iPhone permissions, open Health → profile → Apps → HealthySync.', 'La lista muestra lo que autorizaste en VANT. Para revisar los permisos del iPhone, abre Salud → perfil → Apps → HealthySync.')}</p>}
-    {data?.connected&&<><StatusRows data={data} scopes={data.scopes||scopes}/>{data.scopes?.includes('workouts') && !data.workoutCount && <p className="vhs-muted">
+    {data?.connected&&<><StatusRows data={data} scopes={savedScopes}/>{savedScopes.includes('workouts') && !data.workoutCount && <p className="vhs-muted">
       {L('VANT history also includes sessions logged in the app. To send Apple Health workouts, check that Workouts is selected in HealthySync and import a date range that contains a workout.', 'El historial de VANT también incluye sesiones registradas en la app. Para enviar entrenamientos de Apple Salud, comprueba que Workouts esté activado en HealthySync e importa un periodo en el que hayas entrenado.')}
     </p>}<Primary onClick={openHistory}>{L('Import past sleep and workouts','Importar sueño y entrenamientos anteriores')}</Primary><Button onClick={()=>{reload();refreshHealthWorkouts()}}>{t('Refresh received data')}</Button><Button variant="ghost" onClick={start}>{L('Reconfigure connection','Reconfigurar conexión')}</Button><Help>{L('HealthySync sends data when iOS allows it. To send now, use Sync Last 24 Hours in HealthySync.','HealthySync envía datos cuando iOS lo permite. Para enviar ahora, pulsa Sync Last 24 Hours en HealthySync.')}</Help><Button disabled={busy} onClick={()=>task(async()=>{await request('/disconnect','POST');if(valid()){setCredential(null);update(null);reload()}})}>{t('Disconnect')}</Button></>}
     <GuideVideo/>
@@ -182,29 +235,272 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
     {deleteCheck&&<div className="vhs-panel" role="group" aria-label={t('Delete imported health data')}><p>{t('This removes the Apple Health data in VANT and revokes the token.')}</p><Button disabled={busy} onClick={()=>task(async()=>{await request('','DELETE');if(valid()){setDeleteCheck(false);setCredential(null);update({step:'intro',baseline:null,pasted:false});refreshHealthWorkouts();reload()}})}>{t('Delete')}</Button><Button variant="ghost" onClick={()=>setDeleteCheck(false)}>{t('Cancel')}</Button></div>}
     {error&&<p role="alert">{error}</p>}<Button variant="ghost" disabled={busy} onClick={close}>{t('Close')}</Button>
   </section>
-  const recovery=scopes.includes('recovery'), rich=scopes.some(s=>['recovery','activity','body','advanced'].includes(s))
-  const phase=index<=2?0:index<=6?1:2
-  const titles={intro:L('Connect your Apple Health','Conecta tu Apple Salud'),install:L('Install HealthySync','Instala HealthySync'),destination:L('Choose My own backend','Selecciona My own backend'),consent:L('Choose what to share','Elige qué compartir'),url:L('Copy the VANT address','Copia la dirección de VANT'),token:L('Copy your private code','Copia tu código privado'),test:L('Test the connection','Comprueba la conexión'),fitness:L('Choose your health data','Elige los datos de Salud'),permissions:L('Allow access','Autoriza los permisos'), 'access-history':L('Allow past data','Permite el acceso al historial'),sync:L('Send your first data','Envía tus primeros datos'),verify:L('Checking your data','Comprobando tus datos'),success:L('You’re connected!','¡Ya estás conectado!')}
-  const app=['intro','consent','verify','success'].includes(step)?'VANT':['url','token'].includes(step)?'VANT → HealthySync':step==='install'?'App Store → HealthySync':['permissions','access-history'].includes(step)?'Apple Health':'HealthySync'
-  let content,action=L('Continue','Continuar'),onAction=next,disabled=busy,showBack=index>0&&step!=='success'
-  switch(step){
-    case 'intro':content=<><GuideVideo/><div className="vhs-hero" aria-hidden="true">♥ <span>↔</span> VANT</div><p>{L('Bring your workouts, sleep and recovery into VANT. Set it up once and stay in control of what you share.','Reúne tus entrenamientos, sueño y recuperación en VANT. Configúralo una vez y controla qué compartes.')}</p><div className="vhs-panel"><strong>{L('You need an iPhone with iOS 17 or later','Necesitas un iPhone con iOS 17 o posterior')}</strong><span>{L('HealthySync is a separate free app.','HealthySync es una aplicación gratuita e independiente.')}</span></div></>;action=L('Get started','Comenzar');break
-    case 'install':content=<><p>{L('Download HealthySync, open it and tap Continue.','Descarga HealthySync, ábrela y pulsa Continue.')}</p><a className="btn tinted vhs-store" href={STORE} target="_blank" rel="noreferrer">{L('Download HealthySync','Descargar HealthySync')}</a><Crop name="welcome" label="Continue"/><Help>{L('Already installed? Skip the download and continue.','¿Ya la tienes? Omite la descarga y continúa.')}</Help></>;action=L('HealthySync is installed','Ya instalé HealthySync');break
-    case 'destination':content=<><p>{L('In HealthySync, choose My own backend. Leave that screen open and return to VANT.','En HealthySync, elige My own backend. Deja esa pantalla abierta y regresa a VANT.')}</p><Crop name="destination" label="My own backend"/><Help>{L('If you already configured the app, open Settings → Storage Destination. Do not choose hosted storage.','Si ya configuraste la app, abre Settings → Storage Destination. No elijas el almacenamiento alojado.')}</Help></>;action=L('I selected it','Ya lo seleccioné');break
-    case 'consent':content=<><p>{L('Select only the data you want to share with your private VANT profile.','Selecciona únicamente los datos que deseas compartir con tu perfil privado de VANT.')}</p><fieldset className="vhs-scopes" disabled={busy}><legend>{L('Data categories','Categorías de datos')}</legend>{Object.entries(scopeLabels()).map(([id,[label,desc]])=><label key={id}><input type="checkbox" checked={scopes.includes(id)} onChange={e=>setScopes(old=>e.target.checked?[...old,id]:old.filter(v=>v!==id))}/><span><strong>{label}</strong><small>{desc}</small></span></label>)}</fieldset><p className="vhs-muted">{L('By accepting, you authorize VANT to store the selected data. Disconnect or delete it any time.','Al aceptar, autorizas a VANT a guardar los datos seleccionados. Puedes desconectar o borrarlos cuando quieras.')}</p>{data?.connected&&<p role="note" className="vhs-warning">{L('Accepting creates a new private code and invalidates the old one.','Al aceptar se crea un código privado nuevo y el anterior deja de funcionar.')}</p>}</>;action=L('Accept and continue','Aceptar y continuar');onAction=issue;disabled=busy||!data||!!state?.error||!scopes.length;break
-    case 'url':case 'token':{
-      const isUrl=step==='url',field=isUrl?'url':'token',label=isUrl?'Backend URL':'Auth token'
-      content=<><p>{isUrl?L('Copy the address below, switch to HealthySync and paste it into Backend URL.','En HealthySync, pega la dirección en Backend URL. Después regresa a VANT.'):L('Copy the private code, switch to HealthySync and paste it into Auth token.','En HealthySync, pega el código en Auth token. Después regresa a VANT.')}</p>{credential?<><Button onClick={()=>copy(field)}>{copyResult==='ok'?L('Copied ✓','Copiado ✓'):isUrl?L('Copy VANT address','Copiar dirección de VANT'):L('Copy private code','Copiar código privado')}</Button><input className="input" aria-label={label} readOnly type={isUrl?'text':'password'} value={credential[field]} autoComplete="off"/>{copyResult==='failed'&&<p role="alert">{L('Copy failed. Try again.','No se pudo copiar. Intenta otra vez.')}</p>}</>:<div className="vhs-panel"><strong>{L('Your private code is not stored in VANT on this device.','Tu código privado no se guarda en VANT en este dispositivo.')}</strong><p>{L('If both values are already pasted, continue to the test. Otherwise generate a new code.','Si ya pegaste ambos valores, continúa a la prueba. Si no, genera un código nuevo.')}</p><Button onClick={()=>go('consent')}>{L('Generate a new code','Generar un código nuevo')}</Button><Button variant="ghost" onClick={()=>go('test',{pasted:true})}>{L('Both values are pasted','Ya pegué ambos valores')}</Button></div>}<Crop name={step} label={label}/><Help>{L('Press and hold the field, then tap Paste. Keep the code private.','Mantén presionado el campo y pulsa Pegar. No compartas el código privado.')}</Help></>
-      action=isUrl?L('Address pasted','Ya pegué la dirección'):L('Code pasted','Ya pegué el código');disabled=busy;onAction=()=>go(!credential?'test':isUrl?'token':'test',{pasted:!isUrl||!credential});break}
-    case 'test':content=<><p>{L('Tap Save and Test. When the green confirmation appears, tap Continue.','Pulsa Save and Test. Cuando aparezca la confirmación verde, pulsa Continue.')}</p><Crop name="test" label="Save and Test"/><Help><p>{L('If the test fails, try again once. Check internet access and both copied values.','Si falla, reintenta una vez. Revisa internet y los dos valores copiados.')}</p><details><summary>{L('See error and success examples','Ver ejemplos de error y confirmación')}</summary><img className="vhs-full" src={connectionError} alt={L('Connection error','Error de conexión')}/><img className="vhs-full" src={connectionSuccess} alt={L('Connection accepted','Conexión aceptada')}/></details><Button onClick={()=>go(credential?'url':'consent')}>{L('Check connection details','Revisar datos de conexión')}</Button></Help></>;action=L('The test was accepted','Apareció el mensaje verde');onAction=()=>{setCredential(null);next()};break
-    case 'fitness':content=<><p>{rich?L('Select Fitness, then Allow Health Access. Do not select Everything.','Selecciona Fitness y después Allow Health Access. No elijas Everything.'):L('Select Core, then Allow Health Access.','Selecciona Core y después Allow Health Access.')}</p>{rich?<Crop name="fitness" label="Fitness"/>:<img className="vhs-full" src={fitness} alt="Core / Fitness / Everything"/>}{recovery&&<p className="vhs-muted">{L('For breathing rate, also select Respiratory → Respiratory Rate.','Para frecuencia respiratoria, activa también Respiratory → Respiratory Rate.')}</p>}<Help>{L('Already configured? Open Settings → Health Data, select the categories you want, then Save selection.','¿Ya configuraste HealthySync? Abre Settings → Health Data, selecciona las categorías deseadas y pulsa Save selection.')}</Help></>;action=L('I selected the data','Ya seleccioné los datos');break
-    case 'permissions':content=<><p>{L('Turn on only the permissions for the categories you chose. Then tap Continue.','Activa únicamente los permisos de las categorías que elegiste y pulsa Continue.')}</p><div className="vhs-panel vhs-permissions">{scopes.includes('workouts')&&<span>Workouts · Heart Rate · Active Energy · {L('Distance types you use','Tipos de distancia que uses')}</span>}{recovery&&<span>Sleep · Heart Rate Variability · Resting Heart Rate · Respiratory Rate</span>}{scopes.includes('activity')&&<span>Steps · Active Energy · Exercise Time</span>}{scopes.includes('body')&&<span>Weight</span>}{scopes.includes('advanced')&&<span>{L('Selected advanced metrics (if available)','Métricas avanzadas elegidas (si están disponibles)')}</span>}</div><Crop name="access" label="Continue"/><Help>{L('The list depends on your device and selection. You can change permissions in Apple Health → profile → Apps → HealthySync.','La lista depende de tu dispositivo y selección. Puedes cambiar los permisos en Apple Salud → perfil → Apps → HealthySync.')}</Help></>;action=L('I allowed access','Ya concedí los permisos');break
-    case 'access-history':content=<><p>{L('If this screen appears, choose Past 30 Days and Future Data, then Allow. If it does not appear, continue.','Si aparece esta pantalla, elige Past 30 Days and Future Data y pulsa Allow. Si no aparece, continúa.')}</p><Crop name="historyPermission" label="Past 30 Days and Future Data / Allow"/><Help>{L('Choose All Recorded Data and Future Data only if you want to import older records.','Elige All Recorded Data and Future Data solo si deseas importar registros más antiguos.')}</Help></>;break
-    case 'sync':content=<><p>{L('In HealthySync, go to Settings → Health Data, turn Include workout GPS routes off and tap Save selection.', 'En HealthySync, abre Settings → Health Data, desactiva Include workout GPS routes y pulsa Save selection.')}</p><p>{L('In Dashboard → First Apple Health Sync, tap Keep Screen On & Sync. Wait for the initial card to disappear, then return to VANT.', 'En Dashboard → First Apple Health Sync, pulsa Keep Screen On & Sync. Espera a que desaparezca la tarjeta de sincronización inicial y vuelve a VANT.')}</p>{autoSync && <AutoSyncSettings />}<Help>{L('If the initial card has already disappeared, use Sync Last 24 Hours to send recent records.', 'Si la tarjeta inicial ya desapareció, usa Sync Last 24 Hours para enviar registros recientes.')}</Help></>;action=L('The sync finished','Terminó la sincronización');break
-    case 'verify':content=<><p role="status" aria-live="polite">{state?.error?L('Could not contact VANT.','No se pudo contactar con VANT.'):L('Waiting for usable data from HealthySync.','Esperando datos utilizables de HealthySync.')}</p><div className="vhs-panel"><strong>{L('No new data yet','Aún no hay datos nuevos')}</strong><span>{L('We check automatically while this screen is open.','Comprobamos automáticamente mientras esta pantalla está abierta.')}</span></div><Help><p>{L('Open HealthySync and repeat Sync Last 24 Hours. If you have no recent data, try historical sync with a known date range. Check Health permissions.','Abre HealthySync y repite Sync Last 24 Hours. Si no tienes registros recientes, prueba el historial con fechas conocidas. Revisa los permisos de Salud.')}</p><Button onClick={()=>go('sync')}>{L('Review synchronization','Revisar sincronización')}</Button><Button onClick={()=>go('consent')}>{L('Reconnect with a new code','Reconectar con un código nuevo')}</Button></Help></>;action=L('Check again','Comprobar otra vez');onAction=()=>{reload();refreshHealthWorkouts()};break
-    case 'success':content=<><div className="vhs-success-icon" aria-hidden="true">✓</div><p role="status">{L('VANT received usable Apple Health data. Missing metrics may arrive later if your device records them.','VANT recibió datos utilizables de Apple Salud. Las métricas pendientes pueden llegar después si tu dispositivo las registra.')}</p><StatusRows data={data} scopes={scopes}/><Button onClick={openHistory}>{L('Import history (optional)','Importar historial (opcional)')}</Button><Help>{L('HealthySync → Settings → Sync Controls → Background Sync → Hourly best-effort. iOS determines when background sync runs.','HealthySync → Settings → Sync Controls → Background Sync → Hourly best-effort. iOS decide cuándo se ejecuta la sincronización.')}</Help></>;action=L('Finish','Finalizar');onAction=finish;break
+  const titles = {
+    intro: L('Connect Apple Health', 'Conecta Apple Salud'),
+    device: L('Get your iPhone ready', 'Prepara tu iPhone'),
+    install: L('Install HealthySync', 'Instala HealthySync'),
+    open: L('Open HealthySync', 'Abre HealthySync'),
+    destination: L('Choose the destination', 'Elige el destino'),
+    consent: L('Choose what to share', 'Elige qué compartir'),
+    url: L('Copy the VANT address', 'Copia la dirección de VANT'),
+    token: L('Copy your private code', 'Copia tu código privado'),
+    test: L('Test the configuration', 'Prueba la configuración'),
+    accepted: L('Test accepted', 'Prueba aceptada'),
+    fitness: L('Select your health data', 'Selecciona tus datos'),
+    access: L('Open permissions', 'Abre los permisos'),
+    permissions: L('Allow read access', 'Autoriza la lectura'),
+    'access-history': L('Choose how much history to share', 'Elige el alcance del historial'),
+    routes: L('Turn off GPS routes', 'Desactiva las rutas GPS'),
+    sync: L('Send your first data', 'Envía tus primeros datos'),
+    verify: L('Waiting for data', 'Esperando datos'),
+    success: L('All set', 'Todo listo'),
   }
-  // Never take the user backwards into secret-entry screens once the credential is discarded.
-  const goBack=()=>{if(step==='fitness'&&!credential)go('test',{pasted:true});else back()}
-  return <section className="vhs"><header className="vhs-header"><p className="vhs-eyebrow">VANT CONNECT / APPLE HEALTH</p><div className="vhs-progress" aria-label={L('Setup progress','Progreso de configuración')}>{[L('Install','Instalación'),L('Connect','Conexión'),L('Sync','Sincronización')].map((p,i)=><div key={i} className={i<=phase?'active':''} aria-current={i===phase?'step':undefined}><i/><span>{p}</span></div>)}</div><p className="vhs-step">{step==='success'?L('Complete','Completado'):`${L('Step','Paso')} ${Math.min(index+1,12)}/12`} · {app}</p><h3 tabIndex={-1} ref={heading}>{titles[step]}</h3></header><div className="vhs-content" key={step}>{content}</div>{error&&<p role="alert" className="vhs-warning">{error}</p>}{step==='intro'&&(data?.connected||data?.disconnected||data?.lastSync!=null)&&<Button variant="ghost" onClick={()=>update(null)}>{L('Manage existing connection','Administrar conexión existente')}</Button>}<Footer close={step==='success'?finish:close} back={showBack?goBack:null} busy={busy}><Primary disabled={disabled} onClick={onAction}>{busy?L('Please wait…','Procesando…'):action}</Primary></Footer></section>
+  const context = {
+    device: L('Your device', 'Tu dispositivo'),
+    install: 'App Store',
+    url: 'VANT → HealthySync',
+    token: 'VANT → HealthySync',
+    permissions: L('Apple Health', 'Apple Salud'),
+    'access-history': L('Apple Health', 'Apple Salud'),
+  }
+  const app = context[step] ?? (['intro','consent','verify','success'].includes(step) ? 'VANT Connect' : 'HealthySync')
+  let content
+  let title = titles[step]
+  let icon
+  let action = L('Continue', 'Continuar')
+  let onAction = next
+  let disabled = busy
+
+  if (!scopeGate && !needsReconnect) switch (step) {
+    case 'intro':
+      icon = 'heart'
+      content = <>
+        <p>{L('Bring your workouts, sleep and recovery into VANT with HealthySync.', 'Reúne tus entrenamientos, sueño y recuperación en VANT con HealthySync.')}</p>
+        <GuideVideo />
+      </>
+      action = L('Get started', 'Comenzar')
+      break
+    case 'device':
+      icon = 'phoneScreen'
+      content = <p>{L('HealthySync is a free iPhone app. It requires iOS 17 or later.', 'HealthySync es una app gratuita para iPhone con iOS 17 o posterior.')}</p>
+      break
+    case 'install':
+      content = <>
+        <p>{L('Find HealthySync by Yash Garg in the App Store.', 'Busca HealthySync de Yash Garg en App Store.')}</p>
+        <a className="btn tinted vhs-store" href={STORE} target="_blank" rel="noreferrer">{L('Open App Store', 'Abrir App Store')}</a>
+      </>
+      action = L('HealthySync is installed', 'Ya instalé HealthySync')
+      break
+    case 'open':
+      content = <>
+        <p>{L('Tap Continue if HealthySync shows a welcome screen.', 'Si ves la pantalla de bienvenida de HealthySync, pulsa Continue.')}</p>
+        <Crop name="welcome" label="Continue" />
+      </>
+      break
+    case 'destination':
+      content = <>
+        <p>{L('Tap My own backend to set up sending data to VANT.', 'Pulsa My own backend para preparar el envío a VANT.')}</p>
+        <Crop name="destination" label="My own backend" />
+        <Help>{L('If you already configured the app, go to Settings → Storage Destination.', 'Si ya configuraste la app, abre Settings → Storage Destination.')}</Help>
+      </>
+      action = L('I selected it', 'Ya lo seleccioné')
+      break
+    case 'consent':
+      content = <>
+        <p>{L('Select the data you want VANT to save in your private profile.', 'Selecciona los datos que quieres que VANT guarde en tu perfil privado.')}</p>
+        <fieldset className="vhs-scopes" disabled={busy}>
+          <legend>{L('Data categories', 'Categorías de datos')}</legend>
+          {Object.entries(scopeLabels()).map(([id,[label,description]])=>(
+            <label key={id}>
+              <input type="checkbox" checked={consentScopes.includes(id)}
+                onChange={event=>{
+                  const checked = event.target.checked
+                  setEditedScopes(old => {
+                    const selection = old ?? consentScopes
+                    return checked ? [...selection,id] : selection.filter(scope=>scope!==id)
+                  })
+                }} />
+              <span><strong>{label}</strong><small>{description}</small></span>
+            </label>
+          ))}
+        </fieldset>
+        <p>{L('You can disconnect or delete your imported data at any time.', 'Puedes desconectar o borrar los datos importados cuando quieras.')}</p>
+        {(data?.connected || credential) && <p className="vhs-warning">{L('Accepting creates a new private code and invalidates the previous one.', 'Al aceptar se crea un código privado nuevo y el anterior deja de funcionar.')}</p>}
+        {DEMO && <p>{L('A VANT account is required to connect Apple Health.', 'Para conectar Apple Salud necesitas una cuenta de VANT.')}</p>}
+      </>
+      action = L('Accept and continue', 'Aceptar y continuar')
+      onAction = issue
+      disabled = busy || DEMO || !consentScopes.length
+      break
+    case 'url':
+    case 'token': {
+      const isUrl = step === 'url'
+      const field = isUrl ? 'url' : 'token'
+      const canCopy = !DEMO && !!credential
+      content = <>
+        <p>{isUrl
+          ? L('In HealthySync, paste the VANT address into the Backend URL field.', 'En HealthySync, pega la dirección de VANT en el campo Backend URL.')
+          : L('In HealthySync, paste your code into the Auth token field.', 'En HealthySync, pega tu código en el campo Auth token.')}</p>
+        {canCopy ? <>
+          <Button onClick={()=>copy(field)}>{isUrl ? L('Copy VANT address','Copiar dirección de VANT') : L('Copy private code','Copiar código privado')}</Button>
+          {copyResult==='ok' && <p role="status">{L('Copied to clipboard.', 'Copiado al portapapeles.')}</p>}
+          {copyResult==='failed' && <p role="alert">{L('Copy failed. Try again.', 'No se pudo copiar. Intenta otra vez.')}</p>}
+        </> : <div className="vhs-panel">
+          <p>{L('The private code is only available in VANT when you create it. If you still need it, return to consent to generate a new one.', 'El código privado solo está disponible en VANT cuando lo creas. Si aún lo necesitas, vuelve al consentimiento para generar uno nuevo.')}</p>
+          <Button onClick={()=>go('consent')}>{L('Generate a new code','Generar un código nuevo')}</Button>
+        </div>}
+      </>
+      action = canCopy || !isUrl
+        ? isUrl ? L('Address pasted','Ya pegué la dirección') : L('Code pasted','Ya pegué el código')
+        : L('Both values are pasted','Ya pegué ambos valores')
+      onAction = ()=>go(canCopy && isUrl ? 'token' : 'test', { pasted: !isUrl || !canCopy })
+      break
+    }
+    case 'test':
+      content = <>
+        <p>{L('Tap Save and Test in HealthySync.', 'Pulsa Save and Test en HealthySync.')}</p>
+        <Help>
+          <p>{L('If HealthySync shows an error, check your internet connection, Backend URL and Auth token, then try again.', 'Si HealthySync muestra un error, revisa tu conexión a internet, Backend URL y Auth token, y vuelve a intentar.')}</p>
+          {credential && <Button onClick={()=>go('url')}>{L('Review the address', 'Revisar la dirección')}</Button>}
+          {!credential && <p>{L('If you need a new code, you can create one after confirming what to share.', 'Si necesitas otro código, puedes crearlo después de confirmar qué compartir.')}</p>}
+          {!credential && <Button onClick={()=>go('consent')}>{L('Review consent', 'Revisar consentimiento')}</Button>}
+        </Help>
+      </>
+      action = L('The green confirmation appeared', 'Apareció el mensaje verde')
+      onAction = ()=>{setCredential(null);next()}
+      break
+    case 'accepted':
+      icon = 'check'
+      content = <>
+        <p>{L('Tap Continue in HealthySync if it appears.', 'Pulsa Continue en HealthySync si aparece.')}</p>
+        <div className="vhs-panel">{L('HealthySync accepted the configuration. VANT checks for health records after the first sync.', 'HealthySync aceptó la configuración. VANT comprueba la recepción de registros después del primer envío.')}</div>
+      </>
+      break
+    case 'fitness':
+      content = <>
+        <p>{L('In Health Data, select the individual types you agreed to share in VANT.', 'En Health Data, elige los tipos individuales que aceptaste compartir en VANT.')}</p>
+        <div className="vhs-panel">{authorizedScopes.map(id=>scopeLabels()[id]).filter(Boolean).map(([label,description])=><div key={label}><strong>{label}</strong><br/><span>{description}</span></div>)}</div>
+        <Help>{L('On an existing setup, open Settings → Health Data to edit your selections.', 'Si ya configuraste la app, abre Settings → Health Data para editar tu selección.')}</Help>
+      </>
+      action = L('I selected the data', 'Ya seleccioné los datos')
+      break
+    case 'access':
+      content = <>
+        <p>{L('Tap Allow Health Access in HealthySync to open Apple Health permissions.', 'Pulsa Allow Health Access en HealthySync para abrir los permisos de Apple Salud.')}</p>
+        <Crop name="accessButton" label="Allow Health Access" />
+      </>
+      break
+    case 'permissions':
+      content = <>
+        <p>{L('Allow read access for the types you selected and confirm in Apple Health.', 'Activa la lectura de los tipos seleccionados y confirma en Apple Salud.')}</p>
+        <Crop name="access" label={L('Apple Health read permissions', 'Permisos de lectura de Apple Salud')} />
+        <Help>{L('Review your access in Apple Health → profile → Apps → HealthySync.', 'Puedes revisar el acceso desde tu perfil en Apple Salud, en Apps → HealthySync.')}</Help>
+      </>
+      action = L('I allowed access', 'Ya concedí los permisos')
+      break
+    case 'access-history':
+      content = <>
+        <p>{L('If iOS asks, select Past 30 Days and Future Data, then tap Allow.', 'Si iOS lo pregunta, elige Past 30 Days and Future Data y pulsa Allow.')}</p>
+        <Crop name="historyPermission" label="Past 30 Days and Future Data / Allow" />
+        <Button variant="ghost" onClick={next}>{L('This screen did not appear', 'No apareció esta pantalla')}</Button>
+      </>
+      break
+    case 'routes':
+      content = <p>{L('In HealthySync, go to Settings → Health Data, turn off Include workout GPS routes and tap Save selection.', 'En HealthySync, abre Settings → Health Data, desactiva Include workout GPS routes y pulsa Save selection.')}</p>
+      break
+    case 'sync':
+      content = <>
+        <p>{L('Tap Keep Screen On & Sync if it appears. Leave HealthySync open while it sends.', 'Pulsa Keep Screen On & Sync si aparece. Deja HealthySync abierto mientras envía.')}</p>
+        <Help>
+          <p>{L('If the initial card is gone, use Sync Last 24 Hours in Dashboard.', 'Si no aparece la tarjeta inicial, usa Sync Last 24 Hours en Dashboard.')}</p>
+          <Crop name="sync" label="Sync Last 24 Hours" />
+        </Help>
+      </>
+      action = L('Check in VANT', 'Comprobar en VANT')
+      break
+    case 'verify': {
+      const verified = authorizedScopes && Number.isFinite(data.verifiedAt)
+      if (state?.pending) title = L('Checking your connection', 'Comprobando tu conexión')
+      else if (state?.error) title = L('Could not check the connection', 'No se pudo comprobar la conexión')
+      else if (inactive) title = L('Connection inactive', 'Conexión inactiva')
+      else if (verified) title = L('Connection verified', 'Conexión verificada')
+      content = <>
+        <p role={state?.error && !state.pending ? 'alert' : 'status'}>{state?.pending
+          ? L('Checking whether VANT received your records…', 'Consultando si VANT recibió tus registros…')
+          : state?.error
+            ? L('VANT could not retrieve the connection status. Try again.', 'VANT no pudo consultar el estado de la conexión. Intenta otra vez.')
+            : inactive
+              ? L('There is no active code for this connection.', 'Esta conexión no tiene un código activo.')
+              : !authorizedScopes
+                ? L('VANT could not confirm the categories allowed on your account.', 'VANT no pudo confirmar las categorías autorizadas en tu cuenta.')
+                : verified
+                  ? L('VANT verified an Apple Health connection on your account. We are checking for a later receipt on the account.', 'VANT verificó una conexión de Apple Salud en tu cuenta. Estamos comprobando si hay una recepción posterior en la cuenta.')
+                  : L('Your account has an active code. VANT is waiting for usable Apple Health records.', 'Tu cuenta tiene un código activo. VANT espera registros utilizables de Apple Salud.')}</p>
+        {inactive && <Button onClick={()=>go('consent')}>{L('Review consent', 'Revisar consentimiento')}</Button>}
+        {authorizedScopes && <Help detailsRef={verifyHelpRef}>
+          <p>{L('Check that the selected types have recent records in Apple Health and that HealthySync can read them.', 'Revisa que los tipos elegidos tengan registros recientes en Apple Salud y que HealthySync tenga permiso para leerlos.')}</p>
+          <Button onClick={()=>go('permissions')}>{L('Review permissions', 'Revisar permisos')}</Button>
+          <Button onClick={()=>go('sync')}>{L('Review first sync', 'Revisar el primer envío')}</Button>
+        </Help>}
+      </>
+      action = state?.error && !state.pending ? L('Retry', 'Reintentar') : L('Check again', 'Volver a comprobar')
+      onAction = reload
+      disabled = busy || !!state?.pending
+      break
+    }
+    case 'success':
+      icon = 'check'
+      content = <>
+        <p role="status">{L('Your VANT account received usable Apple Health data.', 'Tu cuenta de VANT recibió datos utilizables de Apple Salud.')}</p>
+        <StatusRows data={data} scopes={authorizedScopes} />
+        <Button onClick={openHistory}>{L('Import history (optional)','Importar historial (opcional)')}</Button>
+        {autoSync && <AutoSyncSettings />}
+        <Help>{L('HealthySync → Settings → Sync Controls → Background Sync → Hourly best-effort. iOS determines when background sync runs.', 'HealthySync → Settings → Sync Controls → Background Sync → Hourly best-effort. iOS decide cuándo se ejecuta la sincronización.')}</Help>
+      </>
+      action = L('Back to VANT','Volver a VANT')
+      onAction = finish
+      break
+  }
+  if (scopeGate) {
+    const checking = !!state?.pending || (!data && !state?.error)
+    content = <p role={checking ? 'status' : 'alert'}>{checking
+      ? L('Checking your connection and allowed categories…', 'Comprobando tu conexión y las categorías autorizadas…')
+      : L('VANT could not confirm your allowed categories. Try again.', 'VANT no pudo confirmar tus categorías autorizadas. Intenta otra vez.')}</p>
+    action = checking ? null : L('Retry', 'Reintentar')
+    onAction = reload
+  } else if (needsReconnect) {
+    title = L('Connection inactive', 'Conexión inactiva')
+    icon = null
+    content = <p role="status">{L('There is no active code for this connection. Review consent to create a new one.', 'Esta conexión no tiene un código activo. Revisa el consentimiento para crear uno nuevo.')}</p>
+    action = L('Review consent', 'Revisar consentimiento')
+    onAction = ()=>go('consent', { pasted: false })
+  }
+  const progressText = L('Step','Paso') + ' ' + (index+1) + '/' + STEPS.length
+  return <section className="vhs vhs-guided">
+    <div className="vhs-progress" role="progressbar" aria-label={L('Setup progress','Progreso de configuración')}
+      aria-valuemin={0} aria-valuemax={STEPS.length} aria-valuenow={index+1} aria-valuetext={progressText}>
+      {STEPS.map((id,position)=><span key={id} data-filled={position<=index} />)}
+    </div>
+    <div className="vhs-scroll" ref={scroll} data-nodrag>
+      <div className="vhs-screen" data-direction={direction} key={step}>
+        <header className="vhs-header">
+          <p className="vhs-step">{app} · {progressText}</p>
+          {icon && <Icon name={icon} size={56} className="vhs-symbol" aria-hidden="true" />}
+          <h3 tabIndex={-1} ref={heading} onKeyDown={fromHeading}>{title}</h3>
+        </header>
+        <div className="vhs-content">{content}</div>
+        {error && <p role="alert" className="vhs-warning">{error}</p>}
+        {step==='intro' && (data?.connected || data?.disconnected || data?.lastSync!=null) &&
+          <Button variant="ghost" onClick={()=>update(null)}>{L('Manage existing connection','Administrar conexión existente')}</Button>}
+        {step === 'consent' && action &&
+          <Primary className="vhs-consent-action" disabled={disabled} onClick={onAction}>{busy?L('Please wait…','Procesando…'):action}</Primary>}
+      </div>
+    </div>
+    {step === 'success' && !needsReconnect && !scopeGate
+      ? <footer className="vhs-footer"><Primary onClick={finish}>{action}</Primary></footer>
+      : <Footer close={close} back={index>0&&!needsReconnect?back:null} busy={busy}>
+        {step !== 'consent' && action &&
+          <Primary disabled={disabled} onClick={onAction}>{busy?L('Please wait…','Procesando…'):action}</Primary>}
+      </Footer>}
+  </section>
 }
