@@ -29,3 +29,6 @@
 - VANT-010/B-08: validación física de transferencia/reimportación y fuentes con wearable pendiente; no sustituir por polling.
 - VANT-011: evaluación de salida con Owner y participantes autorizados, revisión de diferencias y PR compatible antes de integrar; no activar lanzamiento sin aprobación y resolución de bloqueos obligatorios.
 - Coach Intelligence: proyecto independiente P1, nueva rama/gate visual/privacidad después de candidato de lanzamiento; no se añade al alcance público para retrasar estabilidad.
+
+### Actualización VDS-003 (26 dic 00:56)
+Web Staging da254d30: se elimina la transición a opacidad cero que provocaba parpadeo al cambiar las cuatro pestañas principales. 4/4 pruebas dirigidas, build y 4/4 capturas de transición post-despliegue (opacidad mínima 1). API 54a91ef4 y producción ca655285 intactas; rollback Web 57bf6ca6 disponible. Pendiente validación física del Owner; no declarar QS-06 de campo satisfecho.
