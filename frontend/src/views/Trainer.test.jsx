@@ -3,12 +3,14 @@
 // shared, assigning to several at once, the gym lead's view, and nobody else getting in.
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 let TrainerPage
+let DirectoryNavigationScope
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const mocks = vi.hoisted(() => ({ answers: {}, calls: [], posts: [], sheets: [], toasts: [], navs: [], params: {}, search: '', config: null }))
+const mocks = vi.hoisted(() => ({ realRouter: false, owner: 'u_marco', answers: {}, calls: [], posts: [], sheets: [], toasts: [], navs: [], params: {}, search: '', config: null }))
 vi.mock('../lib/api.js', () => ({
   api: (path, opts) => {
     const key = path.split('?')[0]
@@ -18,7 +20,7 @@ vi.mock('../lib/api.js', () => ({
   }
 }))
 vi.mock('../store/useStore.js', () => {
-  const snap = () => ({ user: { id: 'u_marco', name: 'Marco' }, config: mocks.config, S: { lang: 'en', routines: [{ id: 'm1', name: 'Strong 5x5', ex: [{ id: '0025' }] }] } })
+  const snap = () => ({ user: mocks.owner ? { id: mocks.owner, name: 'Marco' } : null, config: mocks.config, S: { lang: 'en', routines: [{ id: 'm1', name: 'Strong 5x5', ex: [{ id: '0025' }] }] } })
   const useStore = selector => selector ? selector(snap()) : snap()
   useStore.getState = snap
   return { useStore }
@@ -30,10 +32,20 @@ vi.mock('../store/useUI.js', () => {
   useUI.setState = patch => { if (patch.sheets) mocks.sheets.splice(0) }
   return { useUI }
 })
-vi.mock('react-router-dom', () => ({
-  useLocation: () => ({ search: mocks.search, pathname: '/trainer' }), useNavigate: () => to => mocks.navs.push(to),
-  useParams: () => mocks.params, Navigate: ({ to }) => { mocks.navs.push('redirect:' + to); return null },
-}))
+vi.mock('react-router-dom', async importOriginal => {
+  const router = await importOriginal()
+  return {
+    ...router,
+    useLocation: () => mocks.realRouter ? router.useLocation() : { search: mocks.search, pathname: '/trainer' },
+    useNavigate: () => mocks.realRouter ? router.useNavigate() : to => mocks.navs.push(to),
+    useParams: () => mocks.realRouter ? router.useParams() : mocks.params,
+    Navigate: props => {
+      if (mocks.realRouter) return <router.Navigate {...props} />
+      mocks.navs.push('redirect:' + props.to)
+      return null
+    },
+  }
+})
 vi.mock('../sheets.jsx', () => ({ confirmSheet: vi.fn() }))
 
 const mounted = []
@@ -42,18 +54,39 @@ function render(el) {
   document.body.appendChild(host)
   const root = createRoot(host)
   mounted.push(root)
-  act(() => root.render(el))
+  act(() => root.render(mocks.realRouter ? el : <MemoryRouter>{el}</MemoryRouter>))
   return host
 }
 const settle = () => act(() => new Promise(r => setTimeout(r, 0)))
 const click = el => act(() => { el.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 const byText = (host, text) => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === text)
+function KeyedDirectoryRoutes() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  return <>
+    <button onClick={() => navigate(-1)}>Browser Back</button>
+    <button onClick={() => navigate('/trainer/athletes/u_lea?tab=plan')}>Open profile link</button>
+    <Routes key={location.pathname}>
+      <Route path="/trainer/athletes" element={<TrainerPage />} />
+      <Route path="/trainer/athletes/:id" element={<TrainerPage />} />
+    </Routes>
+  </>
+}
+function renderDirectory(path) {
+  mocks.realRouter = true
+  return render(<MemoryRouter initialEntries={[path]}>
+    <DirectoryNavigationScope><KeyedDirectoryRoutes /></DirectoryNavigationScope>
+  </MemoryRouter>)
+}
 const today = new Date().toISOString().slice(0, 10)
 const lv = (o = {}) => ({ metrics: 'view', workouts: 'view', plans: 'apply', bodyweight: 'off', measurements: 'off', photos: 'off', notes: 'off', nutrition: 'off', ...o })
 
 beforeEach(async () => {
   vi.resetModules()
   TrainerPage = (await import('./Trainer.jsx')).default
+  DirectoryNavigationScope = (await import('../trainer/dashboard/directory-navigation.jsx')).DirectoryNavigationScope
+  mocks.realRouter = false
+  mocks.owner = 'u_marco'
   document.body.innerHTML = ''
   for (const k of ['calls', 'posts', 'sheets', 'toasts', 'navs']) mocks[k].length = 0
   mocks.params = {}; mocks.search = ''
@@ -106,6 +139,141 @@ describe('the trainer list', () => {
     await act(() => { set.call(input, 'Tim'); input.dispatchEvent(new Event('input', { bubbles: true })) })
     expect([...host.querySelectorAll('.tr-row-t')].map(n => n.textContent)).toEqual(['Tim Roth'])
   })
+  it('renders a desktop table with available follow-up and a bounded next session', async () => {
+    const media = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener() {}, removeEventListener() {} })
+    const roster = mocks.answers['/api/trainer/members']
+    mocks.answers['/api/trainer/members'] = path => {
+      const { searchParams } = new URL(path, 'https://test.invalid')
+      const from = searchParams.get('agendaFrom')
+      const to = searchParams.get('agendaTo')
+      expect((Date.parse(to) - Date.parse(from)) / 86400000).toBe(6)
+      return { ...roster, agenda: [
+        { id: 'later', memberId: 'u_lea', date: to, name: 'Later swim', status: 'scheduled' },
+        { id: 'first', memberId: 'u_lea', date: from, name: 'Next swim', status: 'rescheduled' },
+        { id: 'paused', memberId: 'u_jo', date: from, name: 'Do not display', status: 'scheduled' },
+        { id: 'proposal', memberId: 'u_tim', date: from, name: 'Unaccepted proposal', status: 'pending', pending: true },
+      ] }
+    }
+    try {
+      const host = render(<TrainerPage />)
+      await settle()
+      const table = host.querySelector('table')
+      expect([...table.querySelectorAll('thead th[scope=col]')].map(th => th.textContent)).toEqual(
+        ['Athlete', 'Athlete readiness', 'Follow-up', 'Adherence · 7 days', 'Next session', 'Actions'])
+      expect(table.querySelectorAll('tbody th[scope=row]')).toHaveLength(3)
+      expect(host.querySelector('.tr-directory-mobile')).toBeNull()
+      const [, lea, paused] = table.querySelectorAll('tbody tr')
+      const leaColumns = lea.querySelectorAll('td')
+      expect(leaColumns[0].textContent).toBe('Unavailable')
+      expect(leaColumns[2].textContent).toBe('Unavailable')
+      expect(leaColumns[3].textContent).toContain('Next swim')
+      expect(leaColumns[3].textContent).not.toContain('Later swim')
+      expect(paused.querySelectorAll('td')[3].textContent).toBe('Unavailable')
+      expect(table.textContent).not.toContain('Unaccepted proposal')
+      expect(mocks.calls.filter(path => path.startsWith('/api/trainer/members?'))).toHaveLength(1)
+    } finally {
+      media.mockRestore()
+    }
+  })
+  it.each(['profile Back', 'browser Back'])('restores the directory filters and focused opener after %s remounts it', async method => {
+    const host = renderDirectory('/trainer/athletes?sort=name')
+    await settle()
+    await click(byText(host, 'PRs'))
+    const input = host.querySelector('[aria-label="Search members"]')
+    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    await act(() => { set.call(input, 'Lea'); input.dispatchEvent(new Event('input', { bubbles: true })) })
+    const opener = host.querySelector('.tr-row-b')
+    opener.focus()
+    expect(document.activeElement).toBe(opener)
+    await act(async () => opener.click())
+    expect(host.querySelector('.tr-dh h2').textContent).toBe('Lea Sommer')
+    expect(opener.isConnected).toBe(false)
+    await click(method === 'browser Back' ? byText(host, 'Browser Back') : host.querySelector('button[aria-label="Back"]'))
+    await settle()
+    const restored = host.querySelector('[data-member-id="u_lea"]')
+    expect(restored).toBeTruthy()
+    expect(document.activeElement === restored).toBe(true)
+    expect(host.querySelector('[aria-label="Search members"]').value).toBe('Lea')
+    expect(byText(host, 'PRs').getAttribute('aria-pressed')).toBe('true')
+    expect(host.querySelector('button[aria-label="Sort: Name"]')).toBeTruthy()
+  })
+
+  it.each(['profile Back', 'browser Back'])('drops private directory state on account switch at the same entry before %s', async method => {
+    const view = <MemoryRouter initialEntries={['/trainer/athletes']}>
+      <DirectoryNavigationScope><KeyedDirectoryRoutes /></DirectoryNavigationScope>
+    </MemoryRouter>
+    mocks.realRouter = true
+    const host = render(view)
+    await settle()
+    const input = host.querySelector('[aria-label="Search members"]')
+    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    await act(() => { set.call(input, 'Lea'); input.dispatchEvent(new Event('input', { bubbles: true })) })
+    await click(byText(host, 'PRs'))
+    await click(host.querySelector('.tr-row-b'))
+    mocks.owner = 'other-coach'
+    await act(async () => mounted.at(-1).render(React.cloneElement(view)))
+    await click(method === 'browser Back' ? byText(host, 'Browser Back') : host.querySelector('button[aria-label="Back"]'))
+    expect(host.querySelector('[aria-label="Search members"]').value).toBe('')
+    expect(byText(host, 'All').getAttribute('aria-pressed')).toBe('true')
+    expect(document.activeElement.closest('.tr-athlete-row')).toBeNull()
+  })
+
+  it.each([true, false])('restores only the exact directory link when it remains present (%s)', async keepOpener => {
+    const roster = mocks.answers['/api/trainer/members']
+    const active = roster.members[0]
+    const paused = { ...active, grantId: 'second', gym: { id: 'gym2', name: 'Second Gym' }, paused: 'left-gym' }
+    roster.members = [active, paused]
+    const host = renderDirectory('/trainer/athletes?sort=name')
+    await settle()
+    const opener = [...host.querySelectorAll('.tr-row-b')].find(button => button.textContent.includes('Second Gym'))
+    await click(opener)
+    if (!keepOpener) roster.members = [active]
+    await click(byText(host, 'Browser Back'))
+    const focused = document.activeElement.closest('.tr-athlete-row')
+    if (keepOpener) expect(focused?.textContent).toContain('Second Gym')
+    else expect(focused).toBeNull()
+  })
+
+  it('refreshes an open directory in one batch, clears old rows during focus verification and fails closed', async () => {
+    const host = render(<TrainerPage />)
+    await settle()
+    expect(host.textContent).toContain('Lea Sommer')
+    let finish
+    mocks.answers['/api/trainer/members'] = () => new Promise(resolve => { finish = resolve })
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+      window.dispatchEvent(new Event('focus'))
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(host.textContent).not.toContain('Lea Sommer')
+    expect(mocks.calls.filter(path => path.startsWith('/api/trainer/members?'))).toHaveLength(2)
+    await act(async () => finish({ members: null }))
+    expect(host.querySelector('[role=alert]')).toBeTruthy()
+    expect(host.textContent).not.toContain('Lea Sommer')
+  })
+
+  it('leaves directory row focus alone after a separate profile link to the same athlete', async () => {
+    const host = renderDirectory('/trainer/athletes')
+    await settle()
+    await act(async () => host.querySelector('[data-member-id="u_lea"]').click())
+    await act(async () => byText(host, 'Open profile link').click())
+    await act(async () => host.querySelector('button[aria-label="Back"]').click())
+    expect(host.querySelector('[data-member-id="u_lea"]')).toBeTruthy()
+    expect(document.activeElement.closest('.tr-athlete-row')).toBeNull()
+  })
+
+  it('leaves other athletes unfocused when the opener is absent from the returning roster', async () => {
+    const host = renderDirectory('/trainer/athletes')
+    await settle()
+    await act(async () => host.querySelector('[data-member-id="u_lea"]').click())
+    const roster = mocks.answers['/api/trainer/members']
+    mocks.answers['/api/trainer/members'] = { ...roster, members: roster.members.filter(row => row.member.id !== 'u_lea') }
+    await act(async () => host.querySelector('button[aria-label="Back"]').click())
+    expect(host.querySelector('[data-member-id="u_lea"]')).toBeNull()
+    expect(host.querySelector('[data-member-id="u_tim"]')).toBeTruthy()
+    expect(document.activeElement.closest('.tr-athlete-row')).toBeNull()
+  })
+
   it('distinguishes loading, failure with retry, and an empty roster', async () => {
     let reject
     mocks.answers['/api/trainer/members'] = () => new Promise((_, fail) => { reject = fail })
@@ -177,11 +345,52 @@ describe('one member', () => {
     await click(byText(host, 'Workouts'))
     expect(host.textContent).toContain('Push A')
     mocks.sheets.push('existing coach sheet')
-    mocks.answers['/api/trainer/member/access'] = () => { throw Object.assign(new Error('ended'), { status: 403 }) }
+    mocks.answers['/api/trainer/member'] = () => Promise.reject(Object.assign(new Error('ended'), { status: 403 }))
     await act(async () => window.dispatchEvent(new Event('focus')))
     expect(host.textContent).not.toContain('Push A')
     expect(host.querySelector('[role=alert]')).toBeTruthy()
     expect(mocks.sheets).toHaveLength(0)
+  })
+
+  it.each(['plans', 'workouts'])('replaces the open profile when %s is revoked but metrics still returns 200', async category => {
+    mocks.params = { id: 'u_lea' }
+    const host = render(<TrainerPage />)
+    await settle()
+    const tab = category === 'plans' ? 'Plan' : 'Workouts'
+    const secret = category === 'plans' ? 'Strong 5x5' : 'Push A'
+    await click(byText(host, tab))
+    expect(host.textContent).toContain(secret)
+    let finish
+    const prior = mocks.answers['/api/trainer/member']
+    const projected = { ...prior, levels: lv({ [category]: 'off' }), shared: prior.shared.filter(key => key !== category) }
+    delete projected[category]
+    mocks.answers['/api/trainer/member'] = () => new Promise(resolve => { finish = resolve })
+    mocks.sheets.push('existing coach sheet')
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    expect(host.textContent).not.toContain(secret)
+    expect(host.querySelector('button[aria-label="Back"]')).toBeTruthy()
+    await act(async () => finish(projected))
+    expect(host.textContent).toContain('Lea Sommer')
+    expect(byText(host, tab)).toBeUndefined()
+    expect(host.textContent).not.toContain(secret)
+    expect(mocks.sheets).toHaveLength(0)
+  })
+
+  it('ignores a delayed old account profile and roster at the same route', async () => {
+    mocks.params = { id: 'u_lea' }
+    const old = mocks.answers['/api/trainer/member']
+    let finishProfile, finishRoster
+    mocks.answers['/api/trainer/member'] = () => new Promise(resolve => { finishProfile = resolve })
+    mocks.answers['/api/trainer/members'] = () => new Promise(resolve => { finishRoster = resolve })
+    const host = render(<TrainerPage />)
+    await settle()
+    mocks.owner = 'other-coach'
+    mocks.answers['/api/trainer/member'] = { ...old, member: { id: 'u_lea', name: 'Current projection' } }
+    mocks.answers['/api/trainer/members'] = { today, members: [], agenda: [] }
+    await act(async () => mounted.at(-1).render(<MemoryRouter><TrainerPage /></MemoryRouter>))
+    await act(async () => { finishProfile(old); finishRoster({ members: [{ member: old.member, levels: lv() }] }) })
+    expect(host.textContent).toContain('Current projection')
+    expect(host.textContent).not.toContain('Lea Sommer')
   })
 
   it('hides Performance when metrics or workouts are not shared', async () => {
@@ -320,6 +529,109 @@ describe('one member', () => {
     await click(byText(host, 'Retry'))
     await settle()
     expect(host.textContent).toContain('Refreshed history')
+  })
+
+  it('opens a standalone profile on desktop and routes back with directory filters', async () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener() {}, removeEventListener() {} })
+    mocks.params = { id: 'u_lea' }
+    mocks.search = '?filter=pr&q=Lea&sort=name'
+    try {
+      const host = render(<TrainerPage />)
+      await settle()
+      expect(host.querySelector('.tr-list')).toBeNull()
+      expect(host.querySelector('.tr-dh h2').textContent).toBe('Lea Sommer')
+      await click(host.querySelector('button[aria-label="Back"]'))
+      expect(mocks.navs.at(-1)).toBe('/trainer/athletes?filter=pr&q=Lea&sort=name')
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('keeps private health and Status unavailable and exposes only existing plan and adherence actions', async () => {
+    mocks.params = { id: 'u_lea' }
+    const host = render(<TrainerPage />)
+    await settle()
+    const health = host.querySelector('[data-profile-health]')
+    expect(health?.textContent).toContain('Health and VANT Status data are not shared here.')
+    expect(health.querySelector('svg')).toBeNull()
+    expect(health.querySelector('select[aria-label="Sleep period"]').disabled).toBe(true)
+    expect(health.textContent).toContain('Resting heart rate')
+    expect(health.textContent).toContain('HRV')
+    const status = host.querySelector('[data-profile-status]')
+    expect([...status.querySelectorAll('.vs-label')].map(label => label.textContent)).toEqual(['Sleep', 'Readiness', 'Demand'])
+    expect([...status.querySelectorAll('.vs-value')].map(value => value.textContent)).toEqual(['—', '—', '—'])
+    expect(host.querySelector('a[href="/trainer/calendar?athlete=u_lea"]')).toBeTruthy()
+    expect(byText(host, 'View adherence')).toBeTruthy()
+    expect(mocks.calls.filter(path => path.startsWith('/api/trainer/member/performance'))).toHaveLength(1)
+  })
+
+  it('filters the agenda strip to the profile athlete and selected date using one roster request', async () => {
+    mocks.params = { id: 'u_lea' }
+    mocks.search = '?date=2026-12-23'
+    mocks.answers['/api/trainer/members'] = path => {
+      const { searchParams } = new URL(path, 'https://test.invalid')
+      const from = searchParams.get('agendaFrom')
+      expect(from).toBe('2026-12-21')
+      expect(searchParams.get('agendaTo')).toBe('2026-12-27')
+      return { today: '2026-12-23', members: [{ member: { id: 'u_lea' }, levels: lv() }], agenda: [
+        { id: 'mine', memberId: 'u_lea', date: from, name: 'Lea interval session', status: 'scheduled', routineId: 'r1', revision: 'r2' },
+        { id: 'other', memberId: 'u_tim', date: from, name: 'Another athlete’s run', status: 'scheduled' },
+      ] }
+    }
+    const host = render(<TrainerPage />)
+    await settle()
+    const card = host.querySelector('[data-profile-agenda]')
+    const days = card.querySelectorAll('button[data-date]')
+    expect(days).toHaveLength(7)
+    expect(days[2].getAttribute('aria-pressed')).toBe('true')
+    expect(card.textContent).not.toContain('Lea interval session')
+    await click(days[0])
+    expect(days[0].getAttribute('aria-pressed')).toBe('true')
+    expect(card.textContent).toContain('Lea interval session')
+    expect(card.querySelector('[data-agenda-item]').getAttribute('href')).toContain('/trainer/calendar/session/u_lea?')
+    expect(card.textContent).not.toContain('Another athlete’s run')
+    expect(mocks.calls.filter(path => path.startsWith('/api/trainer/members?'))).toHaveLength(1)
+  })
+
+  it('keeps a roster entry unavailable when the profile athlete has no active direct plan grant', async () => {
+    mocks.params = { id: 'u_lea' }
+    mocks.search = '?date=2026-12-23'
+    mocks.answers['/api/trainer/members'] = { today: '2026-12-23',
+      members: [{ member: { id: 'u_lea' }, paused: 'left-gym', levels: lv() }],
+      agenda: [{ id: 'stale', memberId: 'u_lea', date: '2026-12-23', name: 'Stale roster session', status: 'scheduled' }] }
+    const host = render(<TrainerPage />)
+    await settle()
+    const card = host.querySelector('[data-profile-agenda]')
+    expect(card.textContent).toContain('The shared agenda is unavailable.')
+    expect(card.textContent).not.toContain('Stale roster session')
+    expect(card.querySelector('button[data-date]')).toBeNull()
+  })
+
+  it('charts authorized closed occurrences by day, without counting open or excused sessions', async () => {
+    mocks.params = { id: 'u_lea' }
+    mocks.answers['/api/trainer/member/performance'] = path => {
+      const { searchParams } = new URL(path, 'https://test.invalid')
+      const from = searchParams.get('from'), to = searchParams.get('to')
+      const done = { id: 'done', date: from, closed: true, state: 'completed' }
+      return { athleteId: 'u_lea', range: { from, to }, adherence: {
+        coverage: { status: 'available', trackedFrom: from },
+        summary: { adherence: { completed: 1, eligible: 2, percent: 50 } },
+        rows: [done, done, { id: 'miss', date: to, closed: true, state: 'missed' },
+          { id: 'e', date: to, closed: true, state: 'excused' }, { id: 'o', date: from, closed: false, state: 'completed' }],
+      }}
+    }
+    const host = render(<TrainerPage />)
+    await settle()
+    const card = host.querySelector('[data-profile-adherence]')
+    expect(card.textContent).toContain('1 / 2')
+    const days = card.querySelectorAll('button[data-date]')
+    expect(days).toHaveLength(7)
+    expect(days[0].getAttribute('aria-label')).toContain('1 verified completion')
+    await click(days[0])
+    expect(days[0].getAttribute('aria-pressed')).toBe('true')
+    expect(card.querySelector('.trainer-chart-detail').textContent).toContain('1 verified completion')
+    expect(days[6].getAttribute('aria-label')).toContain('1 closed prescribed session')
+    expect(days[6].getAttribute('aria-label')).toContain('0 verified completions')
   })
 
   it('says it plainly when the connection ended', async () => {

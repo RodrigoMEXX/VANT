@@ -8,14 +8,15 @@ const mocks = vi.hoisted(() => ({ getMembers: vi.fn() }))
 vi.mock('../lib/trainer-api.js', async importOriginal => ({ ...(await importOriginal()), getMembers: mocks.getMembers }))
 
 import TrainerHome from './TrainerHome.jsx'
+import { todayISO } from '../lib/format.js'
 import { DEF, useStore } from '../store/useStore.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const clone = value => JSON.parse(JSON.stringify(value))
 const mounted = []
 const agenda = [
-  { id: 'a', memberId: 'ana', date: '2026-11-23', name: 'Pierna AM', routineId: 'am', revision: 'installed', status: 'scheduled' },
-  { id: 'suggestion', memberId: 'ana', date: '2026-11-23', name: 'Sugerencia', pending: true, status: 'pending' },
+  { id: 'a', memberId: 'ana', date: todayISO(), name: 'Pierna AM', routineId: 'am', revision: 'installed', status: 'scheduled' },
+  { id: 'suggestion', memberId: 'ana', date: todayISO(), name: 'Sugerencia', pending: true, status: 'pending' },
 ]
 const members = [
   { member: { id: 'ana', name: 'Ana' }, levels: { metrics: 'view', plans: 'view' }, summary: { shares: ['metrics', 'plans'], week: { done: 2, planned: 4 }, flags: [{ kind: 'missed', n: 1 }] } },
@@ -41,25 +42,110 @@ beforeEach(() => {
 afterEach(() => { for (const root of mounted.splice(0)) act(() => root.unmount()) })
 
 describe('TrainerHome', () => {
-  it('shows loading, independent weekly counts, attention, today agenda and athlete links without leaking unshared flags', async () => {
+  it('shows loading, linked count, attention, today agenda and athlete links without leaking unshared flags', async () => {
     let resolve
     mocks.getMembers.mockReturnValue(new Promise(done => { resolve = done }))
     const host = mount()
     expect(host.querySelector('[role=status]').textContent).toBe('Loading…')
-    await act(async () => resolve({ today: '2026-11-23', members, agenda }))
-    expect([...host.querySelectorAll('[data-summary] dd')].map(node => node.textContent)).toEqual(['3', '3', '6'])
+    await act(async () => resolve({ today: todayISO(), members, agenda }))
+    expect(host.querySelector('[data-team-metrics] dd').textContent).toBe('3')
     expect(host.textContent).not.toContain('%')
     expect(host.textContent).toContain('Pierna AM')
-    expect(host.querySelector('a[href="/trainer/calendar/session/ana?from=home&date=2026-11-23&routine=am&revision=installed"]')).toBeTruthy()
-    expect(host.querySelector('.trainer-panel-heading h2 span').textContent).toBe('1')
+    expect(host.querySelector(`a[href="/trainer/calendar/session/ana?from=home&date=${todayISO()}&routine=am&revision=installed"]`)).toBeTruthy()
+    expect(host.querySelector('[data-team-card=priorities] h2 span').textContent).toBe('1')
     expect(host.textContent).toContain('Awaiting acceptance')
     expect(host.textContent).toContain('Ana')
     expect(host.textContent).not.toContain('-5 kg')
     expect(host.textContent).not.toContain('Privada')
   })
 
+  it('shows four team cards and selects real agenda dates without turning planned days into adherence', async () => {
+    const today = todayISO()
+    const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10)
+    const roster = members.map(row => ({ ...row, levels: { ...row.levels, workouts: 'view' } }))
+    mocks.getMembers.mockResolvedValue({
+      today, members: roster, agenda: [
+        { ...agenda[0], date: today },
+        { ...agenda[0], id: 'prior', date: yesterday, name: 'Upper PM', status: 'completed', occurrenceId: 'verified' },
+        { ...agenda[0], id: 'prior-duplicate', date: yesterday, status: 'completed', occurrenceId: 'verified' },
+        { ...agenda[0], id: 'unverified', date: yesterday, name: 'Unverified run', status: 'completed', bindingVerified: false },
+        { ...agenda[0], id: 'excused', date: yesterday, name: 'Excused run', status: 'excused', occurrenceId: 'excused' },
+        { ...agenda[1], date: yesterday },
+      ],
+    })
+    const host = mount(); await settle()
+    expect(host.querySelector('h1').textContent).toBe('Team')
+    expect(host.querySelectorAll('[data-team-card]')).toHaveLength(4)
+    expect(mocks.getMembers.mock.calls[0][0].to).toBe(today)
+    expect(host.textContent).toContain('Team adherence is unavailable.')
+    expect(host.textContent).not.toContain('Planned athlete-days')
+    const previous = host.querySelector(`button[data-date="${yesterday}"]`)
+    expect(previous.getAttribute('aria-pressed')).toBe('false')
+    expect(previous.getAttribute('aria-label')).toContain('2 agenda sessions')
+    expect(previous.getAttribute('aria-label')).toContain('1 verified completion')
+    const current = host.querySelector(`button[data-date="${today}"]`)
+    expect(current.getAttribute('aria-label')).toContain('Completion unverified')
+    act(() => previous.focus())
+    expect(host.querySelector('.trainer-chart-detail').textContent).toContain('1 verified completion')
+    await act(async () => previous.click())
+    expect(previous.getAttribute('aria-pressed')).toBe('true')
+    expect(host.textContent).toContain('Upper PM')
+    expect(host.textContent).not.toContain('Pierna AM')
+  })
+
+  it('summarizes today independently of the selected day and labels unverifiable outcomes', async () => {
+    const today = todayISO()
+    const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10)
+    const scheduled = { ...agenda[0], occurrenceId: 'scheduled' }
+    const done = { ...scheduled, id: 'done', occurrenceId: 'done', status: 'completed' }
+    const unknown = { ...done, id: 'unknown', occurrenceId: undefined, bindingVerified: false }
+    const roster = members.map(row => ({ ...row, levels: { ...row.levels, workouts: 'view' } }))
+    const unshared = { member: { id: 'unshared', name: 'Unshared' }, levels: { avatar: 'view', plans: 'off' } }
+    mocks.getMembers.mockResolvedValue({
+      today, members: [...roster, unshared],
+      agenda: [scheduled, done, done, unknown, agenda[1], { ...scheduled, id: 'old', occurrenceId: 'old', date: yesterday }],
+    })
+    const host = mount(); await settle()
+    const metrics = host.querySelector('[data-team-metrics]')
+    expect([...metrics.querySelectorAll('dd')].map(node => node.textContent)).toEqual(['4', '1', '3', '—'])
+    const sessions = host.querySelector('[data-team-today]')
+    expect(sessions.textContent).toContain('1/3')
+    expect(sessions.textContent).toContain('Pending sessions1')
+    expect(sessions.textContent).toContain('Other or unverified1')
+    expect(host.querySelector('a[href="/trainer/athletes?filter=unshared"]').textContent).toContain('1')
+    await act(async () => host.querySelector(`button[data-date="${yesterday}"]`).click())
+    expect(sessions.textContent).toContain('1/3')
+  })
+
+  it('revalidates while Team is visible and replaces a revoked plan with the current roster', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.getMembers.mockResolvedValue({ today: todayISO(), members: [members[0]], agenda })
+      const host = mount()
+      await settle()
+      expect(host.textContent).toContain('Pierna AM')
+      mocks.getMembers.mockResolvedValue({ today: todayISO(),
+        members: [{ ...members[0], levels: { metrics: 'view', plans: 'off' } }], agenda: [] })
+      await act(async () => vi.advanceTimersByTimeAsync(120000))
+      expect(mocks.getMembers).toHaveBeenCalledTimes(2)
+      expect(host.textContent).not.toContain('Pierna AM')
+      expect(host.textContent).toContain('No athlete plans are shared.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('counts a linked athlete once when a later gym link is paused', async () => {
+    const active = { ...members[0], grantId: 'active' }
+    const paused = { ...active, grantId: 'paused', paused: 'left-gym', gym: { id: 'gym2' } }
+    mocks.getMembers.mockResolvedValue({ today: todayISO(), members: [active, paused], agenda })
+    const host = mount(); await settle()
+    expect(host.querySelector('[data-team-metrics] dd').textContent).toBe('1')
+    expect(host.textContent).toContain('Shared agenda for 1 of 1 active athletes.')
+  })
+
   it('renders empty and error states', async () => {
-    mocks.getMembers.mockResolvedValueOnce({ today: '2026-11-23', members: [] })
+    mocks.getMembers.mockResolvedValueOnce({ today: todayISO(), members: [] })
     const empty = mount(); await settle()
     expect(empty.textContent).toContain('Nobody connected yet')
 
@@ -67,19 +153,22 @@ describe('TrainerHome', () => {
     const failed = mount(); await settle()
     expect(failed.querySelector('[data-state="error"]')).toBeTruthy()
     expect(failed.textContent).toContain('Could not load the overview.')
-    mocks.getMembers.mockResolvedValueOnce({ today: '2026-11-23', members: [members[2]] })
+    mocks.getMembers.mockResolvedValueOnce({ today: todayISO(), members: [members[2]] })
     await act(async () => failed.querySelector('button').click())
-    expect(failed.querySelector('[data-summary=recorded] dd').textContent).toBe('—')
-    expect(failed.querySelector('[data-summary=planned] dd').textContent).toBe('—')
-    expect(failed.querySelector('#trainer-metrics-context').textContent).toContain('A dash indicates no shared value.')
+    expect(failed.querySelector('[data-team-metrics] dd').textContent).toBe('1')
+    expect(failed.querySelector('[data-team-card=agenda]').textContent).toContain('Team agenda is unavailable.')
+    expect(failed.querySelector('.trainer-team-chart')).toBeNull()
   })
 
-  it('shows a reported zero distinctly from an absent value in the same week', async () => {
-    const zero = { ...members[0], summary: { ...members[0].summary, week: { done: 0 } } }
-    mocks.getMembers.mockResolvedValue({ today: '2026-11-23', members: [zero, members[2]] })
-    const host = mount(); await settle()
-    expect(host.querySelector('[data-summary=recorded] dd').textContent).toBe('0')
-    expect(host.querySelector('[data-summary=planned] dd').textContent).toBe('—')
-    expect(host.querySelector('time').dateTime).toBe('2026-11-23')
+  it('distinguishes an empty shared agenda from a refused request', async () => {
+    mocks.getMembers.mockResolvedValueOnce({ today: todayISO(), members, agenda: [] })
+    const empty = mount(); await settle()
+    expect(empty.querySelector('button[aria-pressed=true]').getAttribute('aria-label')).toContain('0 agenda sessions')
+    expect(empty.textContent).toContain('No shared agenda entries for this date.')
+
+    mocks.getMembers.mockRejectedValueOnce(Object.assign(new Error('forbidden'), { status: 403 }))
+    const denied = mount(); await settle()
+    expect(denied.querySelector('[data-state="unauthorized"] [role=alert]').textContent).toBe('Team data is not shared with you.')
+    expect(denied.querySelector('.trainer-team-chart')).toBeNull()
   })
 })

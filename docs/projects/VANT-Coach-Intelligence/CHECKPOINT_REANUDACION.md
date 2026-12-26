@@ -1,0 +1,31 @@
+# VANT Coach Intelligence P1 · checkpoint de reanudación
+
+26 de diciembre de 2026, CDMX. Rama `codex/vant-coach-intelligence-p1`, base `880da6fda2dc103ec2c88aeab27c8e9e6d7b674f`. Se continuó sobre el diff de entrada. El trabajo quedó local para revisión de Root.
+
+## Diferencias con la referencia v4
+
+| Superficie | Cambios y fuentes | Brecha pendiente |
+|---|---|---|
+| Perfil | `ProfileAgenda.jsx` monta siete fechas de la semana del calendario. Por defecto selecciona hoy y acepta una fecha de contexto válida. El detalle responde a clic o activación por teclado y muestra entradas del atleta seleccionado con permiso activo de plan en el roster. Flechas, Inicio y Fin cambian el foco. La tarjeta abre el calendario filtrado o el detalle existente de sesión. Próxima y última verificada se limitan a esa semana. La última requiere permiso efectivo de entrenamientos y ocurrencia verificable. | La disponibilidad depende de la agenda autorizada y de la ventana. Sin reconstrucción de historial ni evaluación médica. |
+| Directorio | `Trainer.jsx` monta tabla HTML con encabezados y celdas reales desde 1050 px, y una lista móvil debajo. Guarda filtros, búsqueda y orden al regresar del perfil, con foco en el atleta que lo abrió. Conserva asignación masiva y acciones de programa. El seguimiento usa el resumen existente. La próxima sesión sale de una ventana explícita desde hoy hasta hoy + 6, mediante un recorrido del roster. | Disciplina, preparación y adherencia de 7 días se reportan indisponibles. La próxima sesión sin confirmación se describe dentro de la ventana de agenda compartida. |
+| Composición y sidebar | `trainer.css` mantiene las cuatro tarjetas de perfil en dos columnas donde cabe y una en tamaños estrechos. Reduce la altura vacía de Salud. En desktop, el logo y «Entrenador» tienen filas propias en la misma cabecera. El toggle único conserva sus ubicaciones y comportamiento aprobado. | Captura Chrome actual y revisión de densidad/legibilidad pendientes. |
+| Equipo | Conserva el diff previo de cuatro KPI, agenda seleccionable, finalizaciones verificadas y cobertura. | Adherencia de equipo, categorías de preparación y datos de salud permanecen indisponibles. |
+
+La agenda reutiliza `GET /api/trainer/members` con `agendaFrom` y `agendaTo`. Una petición por ventana de la ruta y ninguna al cambiar día, sin peticiones por atleta en el directorio. Los estados de carga, error y agenda indisponible se representan aparte. Los identificadores de otro atleta y las fechas fuera de la semana quedan excluidos del perfil. Dos ventanas distintas pueden pedir el roster de nuevo al pasar de directorio a perfil. Equipo y Calendario continúan usando sus ventanas existentes. El administrador de gimnasios conserva su directorio y flujo propios.
+
+## Salud, consentimiento y decisión del Owner
+
+VANT Status conserva los tres anillos sin valores. Salud, sueño, HRV (RMSSD/SDNN) y FC en reposo se muestran indisponibles. No hay lectura nueva ni dependencia de datos de salud, del vínculo EDA, del rol Owner ni del scope `metrics`. El resumen legado de predicción a partir de entrenamiento se conserva como tal: `coachReadiness` devuelve fecha, predicción de entrenamiento y confianza, y el panel existente lo etiqueta como estimado del entrenamiento. Es independiente del VANT Status del atleta.
+
+Para habilitar salud o Status compartido, solicitar al Owner una aprobación explícita del contrato y la experiencia de consentimiento. La decisión debe identificar campos, finalidad, ventana, destinatario, conservación y revocación. El atleta tendría que autorizar el acceso específico para ese destinatario, con autorización efectiva validada en cada lectura. La autorización de importación o uso de datos en el espacio del atleta no cubre el acceso compartido. El diseño debe incluir pruebas de revocación, aislamiento por atleta y coach, roles de gimnasio y ausencia de filtración por categorías o conteos. Requiere revisión independiente de Nivel 2 antes de aceptar cualquier cambio de permisos. Esta reanudación no implementa derechos nuevos.
+
+La adherencia de equipo queda como paquete de diseño y pruebas en [NIVEL2_ADHERENCIA_EQUIPO.md](NIVEL2_ADHERENCIA_EQUIPO.md). Solo se modificaron frontend y documentación.
+
+## Pruebas y entrega
+
+- En la segunda corrida, Vitest pasó 34/34 en `Trainer.test.jsx`, `TrainerCalendar.test.jsx` y `App.trainer-workspace.test.jsx`. Cubre tabla y lista, filtros y regreso con foco, rango de agenda y selección sin nuevas llamadas, privacidad de permisos y navegación. El rojo original de agenda sigue en `real-browser/profile-agenda-red.log`. El primer ciclo pasó agenda y falló una aserción de tabla por el soporte de la colección de filas en Happy DOM; el segundo consultó el DOM semántico. Evidencia en `resume/frontend-tests.log` y `resume/frontend-cycle2.log`.
+- Vite terminó el build del segundo ciclo en `/tmp/vant-coach-p1-qa/resume/dist`. El log es `resume/build-cycle2.log`. Build normal para probar las rutas reales con API simulada; no se publicó ni se usaron datos reales. Los avisos de importación dinámica no impidieron la compilación.
+- Se deja `resume/roster.cjs` para Root, adaptado del script de evidencia del build anterior. Comprueba 100 filas, tabla y lista según viewport, sidebar sin intersección, restauración de foco, siete días, aislamiento entre dos perfiles, salud indisponible, ausencia de errores JS y ninguna petición al cambiar de día. Para capturas en un directorio nuevo, definir `VANT_CAPTURE_DIR` antes de ejecutarlo. En el sandbox, el servidor local devolvió `EPERM` y el arranque Chrome sin puerto terminó con `SIGABRT` antes de abrir la app. Los logs `browser-initial.log` y `c7-browser-pipe.log` registran ambos intentos. El 2/2 del dictamen 03:22 corresponde al build anterior.
+- `resume/p1-resume.patch` contiene el diff completo contra HEAD, incluidos archivos no rastreados y documentación anterior. `resume/p1-resume.diffstat.txt` enumera el alcance exacto. `resume/p1-resume.patch.sha256` y `resume/dist.sha256` registran las huellas del parche y del build. Confirmar la evidencia Chrome sobre este build antes de decidir Staging.
+
+El worker dejó HEAD en la base. No hubo commit, push, merge ni despliegue. Pilot, producción, Railway y Public Launch siguen fuera de este bloque.

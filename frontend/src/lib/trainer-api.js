@@ -5,6 +5,7 @@ import { api, apiBlob } from './api.js'
 import { t } from './i18n.js'
 import { todayISO, exerciseNameText, DAYN } from './format.js'
 import { exOr } from './exercises.js'
+import { CATEGORY_IDS, rank } from './sharing-scopes.js'
 
 const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body || {}) })
 const q = o => Object.entries(o).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
@@ -14,9 +15,9 @@ export const trainerRoles = config => (config?.trainers?.on ? config.trainers.ro
 export const showsDashboard = config => { const r = trainerRoles(config); return !!(r.trainer || r.lead) }
 
 /* ---------- the trainer ---------- */
-export const getOverview = () => api('/api/trainer')
-export const getMembers = agenda => api('/api/trainer/members?' + q({ today: todayISO(),
-  ...(agenda && { agendaFrom: agenda.from || todayISO(), agendaTo: agenda.to }) }))
+export const getOverview = (signal) => api('/api/trainer', { signal, cache: 'no-store', timeout: 8000 })
+export const getMembers = (agenda, signal) => api('/api/trainer/members?' + q({ today: todayISO(),
+  ...(agenda && { agendaFrom: agenda.from || todayISO(), agendaTo: agenda.to }) }), { signal, cache: 'no-store', timeout: 8000 })
 /** One progress photo of a member, as a Blob (the server checks the photos grant for each file). */
 export const photoBlob = (memberId, hash) => apiBlob('/api/trainer/member/photo?' + q({ id: memberId, hash }), { expectSize: 25 * 1048576 })
 export const avatarBlob = (memberId, coachId) => apiBlob('/api/trainer/member/avatar?' + q({ id: memberId }), {
@@ -28,7 +29,7 @@ export const getMember = (id, before, signal) => api('/api/trainer/member?' + q(
 export const checkMemberAccess = (id, category, signal) => api('/api/trainer/member/access?' + q({ id, category }), { signal })
 export const getMemberHistory = (id, { from, to, timeZone, cursor }, signal) => api('/api/trainer/member?' + q({
   id, history: cursor ? 'stable' : 'profile', from, to, timeZone, cursor, today: todayISO(),
-}), { signal })
+}), { signal, cache: 'no-store', ...(cursor ? {} : { timeout: 8000 }) })
 export const getMemberPerformance = (id, { from, to, timeZone, today }, signal) =>
   api('/api/trainer/member/performance?' + q({ id, from, to, today, timeZone }), { signal })
 export const getMemberOccurrence = (id, occurrence, signal) =>
@@ -52,7 +53,7 @@ export const dropMember = id => post('/api/trainer/disconnect', { id })
 export const leaveGymAsTrainer = gymId => post('/api/trainer/leave-gym', { gymId })
 
 /* ---------- the gym lead ---------- */
-export const getGym = (id, signal) => api('/api/gym?' + q({ id, today: todayISO() }), { signal })
+export const getGym = (id, signal) => api('/api/gym?' + q({ id, today: todayISO() }), { signal, cache: 'no-store', timeout: 8000 })
 export const makeGymCode = gymId => post('/api/gym/code', { gymId })
 export const setGymTrainer = (gymId, user, on) => post('/api/gym/staff', { gymId, user, on })
 
@@ -83,6 +84,9 @@ export const tintOf = id => { let h = 0; for (const c of String(id || '')) h = (
 const ATTENTION = { missed: 3, inactive: 4, pending: 1, weight: 1, pr: 0 }
 export const attentionOf = m => (m.paused ? -1 : (m.summary?.flags || []).reduce((n, f) => n + (ATTENTION[f.kind] || 0), 0))
 
+export const sharesCoachData = m => !m.paused && CATEGORY_IDS.some(category =>
+  category !== 'avatar' && category !== 'nutrition' && rank(m.levels?.[category]) > 0)
+
 /** The list as the search field and the sort menu say. Paused connections always sink. */
 export function sortMembers(list, sort = 'attention', query = '', filter = 'all') {
   const needle = String(query || '').trim().toLowerCase()
@@ -90,6 +94,7 @@ export function sortMembers(list, sort = 'attention', query = '', filter = 'all'
   const has = (m, k) => (m.summary?.flags || []).some(f => f.kind === k)
   const keep = m => filter === 'all' ? true
     : filter === 'attention' ? attentionOf(m) > 0
+    : filter === 'unshared' ? !m.paused && !sharesCoachData(m)
     : filter === 'pr' ? has(m, 'pr')
     : filter === 'inactive' ? has(m, 'inactive') || (m.summary?.lastWorkout === null)
     : true

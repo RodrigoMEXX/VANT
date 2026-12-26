@@ -1,6 +1,6 @@
 import TrainerSession from './calendar/TrainerSession.jsx'
 import { agendaReturn } from './dashboard/agenda-context.js'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import BrandLogo from '../components/BrandLogo.jsx'
 import Icon from '../components/Icon.jsx'
@@ -22,13 +22,19 @@ import { hasOfflineTrainerDrafts } from './workspace.js'
 import './trainer.css'
 
 const NAV = [
-  ['/trainer/home', 'Home', 'house'],
+  ['/trainer/home', 'Team', 'house'],
   ['/trainer/athletes', 'Athletes', 'person'],
   ['/trainer/programs', 'Programs', 'clipboard'],
   ['/trainer/calendar', 'Calendar', 'calendar'],
   ['/trainer/library', 'Library', 'dumbbell'],
   ['/trainer/settings', 'Settings', 'gear'],
 ]
+
+const SIDEBAR_PREFERENCE = 'vant:trainer-sidebar-collapsed'
+
+function readSidebarPreference() {
+  try { return window.localStorage.getItem(SIDEBAR_PREFERENCE) === '1' } catch { return false }
+}
 
 function NavItem({ item: [to, label, icon], onClick }) {
   return <NavLink to={to} onClick={onClick}><Icon name={icon} /><span>{t(label)}</span></NavLink>
@@ -68,8 +74,16 @@ export default function TrainerShell() {
   const refreshConfig = useStore(state => state.refreshConfig)
   const location = useLocation()
   const navigate = useNavigate()
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarPreference)
+  const sidebarTrigger = useRef(null)
+  const restoreSidebarFocus = useRef(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const moreTrigger = useRef(null)
+  useLayoutEffect(() => {
+    if (!restoreSidebarFocus.current) return
+    restoreSidebarFocus.current = false
+    sidebarTrigger.current?.focus({ preventScroll: true })
+  }, [sidebarCollapsed])
   useEffect(() => {
     const desktop = window.matchMedia?.('(min-width: 900px)')
     const syncViewport = event => { if (event.matches) setMoreOpen(false) }
@@ -95,6 +109,18 @@ export default function TrainerShell() {
   if (!config && !offlineDrafts) return <p className="muted small tr-pad">{t('Loading…')}</p>
   if (!offlineDrafts && !showsDashboard(config)) return <Navigate to="/home" replace />
 
+  const toggleSidebar = () => {
+    const next = !sidebarCollapsed
+    restoreSidebarFocus.current = true
+    setSidebarCollapsed(next)
+    try { window.localStorage.setItem(SIDEBAR_PREFERENCE, next ? '1' : '0') } catch { /* storage is optional */ }
+  }
+  const sidebarLabel = t(sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar')
+  const sidebarToggle = <button type="button" ref={sidebarTrigger} className="trainer-sidebar-toggle"
+    aria-label={sidebarLabel} title={sidebarLabel} aria-expanded={!sidebarCollapsed}
+    aria-controls="trainer-sidebar" onClick={toggleSidebar}>
+    <Icon name="sidebar" />
+  </button>
   const mainItems = navItems.filter(item => NAV.indexOf(item) < 4)
   const moreItems = navItems.filter(item => NAV.indexOf(item) >= 4)
   const moreActive = moreItems.some(([to]) => location.pathname === to)
@@ -105,9 +131,12 @@ export default function TrainerShell() {
   }
 
   return (
-    <div className="trainer-workspace" data-trainer-accent={usesProfileAccent ? 'profile' : 'brand'}>
-      <aside className="trainer-sidebar">
-        <div className="trainer-brand"><BrandLogo size={28} /><span>{t('Trainer')}</span></div>
+    <div className="trainer-workspace" data-sidebar-collapsed={sidebarCollapsed} data-trainer-accent={usesProfileAccent ? 'profile' : 'brand'}>
+      <aside className="trainer-sidebar" id="trainer-sidebar" hidden={sidebarCollapsed}>
+        <header className="trainer-brand">
+          <BrandLogo size={28} /><span>{t('Trainer')}</span>
+          {!sidebarCollapsed && sidebarToggle}
+        </header>
         <nav className="trainer-nav" aria-label={t('Trainer')}>
           {navItems.map(item => <NavItem key={item[0]} item={item} />)}
         </nav>
@@ -116,7 +145,10 @@ export default function TrainerShell() {
         </button>
       </aside>
       <div className="trainer-mobile-header trainer-brand"><BrandLogo size={24} /><span>{t('Trainer')}</span></div>
-      <section className="trainer-content"><Outlet /></section>
+      <section className="trainer-content">
+        {sidebarCollapsed && <div className="trainer-desktop-tools">{sidebarToggle}</div>}
+        <Outlet />
+      </section>
       <nav className="trainer-mobile-nav" aria-label={t('Trainer')}>
         {mainItems.map(item => <NavItem key={item[0]} item={item} />)}
         <button ref={moreTrigger} type="button" className={moreActive ? 'active' : ''} aria-expanded={moreOpen}

@@ -66,6 +66,7 @@ export default function TrainerCalendar() {
       </div>
     </div>
     {view.status === 'loading' && <p role="status" className="trainer-empty">{t('Loading…')}</p>}
+    {view.status === 'unauthorized' && <p role="alert" className="trainer-empty">{t('Team data is not shared with you.')}</p>}
     {view.status === 'error' && <div className="trainer-empty"><p role="alert">{t('Could not load the calendar.')}</p>
       <Button size="sm" onClick={retry}>{t('Retry')}</Button></div>}
     {view.status === 'ready' && (!agenda.length

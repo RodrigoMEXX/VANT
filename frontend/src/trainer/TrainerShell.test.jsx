@@ -59,6 +59,7 @@ beforeEach(() => {
   state.config = { trainers: { on: true, roles: { trainer: true, lead: false } } }
   state.S = {}
   state.updates = []
+  localStorage.removeItem('vant:trainer-sidebar-collapsed')
   document.body.innerHTML = ''
 })
 afterEach(() => { for (const root of mounted.splice(0)) act(() => root.unmount()) })
@@ -67,9 +68,41 @@ describe('TrainerShell', () => {
   it('owns trainer navigation instead of athlete tabs', () => {
     const { host } = render()
     const labels = [...host.querySelectorAll('.trainer-nav a')].map(link => link.textContent.trim())
-    expect(labels).toEqual(['Home', 'Athletes', 'Programs', 'Calendar', 'Library', 'Settings'])
+    expect(labels).toEqual(['Team', 'Athletes', 'Programs', 'Calendar', 'Library', 'Settings'])
     expect(host.querySelector('#tabbar')).toBeNull()
     expect(host.textContent).toContain('Trainer child')
+  })
+
+  it('collapses the desktop sidebar without unmounting the route or mobile navigation', () => {
+    const onUnmount = vi.fn()
+    const { host } = render('/trainer/home', <Child onUnmount={onUnmount} />)
+    const toggles = () => host.querySelectorAll('button[aria-controls="trainer-sidebar"]')
+    const toggle = toggles()[0]
+    const sidebar = host.querySelector('#trainer-sidebar')
+    expect(toggles()).toHaveLength(1)
+    expect(sidebar.querySelector('.trainer-brand button')).toBe(toggle)
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true')
+    expect(toggle.getAttribute('aria-label')).toBe('Hide sidebar')
+    expect(sidebar.hidden).toBe(false)
+    toggle.focus()
+    act(() => toggle.click())
+    const collapsedToggle = toggles()[0]
+    expect(toggles()).toHaveLength(1)
+    expect(host.querySelector('.trainer-content .trainer-sidebar-toggle')).toBe(collapsedToggle)
+    expect(collapsedToggle.getAttribute('aria-expanded')).toBe('false')
+    expect(collapsedToggle.getAttribute('aria-label')).toBe('Show sidebar')
+    expect(document.activeElement).toBe(collapsedToggle)
+    expect(sidebar.hidden).toBe(true)
+    expect(host.querySelector('.trainer-mobile-nav a[href="/trainer/athletes"]')).toBeTruthy()
+    expect(onUnmount).not.toHaveBeenCalled()
+    expect(state.updates).toEqual([])
+    const reopened = render().host
+    expect(reopened.querySelector('#trainer-sidebar').hidden).toBe(true)
+    collapsedToggle.focus()
+    act(() => collapsedToggle.click())
+    expect(sidebar.hidden).toBe(false)
+    expect(toggles()).toHaveLength(1)
+    expect(document.activeElement).toBe(sidebar.querySelector('.trainer-brand button'))
   })
 
   it('switches to the athlete workspace and remembers that explicit choice', () => {

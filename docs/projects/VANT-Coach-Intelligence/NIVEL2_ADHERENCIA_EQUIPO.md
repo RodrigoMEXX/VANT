@@ -1,0 +1,28 @@
+# Propuesta de Nivel 2 para adherencia de equipo
+
+Estado al 26 de diciembre de 2026. Diseño y matriz de pruebas pendientes de implementación. Revisión independiente del diff exacto antes de integrar o habilitar en Staging.
+
+## Contrato propuesto
+
+- Añadir a `GET /api/trainer/members` un opt-in explícito, por ejemplo `teamAdherence=1`. Para esta primera vista, derivar en servidor los siete días completos anteriores a `todayOf(req)`. Conservar los parámetros actuales de agenda y validar la fecha con calendario real. Si se admiten parámetros de rango más adelante, rechazar pares incompletos, fechas futuras y ventanas que difieran de siete días completos.
+- En la iteración existente del roster, evaluar cada candidato con `liveDirectGrant`, `pausedWhy`, el filtro de visibilidad administrada y los permisos efectivos actuales de lectura de `plans`, `workouts` y `metrics`. Exigir que los tres permisos devuelvan `via === g.id` sobre el mismo grant activo, directo y cuyo destinatario sea el coach autenticado. `occurrenceAccess` valida el plan directo y los permisos efectivos de entrenamientos y métricas, pero por sí sola admite que esos dos permisos provengan de otros grants. Aplicar la condición más estrecha solamente a la nueva proyección. Para candidatos excluidos, omitir la proyección.
+- Reutilizar `S` ya leído por el roster y el mismo reloj de la petición. Extraer de `adherenceForRange` un cálculo compartido de elegibilidad y cobertura basado en `occurrenceReadModel`, con el comportamiento de Performance cubierto por pruebas de caracterización. Calcular dosis y filas detalladas exclusivamente para Performance. Agregar una vez por atleta y ocurrencia canónica, después de resolver movimientos, revisión vinculada, prueba e historial. Contar ocurrencias cerradas no excusadas en el denominador y únicamente `completed` en el numerador. `partial` como estado de una sesión cuenta en el denominador, mientras que `partial` como cobertura invalida el resultado publicable.
+- Proyectar por atleta el rango, `coverage` y el par `completed`/`eligible` cuando son observables. Preservar `partial`, `untracked` y `empty` como estados diferenciados. Con cobertura incompleta, valores publicables nulos. Con cobertura completa sin denominador, porcentaje nulo. Para una tasa de equipo, sumar los numeradores y denominadores deduplicados con cobertura válida y denominarla según su población cubierta. Si la tasa se etiqueta como correspondiente a todo el equipo autorizado, mantenerla nula cuando alguno de sus miembros elegibles tenga cobertura parcial o sin seguimiento. Separar la cobertura de permisos de la cobertura de registros.
+- Conservar el contrato del roster cuando el opt-in está ausente. La respuesta nueva contiene agregados y cobertura. Las filas, dosis, rutinas, ejercicios, fechas de ejecución y muestras de salud quedan fuera del contrato. Conservar el registro de lecturas de las categorías efectivamente consultadas sin registrar su contenido.
+
+## Pruebas de autorización y corrección para revisión
+
+| Fixture | Comprobación esperada en contrato y lectura |
+|---|---|
+| Coach directo activo, tres permisos por el mismo grant | Proyección del atleta autorizado. Una lectura del estado ya existente en el roster. |
+| Cada permiso individual apagado, y permisos repartidos entre dos grants | Proyección omitida. La ausencia de permiso es distinguible de una tasa observada de cero. |
+| Grant pausado, revocado o vencido, otro coach o gimnasio, atleta deshabilitado y lead sin grant directo | La petición nueva omite la proyección. Los filtros y parámetros manipulados no amplían la población. |
+| EDA, managed, owner u otras funciones | Exigir el mismo grant directo efectivo para cada categoría, además de las reglas de visibilidad existentes. Verificar payload completo, ausencia de salud y ausencia de campos identificables nuevos para atletas excluidos. |
+| Ocurrencia movida con revisión antigua, sesión retirada con prueba histórica, propuesta, excusa y sesión abierta en gracia | Una sola contribución por atleta y ocurrencia. Ausencia de propuestas y excusas del denominador. La sesión abierta queda fuera hasta su cierre. |
+| Identificadores de ocurrencia idénticos de dos atletas, y dos entradas de roster del mismo atleta | Dos contribuciones en el primer caso, una en el segundo. La clave de deduplicación incluye el atleta. Verificar que duplicados nunca eleven la cobertura a completa. |
+| Cobertura parcial por límite de seguimiento, entrenamiento adicional y entrenamiento antiguo sin enlace | Distinguir `untracked`, `partial`, `empty` y `available` según el cálculo existente. Una sesión adicional no aporta al denominador. Las incógnitas de cobertura no producen una tasa. |
+| Cambio de día y zona del coach y zona de cierre del atleta | El rango sigue siendo de siete días completos. El estado de cierre sigue las reglas de ocurrencia y conserva los límites existentes. |
+| Roster de 100 atletas y mezcla de conexiones excluidas | Una petición del navegador. Instrumentar una lectura de estado por atleta como máximo para esta proyección y ausencia de lecturas extra de atleta por el agregado. Revisar tiempos y tamaño del payload con y sin opt-in. |
+| Opt-in ausente, rechazo del opt-in inválido y Performance existente | Forma del roster histórica, errores acotados, ausencia de dosis en roster y paridad de Performance con sus pruebas actuales. |
+
+La implementación futura requiere pruebas de contrato del API y una revisión independiente de permisos, procedencia y datos emitidos antes de integrarla. Hasta entonces, la adherencia de equipo y su columna de directorio permanecen indisponibles.

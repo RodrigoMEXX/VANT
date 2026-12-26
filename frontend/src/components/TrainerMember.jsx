@@ -10,6 +10,32 @@ import { avatarBlob, exName, flagText, changeLines, weekdayName, initials, tintO
 import { Segmented, Button } from './ui.jsx'
 import Icon from './Icon.jsx'
 import TrainerPhotos from './TrainerPhotos.jsx'
+import VantStatus from './VantStatus.jsx'
+import ProfileAdherence from '../trainer/performance/ProfileAdherence.jsx'
+import ProfileAgenda from '../trainer/dashboard/ProfileAgenda.jsx'
+
+const PRIVATE_STATUS = { sleep: { status: 'error' }, readiness: { status: 'error' }, demand: { status: 'error' } }
+
+function ProfileHealth() {
+  return <section className="trainer-team-card" data-profile-health>
+    <header className="trainer-panel-heading"><h3>{t('Health and recovery')}</h3>
+      <select aria-label={t('Sleep period')} disabled>
+        <option>{t('7 days')}</option>
+        <option>{t('3 days')}</option>
+      </select>
+    </header>
+    <p className="trainer-team-note">{t('Sleep · Today')}</p>
+    <strong className="trainer-profile-metric">—</strong>
+    <div className="trainer-sleep-placeholder">
+      <p className="trainer-team-note">{t('Sleep history is unavailable.')}</p>
+    </div>
+    <p className="trainer-team-note">{t('Health and VANT Status data are not shared here.')}</p>
+    <dl className="trainer-health-pair">
+      <div><dt>HRV</dt><dd>{t('Unavailable')}</dd></div>
+      <div><dt>{t('Resting heart rate')}</dt><dd>{t('Unavailable')}</dd></div>
+    </dl>
+  </section>
+}
 import { isoRun } from '../lib/bidi.js'
 
 const TAB_CATS = { overview: ['metrics', 'bodyweight'], workouts: ['workouts'], plan: ['plans'], body: ['bodyweight', 'measurements'], notes: ['notes'] }
@@ -310,7 +336,7 @@ function Activity({ d, suggestionId }) {
  * `d` is a projection (GET /api/trainer/member). The handlers are optional:
  * without them the view is read-only.
  */
-export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onAssign, onProgram, onWeigh, onMeasure, onRemoveRoutine, onDisconnect, onMore, more, pageError, onHistoryRange, onTabChange, renderPerformance, initialTab, planDate, sessionChanged, suggestionId }) {
+export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onAssign, onProgram, onWeigh, onMeasure, onRemoveRoutine, onDisconnect, onMore, more, pageError, onHistoryRange, onTabChange, renderPerformance, initialTab, planDate, sessionChanged, suggestionId, agenda }) {
   const shared = useMemo(() => new Set(d.shared || []), [d])
   const tabs = useMemo(() => [
     { value: 'overview', label: t('Overview') },
@@ -323,6 +349,7 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
   ].filter(Boolean), [shared, renderPerformance])
   const [tab, setTab] = useState(() => tabs.some(item => item.value === initialTab) ? initialTab : 'overview')
   useEffect(() => { if (!tabs.some(x => x.value === tab)) setTab('overview') }, [tabs])
+  const selectTab = value => { setTab(value); onTabChange?.(value) }
   const notShared = CATEGORY_IDS.filter(c => !shared.has(c))
   const levels = d.levels || {}
   const gym = (d.grants || []).find(g => g.gym)?.gym
@@ -336,9 +363,25 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
       </div>
       {onProgram && <Button className="tr-profile-action" variant="tinted" size="sm" onClick={onProgram}>{t('Open program')}</Button>}
     </div>
-    {tabs.length > 1 && <Segmented className="tr-tabs" options={tabs} value={tab} onChange={value => { setTab(value); onTabChange?.(value) }} />}
+    {tabs.length > 1 && <Segmented className="tr-tabs" options={tabs} value={tab} onChange={selectTab} />}
     <div className="tr-pane" key={tab}>
-      {tab === 'overview' && <Overview d={d} />}
+      {tab === 'overview' && <>
+        <div className="trainer-profile-context">
+          <section className="trainer-team-card trainer-profile-status" data-profile-status>
+            <VantStatus metrics={PRIVATE_STATUS} className="home-status-slot" />
+          </section>
+          <ProfileAgenda key={d.member.id + ':' + agenda.from} {...agenda} member={d.member} shared={shared.has('plans')} levels={levels} />
+          {renderPerformance && shared.has('plans')
+            ? <ProfileAdherence key={d.member.id} athleteId={d.member.id} onOpen={() => selectTab('performance')} />
+            : <section className="trainer-team-card" data-profile-adherence>
+              <header className="trainer-panel-heading"><h3>{t('Plan and adherence')}</h3></header>
+              <p className="trainer-team-note">{t('Adherence is unavailable.')}</p>
+              {renderPerformance && <Button size="sm" variant="plain" onClick={() => selectTab('performance')}>{t('View adherence')}</Button>}
+            </section>}
+          <ProfileHealth />
+        </div>
+        <Overview d={d} />
+      </>}
       {tab === 'performance' && renderPerformance?.()}
       {tab === 'workouts' && <Workouts d={d} onComment={onComment} onEdit={onEdit} onLog={onLog} onMore={onMore} more={more} levels={levels} pageError={pageError} onHistoryRange={onHistoryRange} />}
       {tab === 'plan' && d.plans && planDate && <p className="tr-agenda-context">{t('Calendar · {0}', fmtDate(planDate, true))}</p>}

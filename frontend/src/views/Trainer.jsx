@@ -1,23 +1,25 @@
-import { useMemberAccess } from '../trainer/use-member-access.js'
+import { useTrainerMembers } from '../trainer/dashboard/useTrainerMembers.js'
+import { useVisibleProjection } from '../trainer/dashboard/useVisibleProjection.js'
 import TrainerPerformance from '../trainer/performance/TrainerPerformance.jsx'
-import { agendaReturn } from '../trainer/dashboard/agenda-context.js'
+import { agendaEntryLink, agendaEntryOrder, agendaMonday, agendaReturn, isUpcomingAgendaEntry, shiftAgendaDate, validAgendaDate } from '../trainer/dashboard/agenda-context.js'
+import { DirectoryNavigation, isDirectoryProfile, isDirectoryReturn } from '../trainer/dashboard/directory-navigation.jsx'
 // The trainer dashboard (docs/TRAINERS.md): the people who connected to me, what each of them
 // shares, who needs a nudge, and one gym's whole picture for its gym lead. Only for sessions that
 // train someone or lead a gym (config.trainers.roles); every number on it is a projection the
 // server built from what each member chose to share, and it lives in this screen's memory only.
 //
-//   /trainer            the list (and on a wide screen, the detail beside it)
-//   /trainer/m/:id      one member
-//   /trainer?gym=<id>   the gym lead's view of that gym
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+//   /trainer/athletes        directory
+//   /trainer/athletes/:id    athlete profile
+//   /trainer/athletes?gym=  gym directory
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
-import { fmtDaysAgo, todayISO } from '../lib/format.js'
+import { fmtDate, fmtDaysAgo, todayISO } from '../lib/format.js'
 import { categoryLabel } from '../lib/sharing-api.js'
 import {
-  getOverview, getMembers, getMember, getMemberHistory, getGym, sendOps, answerRequest, dropMember, setGymTrainer,
+  getOverview, getMember, getMemberHistory, getGym, sendOps, answerRequest, dropMember, setGymTrainer,
   sortMembers, trainerError, trainerRoles, showsDashboard,
 } from '../lib/trainer-api.js'
 import { confirmSheet } from '../sheets.jsx'
@@ -32,21 +34,13 @@ function openAthleteProgram(navigate, athlete) {
   })
 }
 
-const SORTS = () => [{ value: 'attention', label: t('Needs you first') }, { value: 'last', label: t('Last workout') }, { value: 'streak', label: t('Streak') }, { value: 'name', label: t('Name') }]
+const directoryRowKey = row => JSON.stringify([row.member.id, row.grantId, row.gym?.id])
 
-function useWide() {
-  const q = '(min-width: 1000px)'
-  const get = () => { try { return !!window.matchMedia?.(q).matches } catch { return false } }
-  const [wide, setWide] = useState(get)
-  useEffect(() => {
-    let m; try { m = window.matchMedia?.(q) } catch { m = null }
-    if (!m?.addEventListener) return
-    const on = () => setWide(m.matches)
-    m.addEventListener('change', on)
-    return () => m.removeEventListener('change', on)
-  }, [])
-  return wide
+function clearTrainerSheets() {
+  useUI.setState({ sheets: [] })
 }
+
+const SORTS = () => [{ value: 'attention', label: t('Needs you first') }, { value: 'last', label: t('Last workout') }, { value: 'streak', label: t('Streak') }, { value: 'name', label: t('Name') }]
 
 function WeekCounts({ week }) {
   if (!week) return null
@@ -63,29 +57,96 @@ function metaLine(s, today) {
   return parts.join(' · ')
 }
 
-function MemberRow({ m, today, selecting, picked, onPick, onOpen, current, showGym }) {
+function MemberRow({ m, today, selecting, picked, onPick, onOpen, showGym, compact }) {
   const hold = useRef(null)
   const start = () => { clearTimeout(hold.current); hold.current = setTimeout(() => { hold.current = 'fired'; onPick(m, true) }, 450) }
   const end = () => { if (hold.current !== 'fired') clearTimeout(hold.current) }
+  useEffect(() => () => clearTimeout(hold.current), [])
   const click = () => {
     if (hold.current === 'fired') { hold.current = null; return }
     if (selecting) onPick(m); else onOpen(m)
   }
-  const flags = m.summary?.flags || []
-  return <div className={'tr-row' + (current ? ' cur' : '') + (m.paused ? ' paused' : '')}>
+  return <div className={'tr-row' + (m.paused ? ' paused' : '')}>
     {selecting && <Check checked={picked} onChange={() => onPick(m)} label={t('Select {0}', m.member.name)} />}
-    <button className="tr-row-b" onClick={click} onPointerDown={start} onPointerUp={end} onPointerLeave={end} onContextMenu={e => { e.preventDefault(); onPick(m, true) }}
-      aria-current={current ? 'true' : undefined}>
-      <Avatar id={m.member.id} name={m.member.name} maySeePhoto={!m.paused && m.levels?.avatar === 'view'} />
+    <button type="button" className="tr-row-b" data-member-id={m.member.id} data-directory-link={directoryRowKey(m)}
+      onClick={click} onPointerDown={start} onPointerUp={end} onPointerLeave={end}
+      onPointerCancel={end} onContextMenu={e => { e.preventDefault(); onPick(m, true) }}>
+      <Avatar id={m.member.id} name={m.member.name} size={compact ? 32 : 40} maySeePhoto={!m.paused && m.levels?.avatar === 'view'} />
       <span className="tr-row-m">
         <span className="tr-row-t">{m.member.name}</span>
-        <span className="tr-row-s">{m.paused ? t('Paused for now. Nothing is shared while it is.') : metaLine(m.summary, today)}{showGym ? ' · ' + (m.gym ? m.gym.name : t('Private client')) : ''}</span>
-        {!m.paused && flags.length > 0 && <span className="tr-flags">{flags.slice(0, 2).map(f => <FlagPill key={f.kind} f={f} exNames={m.exNames} unit={m.summary?.unit} />)}{flags.length > 2 && <span className="tr-pill more">+{flags.length - 2}</span>}</span>}
+        <span className="tr-row-s">{compact ? t('Discipline unavailable')
+          : m.paused ? t('Paused for now. Nothing is shared while it is.') : metaLine(m.summary, today)}{showGym ? ' · ' + (m.gym ? m.gym.name : t('Private client')) : ''}</span>
+        {!compact && !m.paused && <MemberFlags m={m} />}
       </span>
-      {!m.paused && <WeekCounts week={m.summary?.week} />}
-      {!selecting && <Icon name="chevronRight" className="tr-row-c" />}
+      {!compact && !m.paused && <WeekCounts week={m.summary?.week} />}
+      {!compact && !selecting && <Icon name="chevronRight" className="tr-row-c" />}
     </button>
   </div>
+}
+
+function MemberFlags({ m }) {
+  const flags = m.summary?.flags || []
+  if (!flags.length) return null
+  return <span className="tr-flags">
+    {flags.slice(0, 2).map(f => <FlagPill key={f.kind} f={f} exNames={m.exNames} unit={m.summary?.unit} />)}
+    {flags.length > 2 && <span className="tr-pill more">+{flags.length - 2}</span>}
+  </span>
+}
+
+function DirectoryRows({ shown, list, from, selecting, selected, pick, open, mixed, today }) {
+  const nav = useNavigate()
+  const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 1050px)').matches)
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1050px)')
+    const update = event => setDesktop(event.matches)
+    setDesktop(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+  const to = shiftAgendaDate(from, 6)
+  const nextByMember = useMemo(() => {
+    const next = new Map()
+    const agenda = Array.isArray(list?.agenda) ? list.agenda : []
+    for (const item of agenda) {
+      if (!validAgendaDate(item.date) || item.date < from || item.date > to || !isUpcomingAgendaEntry(item)) continue
+      const previous = next.get(item.memberId)
+      if (!previous || agendaEntryOrder(item, previous) < 0) next.set(item.memberId, item)
+    }
+    return next
+  }, [list, from, to])
+  const unavailable = t('Unavailable')
+  const rows = shown.map(m => {
+    const canSeePlan = !m.paused && !!m.levels?.plans && m.levels.plans !== 'off'
+    const next = canSeePlan ? nextByMember.get(m.member.id) : null
+    const identity = <MemberRow m={m} today={today} compact={desktop} selecting={selecting}
+      picked={selected.includes(m.member.id)} showGym={mixed} onPick={pick} onOpen={open} />
+    const program = !selecting && canSeePlan && <Button size="xs" variant={desktop ? 'plain' : undefined}
+      onClick={() => openAthleteProgram(nav, m)} aria-label={t('Open program for {0}', m.member.name)}>{t('Open program')}</Button>
+    if (!desktop) return <li className="tr-athlete-row" key={directoryRowKey(m)}>{identity}{program}</li>
+    return <tr className="tr-athlete-row" key={directoryRowKey(m)}>
+      <th scope="row">{identity}</th>
+      <td className="tr-directory-unavailable">{unavailable}</td>
+      <td>{m.paused ? <span className="tr-directory-unavailable">{t('Paused for now')}</span> : <>
+        <MemberFlags m={m} />
+        <span className="tr-directory-meta">{metaLine(m.summary, today)}</span>
+      </>}</td>
+      <td className="tr-directory-unavailable">{unavailable}</td>
+      <td>{next ? <Link to={agendaEntryLink(next, { from: 'calendar', athlete: m.member.id, week: next.date })}>
+        <strong>{next.name || t('Session')}</strong>
+        <time className="tr-directory-meta" dateTime={next.date}>{fmtDate(next.date, true)}</time>
+      </Link> : <span className="tr-directory-unavailable">{canSeePlan && Array.isArray(list?.agenda)
+        ? t('No upcoming session confirmed in the shared 7-day agenda') : unavailable}</span>}</td>
+      <td>{program}</td>
+    </tr>
+  })
+  if (!rows.length) return null
+  return desktop ? <div className="tr-directory-table tr-rows">
+    <table aria-label={t('Athletes')}>
+      <thead><tr>{[t('Athlete'), t('Athlete readiness'), t('Follow-up'), t('Adherence · 7 days'), t('Next session'), t('Actions')].map(label =>
+        <th key={label} scope="col">{label}</th>)}</tr></thead>
+      <tbody>{rows}</tbody>
+    </table>
+  </div> : <ul className="tr-rows tr-directory-mobile" aria-label={t('Athletes')}>{rows}</ul>
 }
 
 function Requests({ overview, reload }) {
@@ -104,12 +165,12 @@ function Requests({ overview, reload }) {
   </Section>
 }
 
-function MemberList({ list, overview, reload, selected, setSelected, openMember, currentId, search, status }) {
+function MemberList({ list, overview, reload, selected, setSelected, openMember, filters, setFilters, status, agendaFrom }) {
   const openSheet = useUI(s => s.openSheet)
-  const nav = useNavigate()
-  const [query, setQuery] = useState(() => search.get('q') || '')
-  const [sort, setSort] = useState(() => SORTS().some(item => item.value === search.get('sort')) ? search.get('sort') : 'attention')
-  const [filter, setFilter] = useState(() => ['attention', 'pr', 'inactive'].includes(search.get('filter')) ? search.get('filter') : 'all')
+  const { query, sort, filter } = filters
+  const setQuery = query => setFilters({ query })
+  const setSort = sort => setFilters({ sort })
+  const setFilter = filter => setFilters({ filter })
   const open = member => openMember(member, { q: query, sort: sort === 'attention' ? '' : sort, filter: filter === 'all' ? '' : filter })
   const [selecting, setSelecting] = useState(false)
   const today = list?.today || todayISO()
@@ -136,7 +197,7 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
       <SearchField value={query} onChange={event => setQuery(event.target.value)} onClear={() => setQuery('')} placeholder={t('Search members')} aria-label={t('Search members')} />
       <div className="tr-controls">
         <div className="tr-chips" role="group" aria-label={t('Filter')}>
-          {[{ value: 'all', label: t('All') }, { value: 'attention', label: t('Needs you') }, { value: 'pr', label: t('PRs') }, { value: 'inactive', label: t('Quiet') }].map(o =>
+          {[{ value: 'all', label: t('All') }, { value: 'attention', label: t('Needs you') }, { value: 'unshared', label: t('No shared data') }, { value: 'pr', label: t('PRs') }, { value: 'inactive', label: t('Quiet') }].map(o =>
             <button key={o.value} className={'chip nocap' + (filter === o.value ? ' on' : '')} aria-pressed={filter === o.value} onClick={() => setFilter(o.value)}>{o.label}</button>)}
         </div>
         <button className="iconbtn tr-sort" aria-label={t('Sort: {0}', SORTS().find(o => o.value === sort)?.label)} aria-haspopup="dialog"
@@ -144,7 +205,7 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
       </div>
     </>}
     {status === 'loading' && <p className="muted small tr-pad" role="status">{t('Loading…')}</p>}
-    {status === 'error' && <div className="tr-pad"><p role="alert">{t('Could not load athletes.')}</p>
+    {(status === 'error' || status === 'unauthorized') && <div className="tr-pad"><p role="alert">{t('Could not load athletes.')}</p>
       <Button size="sm" onClick={reload}>{t('Retry')}</Button></div>}
     {status === 'ready' && !n && <div className="tr-hello">
       <strong>{t('Nobody connected yet')}</strong>
@@ -152,17 +213,10 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
       <Button variant="primary" onClick={invite}>{t('Connect a member')}</Button>
     </div>}
     {status === 'ready' && n > 0 && !shown.length && <div className="tr-empty">{t('Nobody here with that. Try another filter.')}
-      <Button size="sm" variant="plain" onClick={() => { setQuery(''); setFilter('all') }}>{t('Clear filters')}</Button>
+      <Button size="sm" variant="plain" onClick={() => setFilters({ query: '', filter: 'all' })}>{t('Clear filters')}</Button>
     </div>}
-    <div className="tr-rows">
-      {shown.map(m => <div className="tr-athlete-row" key={m.grantId}>
-        <MemberRow m={m} today={today} selecting={selecting} picked={selected.includes(m.member.id)} showGym={mixed}
-          onPick={pick} onOpen={open} current={currentId === m.member.id} />
-        {!selecting && !m.paused && m.levels?.plans !== 'off' && <Button size="xs" onClick={() => openAthleteProgram(nav, m)}>
-          {t('Open program')}
-        </Button>}
-      </div>)}
-    </div>
+    <DirectoryRows shown={shown} list={list} from={agendaFrom} selecting={selecting} selected={selected}
+      pick={pick} open={open} mixed={mixed} today={today} />
     {selecting && <div className="tr-bulk" role="toolbar" aria-label={t('Selected members')}>
       <span>{t('{0} selected', chosen.length)}</span>
       <Button variant="primary" size="sm" icon="dumbbell" disabled={!chosen.length} onClick={assign}>{t('Assign a routine')}</Button>
@@ -173,24 +227,20 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
 }
 
 // The gym lead's view: the gym's trainers and every member who joined, with what each lets the lead see.
-function GymView({ gymId, openMember }) {
+function GymView({ gymId, openMember, ownerId, intervalMs }) {
   const toast = useUI(s => s.toast)
   const openSheet = useUI(s => s.openSheet)
-  const [result, setResult] = useState(null)
-  const [attempt, setAttempt] = useState(0)
   const [who, setWho] = useState('')
   const [trainer, setTrainer] = useState('all')
   const [add, setAdd] = useState('')
-  const load = () => setAttempt(value => value + 1)
-  useEffect(() => {
-    let current = true
-    getGym(gymId).then(gym => { if (current) setResult({ attempt, gym }) })
-      .catch(error => { if (current) setResult({ attempt, error: trainerError(error) }) })
-    return () => { current = false }
-  }, [gymId, attempt])
-  if (result?.attempt !== attempt) return <p className="muted small tr-pad" role="status">{t('Loading…')}</p>
-  if (result.error) return <div className="tr-pad"><p role="alert">{result.error}</p><Button size="sm" onClick={load}>{t('Retry')}</Button></div>
-  const g = result.gym
+  const { result, retry: load } = useVisibleProjection(gymId, async signal => {
+    const data = await getGym(gymId, signal)
+    if (data?.gym?.id !== gymId || !Array.isArray(data.members) || !Array.isArray(data.trainers)) throw new Error()
+    return data
+  }, { onInvalidate: clearTrainerSheets, ownerId, intervalMs })
+  if (!result || result.status === 'loading') return <p className="muted small tr-pad" role="status">{t('Loading…')}</p>
+  if (result.status !== 'ready') return <div className="tr-pad"><p role="alert">{trainerError(result.error)}</p><Button size="sm" onClick={load}>{t('Retry')}</Button></div>
+  const g = result.data
   const today = g.today || todayISO()
   const members = g.members.filter(m => (trainer === 'all' || (trainer === 'none' ? !m.trainers.length : m.trainers.some(x => x.id === trainer)))
     && (!who.trim() || m.member.name.toLowerCase().includes(who.trim().toLowerCase())))
@@ -246,61 +296,59 @@ function GymView({ gymId, openMember }) {
 // The exercises a member did lately, newest first: the quick picks when logging a workout for them.
 const recentIds = d => [...new Set((d.workouts?.list || []).flatMap(w => w.entries.map(e => String(e.id))))]
 
-function Detail({ id, onBack, reloadList, initialTab, planDate, sessionChanged, suggestionId, historyFrom, historyTo, onHistoryRange, reportAthletes, reportGymId }) {
+function Detail({ id, ownerId, onBack, reloadList, initialTab, planDate, sessionChanged, suggestionId, historyFrom, historyTo, onHistoryRange, reportAthletes, reportGymId, agenda }) {
   const toast = useUI(s => s.toast)
   const openSheet = useUI(s => s.openSheet)
   const nav = useNavigate()
-  const [d, setD] = useState(null)
-  const [err, setErr] = useState(null)
+  const [page, setPage] = useState(null)
   const [pageError, setPageError] = useState(null)
   const [more, setMore] = useState(false)
-  const [attempt, setAttempt] = useState(0)
   const [activeTab, setActiveTab] = useState(initialTab)
-  const request = useRef(null)
+  const [agendaSelection, setAgendaSelection] = useState('')
   const paging = useRef(null)
   const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
-  const load = () => {
-    request.current?.abort()
-    setD(null)
-    setErr(null)
-    setPageError(null)
-    setMore(false)
-    setAttempt(value => value + 1)
-  }
-  useEffect(() => {
-    const controller = new AbortController()
-    request.current = controller
-    getMemberHistory(id, { from: historyFrom, to: historyTo, timeZone }, controller.signal)
-      .then(data => { if (!controller.signal.aborted) setD(data) })
-      .catch(error => { if (!controller.signal.aborted) setErr(trainerError(error)) })
-    return () => {
-      controller.abort()
-      if (paging.current === controller) paging.current = null
-    }
-  }, [id, attempt, historyFrom, historyTo, timeZone])
-  useMemberAccess(id, error => {
-    request.current?.abort()
+  const clearPage = () => {
+    paging.current?.abort()
     paging.current = null
-    useUI.setState({ sheets: [] })
-    setD(null)
-    setMore(false)
+    setPage(null)
     setPageError(null)
-    setErr(trainerError(error))
-    reloadList?.()
-  }, { enabled: !!d && !err })
-  if (err) return <div className="tr-detail"><p className="tr-empty" role="alert">{err}</p>
+    setMore(false)
+  }
+  useEffect(() => () => paging.current?.abort(), [])
+  const { result, retry: load } = useVisibleProjection(id, async signal => {
+    const data = await getMemberHistory(id, { from: historyFrom, to: historyTo, timeZone }, signal)
+    if (data?.member?.id !== id || !Array.isArray(data.shared) || !data.levels ||
+      typeof data.levels !== 'object' || Array.isArray(data.levels) ||
+      !data.shared.every(category => ['view', 'suggest', 'apply'].includes(data.levels[category]))) {
+      throw new Error()
+    }
+    return data
+  }, {
+    ownerId, budget: 'detail',
+    onInvalidate: () => { clearPage(); clearTrainerSheets() },
+    onReplace: (previous, fresh) => {
+      clearPage()
+      if (previous && (previous.shared.some(category => !fresh.shared.includes(category)) ||
+        Object.entries(previous.levels).some(([category, level]) => fresh.levels[category] !== level))) clearTrainerSheets()
+    },
+  })
+  const currentPage = page?.result === result ? page : null
+  const d = currentPage?.data || result?.data
+  const err = currentPage?.error || (result?.error && trainerError(result.error))
+  const backButton = onBack && <button className="iconbtn tr-back" onClick={onBack} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
+  if (err) return <div className="tr-detail">{backButton}<p className="tr-empty" role="alert">{err}</p>
     <Button onClick={load}>{t('Retry')}</Button>{onBack && <Button onClick={onBack}>{t('Back')}</Button>}</div>
-  if (!d) return <div className="tr-detail"><p role="status" className="muted small tr-pad">{t('Loading…')}</p></div>
+  if (!d) return <div className="tr-detail">{backButton}<p role="status" className="muted small tr-pad">{t('Loading…')}</p></div>
   const member = d.member
-  const mine = (d.grants || []).find(g => g.kind === 'trainer')
+  const mine = (d.grants || []).find(g => g.kind === 'trainer' && !g.paused)
   const levels = d.levels || {}
   const asMember = { member, levels }
   const writable = c => levels[c] === 'suggest' || levels[c] === 'apply'
   const older = async () => {
-    const controller = request.current
     const cursor = d.history?.nextCursor
     const before = d.workouts?.next
-    if (!controller || controller.signal.aborted || paging.current || (!cursor && !before)) return
+    if (paging.current || (!cursor && !before)) return
+    const controller = new AbortController()
     paging.current = controller
     setPageError(null)
     setMore(true)
@@ -314,26 +362,23 @@ function Detail({ id, onBack, reloadList, initialTab, planDate, sessionChanged, 
         load()
         return
       }
-      setD(current => {
-        if (!current?.workouts || (cursor ? current.history?.nextCursor !== cursor : current.workouts.next !== before)) return current
-        const mergeBy = (left, right, key) =>
-          [...new Map([...(left || []), ...(right || [])].map(value => [key(value), value])).values()]
-        return {
-          ...(cursor ? current : next),
-          history: next.history,
-          customEx: mergeBy(current.customEx, next.customEx, value => value.id),
-          comments: mergeBy(current.comments, next.comments, value => value.id),
-          workouts: { ...next.workouts, list: mergeBy(current.workouts.list, next.workouts.list, row => row.historyKey ?? row.id) },
-        }
-      })
+      const mergeBy = (left, right, key) =>
+        [...new Map([...(left || []), ...(right || [])].map(value => [key(value), value])).values()]
+      setPage({ result, data: {
+        ...(cursor ? d : next),
+        history: next.history,
+        customEx: mergeBy(d.customEx, next.customEx, value => value.id),
+        comments: mergeBy(d.comments, next.comments, value => value.id),
+        workouts: { ...next.workouts, list: mergeBy(d.workouts.list, next.workouts.list, row => row.historyKey ?? row.id) },
+      } })
     } catch (error) {
       if (controller.signal.aborted) return
       if (error.data?.code === 'stale-history-cursor') {
-        setD(null)
-        setErr(t('The history query changed. Reload it to see the current results.'))
+        clearTrainerSheets()
+        setPage({ result, error: t('The history query changed. Reload it to see the current results.') })
       } else if ([401, 403, 404].includes(error.status)) {
-        setD(null)
-        setErr(trainerError(error))
+        clearTrainerSheets()
+        setPage({ result, error: trainerError(error) })
       } else {
         setPageError(trainerError(error))
       }
@@ -354,14 +399,14 @@ function Detail({ id, onBack, reloadList, initialTab, planDate, sessionChanged, 
     confirmText: t('Disconnect'), danger: true,
     onConfirm: () => dropMember(mine.id).then(() => { toast(t('Disconnected')); reloadList(); nav('/trainer', { replace: true }) }).catch(e => toast(trainerError(e))),
   })
-  return <TrainerMember d={d} onBack={onBack} more={more} pageError={pageError} initialTab={activeTab} onTabChange={setActiveTab}
+  return <TrainerMember d={d} onBack={onBack} more={more} pageError={pageError} initialTab={activeTab} onTabChange={setActiveTab} agenda={{ ...agenda, selectedDate: agendaSelection, onSelectDate: setAgendaSelection }}
     onHistoryRange={d.history ? onHistoryRange : undefined}
     renderPerformance={levels.workouts && levels.workouts !== 'off' && levels.metrics && levels.metrics !== 'off'
       ? () => <TrainerPerformance athleteId={id} athlete={member} reportAthletes={reportAthletes}
-        reportGymId={reportGymId} onInspect={onHistoryRange} /> : undefined} planDate={planDate} sessionChanged={sessionChanged} suggestionId={suggestionId}
-    onProgram={mine && levels.plans !== 'off' ? () => openAthleteProgram(nav, asMember) : null}
+        reportGymId={reportGymId} showAdherence={d.shared.includes('plans')} onInspect={onHistoryRange} /> : undefined} planDate={planDate} sessionChanged={sessionChanged} suggestionId={suggestionId}
+    onProgram={mine && levels.plans && levels.plans !== 'off' ? () => openAthleteProgram(nav, asMember) : null}
     onMore={older}
-    onComment={levels.workouts !== 'off' && mine ? w => openSheet(close => <CommentSheet member={member} workout={w} close={close} done={load} />) : null}
+    onComment={levels.workouts && levels.workouts !== 'off' && mine ? w => openSheet(close => <CommentSheet member={member} workout={w} close={close} done={load} />) : null}
     onAssign={writable('plans') && mine ? () => openSheet(close => <AssignSheet members={[asMember]} close={close} done={load} />) : null}
     onWeigh={writable('bodyweight') && mine ? () => openSheet(close => <WeighSheet member={member} unit={d.unit} level={levels.bodyweight} close={close} done={load} />) : null}
     onEdit={writable('workouts') && mine ? w => openSheet(close => <WorkoutEditSheet member={member} workout={w} customEx={d.customEx} unit={d.unit} level={levels.workouts} close={close} done={load} />) : null}
@@ -374,64 +419,108 @@ function Detail({ id, onBack, reloadList, initialTab, planDate, sessionChanged, 
 export default function TrainerPage() {
   const config = useStore(s => s.config)
   const userId = useStore(s => s.user?.id)
-  if (!config) return <p className="muted small tr-pad">{t('Loading…')}</p>
+  if (!config || !userId) return <p className="muted small tr-pad">{t('Loading…')}</p>
   if (!showsDashboard(config)) return <Navigate to="/home" replace />
-  return <Dashboard key={userId} config={config} />
+  return <Dashboard key={userId} config={config} ownerId={userId} />
 }
 
-function Dashboard({ config }) {
+function Dashboard({ config, ownerId }) {
   const roles = trainerRoles(config)
   const nav = useNavigate()
   const loc = useLocation()
   const { id } = useParams()
-  const wide = useWide()
   const search = new URLSearchParams(loc.search)
   const gymParam = search.get('gym')
-  const [list, setList] = useState(null)
-  const [overview, setOverview] = useState(null)
-  const [status, setStatus] = useState('loading')
-  const [attempt, setAttempt] = useState(0)
+  const [directoryState, setDirectoryState] = useState(null)
+  const directoryRoot = useRef(null)
+  const navigation = useContext(DirectoryNavigation)
+  const active = navigation && navigation.location.key === loc.key && navigation.location.pathname === loc.pathname
+  const pending = active ? navigation.pending : null
+  const trip = pending?.current
+  const fromDirectory = !!trip && isDirectoryProfile(loc, trip)
+  const returning = !id && trip && isDirectoryReturn(loc, trip) ? trip : null
+  const filters = directoryState?.key === loc.key && directoryState
+    ? directoryState.filters
+    : returning?.filters || {
+      query: search.get('q') || '',
+      sort: SORTS().some(item => item.value === search.get('sort')) ? search.get('sort') : 'attention',
+      filter: ['attention', 'unshared', 'pr', 'inactive'].includes(search.get('filter')) ? search.get('filter') : 'all',
+    }
+  const setFilters = patch => setDirectoryState({ key: loc.key, filters: { ...filters, ...patch } })
   const [selected, setSelected] = useState([])
-  const load = useCallback(() => { setStatus('loading'); setAttempt(value => value + 1) }, [])
-  useEffect(() => {
-    let live = true
-    Promise.all([getMembers(), roles.trainer ? getOverview().catch(() => null) : Promise.resolve(null)])
-      .then(([members, connections]) => {
-        if (live) { setList(members); setOverview(connections); setStatus('ready') }
-      }).catch(() => { if (live) { setList(null); setOverview(null); setStatus('error') } })
-    return () => { live = false }
-  }, [attempt, roles.trainer])
+  const date = search.get('date')
+  const planDate = validAgendaDate(date) ? date : undefined
+  const today = todayISO()
+  const agendaFrom = id ? agendaMonday(planDate || today) : today
+  const rosterFrom = roles.trainer && (id || !gymParam) ? agendaFrom : null
+  // The lead-only default gym mounts from the roster. Allow for a gym remount after a roster expiry.
+  const intervalMs = !roles.trainer && !id && !gymParam ? 180_000 : undefined
+  const { view: roster, retry: loadRoster } = useTrainerMembers(ownerId, rosterFrom, rosterFrom && shiftAgendaDate(rosterFrom, 6), {
+    intervalMs,
+    onInvalidate: () => { if (!id) clearTrainerSheets() },
+    onReplace: (previous, fresh) => {
+      if (!id && previous?.members.some(row => {
+        const link = fresh.members.find(item => directoryRowKey(item) === directoryRowKey(row))
+        return !link || link.paused !== row.paused ||
+          Object.entries(row.levels).some(([category, level]) => link.levels[category] !== level)
+      })) clearTrainerSheets()
+    },
+  })
+  const list = roster.data
+  const rosterStatus = roster.status
+  useLayoutEffect(() => {
+    if (!returning || rosterStatus !== 'ready' || pending.current !== returning) return
+    pending.current = null
+    setDirectoryState({ key: loc.key, filters: returning.filters })
+    const buttons = directoryRoot.current?.querySelectorAll('.tr-athlete-row button[data-directory-link]')
+    Array.from(buttons || []).find(button => button.dataset.directoryLink === returning.linkKey)?.focus()
+  }, [loc.key, pending, returning, rosterStatus])
+  const { result: overview, retry: loadOverview } = useVisibleProjection(
+    roles.trainer && !id && !gymParam ? ownerId : null, getOverview, { ownerId, poll: false })
+  const load = () => { loadRoster(); loadOverview() }
   const gyms = list?.leads || []
   const view = gymParam || (!roles.trainer && gyms[0]?.id) || 'mine'
   const directory = new URLSearchParams()
   for (const key of ['gym', 'filter', 'q', 'sort']) {
-    if (search.has(key)) directory.set(key, search.get(key))
+    if (search.has(key) && (key === 'gym' || !loc.state?.directoryEntry)) directory.set(key, search.get(key))
   }
   const fromAgenda = agendaReturn(search)
-  const back = () => nav(fromAgenda || `/trainer/athletes${directory.size ? `?${directory}` : ''}`)
-  const open = (member, context = {}) => {
+  const back = () => {
+    const target = fromAgenda || `/trainer/athletes${directory.size ? `?${directory}` : ''}`
+    const state = !fromAgenda && fromDirectory && trip.memberId === id ? loc.state : undefined
+    nav(target, { state })
+  }
+  const open = (member, context) => {
     const query = new URLSearchParams(directory)
-    for (const [key, value] of Object.entries(context)) {
+    for (const [key, value] of Object.entries(context || {})) {
       if (value) query.set(key, value)
       else query.delete(key)
     }
     const suffix = query.size ? `?${query}` : ''
-    nav(`/trainer/athletes/${encodeURIComponent(member.member.id)}${suffix}`)
+    const memberId = member.member.id
+    const profilePath = `/trainer/athletes/${encodeURIComponent(memberId)}`
+    if (pending && active && context) {
+      pending.current = { memberId, linkKey: directoryRowKey(member), profilePath,
+        directoryPath: loc.pathname, directoryKey: loc.key, filters }
+      const gym = directory.get('gym')
+      nav(profilePath + (gym ? '?' + new URLSearchParams({ gym }) : ''), { state: { directoryEntry: loc.key } })
+      return
+    }
+    nav(profilePath + suffix)
   }
   const switchOpts = (roles.trainer ? 1 : 0) + gyms.length
   const switcher = switchOpts > 1 && <Segmented className="tr-switch" value={view} onChange={v => nav(v === 'mine' ? '/trainer/athletes' : `/trainer/athletes?gym=${v}`, { replace: true })}
     options={[...(roles.trainer ? [{ value: 'mine', label: t('My members') }] : []), ...gyms.map(g => ({ value: g.id, label: g.name }))]} />
   let left
-  if (view !== 'mine') left = <GymView key={view} gymId={view} openMember={open} />
-  else if (roles.trainer) left = <MemberList list={list} overview={overview} reload={load} selected={selected} setSelected={setSelected} openMember={open} currentId={id} search={search} status={status} />
+  if (view !== 'mine') left = <GymView key={view} gymId={view} openMember={open} ownerId={ownerId} intervalMs={intervalMs} />
+  else if (roles.trainer) left = <MemberList list={list} overview={overview?.data} reload={load} selected={selected} setSelected={setSelected}
+    openMember={open} filters={filters} setFilters={setFilters} status={rosterStatus} agendaFrom={agendaFrom} />
   else left = <div className="tr-pad">
     <h1>{t('Athletes')}</h1>
-    {status === 'loading' && <p role="status">{t('Loading…')}</p>}
-    {status === 'ready' && <p>{t('No gyms yet.')}</p>}
-    {status === 'error' && <><p role="alert">{t('Could not load athletes.')}</p><Button size="sm" onClick={load}>{t('Retry')}</Button></>}
+    {rosterStatus === 'loading' && <p role="status">{t('Loading…')}</p>}
+    {rosterStatus === 'ready' && <p>{t('No gyms yet.')}</p>}
+    {['error', 'unauthorized'].includes(rosterStatus) && <><p role="alert">{t('Could not load athletes.')}</p><Button size="sm" onClick={load}>{t('Retry')}</Button></>}
   </div>
-  const date = search.get('date')
-  const planDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '') && Number.isFinite(Date.parse(date)) ? date : undefined
   const historyFrom = search.get('historyFrom') || ''
   const historyTo = search.get('historyTo') || ''
   const selectHistoryRange = (from, to) => {
@@ -441,19 +530,17 @@ function Dashboard({ config }) {
       if (value) next.set(key, value)
       else next.delete(key)
     }
-    nav({ pathname: loc.pathname, search: '?' + next })
+    nav({ pathname: loc.pathname, search: '?' + next }, fromDirectory ? { state: loc.state } : undefined)
   }
   const reportAthletes = (list?.members || []).filter(row => !row.paused && row.levels?.workouts &&
     row.levels.workouts !== 'off' && row.levels?.metrics && row.levels.metrics !== 'off').map(row => row.member)
-  const detail = id && <Detail key={id + loc.search} id={id} onBack={wide && !fromAgenda ? undefined : back} reloadList={load}
+  const detail = id && <Detail key={id + loc.search} id={id} ownerId={ownerId} onBack={back} reloadList={load}
     initialTab={search.get('tab')} planDate={planDate} reportAthletes={reportAthletes}
+    agenda={{ roster: list, status: rosterStatus, from: agendaFrom, today: list?.today || today, date: planDate, retry: load }}
     reportGymId={gyms.some(gym => gym.id === view) ? view : undefined}
     historyFrom={historyFrom} historyTo={historyTo} onHistoryRange={selectHistoryRange} sessionChanged={search.has('sessionChanged')} suggestionId={search.get('suggestion')} />
-  if (id && !wide) return <main className="tr-dash">{detail}</main>
-  return <main className={'tr-dash' + (wide ? ' wide' : '')}>
-    <div className="tr-col-l">{switcher}{left}</div>
-    {wide && <div className="tr-col-r">
-      {id ? detail : <div className="tr-placeholder"><Icon name="personCircle" /><p>{t('Pick someone on the left. You see what they chose to share, and nothing else.')}</p></div>}
-    </div>}
+  if (id) return <main className="tr-dash trainer-profile">{detail}</main>
+  return <main className="tr-dash trainer-directory" ref={directoryRoot}>
+    {switcher}{left}
   </main>
 }

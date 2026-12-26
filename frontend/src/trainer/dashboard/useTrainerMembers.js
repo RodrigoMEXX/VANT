@@ -1,21 +1,26 @@
-import { useEffect, useState } from 'react'
 import { todayISO } from '../../lib/format.js'
 import { getMembers } from '../../lib/trainer-api.js'
+import { useVisibleProjection } from './useVisibleProjection.js'
 
-export function useTrainerMembers(ownerId, agendaFrom, agendaTo) {
-  const [result, setResult] = useState(null)
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    let live = true
-    getMembers(agendaFrom ? { from: agendaFrom, to: agendaTo } : undefined).then(response => {
-      if (live) setResult({ ownerId, attempt, agendaFrom, agendaTo, agenda: response.agenda || [], status: 'ready', members: response.members || [], today: response.today || todayISO() })
-    }).catch(() => {
-      if (live) setResult({ ownerId, attempt, agendaFrom, agendaTo, agenda: [], status: 'error', members: [], today: todayISO() })
-    })
-    return () => { live = false }
-  }, [ownerId, attempt, agendaFrom, agendaTo])
+export function useTrainerMembers(ownerId, agendaFrom, agendaTo, callbacks) {
+  const key = ownerId ? JSON.stringify([ownerId, agendaFrom, agendaTo]) : null
+  const { result, retry } = useVisibleProjection(key, async signal => {
+    const data = await getMembers(agendaFrom ? { from: agendaFrom, to: agendaTo } : undefined, signal)
+    if (!Array.isArray(data?.members) || data.members.some(row => !row?.member?.id || !row.levels ||
+      typeof row.levels !== 'object' || Array.isArray(row.levels))) {
+      throw new Error()
+    }
+    return data
+  }, { ...callbacks, ownerId })
 
-  const view = result && result.ownerId === ownerId && result.attempt === attempt && result.agendaFrom === agendaFrom && result.agendaTo === agendaTo
-    ? result : { status: 'loading', agenda: [], members: [], today: todayISO() }
-  return { view, retry: () => setAttempt(value => value + 1) }
+  const data = result?.data
+  const view = {
+    status: result?.status || 'loading',
+    agenda: Array.isArray(data?.agenda) ? data.agenda : [],
+    hasAgenda: Array.isArray(data?.agenda),
+    members: data?.members || [],
+    today: data?.today || todayISO(),
+    data,
+  }
+  return { view, retry }
 }

@@ -23,6 +23,9 @@ export function agendaEntryOrder(a, b) {
     a.memberId.localeCompare(b.memberId) || a.position - b.position || a.id.localeCompare(b.id)
 }
 
+export const isUpcomingAgendaEntry = item => !item.pending && item.bindingVerified !== false &&
+  ['scheduled', 'rescheduled', 'in-progress'].includes(item.status)
+
 export function agendaReturn(search) {
   if (search.get('from') !== 'calendar') return search.get('from') === 'home' ? '/trainer/home' : null
   const filters = new URLSearchParams()

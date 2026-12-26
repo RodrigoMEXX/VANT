@@ -16,6 +16,10 @@ const state = vi.hoisted(() => ({
 vi.mock('./store/useStore.js', () => ({
   useStore: selector => selector({ ...state, refreshConfig: async () => {}, update: mut => mut(state.S) }),
 }))
+vi.mock('./lib/trainer-api.js', async importOriginal => ({
+  ...await importOriginal(),
+  getMembers: async () => ({ members: [], agenda: [] }),
+}))
 vi.mock('./views/Library.jsx', () => ({
   default: () => <div data-original-exercise-library>Original exercise library</div>,
 }))
@@ -67,7 +71,7 @@ describe('trainer workspace routes', () => {
 
   it('provides the complete trainer route set', () => {
     for (const [path, text] of [
-      ['/trainer/home', 'Overview'],
+      ['/trainer/home', 'Team'],
       ['/trainer/athletes', 'Existing trainer athlete view'],
       ['/trainer/programs', 'Programs'],
       ['/trainer/calendar', 'Calendar'],
@@ -75,7 +79,7 @@ describe('trainer workspace routes', () => {
       ['/trainer/settings', 'Settings'],
     ]) {
       const host = render(path)
-      expect(host.textContent).toContain(text)
+      expect(host.querySelector('.trainer-content').textContent).toContain(text)
     }
   })
 

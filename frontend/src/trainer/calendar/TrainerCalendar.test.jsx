@@ -71,9 +71,9 @@ describe('TrainerCalendar', () => {
     await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Clear filters').click())
     expect(host.querySelectorAll('[data-agenda-item]')).toHaveLength(3)
     await act(async () => host.querySelector('[aria-label="Next week"]').click())
-    expect(mocks.getMembers).toHaveBeenLastCalledWith({ from: '2026-11-30', to: '2026-12-06' })
+    expect(mocks.getMembers).toHaveBeenLastCalledWith({ from: '2026-11-30', to: '2026-12-06' }, expect.any(AbortSignal))
     await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Today').click())
-    expect(mocks.getMembers).toHaveBeenLastCalledWith({ from: '2026-11-23', to: '2026-11-29' })
+    expect(mocks.getMembers).toHaveBeenLastCalledWith({ from: '2026-11-23', to: '2026-11-29' }, expect.any(AbortSignal))
   })
 
   it('falls back to the plan with date and filters when an exact session went stale', async () => {

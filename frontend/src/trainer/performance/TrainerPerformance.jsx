@@ -3,12 +3,12 @@ import TrainerTrainingLoad from './TrainerTrainingLoad.jsx'
 import PerformanceBars from './PerformanceBars.jsx'
 import TrainerReport from './TrainerReport.jsx'
 import { shift, presetRange, periodOptions, validRange } from './performance-range.js'
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { Button, Segmented } from '../../components/ui.jsx'
-import { fmtDate, fmtDateRange, fmtNum, todayISO } from '../../lib/format.js'
+import { fmtDate, fmtDateRange, fmtNum } from '../../lib/format.js'
 import { exerciseNameFor, t } from '../../lib/i18n.js'
 import { exOr } from '../../lib/exercises.js'
-import { getMemberPerformance, trainerError } from '../../lib/trainer-api.js'
+import { usePerformanceDate, usePerformanceResult } from './usePerformanceResult.js'
 
 const durations = new Set(['durationSeconds', 'typicalDurationSeconds'])
 const metricLabels = {
@@ -165,39 +165,15 @@ function FormulaNotes({ version }) {
   </details>
 }
 
-export default function TrainerPerformance({ athleteId, athlete, reportAthletes, reportGymId, onInspect }) {
+export default function TrainerPerformance({ athleteId, athlete, reportAthletes, reportGymId, showAdherence = true, onInspect }) {
   const [reportOpen, setReportOpen] = useState(false)
   const [period, setPeriod] = useState('28')
-  const [today, setToday] = useState(todayISO)
   const [custom, setCustom] = useState(null)
   const [formError, setFormError] = useState(false)
-  const [attempt, retry] = useState(0)
-  const [response, setResponse] = useState(null)
+  const { today, attempt, retry } = usePerformanceDate()
   const until = shift(today, -1)
   const range = period === 'custom' ? custom : presetRange(today, period)
-  const from = range?.from
-  const to = range?.to
-  const key = JSON.stringify([athleteId, today, from, to, attempt])
-  useEffect(() => {
-    const refresh = () => { setToday(todayISO()); retry(value => value + 1) }
-    window.addEventListener('focus', refresh)
-    return () => window.removeEventListener('focus', refresh)
-  }, [])
-  useEffect(() => {
-    if (!from || !to) return
-    const controller = new AbortController()
-    getMemberPerformance(athleteId, { from, to, today, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, controller.signal)
-      .then(data => {
-        if (!controller.signal.aborted && data.athleteId === athleteId && data.range?.from === from && data.range?.to === to) {
-          setResponse({ key, data })
-        } else if (!controller.signal.aborted) setResponse({ key, error: t('Could not load performance.') })
-      }).catch(error => {
-        if (controller.signal.aborted) return
-        const denied = [401, 403, 404].includes(error.status)
-        setResponse({ key, denied, error: denied ? t('Performance data is no longer shared.') : trainerError(error) })
-      })
-    return () => controller.abort()
-  }, [athleteId, from, to, today, key])
+  const { key, current } = usePerformanceResult(athleteId, range, today, attempt)
   const submit = event => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -209,7 +185,6 @@ export default function TrainerPerformance({ athleteId, athlete, reportAthletes,
     setFormError(false)
     setCustom({ from: start, to: end })
   }
-  const current = response?.key === key ? response : null
   const result = current?.data
   return <div className="tr-performance">
     <header className="tr-performance-header">
@@ -231,7 +206,7 @@ export default function TrainerPerformance({ athleteId, athlete, reportAthletes,
     </form>}
     {range && !current && <p role="status" className="tr-empty">{t('Loading performance…')}</p>}
     {current?.error && <div className="tr-empty"><p role="alert">{current.error}</p>
-      {!current.denied && <Button onClick={() => retry(value => value + 1)}>{t('Retry')}</Button>}</div>}
+      {!current.denied && <Button onClick={retry}>{t('Retry')}</Button>}</div>}
     {result?.coverage.status === 'unavailable' && <p className="tr-empty">{t('Workout history has not synced yet.')}</p>}
     {result && result.coverage.status !== 'unavailable' && <>
       {result.coverage.status === 'empty' && <p className="tr-empty">{t('No recorded workouts in this range.')}</p>}
@@ -239,7 +214,7 @@ export default function TrainerPerformance({ athleteId, athlete, reportAthletes,
       <Metrics result={result} />
       {result.trainingLoad && <TrainerTrainingLoad key={key} model={result.trainingLoad}
         days={result.range.days} onInspect={onInspect} />}
-      <TrainerAdherence athleteId={athleteId} model={result.adherence} onChanged={() => retry(value => value + 1)} />
+      <TrainerAdherence athleteId={athleteId} model={showAdherence ? result.adherence : undefined} onChanged={retry} />
       {result.coverage.sessions > 0 && <><Trends result={result} onInspect={onInspect} /><ExerciseTrend result={result} onInspect={onInspect} /></>}
       <FormulaNotes version={result.version} />
     </>}

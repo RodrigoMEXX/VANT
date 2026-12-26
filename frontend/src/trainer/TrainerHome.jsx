@@ -1,69 +1,162 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Icon from '../components/Icon.jsx'
 import { Button } from '../components/ui.jsx'
 import { fmtDate, todayISO } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
-import { flagText, trainerRoles } from '../lib/trainer-api.js'
+import { flagText, sharesCoachData, trainerRoles } from '../lib/trainer-api.js'
 import { useStore } from '../store/useStore.js'
 import TrainerPageHeader from './TrainerPageHeader.jsx'
+import SessionBars from './dashboard/SessionBars.jsx'
 import TrainerAgendaRows from './dashboard/TrainerAgendaRows.jsx'
-import { agendaEntryOrder, attentionLink } from './dashboard/agenda-context.js'
-import { trainerSummary, visibleAttentionFlags } from './dashboard/selectors.js'
+import { agendaEntryOrder, attentionLink, shiftAgendaDate, weekDates } from './dashboard/agenda-context.js'
+import { visibleAttentionFlags } from './dashboard/selectors.js'
 import { useTrainerMembers } from './dashboard/useTrainerMembers.js'
+
+const sharesPlan = item => !item.paused && item.levels?.plans && item.levels.plans !== 'off'
+const isAgendaSession = item => !item.pending && item.status !== 'pending' && item.status !== 'excused'
+const pendingStatuses = new Set(['scheduled', 'rescheduled', 'in-progress'])
+const verifiedOutcomes = new Set(['completed', 'partial', 'missed'])
+
+function TeamMetrics({ active, shared, attention, today }) {
+  return <dl className="trainer-team-card trainer-team-metrics" data-team-metrics>
+    <div><dt>{t('Linked athletes')}</dt><dd>{active}</dd><small>{t('{0} share data', shared)}</small></div>
+    <div><dt>{t('Needs attention')}</dt><dd>{attention}</dd>
+      <Link to="/trainer/athletes?filter=attention">{t('View athletes')}</Link></div>
+    <div><dt>{t('Today’s sessions')}</dt><dd>{today?.count ?? '—'}</dd>
+      <small>{today?.completed == null ? t('Completion unverified') : t('{0} verified completions', today.completed)}</small></div>
+    <div><dt>{t('Adherence · 7 days')}</dt><dd>—</dd><small>{t('Team adherence is unavailable.')}</small></div>
+  </dl>
+}
+
+function TodaySessions({ day }) {
+  const completed = day?.completed ?? null
+  const count = day?.count ?? null
+  const completedEnd = count ? (completed ?? 0) / count * 100 : 0
+  const pendingEnd = count ? completedEnd + day.pending / count * 100 : 0
+  return <div className="trainer-donut-layout" data-team-today>
+    <div className="trainer-donut" style={count ? {
+      '--trainer-donut-fill': `conic-gradient(var(--acc-ink) 0 ${completedEnd}%, var(--label-2) ${completedEnd}% ${pendingEnd}%, var(--line) ${pendingEnd}% 100%)`,
+    } : undefined}>
+      <strong>{count === null ? '—' : `${completed ?? '—'}/${count}`}</strong>
+      <small>{t('Verified completions')}</small>
+    </div>
+    <dl className="trainer-donut-legend">
+      <div><dt>{t('Verified completions')}</dt><dd>{completed ?? '—'}</dd></div>
+      <div><dt>{t('Pending sessions')}</dt><dd>{day?.pending ?? '—'}</dd></div>
+      <div><dt>{t('Other or unverified')}</dt><dd>{day?.other ?? '—'}</dd></div>
+    </dl>
+  </div>
+}
+
+function TeamCards({ view, dates, selection, setSelection }) {
+  const links = view.members.filter(item => !item.paused)
+  const people = new Map(links.map(item => [item.member.id, item]))
+  const active = [...people.values()]
+  const shared = new Set(links.filter(sharesCoachData).map(item => item.member.id)).size
+  const planPeople = new Map(links.filter(sharesPlan).map(item => [item.member.id, item]))
+  const attention = new Map(links.filter(item => visibleAttentionFlags(item).length).map(item => [item.member.id, item]))
+  const selected = dates.includes(selection) ? selection : dates.at(-1)
+  const rowsByDate = new Map(dates.map(date => [date, []]))
+  const rows = new Map()
+  for (const item of view.agenda) {
+    if (!planPeople.has(item.memberId) || !rowsByDate.has(item.date)) continue
+    const key = JSON.stringify([item.memberId, item.occurrenceId || item.id])
+    if (!rows.has(key)) rows.set(key, item)
+  }
+  for (const item of rows.values()) rowsByDate.get(item.date).push(item)
+  const days = dates.map(date => {
+    const sessions = rowsByDate.get(date).filter(isAgendaSession)
+    const verified = sessions.filter(item => {
+      const workouts = planPeople.get(item.memberId)?.levels?.workouts
+      return workouts && workouts !== 'off' && item.occurrenceId && verifiedOutcomes.has(item.status)
+    })
+    const completed = verified.filter(item => item.status === 'completed').length
+    const pending = sessions.filter(item => pendingStatuses.has(item.status)).length
+    return { date, count: sessions.length, completed: verified.length || !sessions.length ? completed : null,
+      pending, other: sessions.length - completed - pending }
+  })
+  const agenda = rowsByDate.get(selected).sort(agendaEntryOrder)
+  const canShowAgenda = view.hasAgenda && planPeople.size > 0
+  return <>
+    <TeamMetrics active={active.length} shared={shared} attention={attention.size} today={canShowAgenda ? days.at(-1) : null} />
+    <div className="trainer-team-grid">
+    <section className="trainer-team-card trainer-team-coverage" data-team-card="coverage" aria-labelledby="trainer-team-coverage">
+      <header className="trainer-panel-heading"><h2 id="trainer-team-coverage">{t('Team readiness')}</h2></header>
+      <div className="trainer-donut-layout">
+        <div className="trainer-donut"><strong>—</strong><small>{t('With assessment')}</small></div>
+        <dl className="trainer-donut-legend">
+          {['Favorable', 'Moderate', 'No data'].map(label => <div key={label}><dt>{t(label)}</dt><dd>—</dd></div>)}
+        </dl>
+      </div>
+      <p className="trainer-team-note">{t('Readiness data is unavailable for this team.')}</p>
+    </section>
+    <section className="trainer-team-card" data-team-card="sessions" aria-labelledby="trainer-team-sessions">
+      <header className="trainer-panel-heading"><h2 id="trainer-team-sessions">{t('Workouts · 7 days')}</h2>
+        {canShowAgenda && <p className="trainer-team-note">{fmtDate(dates[0], false)} – {fmtDate(dates.at(-1), false)}</p>}
+      </header>
+      {canShowAgenda && <>
+        <p className="trainer-team-note">{t('Shared agenda for {0} of {1} active athletes.', planPeople.size, active.length)}</p>
+        <SessionBars days={days} selected={selected} onSelect={setSelection} controls="trainer-team-agenda" />
+      </>}
+      <p className="trainer-team-note">{t('Team adherence is unavailable.')}</p>
+    </section>
+    <section className="trainer-team-card" data-team-card="agenda" id="trainer-team-agenda" aria-labelledby="trainer-team-agenda-title">
+      <header className="trainer-panel-heading"><h2 id="trainer-team-agenda-title">{t('Today’s sessions')}</h2>
+        <time className="trainer-team-note" dateTime={dates.at(-1)}>{fmtDate(dates.at(-1), false)}</time>
+      </header>
+      <TodaySessions day={canShowAgenda ? days.at(-1) : null} />
+      <div className="trainer-agenda-selection">
+        <h3>{t('Agenda')}</h3>
+        <Link className="trainer-action" to={selected === dates.at(-1) ? '/trainer/calendar' : '/trainer/calendar?week=' + selected}>{t('Open calendar')}</Link>
+      </div>
+      {canShowAgenda && <p className="trainer-team-note"><time dateTime={selected}>{fmtDate(selected, true)}</time></p>}
+      {!canShowAgenda ? <p className="trainer-team-note">{t(view.hasAgenda ? 'No athlete plans are shared.' : 'Team agenda is unavailable.')}</p>
+        : agenda.length ? <TrainerAgendaRows items={agenda} people={people} context={{ from: 'home' }} />
+          : <p className="trainer-team-note">{t('No shared agenda entries for this date.')}</p>}
+    </section>
+    <section className="trainer-team-card" data-team-card="priorities" aria-labelledby="trainer-team-priorities">
+      <header className="trainer-panel-heading"><h2 id="trainer-team-priorities">{t('Needs attention')} <span>{attention.size}</span></h2>
+        <Link to="/trainer/athletes?filter=attention">{t('View athletes')}</Link>
+      </header>
+      {attention.size ? <div className="trainer-attention-list">{[...attention.values()].flatMap(item =>
+        visibleAttentionFlags(item).map((flag, index) => <Link key={JSON.stringify([item.member.id, flag.kind, index])}
+          to={attentionLink(item.member.id, flag, item.levels)}>
+          <span className="trainer-row-copy"><strong>{item.member.name}</strong>
+            <small>{flagText(flag, item.exNames, item.summary?.unit).text}</small></span>
+          <Icon name="chevronRight" />
+        </Link>))}</div> : <p className="trainer-team-note">{t('No shared alerts to review.')}</p>}
+      <p className="trainer-team-note">{t('{0} of {1} share data', shared, active.length)} ·{' '}
+        <Link to="/trainer/athletes?filter=unshared">{t('{0} without shared data', active.length - shared)}</Link></p>
+    </section>
+    </div>
+  </>
+}
 
 export default function TrainerHome() {
   const ownerId = useStore(state => state.user?.id)
+  return <Team key={ownerId} ownerId={ownerId} />
+}
+
+function Team({ ownerId }) {
   const config = useStore(state => state.config)
-  const { view, retry } = useTrainerMembers(ownerId, todayISO())
-  const people = new Map(view.members.map(item => [item.member.id, item]))
-  const attention = [...people.values()].filter(item => !item.paused && visibleAttentionFlags(item).length)
-  const agenda = [...view.agenda].sort(agendaEntryOrder)
-  const summary = trainerSummary(view.members)
-  const metrics = [
-    ['active', 'Linked athletes', summary.active],
-    ['recorded', 'Sessions recorded', summary.recorded],
-    ['planned', 'Planned athlete-days', summary.plannedDays],
-  ]
+  const [selection, setSelection] = useState('')
+  const today = todayISO()
+  const start = shiftAgendaDate(today, -6)
+  const dates = weekDates(start)
+  const { view, retry } = useTrainerMembers(ownerId, start, today)
   const ready = view.status === 'ready'
   return <main className="trainer-home" data-state={ready && !view.members.length ? 'empty' : view.status} aria-busy={view.status === 'loading'}>
-    <TrainerPageHeader title={t('Overview')} status={<p><time dateTime={view.today}>{fmtDate(view.today, true)}</time></p>} />
+    <TrainerPageHeader title={t('Team')} status={<p><time dateTime={view.today}>{fmtDate(view.today, true)}</time></p>} />
     {view.status === 'loading' && <p role="status" className="trainer-empty">{t('Loading…')}</p>}
+    {view.status === 'unauthorized' && <p role="alert" className="trainer-empty">{t('Team data is not shared with you.')}</p>}
     {view.status === 'error' && <div className="trainer-empty"><p role="alert">{t('Could not load the overview.')}</p>
       <Button size="sm" onClick={retry}>{t('Retry')}</Button></div>}
     {ready && !view.members.length && <section className="trainer-empty">
       <h2>{t('Nobody connected yet')}</h2>
       <Link className="trainer-action" to="/trainer/athletes">{t(trainerRoles(config).trainer ? 'Connect a member' : 'View athletes')}</Link>
     </section>}
-    {ready && view.members.length > 0 && <>
-      <section className="trainer-metrics" aria-labelledby="trainer-metrics-title">
-        <header><h2 id="trainer-metrics-title">{t('This week')}</h2><p id="trainer-metrics-context">
-          {t('Counts follow each athlete’s week. A dash indicates no shared value.')}
-        </p></header>
-        <dl className="trainer-summary-grid" aria-describedby="trainer-metrics-context">
-          {metrics.map(([id, label, value]) => <div key={id} data-summary={id}>
-            <dt>{t(label)}</dt><dd>{value ?? '—'}</dd>
-          </div>)}
-        </dl>
-      </section>
-      <div className="trainer-dashboard-columns">
-        <section className="trainer-panel">
-          <header className="trainer-panel-heading"><h2>{t('Needs attention')} <span>{summary.attention}</span></h2>
-            <Link to="/trainer/athletes?filter=attention">{t('View athletes')}</Link></header>
-          {attention.length ? <div className="trainer-attention-list">{attention.flatMap(item =>
-            visibleAttentionFlags(item).map((flag, index) => <Link key={JSON.stringify([item.member.id, flag.kind, index])}
-              to={attentionLink(item.member.id, flag, item.levels)}>
-              <span className="trainer-row-copy"><strong>{item.member.name}</strong>
-                <small>{flagText(flag, item.exNames, item.summary?.unit).text}</small></span>
-              <Icon name="chevronRight" />
-            </Link>))}</div> : <p className="muted">{t('No alerts to review.')}</p>}
-        </section>
-        <section className="trainer-panel">
-          <header className="trainer-panel-heading"><h2>{t('Today’s sessions')} <span>{agenda.filter(item => !item.pending).length}</span></h2>
-            <Link to="/trainer/calendar">{t('Open calendar')}</Link></header>
-          {agenda.length ? <TrainerAgendaRows items={agenda} people={people} context={{ from: 'home' }} /> : <p className="muted">{t('No sessions scheduled today.')}</p>}
-        </section>
-      </div>
-    </>}
+    {ready && view.members.length > 0 && <TeamCards view={view} dates={dates} selection={selection} setSelection={setSelection} />}
   </main>
 }
 

@@ -78,6 +78,10 @@ export async function api(path, opts) {
 // of waiting forever.
 async function request(url, init, ms) {
   const ctl = typeof AbortController === 'function' ? new AbortController() : null
+  const signal = init.signal
+  const abort = () => ctl?.abort()
+  if (signal?.aborted) abort()
+  signal?.addEventListener('abort', abort, { once: true })
   let timer = null
   const expired = new Promise((_, reject) => {
     if (ms > 0) timer = setTimeout(() => { if (ctl) ctl.abort(); reject(failure(t('The server did not answer in time.'), 'timeout')) }, ms)
@@ -85,7 +89,10 @@ async function request(url, init, ms) {
   const answer = exchange(url, ctl ? Object.assign({}, init, { signal: ctl.signal }) : init)
   answer.catch(() => {})   // it may still settle after the timeout has answered; nobody is listening then
   try { return await Promise.race([answer, expired]) }
-  finally { clearTimeout(timer) }
+  finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
+  }
 }
 
 // Every route of the API answers JSON (api/server.js json()). A 2xx whose body is not JSON is
@@ -122,7 +129,11 @@ async function exchange(url, init) {
   try { data = await r.json() } catch { parsed = false }
   const body = parsed && data && typeof data === 'object' ? data : null
   // The body rides along on the error: a 409 from /api/data carries the server's document.
-  if (!r.ok) { const e = new Error(refusal(r.status, body)); e.status = r.status; e.data = body || {}; throw e }
+  if (!r.ok) {
+    const error = Object.assign(new Error(refusal(r.status, body)), { status: r.status, data: body || {} })
+    if (r.status === 429) error.retryAfter = r.headers?.get?.('Retry-After')
+    throw error
+  }
   if (!body) throw failure(t('The server answered with something other than openGym data.'), 'bad-response', r.status)
   return body
 }
