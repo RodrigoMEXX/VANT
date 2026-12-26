@@ -46,3 +46,17 @@ it('keeps ready tab content opaque throughout the entrance motion', async () => 
   expect(frames).toMatch(/transform/)
   expect(frames).not.toMatch(/opacity\s*:/)
 })
+
+// The route stack replaces (rather than slides away) the old page. A viewport-wide
+// translation on a mounted screen leaves most of the viewport empty. Keep a directional
+// cue within the app's horizontal padding, without dimming the new page.
+it('keeps ready hierarchical routes visible and opaque from their first frame', async () => {
+  const { readFileSync } = await import('node:fs')
+  const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8')
+  expect(css).toMatch(/--pad:\s*16px/)
+  for (const [name, offset] of [['viewpush', 12], ['viewpop', -12], ['viewpush-rtl', -12], ['viewpop-rtl', 12]]) {
+    const frames = css.match(new RegExp('@keyframes ' + name + '\\s*\\{([\\s\\S]*?\\}\\s*\\})'))?.[1] || ''
+    expect(frames, name).toContain('translateX(' + offset + 'px)')
+    expect(frames, name).not.toMatch(/opacity\s*:/)
+  }
+})

@@ -328,19 +328,21 @@ body.no-tabbar.resting #app{padding-bottom:calc(96px + var(--sab))}
    content opaque from the first frame; only the subtle arrival motion remains. */
 @keyframes viewfade{from{transform:translateY(4px)}to{transform:none}}
 #app > .page.vfade{animation:viewfade var(--med) var(--ease)}
-/* Drilling into a settings page and back (App.jsx pageMotion): the iPhone's own push and pop.
-   The page slides, the window never scrolls sideways while it does. */
+/* Moving deeper and back (App.jsx pageMotion): preserve the directional cue, but the old
+   route is already gone, so a viewport-wide slide would expose just the background. Stay
+   within #app's 16px side padding and keep the content fully opaque. The edge-swipe preview
+   has its own motion and is promoted without these arrival animations. */
 /* Only the page moves: no background and no edge shadow, not even during the slide. The page sits
    inside #app's side padding and is only as tall as its rows, so either one drew a floating, inset
    box: for as long as the page was open in 1.4.3, and for the length of the slide in build 45. */
-@keyframes viewpush{from{transform:translateX(100%)}to{transform:none}}
-@keyframes viewpop{from{transform:translateX(-28%);opacity:.7}to{transform:none;opacity:1}}
+@keyframes viewpush{from{transform:translateX(12px)}to{transform:none}}
+@keyframes viewpop{from{transform:translateX(-12px)}to{transform:none}}
 #app > .page.vpush{animation:viewpush .38s cubic-bezier(.32,.72,0,1)}
 #app > .page.vpop{animation:viewpop .34s cubic-bezier(.32,.72,0,1)}
 [dir="rtl"] #app > .page.vpush{animation-name:viewpush-rtl}
 [dir="rtl"] #app > .page.vpop{animation-name:viewpop-rtl}
-@keyframes viewpush-rtl{from{transform:translateX(-100%)}to{transform:none}}
-@keyframes viewpop-rtl{from{transform:translateX(28%);opacity:.7}to{transform:none;opacity:1}}
+@keyframes viewpush-rtl{from{transform:translateX(-12px)}to{transform:none}}
+@keyframes viewpop-rtl{from{transform:translateX(12px)}to{transform:none}}
 #app:has(> .page.vpush),#app:has(> .page.vpop){overflow-x:clip}
 /* The page an edge swipe back returns to (App.jsx Page `under`, lib/edge-swipe-back.js): laid
    out where #app lays out a page, fixed under the current one, at the scroll position it was
@@ -766,9 +768,9 @@ h4.sec{
   #timer{background:var(--surface-raised)}
   #toast{background:var(--surface-2)}
   .conn-bar,.whdr.stick,.stats-index,.gl-sticky{background:var(--bg)}
-  /* The badges over an animation and the dim behind a sheet: no frost, and the badge gets a
-     darker pill so its white text no longer depends on what the picture shows behind it. */
-  .exmedia .gifhint,.exmedia .giftoggle,.mback{-webkit-backdrop-filter:none;backdrop-filter:none}
+  /* The badges over an animation: no frost, and the badge gets a darker pill so
+     its white text no longer depends on what the picture shows behind it. */
+  .exmedia .gifhint,.exmedia .giftoggle{-webkit-backdrop-filter:none;backdrop-filter:none}
   .exmedia .gifhint,.exmedia .giftoggle{background:rgba(0,0,0,.8)}
 }
 
@@ -2321,14 +2323,20 @@ body.no-tabbar #timer.countin{box-shadow:inset 0 var(--hair) 0 var(--acc),0 -10p
 
 /* ---------------------------------------------------------------- modal -- */
 #modal-root{position:fixed;inset:0;z-index:100;display:none}
-#modal-root.open{display:block}
+/* One scrim for the open modal stack. A menu can replace its sheet in the same render,
+   so the root (not each keyed sheet) owns the dim to avoid a flash back to the bare page.
+   Dim in step with the entry motion, without recompositing the whole page via blur. */
+#modal-root.open{display:block;background-color:rgba(0,0,0,.4);animation:modal-scrim-in .34s var(--ease) both}
+@keyframes modal-scrim-in{from{background-color:rgba(0,0,0,0)}to{background-color:rgba(0,0,0,.4)}}
 /* The sheet takes the focus when it opens (Modals.jsx); it is not a control, so no ring around it. */
 .sheet:focus-visible,.center:focus-visible{outline:none}
 .mback{
-  position:absolute;inset:0;background:rgba(0,0,0,.4);
-  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+  position:absolute;inset:0;background:transparent;
   touch-action:none;overscroll-behavior:none;
 }
+/* A second sheet actually stacked above the first still dims the underlying panel.
+   The transparent first hit surface and this one both keep intercepting touches. */
+#modal-root > div + div > .mback{background:rgba(0,0,0,.4)}
 .sheet{
   position:absolute;inset-inline-start:0;inset-inline-end:0;bottom:0;background:var(--bg-el);
   border-radius:var(--r-xl) var(--r-xl) 0 0;
