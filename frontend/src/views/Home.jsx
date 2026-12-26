@@ -175,7 +175,7 @@ function PersonalHome({ readinessBlocked }) {
     <TrainerNotice />
     {statusAvailable &&
       <ReadinessCard blocked={readinessBlocked} key={(server || '') + '|' + user.id}
-        renderStatus={(metrics, notice) => <VantStatus metrics={metrics}>{notice}</VantStatus>} />}
+        renderStatus={(metrics, notice) => <VantStatus metrics={metrics} className="home-status-slot">{notice}</VantStatus>} />}
     <HealthSyncWelcome />
 
     <div className="card">

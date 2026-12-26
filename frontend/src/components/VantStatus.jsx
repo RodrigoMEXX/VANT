@@ -4,7 +4,7 @@ import { getLang, useLang } from '../lib/i18n.js'
 import { mount, update } from './vant-status.js'
 import './VantStatus.css'
 
-export default function VantStatus({ metrics, children, singleReadiness = false }) {
+export default function VantStatus({ metrics, children, singleReadiness = false, className }) {
   useLang()
   const locale = getLang()
   const container = useRef(null)
@@ -21,5 +21,5 @@ export default function VantStatus({ metrics, children, singleReadiness = false 
     }
   }, [locale, metrics, singleReadiness])
 
-  return <><div ref={container} />{card && children && createPortal(children, card)}</>
+  return <><div ref={container} className={className} />{card && children && createPortal(children, card)}</>
 }

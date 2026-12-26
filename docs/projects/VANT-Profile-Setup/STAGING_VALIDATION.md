@@ -35,3 +35,9 @@ Rodrigo physically tested Profile Setup and reported "todo bien". He identified 
 Evidence: regression failed before the fix with three computed columns; after the fix 24/24 targeted MorningCheckin/ProfileSetup tests passed and the production frontend build succeeded. Chrome verified the actual compiled CSS with the real card renderer at 280, 350 and 400 px content widths in both themes: zero horizontal deviation for ring and label, 94% unchanged, ordinary card retains three columns. Owner authorized direct Staging Web deployment only; retain existing Staging API and production deployments. Physical confirmation of corrected ring remains pending.
 
 Deployment verified: Web Staging `bab2b75206b30e629570588be33a80c0f1dba22f`, deployment `f99ee8c0-7616-4263-96ad-82ba0c813acf`, SUCCESS; expected compiled CSS served via HTTPS, API health/config healthy, prior Web rollback available. Staging API remained `54a91ef451f76d14ff911f18ae56c4b0c0b6aed0`; production Web and API unchanged. No flags or billing settings changed.
+
+## Home card spacing — 2026-12-25
+
+Owner reported that VANT Status and the weekly calendar touched. Reproduced against the currently deployed Staging Web in a synthetic Premium session at 390 × 844, light and dark: Status→calendar 0 CSS px, calendar→Health and recovery 12 CSS px. The VANT Status mounts inside its own wrapper without the shared card margin. The existing 12 px spacing now applies to the explicit Home Status wrapper class only; Morning Assessment preview is unaffected. A browser regression probe with the equivalent wrapper margin measured 12 px / 12 px in both themes. The initial selector using :has was absent from the compiled CSS, so the final candidate uses an explicit class instead. No API, flags, data or training behavior modified.
+
+Final candidate: 46/46 targeted tests passed (Home, ReadinessCard and MorningCheckin); frontend build passed; compiled CSS and Home component class verified.
