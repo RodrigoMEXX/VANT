@@ -12,7 +12,8 @@
   --trainer-gutter: clamp(16px, 3vw, 44px);
   min-height: 100dvh;
   color: var(--text);
-  background: var(--vds-ground) var(--vds-ambient) center top / cover no-repeat;
+  /* The fixed VDS body canvas supplies the same ambient background across the entire viewport. */
+  background: transparent;
 }
 .trainer-workspace[data-trainer-accent="brand"] {
   --acc: #1fd1c2;

@@ -26,3 +26,23 @@ describe('VDS central visual system', () => {
     expect(css).toContain('prefers-reduced-transparency')
   })
 })
+
+describe('VDS desktop workspace regression', () => {
+  it('preserves a centered desktop bar after the mobile glass overrides', () => {
+    const css = read('src/design-system.css')
+    // The original desktop width is 520px. A late mobile inset of 8px with
+    // translateX(-50%) placed half the bar outside the desktop viewport.
+    expect(css).toMatch(/@media\s*\(min-width:\s*1000px\)\s*\{\s*#tabbar\s*\{[^}]*inset-inline:\s*0[^}]*margin-inline:\s*auto[^}]*transform:\s*none/)
+  })
+  it('draws the ambient workspace backdrop only through the global canvas', () => {
+    const css = read('src/trainer/trainer.css')
+    const workspace = css.match(/\.trainer-workspace\s*\{([^}]*)\}/)?.[1]
+    expect(workspace).toContain('background: transparent')
+    expect(workspace).not.toContain('--vds-ambient')
+  })
+})
+
+it('uses lightweight static glass for the persistent mobile navigation bar', () => {
+  const css = read('src/design-system.css')
+  expect(css).toMatch(/@media\s*\(max-width:\s*999px\)\s*\{\s*#tabbar\s*\{[^}]*-webkit-backdrop-filter:\s*none[^}]*backdrop-filter:\s*none/)
+})

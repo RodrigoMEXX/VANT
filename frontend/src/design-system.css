@@ -128,6 +128,26 @@
   box-shadow:inset 0 1px 0 var(--vds-glass-highlight),0 -3px 16px var(--vds-glass-shadow);
 }
 :root[data-theme="light"] #tabbar {background:linear-gradient(162deg,var(--vds-glass-top),var(--vds-glass-base))}
+/* The translucent VDS gradient and rim already deliver the glass appearance.
+   On phones, live fixed-layer blur recomposites the moving page on every frame.
+   Preserve the same fill, shape and animation without the expensive backdrop pass. */
+@media (max-width: 999px) {
+  #tabbar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+/* Desktop: the mobile glass inset must not displace the centered 520px bar.
+   Auto margins center in both writing directions without a translate. */
+@media (min-width: 1000px) {
+  #tabbar {
+    inset-inline: 0;
+    margin-inline: auto;
+    transform: none;
+    bottom: 16px;
+  }
+}
+
 @media (prefers-reduced-transparency:reduce), (prefers-contrast:more) {
   body:has(#app > .page:not(.under))::before,.morning-checkin[open] {background-image:none}
   #app :where(.card,.list > .lrow,.today-row,.assigned-session-card),#tabbar,:root[data-theme="light"] #tabbar {
