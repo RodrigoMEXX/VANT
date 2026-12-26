@@ -63,7 +63,7 @@ export function usePasskeys(on) {
   const [unreached, setUnreached] = useState(false)
   const load = () => api('/api/account/passkeys').then(r => { setSt(listOf(r)); setUnreached(false) }).catch(e => setUnreached(notReached(e)))
   useEffect(() => { if (on) load() }, [on])
-  useAgainOnceReached(on && unreached, load)
+  useAgainOnceReached(on && unreached, load, on)
   return { st, load, set: setSt }
 }
 

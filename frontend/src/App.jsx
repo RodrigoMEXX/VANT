@@ -157,7 +157,9 @@ function Shell() {
   const navigate = useNavigate()
   const loc = useLocation()
   const navType = useNavigationType()
-  const { S, user, ready } = useStore()
+  const S = useStore(s => s.S)
+  const user = useStore(s => s.user)
+  const ready = useStore(s => s.ready)
   // iOS: whether timer sounds get past the ring/silent switch (Settings → Sounds). Page-level,
   // so it is applied here on load and on change rather than at each beep.
   useEffect(() => { setPlayOnSilent(!!S.soundOnSilent) }, [S.soundOnSilent])
@@ -182,6 +184,9 @@ function Shell() {
     let timer = null
     const reconcile = () => {
       const store = useStore.getState()
+      // Without a personal programme there is no schedule to materialise. A pull can
+      // replace the programmes map even then; avoid cloning the entire workout history.
+      if (!store.S.programme) return
       const probe = JSON.parse(JSON.stringify(store.S))
       if (reconcileProgrammeSchedule(probe, todayISO())) {
         store.update(s => { reconcileProgrammeSchedule(s, todayISO()) })
@@ -275,7 +280,13 @@ function Shell() {
   const supervised = useStore(supervisedOf)
   const complementary = useStore(complementaryOf)
   const advanced = useStore(advancedOf)
-  const sync = useStore(s => s.sync)
+  // The shell only needs connectivity / setup gates, not lastSynced or display metadata.
+  const offline = useStore(s => s.sync?.offline === true)
+  const auth = useStore(s => !!s.sync?.auth)
+  const held = useStore(s => !!s.sync?.held)
+  const lastError = useStore(s => !!s.sync?.lastError)
+  const sync = { offline, auth, held, lastError }
+  const ownsCopy = useStore(s => !!s.user?.id && !!s.ownsDeviceCopy?.(s.user.id))
   const trainerHome = trainerLandingPath(config, S.workspaceMode, hasOfflineTrainerDrafts(config, user, sync, S.trainerPrograms))
   const lang = effectiveLang(S, config)
   useEffect(() => { setLang(lang, S.enParens?.[baseLang(lang)] ?? true, S.enOnly?.[baseLang(lang)] === true) }, [lang, S.enParens, S.enOnly])
@@ -398,7 +409,7 @@ function Shell() {
   }, [inWorkout])
   // The chat owns the bottom of the screen as well: its composer sits where the tabs would be.
   // The first-launch card has no tabs either: they changed the route behind it.
-  const managed = useStore(s => !!s.config?.managed_access) || (!MOBILE && localStorage.getItem('vant_managed_access') === '1')
+  const managed = useStore(s => !!s.config?.managed_access || (!MOBILE && localStorage.getItem('vant_managed_access') === '1'))
   const noTabs = inWorkout || loc.pathname === '/coach' || loc.pathname.startsWith('/trainer') || needsMobileOnboarding || permSteps || (managed && !user)
 
   const authed = user || (!managed && isGuest)
@@ -418,12 +429,12 @@ function Shell() {
     return () => {window.removeEventListener('online',refresh);window.removeEventListener('offline',refresh)}
   },[])
   const profileConditions = {user,ready:ready&&!needsMobileOnboarding&&!permSteps,
-    settled:!sync.held&&!sync.lastError&&!!user&&useStore.getState().ownsDeviceCopy?.(user.id),
+    settled:!sync.held&&!sync.lastError&&!!user&&ownsCopy,
     online,active:!!S.active,overlay:sheetsOpen||!!tour}
   const profilePending = profileSetupEligible({...profileConditions,overlay:false})
   const profileEligible = profileSetupEligible(profileConditions)
   const profileMounted = profileEligible || (profileSetupAccount===user?.id&&
-    profileSetupEligible({...profileConditions,settled:!sync.held&&!!useStore.getState().ownsDeviceCopy?.(user?.id),
+    profileSetupEligible({...profileConditions,settled:!sync.held&&ownsCopy,
       online:true,active:false,overlay:false,user:{...user,profileSetupRequired:true}})&&
     typeof user?.profileSetupRequired==='boolean')
   const profileOpen = profileMounted&&online&&!S.active&&!sheetsOpen&&!tour

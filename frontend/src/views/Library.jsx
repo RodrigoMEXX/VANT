@@ -10,6 +10,8 @@ import { NotHereButton } from '../components/MachinePicker.jsx'
 import { bestWeightFor } from '../lib/history.js'
 import { fmtNum, exCount, exerciseNameText } from '../lib/format.js'
 import { t, tn, exerciseNameFor, exerciseNameClass } from '../lib/i18n.js'
+import { getVersion } from '../lib/i18n-core.js'
+import { aliasSnapshot } from '../lib/exercise-aliases.js'
 import { said } from '../lib/a11y-name.js'
 import { Thumb } from '../components/Media.jsx'
 import { exerciseDetailSheet, addToRoutineSheet, customExSheet } from '../sheets.jsx'
@@ -38,7 +40,13 @@ export default function Library() {
   // Your own exercises, counted the way the list below shows them (allExercises puts every
   // custom entry in front of the catalogue; deleting one removes it from customEx outright).
   const ownCount = (S.customEx || []).filter(c => c && c.id).length
-  const inPart = searchExercises(allExercises(S).filter(e => !bp || e.bp === bp), q)
+  const { customEx, exMerged } = S
+  const languageVersion = getVersion()
+  const aliases = aliasSnapshot()
+  // The deferred suggestions render again for the same query. Reuse its exact results,
+  // with the same language and alias inputs as the search corpus.
+  const inPart = useMemo(() => searchExercises(allExercises({ customEx, exMerged }).filter(e => !bp || e.bp === bp), q),
+    [customEx, exMerged, bp, q, languageVersion, aliases])
   // Kind of exercise (strength, stretching, cardio...), the same fallback as equipment below: a
   // choice the search or body part has narrowed away is ignored for now, never a dead end.
   const { opts: catOpts, on: catOn, list: base } = byCategory(inPart, cat)

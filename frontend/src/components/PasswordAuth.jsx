@@ -361,9 +361,16 @@ export function ProveOwner({ passkey, password, onProof, explain = passwordError
    an answer. A refusal (a server from before the route, a 403) is an answer: asking again
    would only get the same one. */
 export const notReached = e => e?.status == null || e.status >= 500
-export function useAgainOnceReached(unreached, load) {
-  const reachedAt = useStore(s => s.sync?.lastSynced)
-  useEffect(() => { if (unreached) load() }, [reachedAt])
+export function useAgainOnceReached(unreached, load, enabled = true) {
+  // An inactive account reader must not subscribe to sync ticks. Active readers
+  // keep the original timestamp dependency, including batched failure/recovery.
+  const reachedAt = useStore(s => enabled ? s.sync?.lastSynced : undefined)
+  const wasEnabled = useRef(enabled)
+  useEffect(() => {
+    const retry = enabled && wasEnabled.current && unreached
+    wasEnabled.current = enabled
+    if (retry) load()
+  }, [enabled, reachedAt])
 }
 
 /* ------------------------------------------------------------------- Settings -------------

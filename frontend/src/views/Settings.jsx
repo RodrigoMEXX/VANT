@@ -204,7 +204,8 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const S = useStore(s => s.S)
   const supervised = useStore(supervisedOf)
   const user = useStore(s => s.user)
-  const sync = useStore(s => s.sync)
+  const syncStatus = useStore(s => s.sync?.status)
+  const syncAvailable = useStore(s => !!s.sync)
   const coachLocal = useStore(s => s.coachLocal)
   // Name-and-password sign-in, where the instance offers it (#118).
   const config = useStore(s => s.config)
@@ -218,7 +219,12 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const passkeys = usePasskeys(!!user && !DEMO && (page === 'account'))
   const [credsV, setCredsV] = useState(0)
   const credsChanged = () => { passkeys.load(); setCredsV(v => v + 1) }
-  const { update, importConflict, importBackup, setUnit, resetEverything: resetAll, resetDemo } = useStore()
+  const update = useStore(s => s.update)
+  const importConflict = useStore(s => s.importConflict)
+  const importBackup = useStore(s => s.importBackup)
+  const setUnit = useStore(s => s.setUnit)
+  const resetAll = useStore(s => s.resetEverything)
+  const resetDemo = useStore(s => s.resetDemo)
   const toast = useUI(s => s.toast)
   const fileRef = useRef(null)
   const importRef = useRef(null)
@@ -520,7 +526,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     profiles: (S.equipProfiles || []).length > 0, nameLang: EXERCISE_NAME_LANGS.includes(baseLang(lang)),
     pushOK: !MOBILE && pushSupported(), pushDenied: browserBlocksPush(), reminderOn: !!S.reminder?.on, nudge: !!S.reminder?.nudge,
     nfc: nfcOK, gymReminder, seasonalState: S,
-    autoBackup: !!S.autoBackup, synced: !!sync, installTip: !MOBILE && !standalone(), androidWeb: IS_ANDROID, desktopWeb: !IS_ANDROID && !APPLE_UA,
+    autoBackup: !!S.autoBackup, synced: syncAvailable, installTip: !MOBILE && !standalone(), androidWeb: IS_ANDROID, desktopWeb: !IS_ANDROID && !APPLE_UA,
     integrations: config?.integrations?.providers || [],
     trainers: !!config?.trainers?.on,
     apiTokens: !!config?.api_tokens,
@@ -1493,7 +1499,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     ? ['account', 'trainer', 'units', 'look', 'alerts', 'reminders', 'data', 'integrations'].filter(id =>
       settingsRouteVisible(id, ctx) && (id !== 'integrations' || !!(user && (config?.healthsync || ctx.legacyTokens || ctx.legacyWebhooks))))
     : null
-  return <SettingsRoot ctx={ctx} preview={preview} open={open} user={user} sync={sync} entryKey={entryKey}
+  return <SettingsRoot ctx={ctx} preview={preview} open={open} user={user} syncStatus={syncStatus} entryKey={entryKey}
     restricted={restricted} streak={on('motivation') ? streakInfo(S).current : null}
     signOut={user && !DEMO && !MOBILE ? signOutHere : null} go={(hit) => {
       if (hit.page === 'coach') { nav('/coach/setup'); return }
@@ -1507,7 +1513,7 @@ const ROOT_TITLES = {
   data: 'Privacy & data', about: 'About VANT', account: 'Sign-in & security',
 }
 
-function SettingsRoot({ ctx, preview, open, user, sync, go, entryKey, restricted, streak, signOut }) {
+function SettingsRoot({ ctx, preview, open, user, syncStatus, go, entryKey, restricted, streak, signOut }) {
   const [key] = useState(() => (entryKey && entryKey !== 'default' && entryKey !== 'back-preview' ? entryKey : window.history.state?.key || null))
   const [q, setQ] = useState(() => (key && lastQuery.key === key ? lastQuery.q : ''))
   const set = v => { lastQuery = { q: v, key }; setQ(v) }
@@ -1518,7 +1524,7 @@ function SettingsRoot({ ctx, preview, open, user, sync, go, entryKey, restricted
   const name = DEMO ? t('Demo') : user?.preferredName || user?.name || t(MOBILE ? 'This phone' : 'Guest')
   const nav = useNavigate()
   const config = useStore(s => s.config)
-  const pendingSync = sync?.status && sync.status !== 'ok'
+  const pendingSync = syncStatus && syncStatus !== 'ok'
   const heading = useRef(null)
   const [compactTitle, setCompactTitle] = useState(false)
   useEffect(() => {

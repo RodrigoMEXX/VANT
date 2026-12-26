@@ -8,6 +8,8 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Library from './Library.jsx'
 import { EXDB } from '../lib/exercises.js'
+import * as exerciseSearch from '../lib/exercises.js'
+import { registerExerciseAliases } from '../lib/exercise-aliases.js'
 import { CASED_NAME_LANGS, EXERCISE_NAME_LANGS, _setLangState } from '../lib/i18n-core.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -26,13 +28,23 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }))
 vi.mock('../sheets.jsx', () => ({ exerciseDetailSheet: vi.fn(), addToRoutineSheet: vi.fn(), customExSheet: vi.fn() }))
 
 const mounted = []
-function render() {
+function mountLibrary() {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
   mounted.push(root)
-  act(() => root.render(<Library />))
+  const redraw = () => act(() => root.render(<Library />))
+  redraw()
+  return { host, redraw }
+}
+function render() {
+  const { host } = mountLibrary()
   return host
+}
+const search = (host, text) => {
+  const input = host.querySelector('.search input')
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+  act(() => { setter.call(input, text); input.dispatchEvent(new Event('input', { bubbles: true })) })
 }
 const names = host => [...host.querySelectorAll('.item .tt')].map(el => el.textContent).slice(1)   // drop "Create your own"
 const cssSource = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8')
@@ -165,11 +177,6 @@ describe('Library header count', () => {
 })
 
 describe('Library similar exercises', () => {
-  const search = (host, text) => {
-    const input = host.querySelector('.search input')
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
-    act(() => { setter.call(input, text); input.dispatchEvent(new Event('input', { bubbles: true })) })
-  }
   const label = host => host.querySelector('.similar-label')?.textContent || null
 
   it('offers what comes close instead of "No match" when nothing matches exactly', () => {
@@ -187,14 +194,61 @@ describe('Library similar exercises', () => {
     const all = names(host)
     expect(new Set(all).size).toBe(all.length)
   })
+
+  it('ranks exact matches once per input while deferred suggestions settle', () => {
+    const host = render()
+    const exact = vi.spyOn(exerciseSearch, 'searchExercises')
+    try {
+      search(host, 'face pull')
+      expect(label(host)).toBe('Similar exercises')
+      expect(exact.mock.calls.filter(([, query]) => query === 'face pull')).toHaveLength(1)
+    } finally {
+      exact.mockRestore()
+    }
+  })
+})
+
+describe('Library exact results with an unchanged search and body part', () => {
+  const query = 'syntheticpress'
+  const catalogue = EXDB.find(e => e.bp === 'chest')
+  const custom = { id: 'synthetic-custom', n: query, bp: 'chest', eq: '', custom: true }
+  const exactNames = host => {
+    const rows = [...host.querySelector('.list').children]
+    const split = rows.findIndex(row => row.matches('.similar-label'))
+    return (split === -1 ? rows : rows.slice(0, split)).slice(1)
+      .filter(row => row.matches('.item')).map(row => row.querySelector('.tt').textContent)
+  }
+
+  afterEach(() => {
+    _setLangState('en', {}, null, null)
+    registerExerciseAliases({})
+  })
+
+  it.each([
+    ['exercise-name language pack', () => _setLangState('es', {}, null, null, false),
+      () => _setLangState('es', {}, null, { [catalogue.id]: query }, false), [], [query]],
+    ['alias map', () => {}, () => registerExerciseAliases({ [catalogue.id]: [query] }), [], [catalogue.n]],
+    ['custom exercises', () => {}, () => { mocks.S = { ...mocks.S, customEx: [custom] } }, [], [query]],
+    ['exercise merge map', () => { mocks.S.customEx = [custom] },
+      () => { mocks.S = { ...mocks.S, exMerged: { [custom.id]: { into: catalogue.id } } } }, [query], []],
+  ])('refreshes the visible exact results when only the %s changes', (_name, seed, update, before, after) => {
+    seed()
+    const { host, redraw } = mountLibrary()
+    const chest = [...host.querySelectorAll('.chips .chip')].find(chip => chip.textContent === 'chest')
+    act(() => chest.click())
+    search(host, query)
+    expect(exactNames(host)).toEqual(before)
+
+    update()
+    redraw()
+
+    expect(host.querySelector('.search input').value).toBe(query)
+    expect(chest.getAttribute('aria-pressed')).toBe('true')
+    expect(exactNames(host)).toEqual(after)
+  })
 })
 
 describe('Library gym filter while searching', () => {
-  const search = (host, text) => {
-    const input = host.querySelector('.search input')
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
-    act(() => { setter.call(input, text); input.dispatchEvent(new Event('input', { bubbles: true })) })
-  }
   const line = host => [...host.querySelectorAll('span')].find(el => el.textContent.startsWith('Not in "Home"'))
   const homeOnlyDumbbells = () => {
     mocks.S.equipProfiles = [{ id: 'home', name: 'Home', equipment: ['dumbbell'], accV: 1 }]
