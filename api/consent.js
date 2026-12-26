@@ -26,6 +26,10 @@ export const CONSENT_TEXTS = {
       + 'Este consentimiento de entrenamiento no comparte sueño, HRV, fotos, peso, medidas, notas privadas ni nutrición. Para dejar de compartir los datos de entrenamiento, retira el consentimiento y termina el vínculo. '
       + 'Conservarás tu cuenta, tus rutinas y tu historial personal. Un vínculo futuro requiere un nuevo consentimiento.'
   },
+  coachStatusQA: {
+    v: 1,
+    text: 'You can let this coach see your derived sleep, readiness and demand, including up to seven days of sleep. A separate choice shares daily HRV and resting heart rate summaries from authorized sources. The coach can see team summaries based on shared data, including verified training adherence. You can turn either choice off at any time. Raw samples, device identifiers and check-in answers are excluded.'
+  },
   lead: {
     v: 1,
     text: 'You are joining this gym. Its gym lead sees your name and the categories you mark here, never more than view. '

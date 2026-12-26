@@ -16,23 +16,43 @@ import ProfileAgenda from '../trainer/dashboard/ProfileAgenda.jsx'
 
 const PRIVATE_STATUS = { sleep: { status: 'error' }, readiness: { status: 'error' }, demand: { status: 'error' } }
 
-function ProfileHealth() {
+function ProfileHealth({ status }) {
+  const [period, setPeriod] = useState(7)
+  const [selected, select] = useState(null)
+  const days = Array.isArray(status?.days) ? status.days.slice(-period) : []
+  const hasHistory = Array.isArray(status?.days) && status.days.some(day => Number.isFinite(day.sleepMinutes))
+  const activeDay = days.find(day => day.date === selected) || days.at(-1)
+  const describe = day => Number.isFinite(day?.sleepMinutes) ? t('{0} min', fmtNum(day.sleepMinutes)) : t('Unavailable')
+  const max = Math.max(1, ...days.map(day => day.sleepMinutes ?? 0))
+  const metric = (value, unit) => Number.isFinite(value) ? fmtNum(value) + ' ' + unit : t('Unavailable')
   return <section className="trainer-team-card" data-profile-health>
     <header className="trainer-panel-heading"><h3>{t('Health and recovery')}</h3>
-      <select aria-label={t('Sleep period')} disabled>
-        <option>{t('7 days')}</option>
-        <option>{t('3 days')}</option>
+      <select aria-label={t('Sleep period')} disabled={!hasHistory} value={period} onChange={e => setPeriod(Number(e.target.value))}>
+        <option value={7}>{t('7 days')}</option>
+        <option value={3}>{t('3 days')}</option>
       </select>
     </header>
     <p className="trainer-team-note">{t('Sleep · Today')}</p>
-    <strong className="trainer-profile-metric">—</strong>
-    <div className="trainer-sleep-placeholder">
+    <strong className="trainer-profile-metric">{Number.isFinite(status?.sleepMinutes) ? describe(status) : '—'}</strong>
+    {hasHistory && days.some(day => Number.isFinite(day.sleepMinutes)) ? <>
+      <div className="trainer-team-chart" role="group" aria-label={t('Sleep by date')}>
+        {days.map(day => <button type="button" key={day.date} data-date={day.date} aria-pressed={activeDay?.date === day.date}
+          aria-label={fmtDate(day.date, true) + ', ' + describe(day)} onClick={() => select(day.date)} onFocus={() => select(day.date)}>
+          <span aria-hidden="true">{day.sleepMinutes ?? '—'}</span>
+          <span className="trainer-chart-track" aria-hidden="true">
+            {Number.isFinite(day.sleepMinutes) && <span style={{ height: `${day.sleepMinutes / max * 100}%` }} />}
+          </span>
+          <time dateTime={day.date} aria-hidden="true">{day.date.slice(-2)}</time>
+        </button>)}
+      </div>
+      <p className="trainer-chart-detail" aria-live="polite">{fmtDate(activeDay.date, true)} · {describe(activeDay)}</p>
+    </> : <div className="trainer-sleep-placeholder">
       <p className="trainer-team-note">{t('Sleep history is unavailable.')}</p>
-    </div>
-    <p className="trainer-team-note">{t('Health and VANT Status data are not shared here.')}</p>
+    </div>}
+    {!status && <p className="trainer-team-note">{t('Health and VANT Status data are not shared here.')}</p>}
     <dl className="trainer-health-pair">
-      <div><dt>HRV</dt><dd>{t('Unavailable')}</dd></div>
-      <div><dt>{t('Resting heart rate')}</dt><dd>{t('Unavailable')}</dd></div>
+      <div><dt>HRV</dt><dd>{metric(status?.physiology?.hrvMs, 'ms')}</dd></div>
+      <div><dt>{t('Resting heart rate')}</dt><dd>{metric(status?.physiology?.restingHeartRateBpm, t('bpm'))}</dd></div>
     </dl>
   </section>
 }
@@ -368,7 +388,8 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
       {tab === 'overview' && <>
         <div className="trainer-profile-context">
           <section className="trainer-team-card trainer-profile-status" data-profile-status>
-            <VantStatus metrics={PRIVATE_STATUS} className="home-status-slot" />
+            <VantStatus metrics={d.coachStatus?.metrics || PRIVATE_STATUS} className="home-status-slot" />
+            {d.coachStatus?.metrics?.readiness?.status === 'partial' && <p className="trainer-team-note">{t('Low-confidence readiness estimate')}</p>}
           </section>
           <ProfileAgenda key={d.member.id + ':' + agenda.from} {...agenda} member={d.member} shared={shared.has('plans')} levels={levels} />
           {renderPerformance && shared.has('plans')
@@ -378,7 +399,7 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
               <p className="trainer-team-note">{t('Adherence is unavailable.')}</p>
               {renderPerformance && <Button size="sm" variant="plain" onClick={() => selectTab('performance')}>{t('View adherence')}</Button>}
             </section>}
-          <ProfileHealth />
+          <ProfileHealth status={d.coachStatus} />
         </div>
         <Overview d={d} />
       </>}

@@ -24,6 +24,7 @@ export function morningPhysiology(candidates, { athleteId, date, zone, now, firs
   const selected = {};
   const provenance = {};
   const missing = {};
+  const dailySummaries = {};
   const seriesFor = new Map();
   const seen = new Set();
   const dailyReferences = new Map();
@@ -98,6 +99,9 @@ export function morningPhysiology(candidates, { athleteId, date, zone, now, firs
     const current = daily(date);
     const { center, mad, scale, n, ...normalized } = normalizePhysiology(metric, current.value, baseline.map(x => x.value));
     selected[metric] = normalized;
+    // An observed daily median of one valid sample is still an observed summary;
+    // only the value is shared, never the sample identifier, timing or source.
+    dailySummaries[metric] = current.value;
     provenance[metric] = {
       provider: series.provider, method: series.method, protocol: series.protocol, series: series.key,
       baseline: { center, mad, scale, n, mature: normalized.mature, dates: series.history, ids: baseline.map(x => x.ids) },
@@ -135,5 +139,5 @@ export function morningPhysiology(candidates, { athleteId, date, zone, now, firs
     duration_minutes: Number.isFinite(row.durationMinutes) && row.durationMinutes >= 0 && row.durationMinutes <= 1440 ? row.durationMinutes : null,
     observed_at: new Date(row.time).toISOString(), directHigh: row.source === 'direct' && row.coverage === 'high',
   } : null;
-  return { selected, provenance, missing, wearableSleep: observation(wearableSleep), sleepObservation: observation(sleep) };
+  return { selected, provenance, missing, dailySummaries, wearableSleep: observation(wearableSleep), sleepObservation: observation(sleep) };
 }

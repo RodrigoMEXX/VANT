@@ -130,3 +130,24 @@ test('GET /api/config: DEFAULT_LANG is public when set, absent when unset or mal
   const unset = await startServer(t, { DEFAULT_LANG: '' });
   assert.equal('default_lang' in await fetch(`${unset.api}/api/config`).then(r => r.json()), false);
 });
+
+test('Coach Status QA badge requires the staging cohort, a session and attested HTTPS', async t => {
+  const env = { TRAINERS: '1', RAILWAY_ENVIRONMENT_NAME: 'vant-002-staging', RAILWAY_ENVIRONMENT_ID: 'd8b088b9-7f97-4280-b982-05ee9061384d',
+  RAILWAY_PROJECT_ID: '851393d6-749f-4a22-af6e-8ea2ee8d057f', RAILWAY_SERVICE_ID: '4ebf53b0-f439-48ca-88d7-70c65c3148b2',
+    VANT_COACH_STATUS_QA: '1', VANT_COACH_STATUS_QA_COACH: 'qa_coach',
+    VANT_COACH_STATUS_QA_ATHLETES: [UID, 'qa_2', 'qa_3', 'qa_4', 'qa_5'].join(','),
+    VANT_HTTPS_PROXY_TOKEN: 'a'.repeat(64) };
+  const secure = { 'x-forwarded-proto': 'https', 'x-vant-https-proxy': env.VANT_HTTPS_PROXY_TOKEN };
+  const cookie = { Cookie: `gymsid=${mint(UID)}` };
+  const badge = async (server, headers) => {
+    const response = await fetch(server.api + '/api/config', { headers });
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    return (await response.json()).coach_status_qa;
+  };
+  const staging = await startServer(t, env);
+  assert.equal(await badge(staging, { ...secure, ...cookie }), true);
+  assert.equal(await badge(staging, secure), undefined);
+  assert.equal(await badge(staging, cookie), undefined);
+  assert.equal(await badge(await startServer(t, { ...env, RAILWAY_ENVIRONMENT_NAME: 'production' }),
+    { ...secure, ...cookie }), undefined);
+});

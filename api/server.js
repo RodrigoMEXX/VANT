@@ -53,6 +53,7 @@ import { wrappedPushYear, wrappedSummary, wrappedPushOwed, wrappedPush } from '.
 import { createOrgStore } from './trainers/org-store.js';
 import { trainerRoutes } from './trainers/routes.js';
 import { verifiedAvatarFile } from './trainers/avatar-image.js';
+import { coachStatusCohort } from './trainers/coach-status.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
 import { activeRights, updateRights } from './account-rights.js';
 import { isAssignedRoutine, liveDirectGrant, protectSupervisedState } from './trainers/supervised.js';
@@ -2895,6 +2896,7 @@ const MANAGED_ENTRY = new Set([
   'GET /api/sharing/export', 'GET /api/sharing/log'
 ]);
 
+const coachStatusQA = coachStatusCohort(process.env);
 const readiness = readinessStore({ dir: DATA, write: atomicWrite, readPhysiology: healthsync.readinessSamples, readPhysiologyConsent:healthsync.readinessConsent, adaptiveEnabled: adaptiveStatusEnabled });
 const healthHttpsRequired = res => json(res, 403, {
   error: 'HealthSync requires HTTPS', code: 'healthsync-https-required'
@@ -3092,6 +3094,7 @@ const routes = {
       ...(MANAGED_ACCESS && readSession(req) && (ACCOUNT_POLICY || scopedAccount(readSession(req))) ? {
         account_benefits: publicBenefits(readSession(req))
       } : {}),
+      ...(TRAINERS && coachStatusQA.allowed(readSession(req)?.id) && secureHealthTransport(req) ? { coach_status_qa: true } : {}),
       ...(adaptiveStatusFor(readSession(req)) ? { adaptive_status_v2: true } : {}),
       ...(healthsync.historyAvailable() && readSession(req) ? { healthsync_history: true } : {}),
       ...(healthsync.enabled && readSession(req) && premiumAvailable(readSession(req)) ? {
@@ -4301,6 +4304,7 @@ const routes = {
   }),
   ...dashboardRoutes({
     readiness: (uid, date) => coachReadiness(DATA, uid, date),
+    coachStatus: { env: process.env, secure: secureHealthTransport, session: readSession, read: readiness.coachStatus },
     importedWorkouts: (uid, range, req) => {
       if (healthsync.hasStoredHistory() && !secureHealthTransport(req)) throw new Error('HealthSync requires HTTPS');
       return healthsync.trainingWorkouts(uid, range);

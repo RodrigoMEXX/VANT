@@ -105,10 +105,12 @@ export function readinessSummary(rows) {
 // Like the existing account state, this uses synchronous read/modify/durable rename in the
 // single API process. The claim and its write contain no await point.
 export function readinessStore({ dir, write, readPhysiology = () => [], adaptiveEnabled = () => false, readPhysiologyConsent = () => null }) {
-  function open(athleteId, state, requestedZone, now) {
+  function open(athleteId, state, requestedZone, now, sharing = null) {
     const file = filename(dir, athleteId);
     const doc = readDocument(file);
-    const zone = validZone(state.reminder?.tz) || validZone(state.checkinReminder?.tz) || validZone(requestedZone);
+    const storedDate = sharing ? Object.keys(doc.days).sort().at(-1) : null;
+    const zone = validZone(state.reminder?.tz) || validZone(state.checkinReminder?.tz) ||
+      validZone(requestedZone) || (storedDate && validZone(doc.days[storedDate]?.timezone));
     if (!zone) return null;
     const local = clockAt(now, zone);
     const enhanced = adaptiveEnabled(athleteId);
@@ -150,9 +152,13 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
     function candidatesFor(date, timezone) {
       const through = date < shiftDate(eligibleDate, -30) ? date : eligibleDate;
       const window = timezone + '|' + through;
-      if (!candidatesByZone.has(window)) candidatesByZone.set(window, readPhysiology(athleteId, {
-        zone: timezone, now, from: shiftDate(through,-59), through,
-      }));
+      if (!candidatesByZone.has(window)) {
+        const samples = sharing && !readPhysiologyConsent(athleteId) ? [] : readPhysiology(athleteId, {
+          zone: timezone, now, from: shiftDate(through,-59), through,
+          ...(sharing ? { currentConsentOnly: true, sleepOnly: !sharing.physiology } : {}),
+        });
+        candidatesByZone.set(window, sharing && !sharing.physiology ? samples.filter(row => row.metric === 'sleep') : samples);
+      }
       return candidatesByZone.get(window);
     }
 
@@ -164,7 +170,7 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
         return morningPhysiology(samples, { athleteId, date: day, zone: timezone, now,
           firstSession: trainingFor(timezone).firstSession });
       }
-      const { selected, wearableSleep, sleepObservation } = morningPhysiology(allSamples, {
+      const { selected, wearableSleep, sleepObservation, dailySummaries } = morningPhysiology(allSamples, {
         athleteId,date,zone:timezone,now,firstSession:trainingFor(timezone).firstSession,
       });
       let healthSleep = !!wearableSleep;
@@ -211,7 +217,7 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
       return {local_date:date,timezone,input_revision:input?.revision ?? 0,sleep_minutes:input?.sleep_minutes ?? null,
         sleep_recorded_at:input?.sleep_recorded_at ?? null,sleep,readiness,pending_questions,
         recovery:input?.recovery ?? null,recovery_recorded_at:input?.recovery_recorded_at ?? null,
-        relative_feedback:relative ?? null,can_claim:adaptiveWindow && !state.active && pending_questions.length>0 && !legacyRow?.prompt_presented_at};
+        relative_feedback:relative ?? null,...(sharing?.physiology ? { dailySummaries } : {}),can_claim:adaptiveWindow && !state.active && pending_questions.length>0 && !legacyRow?.prompt_presented_at};
     }
 
     function saveMorning(body) {
@@ -314,7 +320,7 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
     }
 
     function save() {
-      if (dirty) write(file, JSON.stringify(doc), 0o600);
+      if (dirty && !sharing) write(file, JSON.stringify(doc), 0o600);
       dirty = false;
     }
 
@@ -398,10 +404,44 @@ export function readinessStore({ dir, write, readPhysiology = () => [], adaptive
       return publicSnapshot(row);
     }
 
-    return { today, history, claim, respond, saveMorning, claimMorning, eligibleDate };
+    function sharedStatus() {
+      if (!enhanced) return null;
+      const missing = { status: 'missing' };
+      const band = { optimal: 'high', favorable: 'high', moderate: 'moderate', low: 'low' };
+      const date = local.date;
+      const morning = date === eligibleDate && todayClock.date === date ? morningFor(date, todayZone) : null;
+      const score = morning?.readiness.score;
+      const sleepMinutes = morning?.sleep.duration_minutes ?? null;
+      const metrics = {
+        sleep: Number.isFinite(morning?.sleep.value) ? { value: morning.sleep.value } : missing,
+        readiness: Number.isFinite(score) ? { value: score, band: band[morning.readiness.classification],
+          confidence: morning.readiness.confidence, status: ['low','none'].includes(morning.readiness.confidence) ? 'partial' : 'ready' } : missing,
+        demand: missing,
+      };
+      if (!sharing.includeHistory) return { metrics };
+      const days = Array.from({ length: 7 }, (_, i) => {
+        const day = shiftDate(date, i - 6);
+        const row = day === date ? morning : morningFor(day, doc.days[day]?.timezone || doc.morning_inputs?.[day]?.timezone || zone);
+        return { date: day, sleepMinutes: row?.sleep.duration_minutes ?? null };
+      });
+      const input = trainingFor(todayZone);
+      const demandDate = clockAt(now, todayZone).date;
+      const week = weekOf(demandDate);
+      const demand = input.residualDemand(demandDate, now, referenceFor(input, week, todayZone));
+      if (demandDate === date && Number.isFinite(demand.value)) {
+        metrics.demand = { value: demand.value, max: demand.max, unit: demand.unit, status: demand.status, incomplete: demand.incomplete };
+      }
+      return { date, evaluatedAt: morning?.readiness.evaluation_at ?? null, metrics, sleepMinutes, days,
+        ...(sharing.physiology ? { physiology: {
+          hrvMs: morning?.dailySummaries.hrv ?? null, restingHeartRateBpm: morning?.dailySummaries.rhr ?? null,
+        } } : {}) };
+    }
+
+    return { today, history, claim, respond, saveMorning, claimMorning, eligibleDate, sharedStatus };
   }
 
-  return { open };
+  return { open, coachStatus: (athleteId, state, options) =>
+    open(athleteId, state || {}, null, options.now, options)?.sharedStatus() ?? null };
 }
 
 function setStatus(row, unavailableStatus) {

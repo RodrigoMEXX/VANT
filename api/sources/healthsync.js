@@ -233,11 +233,13 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
     // A renewed consent cannot restore visibility to derived results from an older grant.
     return hash(JSON.stringify([consent.at,link.version,link.hash]));
   }
-  function readinessSamples(owner, { zone, now, from, through }) {
+  function readinessSamples(owner, { zone, now, from, through, sleepOnly = false, currentConsentOnly = false }) {
     if (!readinessConsent(owner)) return [];
-    const rows = all(`SELECT * FROM records WHERE owner=? AND metric IN (${RECOVERY})
-      AND date BETWEEN ? AND ? AND payload IS NOT NULL ORDER BY date DESC,started DESC,id LIMIT ?`,
-    owner, shiftDate(from, -2), shiftDate(through, 2), SAMPLE_LIMIT + 1);
+    const consentAt = currentConsentOnly ? JSON.parse(connection(owner).consent).at : 0;
+    if (!Number.isFinite(consentAt)) return [];
+    const rows = all(`SELECT * FROM records WHERE owner=? AND metric IN (${sleepOnly ? "'sleep_analysis'" : RECOVERY})
+      AND date BETWEEN ? AND ? AND imported >= ? AND payload IS NOT NULL ORDER BY date DESC,started DESC,id LIMIT ?`,
+    owner, shiftDate(from, -2), shiftDate(through, 2), consentAt, SAMPLE_LIMIT + 1);
     if (rows.length > SAMPLE_LIMIT) return [];
     return appleHealthCandidates(rows.map(row => ({
       ...decode(owner, row), device: row.device, ingestedAt: row.imported,

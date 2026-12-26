@@ -1,3 +1,4 @@
+import { coachTeam, createCoachStatus } from './coach-status.js';
 import { verifiedAvatarFile } from './avatar-image.js';
 import { occurrencePublic, occurrenceReadModel } from './adherence.js';
 import { occurrenceDose, doseSummary } from './occurrence-dose.js';
@@ -42,17 +43,18 @@ const isISO = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Nu
 const isMap = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const UNDO_DAYS = 30;
 
-export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null, liveWorkout = () => false, supervised = () => false, historySecret, readiness = null, importedWorkouts = () => [] }) {
+export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null, liveWorkout = () => false, supervised = () => false, historySecret, readiness = null, importedWorkouts = () => [], coachStatus, clock = Date.now }) {
   const { guard, nameOf, person, gymCard, pausedWhy, consentBody, text, idOf } = helpers;
-  const nowMs = () => Date.now();
+  const nowMs = clock;
+  const qaStatus = createCoachStatus(coachStatus, { org, perms, userById, helpers, json, readBody, log });
   const workoutHistory = createWorkoutHistory(historySecret);
 
   // The day the dashboard is looking at: the client's own date (its time zone), if it is within a
   // day of the server's; otherwise the server's.
   const todayOf = req => {
     const q = new URL(req.url, 'http://x').searchParams.get('today');
-    const server = new Date().toISOString().slice(0, 10);
-    return isISO(q) && Math.abs(Date.parse(q) - Date.parse(server)) <= 1.5 * DAY ? q : server;
+    const server = new Date(nowMs()).toISOString().slice(0, 10);
+    return validDate(q) && Math.abs(Date.parse(q) - Date.parse(server)) <= 1.5 * DAY ? q : server;
   };
   const query = req => new URL(req.url, 'http://x').searchParams;
   const actorOf = (user, viaGrant) => ({ kind: org.grant(viaGrant)?.kind === 'lead' ? 'lead' : 'trainer', id: user.id, name: user.name });
@@ -164,6 +166,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
   }
 
   return {
+    ...qaStatus.routes,
     /* ---------- the trainer ---------- */
     'GET /api/trainer/assigned-plan': guard('trainer.list', async (req, res, user) => {
       const q = query(req);
@@ -234,6 +237,8 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       if (wantsAgenda && !dates.length) return json(res, 400, { error: 'Choose up to seven valid dates', code: 'invalid-agenda-range' });
       const programmes = wantsAgenda ? state.read(user.id)?.trainerPrograms : null;
       const agenda = [];
+      const qaRows = new Map();
+      const now = nowMs();
       const inactiveDays = Math.max(2, Math.min(60, Number(query(req).get('inactive')) || 7));
       const managed = helpers.managed;
       const mine = org.get().grants.filter(g => g.kind === 'trainer' && g.granteeId === user.id && g.status === 'active'
@@ -248,7 +253,6 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
         const S = paused || (managed && Object.values(levels).every(l => l === 'off')) ? null : state.read(m.id);
         const sum = summarize(S, levels, { today, inactiveDays, pending: pendingFrom(m.id, user.id) });
         if (wantsAgenda && !paused && levels.plans !== 'off' && liveDirectGrant(org, userById, g)) {
-          const now = nowMs();
           const ctx = agendaContext(S, { memberId: m.id, trainerId: user.id, programmes, levels, grantId: g.id, now, live: liveWorkout(m.id) });
           const suggestions = log.inbox(m.id).filter(item => item.kind === 'suggest' && item.status === 'open' &&
             item.grantId === g.id && item.from?.id === user.id && (!item.expires || item.expires > now));
@@ -256,14 +260,22 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
           if (rows.length) lookedAt(m.id, label(user), ['plans', ...(rows.some(row => row.workout) ? ['workouts'] : [])]);
           agenda.push(...rows.map(agendaSummary));
         }
+        if (wantsAgenda && !qaRows.has(m.id) && qaStatus.memberGrant(req, user, m.id, g)) {
+          let status = null, adherence = null;
+          try { status = qaStatus.project(req, user, g, S, false, now); } catch { /* Unavailable. */ }
+          try { adherence = qaStatus.adherence(user, g, S, now); } catch { /* Unavailable. */ }
+          qaRows.set(m.id, { status, adherence });
+        }
         if (!paused && levels.metrics !== 'off') lookedAt(m.id, { kind: 'trainer', id: user.id, name: user.name }, ['metrics']);
         members.push({ grantId: g.id, member: person(m.id), gym: g.gymId ? { id: g.gymId, name: org.gym(g.gymId)?.name || '' } : null,
           levels, paused, since: g.created, summary: sum, exNames: S ? prNames(S, sum) : [] });
       }
       const requests = managed ? 0 : org.get().grants.filter(g => g.kind === 'trainer' && g.granteeId === user.id && g.status === 'pending' && userById(g.memberId) && !userById(g.memberId).disabled).length;
       const roles = org.rolesOf(user.id);
-      json(res, 200, { today, members, requests, ...(wantsAgenda ? { agenda } : {}),
-        leads: managed ? [] : roles.staff.filter(s => s.role === 'lead').map(s => ({ id: s.gymId, name: org.gym(s.gymId)?.name || '' })) });
+      const team = coachTeam([...qaRows.values()], now);
+      json(res, 200, { today, members, requests, ...(team ? { coachTeam: team } : {}), ...(wantsAgenda ? { agenda } : {}),
+        leads: managed ? [] : roles.staff.filter(s => s.role === 'lead').map(s => ({ id: s.gymId, name: org.gym(s.gymId)?.name || '' })) },
+      { 'Cache-Control': 'private, no-store' });
     }),
 
     'GET /api/trainer/member/access': guard('trainer.detail', async (req, res, user) => {
@@ -379,8 +391,13 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       const shown = proj.shared.filter(c => c !== 'avatar' && (c !== 'nutrition' || nut));
       for (const c of shown) lookedAt(member.id, actorOf(user, acc.via[c]), [c]);
       const may = Object.fromEntries(CATEGORY_IDS.map(c => [c, acc.levels[c]]));
+      const statusGrant = qaStatus.memberGrant(req, user, member.id);
+      if (statusGrant) {
+        try { proj.coachStatus = qaStatus.project(req, user, statusGrant, S, true, nowMs()); }
+        catch { /* No previous projection is reused when the engine or log is unavailable. */ }
+      }
       json(res, 200, { member: person(member.id), today, levels: may, grants, ...proj, comments, suggestions, changes,
-        pending: pendingFrom(member.id, user.id) });
+        pending: pendingFrom(member.id, user.id) }, { 'Cache-Control': 'private, no-store' });
     }),
 
     'GET /api/trainer/member/performance': guard('trainer.detail', async (req, res, user) => {

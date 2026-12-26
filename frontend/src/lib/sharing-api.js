@@ -23,6 +23,7 @@ export const sharingExport = () => api('/api/sharing/export')
 
 // The words for each category and level. Keys are English source strings, like every t().
 export const categoryLabel = id => ({
+  'coach-status': t('Shared VANT Status'), 'coach-physiology': t('Shared HRV and resting heart rate'),
   metrics: t('Key numbers'), workouts: t('Workouts'), plans: t('Plans & routines'), bodyweight: t('Body weight'),
   measurements: t('Body measurements'), photos: t('Progress photos'), avatar: t('Profile picture'), notes: t('Notes'), nutrition: t('Nutrition'),
 }[id] || id)
@@ -51,6 +52,8 @@ export function logLine(e) {
     case 'grant.create': return t('You connected {0}', who(e.peer))
     case 'grant.accept': return t('{0} said yes', who(e.actor))
     case 'grant.decline': return t('{0} said no', who(e.actor))
+    case 'coach-status.update': return t('You updated Status sharing')
+    case 'coach-status.revoke': return t('You stopped sharing Status')
     case 'grant.update': return t('You changed what you share')
     case 'grant.end': return e.actor?.kind === 'self' ? t('You ended the connection with {0}', who(e.peer)) : t('{0} ended the connection', who(e.actor))
     case 'gym.lead': return t('You joined {0}', who(e.peer))

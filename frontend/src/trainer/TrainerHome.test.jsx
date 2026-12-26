@@ -135,6 +135,25 @@ describe('TrainerHome', () => {
     }
   })
 
+  it('displays observed zero adherence and clears aggregates when a lease refresh fails', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.getMembers.mockResolvedValueOnce({ today: todayISO(), members, agenda, coachTeam: {
+        readiness: { distribution: { favorable: 0, moderate: 0, low: 0, uncertain: 1, noData: 1 }, denominator: 2, assessed: 1 },
+        adherence: { from: '2026-12-11', to: '2026-12-17', denominator: 2, permitted: 2, covered: 2,
+          completed: 0, eligible: 3, percent: 0 },
+      } }).mockRejectedValue(new Error('offline'))
+      const host = mount()
+      await settle()
+      expect([...host.querySelectorAll('[data-team-metrics] dd')].at(-1).textContent).toBe('0%')
+      expect(host.querySelector('[data-team-card=coverage] strong').textContent).toBe('1/2')
+      expect(host.querySelector('[data-team-card=coverage]').textContent).toContain('Low-confidence estimate')
+      await act(async () => vi.advanceTimersByTimeAsync(120000))
+      expect(host.textContent).not.toContain('0%')
+      expect(host.querySelector('[data-state=error]')).toBeTruthy()
+    } finally { vi.useRealTimers() }
+  })
+
   it('counts a linked athlete once when a later gym link is paused', async () => {
     const active = { ...members[0], grantId: 'active' }
     const paused = { ...active, grantId: 'paused', paused: 'left-gym', gym: { id: 'gym2' } }

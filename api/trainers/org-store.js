@@ -71,7 +71,12 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row', failClo
       try { fs.copyFileSync(file, `${file}.unreadable-${now()}`); } catch { /* stays where it is */ }
       console.error(`org.json cannot be read (${err.message}); trying org.json.bak`);
       // Without either file nobody shares anything until it is restored, which is the safe way to fail.
-      try { return fill(parse(fs.readFileSync(file + '.bak', 'utf8'))); }
+      try {
+        const backup = fill(parse(fs.readFileSync(file + '.bak', 'utf8')));
+        // Recovery from an older backup must never resurrect a revoked opt-in.
+        backup.consents = backup.consents.filter(row => row.kind !== 'coachStatusQA');
+        return backup;
+      }
       catch {
         if (failClosed) throw new Error('managed access requires a readable org.json or backup');
         return empty();
@@ -116,6 +121,7 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row', failClo
   function endGrant(o, g, by) {
     if (g.status === 'ended') return;
     g.status = 'ended'; g.endedAt = now(); g.endedBy = by; g.updated = now();
+    o.consents = o.consents.filter(c => !(c.subjectId === g.id && c.kind === 'coachStatusQA'));
     for (const c of o.consents) if (c.subjectId === g.id && !c.revokedAt) c.revokedAt = now();
   }
   function addConsent(o, rec) { o.consents.push(rec); return rec; }
@@ -138,6 +144,21 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row', failClo
     get: () => org,
     gym, activeGym, staffOf, isFreeTrainer, membership, grant, managedGrant, needsTargetedCode, isManagedTrainer,
     leadMode: LEAD,
+
+    setCoachStatusConsent({ grantId, memberId, coachId, scopes, lang, revision }) {
+      return mutate(o => {
+        const g = grant(grantId);
+        if (g?.kind !== 'trainer' || g.status !== 'active' || g.memberId !== memberId || g.granteeId !== coachId) {
+          throw new OrgError(404, 'not-found', 'Coach Status unavailable');
+        }
+        const previous = o.consents.findLast(row => row.kind === 'coachStatusQA' && row.subjectId === grantId);
+        if ((previous?.id ?? null) !== revision) throw new OrgError(409, 'consent-changed', 'Coach Status consent changed');
+        const record = consentRecord({ kind: 'coachStatusQA', memberId, subjectId: grantId, scopes, lang, now: now() });
+        Object.assign(record, { coachId, grantConsentId: g.consentId, revokedAt: scopes.status ? null : now() });
+        o.consents = o.consents.filter(row => row.kind !== 'coachStatusQA' || row.subjectId !== grantId);
+        return addConsent(o, record);
+      });
+    },
 
     /* ---------- admin: gyms and roles ---------- */
     createGym({ name, contact }) {

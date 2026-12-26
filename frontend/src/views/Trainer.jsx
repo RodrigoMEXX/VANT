@@ -333,7 +333,7 @@ function Detail({ id, ownerId, onBack, reloadList, initialTab, planDate, session
     },
   })
   const currentPage = page?.result === result ? page : null
-  const d = currentPage?.data || result?.data
+  const d = currentPage?.data ? { ...currentPage.data, coachStatus: result?.data?.coachStatus } : result?.data
   const err = currentPage?.error || (result?.error && trainerError(result.error))
   const backButton = onBack && <button className="iconbtn tr-back" onClick={onBack} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
   if (err) return <div className="tr-detail">{backButton}<p className="tr-empty" role="alert">{err}</p>

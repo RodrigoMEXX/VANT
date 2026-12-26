@@ -8,10 +8,12 @@ import MyTrainerPage from './MyTrainer.jsx'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const mocks = vi.hoisted(() => ({ answers: {}, posts: [], sheets: [], toasts: [], search: '' }))
+const mocks = vi.hoisted(() => ({ answers: {}, posts: [], sheets: [], toasts: [], search: '', config: {}, calls: [], lang: 'en' }))
 vi.mock('../lib/api.js', () => ({
   api: (path, opts) => {
     const key = path.split('?')[0]
+    mocks.calls.push([key, opts?.method || 'GET'])
+    if (opts?.method === 'PUT') return mocks.answers['PUT ' + key](JSON.parse(opts.body))
     if (opts?.method === 'POST') {
       mocks.posts.push([key, JSON.parse(opts.body)])
       const a = mocks.answers['POST ' + key]
@@ -21,7 +23,7 @@ vi.mock('../lib/api.js', () => ({
   }
 }))
 vi.mock('../store/useStore.js', () => {
-  const snap = () => ({ user: { id: 'lea', name: 'Lea' }, S: { lang: 'en' } })
+  const snap = () => ({ user: { id: 'lea', name: 'Lea' }, S: { lang: mocks.lang }, config: mocks.config })
   const useStore = selector => selector ? selector(snap()) : snap()
   useStore.getState = snap
   return { useStore }
@@ -50,6 +52,7 @@ const scopes = { metrics: 'view', workouts: 'view', plans: 'suggest', bodyweight
 
 beforeEach(() => {
   document.body.innerHTML = ''
+  mocks.calls.length = 0; mocks.config = {}; mocks.lang = 'en'
   mocks.posts.length = 0; mocks.sheets.length = 0; mocks.toasts.length = 0; mocks.search = ''
   mocks.answers = {
     '/api/sharing': {
@@ -121,4 +124,59 @@ describe('Trainer & gym page', () => {
     await settle()
     expect(page.textContent).toContain('Waiting for Marco to say yes')
   })
+})
+
+const statusEndpoint = '/api/sharing/coach-status'
+const statusContext = { grantId: 'gr1', coachId: 'marco', coachName: 'Marco', revision: null,
+  scopes: { status: false, physiology: false }, consent: { v: 1, hash: 'qa-disclosure', text: 'Status disclosure' } }
+
+it('makes no Status request without the authenticated QA config badge', async () => {
+  mocks.config = { coach_status_qa: false }
+  mocks.answers[statusEndpoint] = statusContext
+  const page = render(<MyTrainerPage />)
+  await settle()
+  expect(mocks.calls.some(([path]) => path === statusEndpoint)).toBe(false)
+  expect(page.textContent).not.toContain('Share Status with Marco')
+})
+
+it('blocks a duplicate save and refreshes the choices after a revision conflict', async () => {
+  mocks.config = { coach_status_qa: true }
+  mocks.answers[statusEndpoint] = statusContext
+  let reject
+  let submitted
+  mocks.answers['PUT ' + statusEndpoint] = body => {
+    submitted = body
+    return new Promise((_, fail) => { reject = fail })
+  }
+  const page = render(<MyTrainerPage />)
+  await settle()
+  const button = () => [...page.querySelectorAll('button')].find(b => b.textContent === 'Save sharing choices')
+  const inputs = () => [...button().form.querySelectorAll('input')]
+  const submit = () => button().form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  expect(inputs()[1].disabled).toBe(true)
+  act(() => inputs()[0].click())
+  act(() => { submit(); submit() })
+  expect(inputs().every(input => input.disabled)).toBe(true)
+  expect(button().disabled).toBe(true)
+  expect(submitted).toMatchObject({ grantId: 'gr1', coachId: 'marco', revision: null,
+    status: true, physiology: false, consent: { v: 1, hash: 'qa-disclosure' } })
+  expect(mocks.calls.filter(([path, method]) => path === statusEndpoint && method === 'PUT')).toHaveLength(1)
+  mocks.answers[statusEndpoint] = { ...statusContext, revision: 'other-tab', scopes: { status: true, physiology: true } }
+  await act(async () => reject(Object.assign(new Error(), { status: 409, data: { code: 'consent-changed' } })))
+  expect(mocks.toasts).toContain('Status sharing changed. Review the current choices.')
+  expect(inputs().every(input => input.checked && !input.disabled)).toBe(true)
+})
+
+it('lets an athlete withdraw existing choices while the coach is paused but not enable them', async () => {
+  mocks.config = { coach_status_qa: true }
+  mocks.answers['/api/sharing'].connections[0].paused = 'not-trainer'
+  mocks.answers[statusEndpoint] = { ...statusContext, canExpand: false, scopes: { status: true, physiology: true } }
+  const page = render(<MyTrainerPage />); await settle()
+  const button = [...page.querySelectorAll('button')].find(b => b.textContent === 'Save sharing choices')
+  expect(button).toBeTruthy()
+  const [status, physiology] = button.form.querySelectorAll('input')
+  expect(status.disabled).toBe(false); expect(physiology.disabled).toBe(false)
+  act(() => physiology.click())
+  expect(physiology.checked).toBe(false); expect(physiology.disabled).toBe(true)
+  expect(button.disabled).toBe(false)
 })

@@ -547,6 +547,34 @@ describe('one member', () => {
     }
   })
 
+  it('renders the authorized sleep series and removes it after consent is revoked', async () => {
+    mocks.params = { id: 'u_lea' }
+    let sharing = true
+    const profile = mocks.answers["/api/trainer/member"]
+    mocks.answers["/api/trainer/member"] = () => sharing ? { ...profile, coachStatus: {
+      date: '2026-12-26', evaluatedAt: '2026-12-26T06:00:00Z', sleepMinutes: 0,
+      metrics: { sleep: { value: 0 }, readiness: { value: 75, band: 'high' }, demand: { status: 'missing' } },
+      physiology: { hrvMs: 38, restingHeartRateBpm: null },
+      days: Array.from({ length: 7 }, (_, i) => ({ date: '2026-12-' + (20 + i), sleepMinutes: i === 6 ? 0 : i === 4 ? 480 : null })),
+    } } : profile
+    const host = render(<TrainerPage />)
+    await settle()
+    const health = host.querySelector('[data-profile-health]')
+    expect(health.querySelector('select').disabled).toBe(false)
+    expect([...host.querySelectorAll('[data-profile-status] .vs-value')].map(node => node.textContent)).toEqual(['0%', '75%', '—'])
+    expect(health.textContent).toContain('38 ms')
+    expect(health.querySelectorAll('button[data-date]')).toHaveLength(7)
+    await act(async () => {
+      health.querySelector('select').value = '3'
+      health.querySelector('select').dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(health.querySelectorAll('button[data-date]')).toHaveLength(3)
+    sharing = false
+    act(() => window.dispatchEvent(new Event('focus')))
+    await settle()
+    expect(host.querySelector('[data-profile-health]').textContent).not.toContain('38 ms')
+  })
+
   it('keeps private health and Status unavailable and exposes only existing plan and adherence actions', async () => {
     mocks.params = { id: 'u_lea' }
     const host = render(<TrainerPage />)

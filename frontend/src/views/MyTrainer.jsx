@@ -18,6 +18,7 @@ import { confirmSheet } from '../sheets.jsx'
 import { Section, Row, SelectRow, Button, TextField } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
 import { api } from '../lib/api.js'
+import { useVisibleProjection } from '../trainer/dashboard/useVisibleProjection.js'
 import { CoachCodeForm } from '../components/ManagedAccess.jsx'
 import { getInbox, answerItem, markSeen, undoChange, changeLines, trainerError } from '../lib/trainer-api.js'
 import { noticeText } from '../lib/trainer-notice-text.js'
@@ -146,8 +147,68 @@ function InboxCard({ item, unit, onAnswer }) {
   </div>
 }
 
+function CoachStatusOptIn({ ownerId, connection, lang }) {
+  const endpoint = '/api/sharing/coach-status'
+  const { result, retry } = useVisibleProjection(connection.id, async signal => {
+    const data = await api(endpoint + '?' + new URLSearchParams({ grantId: connection.id }), { signal, cache: 'no-store' })
+    if (data?.grantId !== connection.id || data?.coachId !== connection.trainer.id || !data.consent?.hash) throw new Error()
+    return data
+  }, { ownerId, budget: 'detail', poll: false })
+  const saving = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const toast = useUI(s => s.toast)
+  if (result?.status !== 'ready') return null
+
+  const data = result.data
+  const save = async ({ status, physiology }) => {
+    if (saving.current) return
+    saving.current = true
+    setBusy(true)
+    try {
+      const { grantId, coachId, revision, consent } = data
+      await api(endpoint, { method: 'PUT', cache: 'no-store', timeout: 8000,
+        body: JSON.stringify({ grantId, coachId, revision, consent: { v: consent.v, hash: consent.hash }, status, physiology, lang }) })
+    } catch (error) {
+      toast(error?.data?.code === 'consent-changed'
+        ? t('Status sharing changed. Review the current choices.')
+        : t('Could not update Status sharing.'))
+    } finally {
+      retry()
+      saving.current = false
+      setBusy(false)
+    }
+  }
+
+  return <CoachStatusChoices key={JSON.stringify([connection.id, data.revision])} data={data} busy={busy} save={save} />
+}
+
+function CoachStatusChoices({ data, busy, save }) {
+  const [status, setStatus] = useState(data.scopes.status === true)
+  const [physiology, setPhysiology] = useState(data.scopes.physiology === true)
+  const changed = status !== data.scopes.status || physiology !== data.scopes.physiology
+  return <Section title={t('Share Status with {0}', data.coachName)}>
+    <form className="tr-pad" onSubmit={e => {
+      e.preventDefault()
+      if (changed && !busy) void save({ status, physiology })
+    }}>
+      <p className="small">{t(data.consent.text)}</p>
+      <p><label><input type="checkbox" checked={status} disabled={busy || (data.canExpand === false && !status)} onChange={e => {
+        setStatus(e.target.checked)
+        if (!e.target.checked) setPhysiology(false)
+      }} /> {t('Share sleep, readiness and demand')}</label></p>
+      <p><label><input type="checkbox" checked={physiology} disabled={busy || !status || (data.canExpand === false && !physiology)}
+        onChange={e => setPhysiology(e.target.checked)} /> {t('Share HRV and resting heart rate')}</label></p>
+      <Button type="submit" size="sm" disabled={busy || !changed}>
+        {t('Save sharing choices')}
+      </Button>
+    </form>
+  </Section>
+}
+
 export default function MyTrainerPage() {
   const S = useStore(s => s.S)
+  const ownerId = useStore(s => s.user?.id)
+  const coachStatusQA = useStore(s => s.config?.coach_status_qa === true)
   const managed = useStore(s => s.user?.managedAccess?.state === 'active_athlete')
   const independent = useStore(s => s.user?.managedAccess?.state === 'independent')
   const policy = useStore(s => s.config?.account_policy === true)
@@ -289,6 +350,8 @@ export default function MyTrainerPage() {
           <Row icon="personCircle" iconTint="var(--acc)" title={status} subtitle={shareLine(c.scopes)} />
           <ScopeRows scopes={c.scopes} onChange={s => change(c, s)} ceiling={managed ? { ...TRAINER_DEFAULTS, avatar: 'view' } : undefined} managed={managed} eda={c.edaTraining} />
         </Section>
+        {coachStatusQA && ownerId && c.status === 'active' &&
+          <CoachStatusOptIn key={ownerId + ':' + c.id} ownerId={ownerId} connection={c} lang={lang} />}
         {c.lead && <Section title={c.gym?.leads?.length ? t('Gym lead ({0})', c.gym.leads.join(', ')) : t('Gym lead')}
           footer={t('The gym lead only ever sees, never changes. Switch off what they should not see.')}>
           {d.leadMode === 'row'

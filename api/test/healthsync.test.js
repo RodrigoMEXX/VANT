@@ -427,3 +427,39 @@ test('daily recovery reports respiratory rate only on days with an observed meas
     { type: 'resting_heart_rate', d: '2026-11-26', value: 50 },
   ]).map(row => row.respiratoryRate), [16, undefined]);
 });
+
+test('coach readiness reads only recovery samples imported under the current HealthSync consent', async t => {
+  const { createHealthSync } = await import('../sources/healthsync.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vant-healthsync-coach-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const user = { id: 'synthetic' };
+  const adapter = createHealthSync({
+    dataDir: dir, requested: true, origin: 'https://vant.example.test', key: 'a'.repeat(64),
+    json: (_, status, body) => ({ status, body }), readSession: () => user, sessionVersion: () => 0,
+    findUser: () => user, limitAddress: () => 'fixture', readBody: async req => req.body,
+  });
+  const call = (route, req = {}) => adapter.routes[route](req, { setHeader() {} });
+  const connect = scopes => call('POST /api/healthsync/connect', { body: { consent: true, scopes } });
+  const { body: { token } } = await connect(['recovery']);
+  const day = new Date(Date.now() - 86400e3).toISOString().slice(0, 10);
+  const device = randomUUID();
+  const upload = await call('POST /api/apple-health/sync', {
+    headers: { authorization: 'Bearer ' + token, 'x-device-id': device },
+    body: { device_id: device, export_id: randomUUID(), generated_at: new Date().toISOString(),
+      timezone: 'UTC', source: 'ios-healthkit', schema_version: 2,
+      date_range: { start: day + 'T00:00:00Z', end: day + 'T10:00:00Z' },
+      metrics: [{ type: 'sleep_analysis', value: 14400, unit: 'seconds', metadata: { sleep_stage: 'asleep_core' },
+        id: 'healthkit:' + randomUUID(), start_at: day + 'T01:00:00Z', end_at: day + 'T05:00:00Z',
+        source_name: 'Synthetic' }], workouts: [], deletions: [] },
+  });
+  assert.equal(upload.body.received, 1);
+  const query = () => ({ zone: 'UTC', now: Date.now(), from: day, through: day, sleepOnly: true, currentConsentOnly: true });
+  assert.ok(adapter.readinessSamples(user.id, query()).some(row => row.metric === 'sleep'));
+  await call('POST /api/healthsync/disconnect');
+  assert.deepEqual(adapter.readinessSamples(user.id, query()), []);
+  await connect(['recovery']);
+  assert.deepEqual(adapter.readinessSamples(user.id, query()), []);
+  assert.ok(adapter.readinessSamples(user.id, { ...query(), currentConsentOnly: false }).length > 0);
+  await connect(['workouts']);
+  assert.deepEqual(adapter.readinessSamples(user.id, query()), []);
+});
