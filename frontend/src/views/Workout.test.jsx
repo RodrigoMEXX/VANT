@@ -4078,3 +4078,22 @@ describe('a set\'s own form video (v1.4.4)', () => {
   })
 })
 
+
+describe('Freestyle Done picker routing', () => {
+  const add = async () => {
+    const target = [...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Add exercise')
+    expect(target).toBeTruthy()
+    await act(async () => target.dispatchEvent(new dom.Event('click', { bubbles: true })))
+    return mocks.exercisePicker.mock.calls.at(-1)?.[1]
+  }
+  it('requests the floating list action only in a running freestyle session', async () => {
+    await mount([exercise('free', [false])])
+    expect(await add()).toMatchObject({ finishFreestyle: true })
+  })
+  it('does not request it for a planned workout', async () => {
+    await mount([exercise('planned', [false], { rid: 'routine' })], 0, {
+      routines: [{ id: 'routine', name: 'Routine', ex: [] }], active: { routineIds: ['routine'] },
+    })
+    expect(await add()).toMatchObject({ finishFreestyle: false })
+  })
+})

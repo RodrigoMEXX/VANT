@@ -98,3 +98,35 @@ it('keeps the floating confirmation and count across picker modes, and returns o
   const [selection] = onConfirmSelection.mock.calls[0]
   expect(selection.map(item => exerciseNameText(item).toLowerCase())).toEqual([chosenName.toLowerCase()])
 })
+
+describe('Freestyle picker completion', () => {
+  it('floats one Done action in both picker modes and closes without inserting exercises again', () => {
+    const onPick = vi.fn()
+    exercisePicker(onPick, { finishFreestyle: true })
+    const host = renderTop()
+    const done = () => host.querySelector('button[data-freestyle-listo]')
+    expect(done()).toBeTruthy()
+    expect(done().closest('.picker-action-anchor.freestyle-add-action')).toBeTruthy()
+    expect(done().textContent.trim()).toBe('Done')
+    expect(done().disabled).toBe(false)
+    const quick = [...host.querySelectorAll('.list .item button[aria-label]')].slice(0,2)
+    expect(quick.length).toBe(2)
+    act(() => {quick[0].click(); quick[1].click()})
+    expect(onPick).toHaveBeenCalledTimes(2)
+    expect(onPick.mock.calls.every(([,quick])=>quick===true)).toBe(true)
+    expect(useUI.getState().sheets).toHaveLength(1)
+    const toggle = text => [...host.querySelectorAll('button')].find(button => button.textContent.trim() === text)
+    act(() => toggle('By muscle').click())
+    expect(host.querySelectorAll('button[data-freestyle-listo]')).toHaveLength(1)
+    act(() => done().click())
+    expect(useUI.getState().sheets).toHaveLength(0)
+    expect(onPick).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not change routine, swap or multi-select picker actions', () => {
+    for (const options of [{}, { finishFreestyle: true, like: '0025' }, { finishFreestyle: true, onConfirmSelection: vi.fn() }]) {
+      exercisePicker(vi.fn(), options)
+      expect(renderTop().querySelector('button[data-freestyle-listo]')).toBeNull()
+    }
+  })
+})

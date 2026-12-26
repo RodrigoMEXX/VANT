@@ -1,0 +1,6 @@
+# VANT-009 — botón flotante Listo en Freestyle
+Base exacta de Staging: `a9637f03dfa17104a906e5e9f509bddb26a189b2`. Cambio UI nivel 1, autorizado por Owner como seguimiento del botón Add to this workout.
+- El selector de ejercicios abierto desde una sesión Freestyle en curso siempre muestra una sola acción flotante Listo (Done) con marca de verificación, misma forma/acento y mecanismo sticky que el editor. Disponible tanto en lista como por músculo. Sin barra sólida adicional, respeta el scroll y las áreas seguras del modal.
+- Solo cierra el selector. Cada + o confirmación del editor agrega inmediatamente; Listo no repite la inserción, no guarda rutinas, no finaliza la sesión. No cambia rutinas planificadas, swap, edición de sesión pasada ni multiselección.
+- Prueba roja 3 fallos esperados antes del cambio. Verificación: 270/270 pruebas dirigidas de Workout, picker y Freestyle; build 8.63 s. Navegador Chrome con estado demo aislado (sin requests externos): iPhone 13, Pixel 7 y desktop, ambos temas, desplazamiento largo, viewport reducido con búsqueda enfocada y dos ejercicios agregados y preservados al cerrar. No sustituye la comprobación física de teclado en iOS/Android.
+- Solo Web, no hay cambio de backend; preservar configuración de Coach Intelligence, API, Railway de producción y Public Launch.

@@ -2061,7 +2061,7 @@ function usageMap(st) {
 }
 // The swap pickers' own scope (#473): exercises sharing the swapped exercise's target muscle.
 const SAME = '≈'
-function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCoach, initialQuery = '', allEquipment = false, catalogueOnly = false, onConfirmSelection }) {
+function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCoach, initialQuery = '', allEquipment = false, catalogueOnly = false, onConfirmSelection, finishFreestyle = false }) {
   const st = useStore(s => s.S)
   const isSwap = !!like || actionIcon === 'swap' || title === t('Swap exercise') || title === t('Replace exercise') || title === 'Swap exercise' || title === 'Replace exercise'
   const quickIcon = actionIcon || (isSwap ? 'swap' : 'plus')
@@ -2157,6 +2157,14 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
       </button>
     </div>
   </>
+  // A Freestyle addition has already committed each picked exercise. Done only exits
+  // the picker; it never creates another entry or finishes the active workout.
+  const finishPicker = finishFreestyle && !isSwap && !onConfirmSelection &&
+    <div className="picker-action-anchor freestyle-add-action freestyle-picker-done kb-lift">
+      <Button type="button" variant="primary" icon="check" data-freestyle-listo onClick={() => close()}>
+        {t('Done')}
+      </Button>
+    </div>
   // The name opens the config sheet, stretched over the row; the quick add is its sibling (card dismiss pass).
   const pickRow = e => <div key={e.id} className="item tap-host">
         <Thumb ex={e} /><button type="button" className="grow item-open tap-main" onClick={() => pick(e)} aria-pressed={onConfirmSelection ? selection.some(item => item.id === e.id) : undefined}><span className={`tt ${exerciseNameClass(e)}`}>{isFav(st, e.id) && <Icon name="starFill" className="fav-star" />}{exerciseNameFor(e)}</span><span className="ss capitalize">{t(MUSCLE_NAME[e.tg] || e.tg || e.bp)} · {t(e.eq)}</span></button>
@@ -2179,6 +2187,7 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
     </div>
     <MuscleExplorer onPick={pick} pickIcon={quickIcon} />
     {confirmSelection}
+    {finishPicker}
   </>
 
   return <>
@@ -2260,6 +2269,7 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
     </div>
     {remaining.length > shown && <><div style={{ height: 8 }} /><Button ref={moreRef} onClick={() => setShown(s => s + 50)}>{t('Show more')}</Button></>}
     {confirmSelection}
+    {finishPicker}
   </>
 }
 // `title` names what the pick is for when it is not an add — the routine editor's Replace (#110).
