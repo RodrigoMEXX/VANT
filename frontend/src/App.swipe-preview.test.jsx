@@ -39,10 +39,11 @@ beforeEach(async () => {
   window.scrollTo = vi.fn((x, y) => { scrolls.push([x, y]); Object.defineProperty(window, 'scrollY', { configurable: true, value: y }) })
   await act(async () => { root.render(<App />) })
   // Settings is its own chunk (App.jsx lazyView); the app fetches it right after the start. On a
-  // busy machine the first import of that chunk outlasts waitFor's default second.
-  await vi.waitFor(() => expect(document.querySelector('#app [data-back], #app .page-in > *')).not.toBeNull(), { timeout: 8000 })
+  // busy machine the first import of that chunk outlasts waitFor's default second. The visible
+  // loading scaffold is not the real Settings content whose back gesture we exercise.
+  await vi.waitFor(() => expect(document.querySelector('#app .page[data-path="/account"] .hdr h1')?.textContent).toBe('Account'), { timeout: 18000 })
   await act(async () => {})
-})
+}, 24000)
 afterEach(() => {
   act(() => root.unmount())
   host.remove()

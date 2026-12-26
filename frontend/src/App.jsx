@@ -2,6 +2,7 @@ import { SmartSyncPrompts } from './components/SmartSyncNotice.jsx'
 import ProfileSetup,{profileSetupEligible} from './components/ProfileSetup.jsx'
 import { advancedOf, complementaryOf, supervisedOf } from './lib/supervised.js'
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createLazyScreen, scheduleScreenWarmup } from './lib/lazy-screen.jsx'
 import { DEMO } from './lib/demo.js'
 import { useDailyWebdav } from './lib/use-daily-webdav.js'
 import { offlineBuild } from './lib/build-caps.js'
@@ -86,17 +87,13 @@ import { tintCss } from './lib/streak-icons.js'
 // and the phone build hold them locally anyway), so by the time one is opened it renders at once,
 // in the same frame, as before; only a tap within the first moments can see one empty frame.
 const views = []
-function lazyView(load) {
-  let View = null
-  const fetchIt = () => load().then(m => { View = m.default; return m })
-  const Lazy = lazy(fetchIt)
-  views.push(fetchIt)
-  return function LazyView(props) {
-    return View ? <View {...props} /> : <Suspense fallback={null}><Lazy {...props} /></Suspense>
-  }
+function lazyView(load, label) {
+  const screen = createLazyScreen(load, label)
+  views.push(screen.preload)
+  return screen
 }
-const Plan = lazyView(() => import('./views/Plan.jsx'))
-const Workout = lazyView(() => import('./views/Workout.jsx'))
+const Plan = lazyView(() => import('./views/Plan.jsx'), 'Plan')
+const Workout = lazyView(() => import('./views/Workout.jsx'), 'Workout')
 const TrainerWorkspaceRoutes = lazyView(() => import('./trainer/TrainerShell.jsx').then(m => ({ default: m.TrainerWorkspaceRoutes })))
 const Admin = lazyView(() => import('./views/Admin.jsx'))
 const CoachChat = lazyView(() => import('./views/CoachChat.jsx'))
@@ -117,9 +114,9 @@ const CheckIn = lazyView(() => import('./views/CheckIn.jsx'))
 const RoutineEdit = lazyView(() => import('./views/RoutineEdit.jsx'))
 const Programmes = lazyView(() => import('./views/Programmes.jsx'))
 const ProgrammeEdit = lazyView(() => import('./views/Programmes.jsx').then(m => ({ default: m.ProgrammeEdit })))
-const Stats = lazyView(() => import('./views/Stats.jsx'))
-const History = lazyView(() => import('./views/History.jsx'))
-const Library = lazyView(() => import('./views/Library.jsx'))
+const Stats = lazyView(() => import('./views/Stats.jsx'), 'Stats')
+const History = lazyView(() => import('./views/History.jsx'), 'History')
+const Library = lazyView(() => import('./views/Library.jsx'), 'Exercise library')
 const Muscles = lazyView(() => import('./views/Muscles.jsx'))
 // The community library of the server (views/Community.jsx): only with LIBRARY=on and the module on.
 const Community = lazyView(() => import('./views/Community.jsx'))
@@ -434,6 +431,15 @@ function Shell() {
     else if(!profileMounted)setProfileSetupAccount(null)
   },[profileEligible,profileMounted,user?.id])
   const setupDone = authed && ready && !needsMobileOnboarding && !permSteps && !profilePending && !profileOpen
+  // On PWA, do not compete with login or Home's first paint. Warm reachable secondary pages
+  // sequentially on idle after setup, cancel when leaving Home, and respect reduced-data links.
+  useEffect(() => {
+    if(MOBILE || !setupDone || !online || trainerHome !== '/home' || loc.pathname !== '/home' ||
+       sheetsOpen || tour || S.active || document.visibilityState === 'hidden') return
+    const connection=navigator.connection
+    if(connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '')) return
+    return scheduleScreenWarmup([Plan, Stats, SettingsRoute, Workout])
+  },[setupDone,online,trainerHome,loc.pathname,sheetsOpen,!!tour,!!S.active])
   // Google Play: the one-time offer of sharper animations, once set up and not mid-workout.
   useAnimOffer(setupDone && !inWorkout)
   // A tapped NFC sticker (components/Nfc.jsx): one that opened the app waits for the setup.
