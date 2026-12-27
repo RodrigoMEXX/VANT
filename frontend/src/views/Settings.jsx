@@ -557,7 +557,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     coach: () => (coachLocal?.mode === 'server' ? t('Your server') : coachLocal?.mode === 'byok' ? t('Your API key') : t('Off')),
     data: () => '',
     integrations: () => '',
-    about: () => 'v' + __APP_VERSION__,
+    about: () => MOBILE ? 'v' + __APP_VERSION__ : 'VANT ' + __VANT_VERSION__,
     watch: () => '',
     wear: () => '',
     garmin: () => '',

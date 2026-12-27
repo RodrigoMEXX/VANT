@@ -112,7 +112,24 @@ describe('the root', () => {
     expect(rowTitled('Plan & schedule').querySelector('.lrow-v').textContent).toMatch(/^Fixed Week · Mon/)
     expect(rowTitled('Units & language').querySelector('.lrow-v').textContent).toBe('kg · English')
     expect(rowTitled('Equipment').querySelector('.lrow-v').textContent).toBe('Everything')
-    expect(rowTitled('About VANT').querySelector('.lrow-v').textContent).toMatch(/^v\d|^vtest/)
+    expect(rowTitled('About VANT').querySelector('.lrow-v').textContent).toBe('VANT ' + __VANT_VERSION__)
+  })
+
+  it('reports the same VANT product version in the web Account row and About detail', () => {
+    mount()
+    const accountVersion = rowTitled('About VANT').querySelector('.lrow-v').textContent
+    expect(accountVersion).toBe('VANT ' + __VANT_VERSION__)
+    mount('about')
+    expect(rowTitled('Version').querySelector('.lrow-v').textContent).toBe(accountVersion)
+  })
+
+  it('retains the native build version in the Account row and About detail', () => {
+    mocks.MOBILE = true
+    mount()
+    const accountVersion = rowTitled('About VANT').querySelector('.lrow-v').textContent
+    expect(accountVersion).toBe('v' + __APP_VERSION__)
+    mount('about')
+    expect(rowTitled('Version').querySelector('.lrow-v').textContent).toBe(accountVersion)
   })
 
   it('marks the page rows so a long preview wraps instead of losing its second half', () => {
