@@ -279,3 +279,28 @@ it('finishes in the device copy while offline and sends the same workout after r
   expect(puts().at(-1).state.workouts).toEqual(reopened.workouts)
   expect(useStore.getState().sync.pending).toBe(false)
 })
+
+it('L2 preserves an offline assigned log after a conflict then a rejected old revision', async () => {
+  const before = withPlan()
+  const workout = train(before)
+  Object.assign(workout, { supervised: true, scheduledDate: workout.d, occurrence: { id: 'oc_synthetic', revision: 'or_before' } })
+  const remote = { ...clone(before), workouts: [], supervisedSchedule: { [workout.d]: [] }, _ts: 200 }
+  signedIn(before)
+  useStore.setState({ user: { ...USER, accountBenefits: { complementary: true } } })
+  localStorage.setItem('gym_sync', JSON.stringify({ rev: 1, ts: 100 }))
+  api.mockRejectedValueOnce(httpError(409, { rev: 2, state: remote }))
+    .mockRejectedValueOnce(httpError(422, { code: 'workout-sync-rejected', recoverableIds: [] }))
+  await useStore.getState().pushState()
+  expect(puts().at(-1).baseRev).toBe(2)
+  expect(useStore.getState().S.workouts).toMatchObject([clone(workout)])
+  expect(JSON.parse(localStorage.getItem('gym_state_v1')).workouts).toMatchObject([clone(workout)])
+  expect(useStore.getState().sync).toMatchObject({ pending: true,
+    lastError: { status: 422, code: 'workout-sync-rejected' }, workoutRecovery: { owner: USER.id, ids: [] } })
+})
+
+it('L2 discards raw schedule rows from legacy device copies on persistence', () => {
+  signedIn(withPlan({ scheduleRequests: [{ id: 'obsolete', grantId: 'old-grant' }] }))
+  useStore.getState().update(state => { state.unit = 'lb' })
+  expect(useStore.getState().S.scheduleRequests).toBeUndefined()
+  expect(JSON.parse(localStorage.getItem('gym_state_v1')).scheduleRequests).toBeUndefined()
+})

@@ -1,10 +1,10 @@
-import { occurrenceRevision, trackedOccurrenceAt } from './occurrence-log.js';
-import { moveOccurrence } from './occurrence-schedule.js';
+import { occurrenceDate, occurrenceRevision, trackedOccurrenceAt } from './occurrence-log.js';
+import { prepareOccurrenceMoves } from './occurrence-schedule.js';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { applyOps, memberISODate, OpError, programRoutineForMember } from './ops.js';
 import { assignedDay, validDate } from './supervised.js';
-import { cleanProgramExercise } from './program-schema.js';
+import { cleanProgramExercise, MAX_WEEK_SESSIONS } from './program-schema.js';
 import { compileTrainerRowExercise } from './program-compile.js';
 
 const fail = (status, code, message) => { throw new OpError(status, code, message); };
@@ -118,9 +118,80 @@ function editedExerciseRows(routine, rows) {
   return built;
 }
 
-export function editAssignedPlan(S, trainer, { token, changes } = {}, stamp, live = false) {
+const completedAt = (S, date, id) => {
+  const tracked = trackedOccurrenceAt(S, date, id);
+  return tracked ? !!tracked.workoutId : (S.workouts || []).some(w => idsOf(w).includes(id) &&
+    ((w.scheduledDate || w.d) === date || (S.supervisedSchedule?.[date]?.includes(id) && w.assignedPlanCarry)));
+};
+function writeScheduleDates(S, dates, stamp) {
+  for (const [date, ids] of dates) {
+    if (isDeepStrictEqual(assignedDay(S, date).ids, ids)) continue;
+    S.supervisedSchedule = { ...S.supervisedSchedule, [date]: ids };
+    S.dayPlan = { ...S.dayPlan };
+    if (ids.length <= 1) S.dayPlan[date] = ids[0] || 'rest';
+    else delete S.dayPlan[date];
+    S.edited = { ...S.edited, supervisedSchedule: stamp, ['dayPlan.' + date]: stamp };
+  }
+}
+
+function reorderAssignedPlan(S, trainer, current, { weekStart, originalKeys, orderedKeys }, stamp) {
+  const { programme } = current.plan;
+  const startsOn = programme.startsOn || programme.startedOn;
+  if (!validDate(weekStart) || programme.pausedOn)
+    fail(409, 'invalid-plan-date', 'Choose an active week in the assigned programme.');
+  const calendarStart = programme.startMode === 'calendar' ? 1 : S.weekStart === 0 ? 0 : 1;
+  const exactAnchor = occurrenceDate(programme.startedOn, -(programme.startDayOffset || 0));
+  const aligned = programme.startMode === 'exact' ?
+    (Date.parse(weekStart) - Date.parse(exactAnchor)) % 604800000 === 0 :
+    new Date(weekStart).getUTCDay() === calendarStart;
+  if (!aligned) fail(409, 'invalid-plan-date', 'Choose a complete programme week.');
+  const slots = [], dates = new Map(), allIds = [];
+  for (let i = 0; i < 7; i++) {
+    const date = occurrenceDate(weekStart, i), day = assignedDay(S, date);
+    if (!day) continue;
+    dates.set(date, [...day.ids]);
+    allIds.push(...day.ids);
+    day.ids.forEach((id, index) => {
+      if (date < current.today || date < startsOn || completedAt(S, date, id) || idsOf(S.active).includes(id)) return;
+      slots.push({ date, id, index, key: JSON.stringify([date, id]) });
+    });
+  }
+  const keys = slots.map(slot => slot.key);
+  if (allIds.length > MAX_WEEK_SESSIONS || new Set(allIds).size !== allIds.length ||
+      keys.length < 2 || !isDeepStrictEqual(originalKeys, keys) ||
+      !Array.isArray(orderedKeys) || orderedKeys.length !== keys.length ||
+      new Set(orderedKeys).size !== keys.length || !orderedKeys.every(key => keys.includes(key)))
+    fail(409, 'stale-plan', 'Reload the plan or choose a valid order of pending sessions.');
+  if (isDeepStrictEqual(keys, orderedKeys)) return current;
+  const byKey = new Map(slots.map(slot => [slot.key, slot]));
+  const moves = [];
+  orderedKeys.forEach((key, index) => {
+    const source = byKey.get(key), destination = slots[index];
+    dates.get(destination.date)[destination.index] = source.id;
+    if (source.date !== destination.date) moves.push({ id: source.id, date: source.date, target: destination.date });
+  });
+  const reorderedDates = new Set(slots.filter((slot, i) => slot.key !== orderedKeys[i]).map(slot => slot.date));
+  const moveTracked = prepareOccurrenceMoves(S, moves, reorderedDates);
+  if (!moveTracked) fail(409, 'stale-plan', 'Reload the plan before moving tracked sessions.');
+  const routineById = new Map(current.plan.routines.map(routine => [routine.id, routine]));
+  const previous = moves.map(({ id, date }) => ({ id, date, until: stamp,
+    ex: routineById.get(id).ex.map(({ id, approvedAlternatives }) => ({ id, approvedAlternatives })),
+  }));
+  if (previous.length) S.assignedPlanHistory = [...(S.assignedPlanHistory || []), ...previous];
+  writeScheduleDates(S, dates, stamp);
+  moveTracked();
+  return readAssignedPlan(S, trainer.id, stamp);
+}
+
+export function editAssignedPlan(S, trainer, { token, changes, reorder } = {}, stamp, live = false) {
   const current = readAssignedPlan(S, trainer.id, stamp);
   if (!current || token !== current.token) fail(409, 'stale-plan', 'Reload the plan before publishing.');
+  if (reorder !== undefined) {
+    if (!reorder || typeof reorder !== 'object' || Array.isArray(reorder) || changes !== undefined)
+      fail(400, 'bad-changes', 'Choose an order or individual edits, not both.');
+    if (live) fail(409, 'active-session', 'The athlete is training. Wait until the workout finishes.');
+    return reorderAssignedPlan(S, trainer, current, reorder, stamp);
+  }
   if (!Array.isArray(changes) || !changes.length || changes.length > 30)
     fail(400, 'bad-changes', 'Choose between 1 and 30 sessions.');
   if (live) fail(409, 'active-session', 'The athlete is training. Wait until the workout finishes.');
@@ -152,9 +223,7 @@ export function editAssignedPlan(S, trainer, { token, changes } = {}, stamp, liv
       routine = current.plan.routines.find(r => r.id === id);
       if (!routine || !scheduleFor(date).includes(id)) fail(409, 'stale-plan', 'This session is no longer on that date.');
     }
-    const tracked = trackedOccurrenceAt(S, date, id);
-    const completed = add !== true && (tracked ? !!tracked.workoutId : (S.workouts || []).some(w => idsOf(w).includes(id) &&
-      ((w.scheduledDate || w.d) === date || (S.supervisedSchedule?.[date]?.includes(id) && w.assignedPlanCarry))));
+    const completed = add !== true && completedAt(S, date, id);
     if (completed && change.restart !== true)
       fail(409, 'completed-session', 'This session was already completed.');
     if (change.restart === true && !completed) fail(409, 'stale-plan', 'Only completed sessions can be restarted.');
@@ -186,6 +255,12 @@ export function editAssignedPlan(S, trainer, { token, changes } = {}, stamp, liv
     edits.push({ id, date, target, position, reorder, name, ex, routine, origin, create: restart === true || add === true });
   }
 
+  // Capture identities before any schedule, routine or ledger mutations. This
+  // also handles a batch that permutes dates without retiring the original rows.
+  const reorderedDates = new Set(edits.filter(edit => edit.reorder).map(edit => edit.date));
+  const moveTracked = prepareOccurrenceMoves(S, edits.filter(edit => !edit.create && edit.date !== edit.target), reorderedDates);
+  if (!moveTracked) fail(409, 'stale-plan', 'Reload the plan before moving tracked sessions.');
+
   for (const edit of edits.filter(edit => edit.create)) {
     const [created] = applyOps(S, [{ op: 'routine.put', routine: { name: edit.name, ex: edit.ex }, origin: edit.origin }], { by: trainer, t: stamp });
     const ids = dates.get(edit.target);
@@ -210,13 +285,7 @@ export function editAssignedPlan(S, trainer, { token, changes } = {}, stamp, liv
   if (previous.length) S.assignedPlanHistory = [...(S.assignedPlanHistory || []), ...previous];
   const customOps = [...customExercises.values()].map(exercise => ({ op: 'custom.put', exercise }));
   if (customOps.length || routineOps.length) applyOps(S, [...customOps, ...routineOps], { by: trainer, t: stamp });
-  for (const [date, ids] of dates) {
-    if (isDeepStrictEqual(assignedDay(S, date).ids, ids)) continue;
-    S.supervisedSchedule = { ...S.supervisedSchedule, [date]: ids };
-    S.dayPlan = { ...S.dayPlan };
-    if (ids.length <= 1) S.dayPlan[date] = ids[0] || 'rest';
-    else delete S.dayPlan[date];
-    S.edited = { ...S.edited, supervisedSchedule: stamp, ['dayPlan.' + date]: stamp };
-  }
+  writeScheduleDates(S, dates, stamp);
+  moveTracked();
   return readAssignedPlan(S, trainer.id, stamp);
 }

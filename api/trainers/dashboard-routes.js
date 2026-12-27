@@ -213,7 +213,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       if (typeof body.preview !== 'boolean') return json(res, 400, { code: 'bad-changes', error: 'Choose preview or publish.' });
       const { member, grant } = access;
       try {
-        if (body.preview) return json(res, 200, editAssignedPlan(structuredClone(state.read(member.id)), user, body, nowMs()));
+        if (body.preview) return json(res, 200, editAssignedPlan(structuredClone(state.read(member.id)), user, body, nowMs(), body.reorder !== undefined && !!liveWorkout(member.id)));
         const result = state.write(member.id, (S, stamp) => editAssignedPlan(S, user, body, stamp, !!liveWorkout(member.id)),
           { skipIf: result => result.token === body.token });
         const changed = result.token !== body.token;
@@ -223,7 +223,7 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
             text: 'Tu programa de entrenamiento fue actualizado.', about: result.plan.programmes[result.plan.programme.id].name });
           log.append(member.id, { ev: 'trainer.change', actor: by, cat: 'plans', msg: 'Assigned sessions updated' });
           notify.push(member.id, 'comment', [user.name], 'Tu programa de entrenamiento fue actualizado.');
-          audit(req, 'trainer.assigned-plan.update', { user, msg: `${member.id}: ${body.changes.length} sessions` });
+          audit(req, 'trainer.assigned-plan.update', { user, msg: `${member.id}: ${body.reorder?.orderedKeys.length ?? body.changes.length} sessions` });
         }
         json(res, 200, { ...readAssignedPlan(state.read(member.id), user.id, nowMs()), editable: true, active: false, changed });
       } catch (e) { if (!opFail(res, e)) throw e; }

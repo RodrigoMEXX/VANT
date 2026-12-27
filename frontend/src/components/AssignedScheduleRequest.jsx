@@ -1,33 +1,35 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useVisibleProjection } from '../trainer/dashboard/useVisibleProjection.js'
 import { useUI } from '../store/useUI.js'
 import { useStore } from '../store/useStore.js'
 import { api } from '../lib/api.js'
 import { fmtDate, todayISO } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
+import { scheduleRequestReason } from '../lib/schedule-requests.js'
 import { Button } from './ui.jsx'
 
 const PATH = '/api/sharing/schedule-requests'
-const STATUS = { pending: 'Pending', accepted: 'Accepted', rejected: 'Rejected' }
+const STATUS = { pending: 'Pending', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired', superseded: 'Superseded' }
 
 export function useAssignedScheduleRequests(enabled = true, refresh = 0) {
-  const [data, setData] = useState({ requests: [], error: false })
-  useEffect(() => {
-    if (!enabled) return
-    let current = true
-    api(PATH).then(({ requests }) => {
-      if (current) setData({ requests: Array.isArray(requests) ? requests : [], error: false })
-    }).catch(() => {
-      if (current) setData(previous => ({ ...previous, error: true }))
-    })
-    return () => { current = false }
-  }, [enabled, refresh])
-  return data
+  const ownerId = useStore(state => state.user?.id)
+  const access = useStore(state => state.user?.managedAccess)
+  const supervised = useStore(state => state.supervisedLive)
+  const run = useStore(state => state.S?.programme?.occurrenceRun)
+  const available = enabled && ownerId && supervised !== false && !access?.required && access?.state !== 'independent'
+  const key = available ? JSON.stringify([ownerId, access?.coach?.id, supervised, run, refresh]) : null
+  const { result } = useVisibleProjection(key, async signal => {
+    const data = await api(PATH, { signal, cache: 'no-store' })
+    if (!Array.isArray(data.requests)) throw new Error()
+    return data.requests
+  }, { ownerId, budget: 'assigned-requests' })
+  return { requests: result?.data || [], error: !!result?.error }
 }
 
 export function AssignedRequestStatus({ request }) {
   const status = STATUS[request?.status]
   if (!status) return null
-  return <span className={'tag' + (request.status === 'accepted' ? ' acc' : '')}>{t(status)}</span>
+  return <span className={'tag' + (request.status === 'accepted' ? ' acc' : '')} title={scheduleRequestReason(request.reason) || undefined}>{t(status)}</span>
 }
 
 export function AssignedScheduleRequests() {
@@ -43,6 +45,7 @@ export function AssignedScheduleRequests() {
         <span className="lrow-m">
           <span className="lrow-t">{request.routineName}</span>
           <span className="lrow-s">{fmtDate(request.sourceDate, true)} → {fmtDate(request.targetDate, true)}</span>
+          {request.reason && <span className="lrow-s">{scheduleRequestReason(request.reason)}</span>}
         </span>
         <AssignedRequestStatus request={request} />
       </div>)}
@@ -53,14 +56,14 @@ export function AssignedScheduleRequests() {
 function RequestSheet({ sourceDate, routine, close }) {
   const [targetDate, setTargetDate] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState('')
   const min = todayISO()
   const valid = targetDate >= min && targetDate !== sourceDate
   const send = async event => {
     event.preventDefault()
     if (!valid || busy) return
     setBusy(true)
-    setError(false)
+    setError('')
     try {
       await api('/api/sharing/schedule-request', {
         method: 'POST',
@@ -69,8 +72,8 @@ function RequestSheet({ sourceDate, routine, close }) {
       close()
       useUI.getState().toast(t('Schedule request sent'))
       useStore.getState().pullState?.()
-    } catch {
-      setError(true)
+    } catch (e) {
+      setError(scheduleRequestReason(e?.data?.code) || t('Could not send the schedule request. Try again.'))
       setBusy(false)
     }
   }
@@ -81,7 +84,7 @@ function RequestSheet({ sourceDate, routine, close }) {
       <span className="small">{t('Requested date')}</span>
       <input className="input" type="date" required min={min} value={targetDate} onChange={event => setTargetDate(event.target.value)} />
     </label>
-    {error && <p className="small" role="alert">{t('Could not send the schedule request. Try again.')}</p>}
+    {error && <p className="small" role="alert">{error}</p>}
     <div className="list" style={{ marginTop: 16 }}>
       <Button type="submit" variant="primary" disabled={!valid || busy}>{t(busy ? 'Sending…' : 'Send request')}</Button>
       <Button variant="ghost" disabled={busy} onClick={close}>{t('Cancel')}</Button>

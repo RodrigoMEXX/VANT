@@ -169,3 +169,64 @@ it('opens a draft on the clicked empty day, focuses exercise entry and publishes
     host.remove()
   }
 }, 15000)
+
+it('reorders pending sessions in calendar slots only after preview and save', async () => {
+  editAssignedPlan.mockReset()
+  const src = { kind:'trainer-program', trainerId:'coach', programId:'plan', version:1 }
+  const plan = {
+    programme:{id:'plan',startedOn:'2026-12-07',startsOn:'2026-12-07',startMode:'calendar'},
+    programmes:{plan:{id:'plan',src,weeks:[{id:'w1',days:{1:['old'],2:['one'],4:['two'],6:['three']}}]}},
+    routines:['old','one','two','three'].map(id=>({id,name:id,origin:{...src,weekId:'w1'},ex:[{id:'0027',sets:2}]})),
+    workouts:[{d:'2026-12-07',routineId:'old'}], customEx:[],
+  }
+  const updated={plan:{...plan,supervisedSchedule:{'2026-12-08':['three'],'2026-12-10':['one'],'2026-12-12':['two']}},token:'next',today:'2026-12-08',editable:true,changed:true}
+  getAssignedPlan.mockResolvedValue({plan,token:'initial',today:'2026-12-08',editable:true})
+  editAssignedPlan.mockResolvedValue(updated)
+  const host=document.createElement('div'), root=createRoot(host)
+  const button=label=>[...host.querySelectorAll('button')].find(node=>node.textContent===label)
+  try {
+    await act(async()=>root.render(<AssignedPlanEditor athlete={{member:{id:'qa'}}}/>))
+    await act(async()=>button('Reordenar sesiones').click())
+    const handles=()=>[...host.querySelectorAll('[data-action="session-order-handle"]')]
+    expect(handles()).toHaveLength(3)
+    const up=()=>handles()[2].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}))
+    await act(async()=>up())
+    await act(async()=>handles()[1].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true})))
+    expect(editAssignedPlan).not.toHaveBeenCalled()
+    await act(async()=>button('Revisar cambios').click())
+    const keys=[['2026-12-08','one'],['2026-12-10','two'],['2026-12-12','three']].map(row=>JSON.stringify(row))
+    expect(editAssignedPlan.mock.lastCall[0]).toEqual({memberId:'qa',token:'initial',preview:true,reorder:{weekStart:'2026-12-07',originalKeys:keys,orderedKeys:[keys[2],keys[0],keys[1]]}})
+    await act(async()=>button('Guardar cambios').click())
+    expect(editAssignedPlan.mock.lastCall[0]).toMatchObject({preview:false,reorder:{orderedKeys:[keys[2],keys[0],keys[1]]}})
+    expect(host.textContent).toContain('Cambios publicados')
+  } finally { await act(()=>root.unmount()) }
+})
+
+it.each([401, 403, 404, 409])('L2 invalidates the old preview on a %i save response', async status => {
+  const src = { kind: 'trainer-program', trainerId: 'coach', programId: 'plan', version: 1 }
+  const plan = {
+    programme: { id: 'plan', startedOn: '2026-12-07', startsOn: '2026-12-07', startMode: 'calendar' },
+    programmes: { plan: { name: 'Private program', id: 'plan', src, weeks: [{ id: 'w1', days: { 1: ['one'], 3: ['two'] } }] } },
+    routines: ['one','two'].map(id => ({ id, name: 'Private ' + id, origin: { ...src, weekId: 'w1' }, ex: [{ id: '0027', sets: 2 }] })),
+    workouts: [], customEx: [],
+  }
+  const initial = { plan, token: 'initial', today: '2026-12-07', editable: true }
+  getAssignedPlan.mockResolvedValue(initial)
+  editAssignedPlan.mockReset().mockResolvedValueOnce(initial)
+    .mockRejectedValueOnce({ status, data: { code: status === 409 ? 'stale-plan' : 'not-shared' } })
+  const host = document.createElement('div'), root = createRoot(host)
+  const button = label => [...host.querySelectorAll('button')].find(node => node.textContent === label)
+  try {
+    await act(async () => root.render(<AssignedPlanEditor athlete={{ member: { id: 'qa', name: 'Private athlete' } }} />))
+    await act(async () => button('Reordenar sesiones').click())
+    await act(async () => host.querySelector('[data-action="session-order-handle"]').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })))
+    await act(async () => button('Revisar cambios').click())
+    expect(host.textContent).toContain('Vista previa')
+    await act(async () => button('Guardar cambios').click())
+    expect(host.querySelector('[role=alert]')).toBeTruthy()
+    expect(host.textContent).not.toContain('Guardar cambios')
+    expect(host.textContent).not.toContain('Vista previa')
+    if (status !== 409) expect(host.textContent).not.toContain('Private')
+  } finally { await act(() => root.unmount()) }
+})

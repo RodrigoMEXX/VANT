@@ -888,3 +888,106 @@ test('Profile Setup 1: Free, Premium and EDA eligible; owner, coach and restrict
   }
   assert.equal(fs.readFileSync(path.join(dataDir,'org.json'),'utf8'),before);
 });
+
+test('L2 HTTP reordered request, outdated preview, offline revision window and revocation', async t => {
+  const current = 'Synthetic-L2-' + crypto.randomBytes(10).toString('hex');
+  const owner = { ...USERS[0], pw: { h: await hashPassword(current) } };
+  const program = { id: 'l2', version: 1, status: 'published', published: { name: 'Synthetic', version: 1,
+    weeks: [{ id: 'w', sessions: [1, 3, 5].map(weekday => ({ weekday, id: 's' + weekday, name: 'S' + weekday, slot: 'AM',
+      exercises: [{ id: 'lift' + weekday, exerciseId: '0025', kind: 'strength', sets: 1, reps: 5, load: 40 }],
+    })) }] } };
+  const { createOrgStore } = await import('../trainers/org-store.js');
+  const org = createOrgStore();
+  org.setManagedTrainer(owner.id, true);
+  const { call, dataDir } = await start(t, {
+    VANT_MANAGED_ACCESS: '1', VANT_ACCOUNT_POLICY: '1', VANT_PUBLIC_SIGNUP: '1', PASSWORD_LOGIN: '1',
+    ORIGIN: 'https://vant.example.test', VANT_HTTPS_PROXY_TOKEN: 'b'.repeat(64)
+  }, [owner], { 'org.json': JSON.stringify(org.get()), ['state-' + owner.id + '.json']: JSON.stringify({ _rev: 1, unit: 'kg', trainerPrograms: { l2: program } }) });
+  const post = (id, url, body) => call(id, 'POST', url, body);
+  const ok = async task => {
+    const res = await task;
+    assert.equal(res.status, 200, res.body?.code || res.body?.error);
+    return res.body;
+  };
+  const uid = (await ok(post(null, '/api/register/password', { name: 'Synthetic', email: 'l2@example.test', password: current }))).user.id;
+  const read = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'state-' + uid + '.json'), 'utf8'));
+  await ok(call(uid, 'PUT', '/api/data', { state: { workouts: [], routines: [], unit: 'kg' } }));
+  const code = (await ok(post(owner.id, '/api/trainer/codes', {}))).code;
+  await ok(post(owner.id, '/api/admin/account-rights',
+    { uid, action: 'grant', reason: 'qa', kind: 'eda', coachId: owner.id, current }));
+  const { consent } = await ok(post(uid, '/api/sharing/code', { code }));
+  await ok(post(uid, '/api/sharing/connect', { code, consent }));
+  const now = new Date(), offset = (8 - now.getUTCDay()) % 7;
+  const day = n => new Date(+now + (offset + n) * 86400000).toISOString().slice(0, 10);
+  const startDate = day(0);
+  const assigned = await ok(post(owner.id, '/api/trainer/program/assign', { programId: program.id, version: 1, startDate, memberIds: [uid] }));
+  assert.equal(assigned.applied, 1, JSON.stringify(assigned.results));
+  const initial = read();
+  const items = Object.values(initial.trainingOccurrences.items).sort((a, b) => a.date.localeCompare(b.date));
+  assert.deepEqual(items.map(i => i.date), [day(0), day(2), day(4)]);
+  const first = items[0];
+  const { request } = await ok(post(uid, '/api/sharing/schedule-request',
+    { sourceDate: day(0), targetDate: day(1), routineId: first.routineId }));
+  const list = () => ok(call(owner.id, 'GET', '/api/trainer/schedule-requests'));
+  const decide = accept => post(owner.id, '/api/trainer/schedule-requests/answer', { id: request.id, accept });
+  assert.equal((await list()).requests[0].canApply, true);
+  const endpoint = '/api/trainer/assigned-plan';
+  const getPlan = () => ok(call(owner.id, 'GET', endpoint + '?id=' + uid));
+  const { token } = await getPlan();
+  const originalKeys = items.map(i => JSON.stringify([i.date, i.routineId]));
+  const reorder = { weekStart: startDate, originalKeys, orderedKeys: [originalKeys[2], originalKeys[0], originalKeys[1]] };
+  const edit = preview => post(owner.id, endpoint, { memberId: uid, token, reorder, preview });
+  const before = read();
+  await ok(edit(true));
+  assert.deepEqual(read(), before);
+  const early = Date.now();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal((await ok(edit(false))).changed, true);
+  const moved = read();
+  assert.deepEqual(moved.workouts, before.workouts);
+  assert.deepEqual(moved.scheduleRequests, before.scheduleRequests);
+  assert.deepEqual(items.map(i => moved.trainingOccurrences.items[i.id].date), [day(2), day(4), day(0)]);
+  assert.equal(Object.keys(moved.trainingOccurrences.items).length, 3);
+  assert.equal((await edit(false)).body.code, 'stale-plan');
+  const row = (await list()).requests[0];
+  assert.equal(row.status, 'superseded');
+  assert.equal(row.reason, 'schedule-changed');
+  assert.equal(row.canApply, false);
+  assert.equal((await ok(call(uid, 'GET', '/api/sharing/schedule-requests'))).requests[0].status, 'superseded');
+  assert.equal((await decide(true)).body.code, 'schedule-changed');
+  assert.deepEqual(read(), moved);
+  const logAt = start => ({ id: 'offline', d: now.toISOString().slice(0, 10), start, end: start + 1, scheduledDate: day(0),
+    routineId: first.routineId, routineIds: [first.routineId], supervised: true,
+    occurrence: { id: first.id, revision: first.revisions[0].id }, entries: [{ id: '0025', sets: [{ done: true, w: 40, r: 5 }] }] });
+  const upload = start => call(uid, 'PUT', '/api/data', { baseRev: moved._rev, stamped: true,
+    state: { ...conflict.body.state, workouts: [logAt(start)] } });
+  const changedAt = moved.trainingOccurrences.items[first.id].revisions[0].until;
+  assert.ok(changedAt > early);
+  const conflict = await call(uid, 'PUT', '/api/data', { baseRev: before._rev, stamped: true,
+    state: { ...before, workouts: [logAt(changedAt + 1)] } });
+  assert.equal(conflict.status, 409);
+  assert.equal('scheduleRequests' in conflict.body.state, false);
+  assert.equal('scheduleRequests' in (await ok(call(uid, 'GET', '/api/data'))).state, false);
+  const rejected = await upload(changedAt + 1);
+  assert.equal(rejected.status, 422);
+  assert.equal(rejected.body.code, 'workout-sync-rejected');
+  assert.deepEqual(rejected.body.recoverableIds, []);
+  assert.deepEqual(read(), moved);
+  await ok(upload(early));
+  const saved = read();
+  assert.equal(saved.workouts.length, 1);
+  assert.deepEqual(saved.scheduleRequests, before.scheduleRequests);
+  assert.equal(saved.trainingOccurrences.items[first.id].workoutId, 'offline');
+  const second = { memberId: uid, token: (await getPlan()).token, reorder: {
+    weekStart: startDate, originalKeys: [originalKeys[2], originalKeys[1]].map((key, i) =>
+      JSON.stringify([day(i * 4), JSON.parse(key)[1]])) } };
+  second.reorder.orderedKeys = [...second.reorder.originalKeys].reverse();
+  await ok(post(owner.id, endpoint, { ...second, preview: true }));
+  await ok(post(uid, '/api/managed/withdraw', {}));
+  const revoked = read();
+  const denied = await post(owner.id, endpoint, { ...second, preview: false });
+  assert.ok([403, 404].includes(denied.status), JSON.stringify([denied.status, denied.body?.code, (await list()).requests.length]));
+  assert.deepEqual((await list()).requests, []);
+  assert.equal((await decide(false)).status, 404);
+  assert.deepEqual(read(), revoked);
+});

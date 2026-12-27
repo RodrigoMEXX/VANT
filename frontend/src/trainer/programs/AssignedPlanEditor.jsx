@@ -9,6 +9,7 @@ import { trainerProgrammeRow } from '../library/model.js'
 import SessionCard from './SessionCard.jsx'
 import ProgramWorkspace from './ProgramWorkspace.jsx'
 import WeekTabs from './WeekTabs.jsx'
+import SessionOrderList from './SessionOrderList.jsx'
 import { assignedGridRows } from './assigned-grid.js'
 
 const shift = (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10)
@@ -102,6 +103,7 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
   const [week, setWeek] = useState('')
   const [expanded, setExpanded] = useState(initialSession || '')
   const [changes, setChanges] = useState({})
+  const [reorderDraft, setReorderDraft] = useState(null)
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -143,7 +145,9 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
   const original = current?.plan
   const plan = preview?.plan || original
   const dates = week ? Array.from({ length: 7 }, (_, i) => shift(week, i)) : []
-  const affected = preview ? [...new Set(draft.flatMap(change => [change.date, change.target || change.date]))].sort() : []
+  const reorderChanged = !!reorderDraft && reorderDraft.originalKeys.some((key,i) => key !== reorderDraft.orderedKeys[i])
+  const dirty = !!draft.length || reorderChanged
+  const affected = preview ? reorderDraft ? dates : [...new Set(draft.flatMap(change => [change.date, change.target || change.date]))].sort() : []
   const submit = async isPreview => {
     if (draft.some(change => change.add && !change.exercises.length)) {
       setError('Agrega al menos un ejercicio a cada sesión nueva antes de revisar los cambios.')
@@ -153,17 +157,27 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
     setSaved('')
     setError('')
     try {
-      const result = await editAssignedPlan({ memberId: id, token: current.token, changes: draft, preview: isPreview })
+      const result = await editAssignedPlan({ memberId: id, token: current.token, ...(reorderDraft ? { reorder: reorderDraft } : { changes: draft }), preview: isPreview })
       if (isPreview) setPreview(result)
       else {
         setCurrent(result)
-        setWeek(firstOfWeek(draft[0].target || draft[0].date, result.plan))
+        setWeek(reorderDraft ? reorderDraft.weekStart : firstOfWeek(draft[0].target || draft[0].date, result.plan))
+        setReorderDraft(null)
         setChanges({})
         setPreview(null)
         setSaved(result.changed ? 'Cambios publicados. El atleta recibirá un aviso.' : 'El plan ya estaba al día.')
         done?.()
       }
     } catch (e) {
+      if ([401, 403, 404].includes(e?.status)) {
+        setCurrent(null)
+        setChanges({})
+        setReorderDraft(null)
+        setPreview(null)
+        setExpanded('')
+      } else if (e?.data?.code === 'stale-plan') {
+        setPreview(null)
+      }
       setError(errors[e?.data?.code] || trainerError(e))
     } finally { setBusy(false) }
   }
@@ -186,7 +200,20 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
   const lastDate = weeks.length ? shift(weeks.at(-1).id, 6) : ''
   const startsOn = original?.programme.startsOn || original?.programme.startedOn
   const minimumDate = startsOn && current.today < startsOn ? startsOn : current?.today
-  const canAddSessions = current?.editable && !preview && !clientView &&
+  const allSlots = original ? dates.flatMap(date => assignedSessionsOn(original, date).map((session,index) => ({
+    date, id: session.ids[0], name: session.routines[0].name, done: session.done,
+    key: JSON.stringify([date, session.ids[0]]), label: fmtDate(date, true) + ' · Sesión ' + (index + 1),
+  }))) : []
+  const orderSlots = allSlots.filter(slot => !slot.done && slot.date >= minimumDate)
+  const canReorder = current?.editable && !current.active && !preview && !clientView && !draft.length &&
+    !original?.programme.pausedOn && orderSlots.length >= 2 && allSlots.length <= 40 &&
+    new Set(allSlots.map(slot => slot.id)).size === allSlots.length
+  const startReorder = () => {
+    const originalKeys = orderSlots.map(slot => slot.key)
+    setSaved(''); setError('')
+    setReorderDraft({weekStart:week,originalKeys,orderedKeys:originalKeys})
+  }
+  const canAddSessions = current?.editable && !preview && !clientView && !reorderDraft &&
     !!lastDate && minimumDate <= lastDate && !original.programme.pausedOn
   const canAddOn = date => canAddSessions && date >= minimumDate && date <= lastDate
   const addSession = date => {
@@ -253,17 +280,19 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
     </section>
   }
   const goBack = () => {
-    if (!draft.length || window.confirm('¿Descartar el borrador y volver?')) back?.()
+    if (!dirty || window.confirm('¿Descartar el borrador y volver?')) back?.()
   }
   const title = plan?.programmes[plan.programme.id].name || 'Programa asignado'
   const actions = <>
     <button type="button" disabled={busy} onClick={goBack}>Volver</button>
-    {current?.editable && plan && !preview && <button type="button" aria-pressed={clientView} onClick={() => setClientView(value => !value)}>Vista del cliente</button>}
-    {current && onAssign && !draft.length && assignOutcome(current.levels || athlete.levels) !== 'skipped' &&
+    {current?.editable && plan && !preview && !reorderDraft && <button type="button" aria-pressed={clientView} onClick={() => setClientView(value => !value)}>Vista del cliente</button>}
+    {current && onAssign && !draft.length && !reorderDraft && assignOutcome(current.levels || athlete.levels) !== 'skipped' &&
       <button type="button" onClick={() => onAssign({ member: current.member || athlete.member, levels: current.levels || athlete.levels })}>
         Asignar o crear programa
       </button>}
-    {!preview && draft.length > 0 && <button type="button" className="primary" disabled={busy} onClick={() => submit(true)}>Revisar cambios</button>}
+    {canReorder && !reorderDraft && <button type="button" disabled={busy} onClick={startReorder}>Reordenar sesiones</button>}
+    {reorderDraft && !preview && <button type="button" disabled={busy} onClick={() => setReorderDraft(null)}>Cancelar orden</button>}
+    {!preview && dirty && <button type="button" className="primary" disabled={busy} onClick={() => submit(true)}>Revisar cambios</button>}
     {preview && <>
       <button type="button" disabled={busy} onClick={() => { setPreview(null); setError('') }}>Volver a editar</button>
       <button type="button" className="primary" disabled={busy} onClick={() => submit(false)}>Guardar cambios</button>
@@ -272,8 +301,8 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
   const content = <div className="tr-assigned-plan">
     {error && <p role="alert">{error}</p>}
     {error && <button type="button" disabled={busy} onClick={() => {
-      if (draft.length && !window.confirm('¿Descartar el borrador y recargar el plan?')) return
-      setChanges({}); setPreview(null); setCurrent(null); setError(''); setReload(n => n + 1)
+      if (dirty && !window.confirm('¿Descartar el borrador y recargar el plan?')) return
+      setChanges({}); setReorderDraft(null); setPreview(null); setCurrent(null); setError(''); setReload(n => n + 1)
     }}>Recargar plan</button>}
     {saved && <p role="status">{saved}</p>}
     {!current && !error && <p role="status">Cargando programa…</p>}
@@ -281,10 +310,11 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
     {plan && <>
       {current.active && <p className="muted">{activeError}</p>}
       {draft.length > 0 && <p role="status">{draft.length} {draft.length === 1 ? 'sesión en el borrador' : 'sesiones en el borrador'}</p>}
-      {!preview && <WeekTabs weeks={weeks} selectedId={week} onSelect={date => { setWeek(date); setExpanded('') }} />}
+      {!preview && !reorderDraft && <WeekTabs weeks={weeks} selectedId={week} onSelect={date => { setWeek(date); setExpanded('') }} />}
       <div className="tr-program-workspace"><section className="tr-session-stack" aria-label="Sesiones de la semana">
-        {(preview ? affected : dates).map(renderDate)}
-        {current.editable && !preview && !clientView && <>
+        {reorderDraft && !preview ? <SessionOrderList slots={orderSlots} order={reorderDraft.orderedKeys} disabled={busy}
+          onChange={orderedKeys => setReorderDraft(current => ({...current,orderedKeys}))} /> : (preview ? affected : dates).map(renderDate)}
+        {current.editable && !preview && !clientView && !reorderDraft && <>
           <button className="tr-add-session" type="button" onClick={() => addSession(dates.find(canAddOn) || minimumDate)}
             disabled={busy || !canAddSessions}
             title={original.programme.pausedOn ? 'El programa está pausado' : minimumDate > lastDate ? 'El programa ya terminó' : undefined}>Agregar sesión</button>
@@ -295,7 +325,7 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
     </>}
   </div>
   return <ProgramWorkspace title={title} actions={actions}>
-    {(current?.member?.name || athlete.member.name) && <p className="muted">Programa asignado a {current?.member?.name || athlete.member.name}</p>}
+    {current && (current.member?.name || athlete.member.name) && <p className="muted">Programa asignado a {current?.member?.name || athlete.member.name}</p>}
     {preview && <h2>Vista previa del borrador</h2>}
     {content}
   </ProgramWorkspace>

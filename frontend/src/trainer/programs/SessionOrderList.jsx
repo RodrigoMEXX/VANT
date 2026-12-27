@@ -1,0 +1,78 @@
+import { useRef, useState } from 'react'
+
+export function moveOrderedKey(order, source, target) {
+  const from = order.indexOf(source), to = order.indexOf(target)
+  if (from < 0 || to < 0 || from === to) return order
+  const next = [...order]
+  next.splice(to, 0, ...next.splice(from, 1))
+  return next
+}
+
+const weekdays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+export function templateSlots(sessions) {
+  return [...sessions].sort((a,b) => (a.weekday + 6) % 7 - (b.weekday + 6) % 7)
+}
+export const templateSlotLabel = session => weekdays[session.weekday] + ' · ' + (session.slot === 'custom' ? session.slotLabel || 'Personalizado' : session.slot)
+export function applyTemplateOrder(sessions, order) {
+  const slots = templateSlots(sessions), byId = new Map(slots.map(s => [s.id,s]))
+  if (order.length !== slots.length || new Set(order).size !== slots.length || !order.every(id => byId.has(id))) return sessions
+  return order.map((id, i) => {
+    const source = byId.get(id), { weekday, slot, slotLabel } = slots[i]
+    const next = { ...source, weekday, slot }
+    if (slotLabel === undefined) delete next.slotLabel
+    else next.slotLabel = slotLabel
+    return next
+  })
+}
+
+// The destination labels are fixed occupied slots, while the names move.
+// Pointer capture applies only to the handle; the surrounding list scrolls normally.
+export default function SessionOrderList({ slots, order, onChange, disabled = false }) {
+  const root = useRef(null), drag = useRef(null)
+  const [hover, setHover] = useState(null)
+  const names = new Map(slots.map(slot => [slot.key,slot.name]))
+  const move = (from, to) => { if (!disabled) onChange(moveOrderedKey(order, from, to)) }
+  const step = (key, offset) => {
+    const target = order[order.indexOf(key) + offset]
+    if (target !== undefined) move(key, target)
+  }
+  const hit = event => {
+    const row = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-session-order-key]')
+    return row && root.current?.contains(row) ? row.dataset.sessionOrderKey : null
+  }
+  const clear = () => { drag.current = null; setHover(null) }
+  return <div ref={root} className="tr-session-stack" aria-label="Orden de las sesiones">
+    <p className="muted small">Arrastra desde el asa, o usa las flechas. Se mantienen los días programados.</p>
+    {order.map((key,i) => <article key={key} data-session-order-key={key} className="tr-session-card"
+      style={{padding:12, borderColor:hover === key ? 'var(--acc)' : undefined, display:'grid',gap:8}}>
+      <span className="small muted">{slots[i].label}</span>
+      <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+        <button type="button" data-action="session-order-handle" disabled={disabled} aria-label={'Arrastrar ' + names.get(key)}
+          style={{touchAction:'none',cursor:'grab',minWidth:44,minHeight:44}}
+          onKeyDown={event => {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+            event.preventDefault(); step(key,event.key === 'ArrowUp' ? -1 : 1)
+          }}
+          onPointerDown={event => {
+            if (disabled || drag.current || event.button !== 0) return
+            event.preventDefault()
+            event.currentTarget.focus()
+            event.currentTarget.setPointerCapture?.(event.pointerId)
+            drag.current = { key, pointerId:event.pointerId }; setHover(key)
+          }} onPointerMove={event => {
+            if (drag.current?.pointerId === event.pointerId) setHover(hit(event))
+          }} onPointerUp={event => {
+            if (drag.current?.pointerId !== event.pointerId) return
+            const target = hit(event), source = drag.current.key
+            clear()
+            if (target !== null) move(source,target)
+          }} onPointerCancel={clear} onLostPointerCapture={clear}>↕</button>
+        <strong style={{flex:'1 1 100px'}}>{names.get(key)}</strong>
+        <div className="tr-session-tools">
+          <button type="button" aria-label={'Subir '+names.get(key)} disabled={disabled || i===0} onClick={()=>step(key,-1)}>↑</button>
+          <button type="button" aria-label={'Bajar '+names.get(key)} disabled={disabled || i===order.length-1} onClick={()=>step(key,1)}>↓</button>
+        </div>
+      </div>
+    </article>)}
+  </div>
+}

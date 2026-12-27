@@ -3,12 +3,15 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { api } from '../lib/api.js'
+import { setLang } from '../lib/i18n.js'
 import CoachScheduleRequests from './CoachScheduleRequests.jsx'
 
+vi.mock('../store/useStore.js', () => ({ useStore: selector => selector({ user: { id: 'coach' } }) }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn() }))
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 it('lets the coach approve safe moves and routes other requests to the programme editor', async () => {
+  await setLang('es')
   const host = document.createElement('div')
   const root = createRoot(host)
   const onChanged = vi.fn()
@@ -30,4 +33,29 @@ it('lets the coach approve safe moves and routes other requests to the programme
   } finally {
     act(() => root.unmount())
   }
+})
+
+it('shows terminal reason, closes stale requests without offering approval, and refreshes on stale permission', async () => {
+  await setLang('en')
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const request = { id: 'old', sourceDate: '2026-12-01', targetDate: '2026-12-03', routineId: 'r', routineName: 'Strength', member: { name: 'QA Athlete' }, status: 'expired', reason: 'target-past', needsClosure: true, sameWeek: true, canApply: false }
+  const live = { ...request, id: 'live', status: 'pending', reason: null, canApply: true, needsClosure: false }
+  api.mockReset().mockResolvedValueOnce({ requests: [request, live] }).mockResolvedValueOnce({ request: { ...request, needsClosure: false } })
+    .mockRejectedValueOnce({ data: { code: 'no-request' } }).mockResolvedValueOnce({ requests: [] })
+  try {
+    await act(async () => root.render(<CoachScheduleRequests />))
+    expect(host.textContent).toContain('Expired requests')
+    expect(host.textContent).toContain('Requested date has passed')
+    const close = [...host.querySelectorAll('button')].find(button => button.textContent === 'Close request')
+    expect(close).toBeTruthy()
+    await act(async () => close.click())
+    expect(api).toHaveBeenLastCalledWith('/api/trainer/schedule-requests/answer', { method: 'POST', body: JSON.stringify({ id: 'old', accept: false }) })
+    expect(host.textContent).not.toContain('Expired requests')
+    const approve = [...host.querySelectorAll('button')].find(button => button.textContent === 'Approve')
+    await act(async () => approve.click())
+    expect(api).toHaveBeenLastCalledWith('/api/trainer/schedule-requests', expect.objectContaining({ cache: 'no-store' }))
+    expect(host.textContent).toContain('Request is no longer available')
+    expect(host.textContent).not.toContain('Approve')
+  } finally { act(() => root.unmount()) }
 })

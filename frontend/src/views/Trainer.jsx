@@ -223,7 +223,7 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
       <Button variant="primary" size="sm" icon="dumbbell" disabled={!chosen.length} onClick={assign}>{t('Assign a routine')}</Button>
     </div>}
     {status === 'ready' && <Requests overview={overview} reload={reload} />}
-    {status === 'ready' && <CoachScheduleRequests compact onChanged={reload} />}
+    {status === 'ready' && <CoachScheduleRequests members={list?.members || []} compact onChanged={reload} />}
   </div>
 }
 

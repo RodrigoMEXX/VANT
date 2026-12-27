@@ -377,6 +377,14 @@ function forClient(S) {
   const { _unstamped, _prior, _trainerProgramRecovery, ...rest } = S;
   return rest;
 }
+// Raw requests are server-owned. Device sync (including conflict responses)
+// must not cache private bindings or stale statuses. Keep owner exports intact.
+function forSync(S) {
+  const state = forClient(S);
+  if (!state || !Object.hasOwn(state, 'scheduleRequests')) return state;
+  const { scheduleRequests, ...rest } = state;
+  return rest;
+}
 // An entry is an object a reader can dereference, and `records` is every entry of a stored
 // list. PUT /api/data drops the rest on the way in — a null workout, a routine that is a
 // number — and refuses a list that is not an array at all, but a file written before it did
@@ -695,12 +703,21 @@ function commitState(uid, cur, state, { overRead = false, stamped = false, train
     complementary = !!(MANAGED_ACCESS && edaTrainingGrant(uid));
     const keepAssigned = !!(MANAGED_ACCESS && org.managedGrant(uid) &&
       (complementary || scopedAccount(db.users.find(user => user.id === uid))));
+    // Restore before normalization so omission from the sync payload does not
+    // look like a client edit and force a new revision on every ordinary PUT.
+    if (athleteWrite && cur?.scheduleRequests) state.scheduleRequests = structuredClone(cur.scheduleRequests);
     // The normalizers can mutate entries in place. Compare against a separate copy of the request.
     submitted = verifyWorkouts && Array.isArray(state.workouts) ? structuredClone(state.workouts) : [];
     submittedRemovals = verifyWorkouts ? Object.entries(state.deleted?.workouts || {})
       .filter(([key, at]) => Number(at) > 0 && Number(at) > Number(cur?.deleted?.workouts?.[key] || 0)) : [];
     if (submitted.length && !stamped) keepUnknown({ workouts: cur?.workouts }, { workouts: submitted });
     if (submitted.length) state.workouts = [...new Map(state.workouts.map(row => [workoutKey(row), row])).values()];
+    // Legacy profiles historically accepted partial syncs. Require an ACK for
+    // new tracked executions too, without reclassifying their existing history.
+    if (athleteWrite && !verifyWorkouts && cur?.[OCCURRENCE_FIELD] && Array.isArray(state.workouts)) {
+      const existing = new Set(records(cur.workouts).map(workoutKey));
+      submitted = structuredClone(state.workouts.filter(row => row?.occurrence && !existing.has(workoutKey(row))));
+    }
     report.changed = protectSupervisedState(cur, state, supervised, now, { complementary, keepAssigned });
     if (verifyOccurrenceExecutions(cur, state, now, { allowAdditional: complementary, aliases })) report.changed = true;
     if (supervised && cur && !state[OCCURRENCE_FIELD] &&
@@ -3767,7 +3784,7 @@ const routes = {
     const state = readStateStrict(user.id);
     if (state === UNREADABLE) { console.error('state file unreadable for', user.id); return json(res, 503, { error: 'state unreadable' }); }
     notePull(user);
-    json(res, 200, { state: forClient(state), rev: state?._rev || 0 });
+    json(res, 200, { state: forSync(state), rev: state?._rev || 0 });
   },
   // Just the revision: the client asks this every half minute while it is open and on every
   // return to the foreground, and fetches the document only when the number moved — a signed-in
@@ -3850,7 +3867,7 @@ const routes = {
     // and a client reading a document can tell whether it descends from its own (useStore pullState).
     if ((body.baseRev != null && body.baseRev !== curRev) ||
         (body.baseRev != null && typeof body.baseWid === 'string' && cur?._wid && body.baseWid !== cur._wid)) {
-      return json(res, 409, { error: 'conflict', rev: curRev, state: forClient(cur) });
+      return json(res, 409, { error: 'conflict', rev: curRev, state: forSync(cur) });
     }
     if (readSession(req) !== user) return notSignedIn(res);
     if (!canUseManagedAccount(user)) return onboardingRequired(res);
@@ -4300,7 +4317,7 @@ const routes = {
   ...scheduleRequestRoutes({
     json, readBody, userById: id => db.users.find(u => u.id === id), org, perms,
     state: { read: readStateCached, write: writeStateAs }, guard: trainerApi.helpers.guard,
-    supervised: uid => trainerRolesOf(uid).supervised,
+    supervised: uid => trainerRolesOf(uid).supervised, liveWorkout: livePresence,
   }),
   ...dashboardRoutes({
     readiness: (uid, date) => coachReadiness(DATA, uid, date),

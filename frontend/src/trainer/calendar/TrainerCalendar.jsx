@@ -43,7 +43,7 @@ export default function TrainerCalendar() {
     <TrainerPageHeader title={t('Calendar')} status={<p aria-live="polite">{fmtDate(currentWeek, true)} – {fmtDate(dates.at(-1), true)}</p>}
       actions={<Button size="sm" variant={showRequests ? 'tinted' : 'ghost'} aria-pressed={showRequests}
         onClick={() => update({ panel: showRequests ? '' : 'requests' })}>{t('Session change requests')}</Button>} />
-    {showRequests && <CoachScheduleRequests onChanged={retry} />}
+    {showRequests && view.status === 'ready' && <CoachScheduleRequests members={view.members} onChanged={retry} />}
     <div className="trainer-calendar-controls">
       <div className="trainer-week-nav" aria-label={t('Calendar dates')}>
         <Button size="sm" variant="ghost" icon="chevronLeft" aria-label={t('Previous week')} onClick={() => update({ week: shiftAgendaDate(currentWeek, -7) })} />

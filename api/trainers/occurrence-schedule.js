@@ -88,6 +88,47 @@ export function reconcileOccurrenceSchedule(previous, S, now, { enrol = false } 
   return false;
 }
 
+/** Resolve all sources against the original ledger before changing any dates.
+ * Missing legacy sources are left untracked; ambiguous or colliding tracked
+ * sources are refused. The callback belongs to the surrounding atomic edit. */
+export function prepareOccurrenceMoves(S, moves, reorderedDates = new Set()) {
+  const run = runOf(S);
+  const live = Object.values(S[OCCURRENCE_FIELD]?.items || {}).filter(item =>
+    !item.retired && item.run === run?.key && item.trainerId === run?.program.src.trainerId &&
+    item.programId === run?.program.src.programId);
+  const index = new Map();
+  for (const item of live) {
+    const key = keyAt(item.date, item.routineId);
+    // An intraday edit also displaces neighbors. Validate the entire affected day
+    // without moving those identities, erasing decisions or closing revisions.
+    if (index.has(key) && reorderedDates.has(item.date)) return null;
+    if (!index.has(key)) index.set(key, []);
+    index.get(key).push(item);
+  }
+  const pending = [], sources = new Set(), destinations = new Set();
+  for (const { id, date, target } of moves) {
+    if (date === target) continue;
+    const items = index.get(keyAt(date, id)) || [];
+    const destination = keyAt(target, id);
+    if (items.length > 1 || items.some(item => item.workoutId || sources.has(item.id)) ||
+        destinations.has(destination)) return null;
+    destinations.add(destination);
+    if (items.length) {
+      sources.add(items[0].id);
+      pending.push({ item: items[0], target });
+    }
+  }
+  for (const destination of destinations) {
+    if ((index.get(destination) || []).some(item => !sources.has(item.id))) return null;
+  }
+  return () => {
+    for (const { item, target } of pending) {
+      item.date = target;
+      delete item.decision;
+    }
+  };
+}
+
 export function moveOccurrence(S, routineId, from, to) {
   if (from === to) return;
   const run = runOf(S);

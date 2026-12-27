@@ -698,3 +698,43 @@ test('profile photo is opt-in, restricted to the active coach, and revoked indep
   assert.equal((await h.call(member, 'POST', '/api/sharing/disconnect', { id: conn.id })).status, 200);
   assert.equal((await raw(coach)).status, 404);
 });
+
+test('L2 HTTP legacy account never acknowledges an unsaved post-move offline occurrence', async t => {
+  const h = await start(t, {}, { workouts: [] });
+  const { call } = h;
+  await connected(h, { metrics: 'view', workouts: 'view', plans: 'apply' });
+  const coach = h.state('u_marco');
+  const program = { id: 'legacy', version: 1, status: 'published', published: { name: 'Synthetic', version: 1,
+    weeks: [{ id: 'w', sessions: [1, 3].map(weekday => ({ weekday, id: 's' + weekday, name: 'S' + weekday, slot: 'AM',
+      exercises: [{ id: 'lift' + weekday, exerciseId: '0025', kind: 'strength', sets: 1, reps: 5, load: 40 }],
+    })) }] } };
+  coach.trainerPrograms = { [program.id]: program };
+  fs.writeFileSync(path.join(h.dataDir, 'state-u_marco.json'), JSON.stringify(coach));
+  const startDate = daysAgo(-((8 - new Date().getUTCDay()) % 7));
+  const assignment = await call('u_marco', 'POST', '/api/trainer/program/assign',
+    { programId: program.id, version: 1, startDate, memberIds: ['u_lea'] });
+  assert.equal(assignment.body.applied, 1);
+  const items = Object.values(h.state('u_lea').trainingOccurrences.items).sort((a, b) => a.date.localeCompare(b.date));
+  const originalKeys = items.map(item => JSON.stringify([item.date, item.routineId]));
+  const endpoint = '/api/trainer/assigned-plan';
+  const { token } = (await call('u_marco', 'GET', endpoint + '?id=u_lea')).body;
+  const reorder = { weekStart: startDate, originalKeys, orderedKeys: [...originalKeys].reverse() };
+  const first = items[0], early = Date.now();
+  const edit = preview => call('u_marco', 'POST', endpoint, { memberId: 'u_lea', token, reorder, preview });
+  assert.equal((await edit(true)).status, 200);
+  assert.equal((await edit(false)).status, 200);
+  const moved = h.state('u_lea');
+  const until = moved.trainingOccurrences.items[first.id].revisions[0].until;
+  assert.ok(until > early);
+  const upload = start => call('u_lea', 'PUT', '/api/data', { baseRev: moved._rev, stamped: true,
+    state: { ...moved, workouts: [{ id: 'legacy-log', d: today, start, end: start + 1, scheduledDate: first.date,
+      routineId: first.routineId, routineIds: [first.routineId], supervised: true,
+      occurrence: { id: first.id, revision: first.revisions[0].id }, entries: [{ id: '0025', sets: [{ done: true, w: 40, r: 5 }] }] }] } });
+  const late = await upload(until + 1);
+  assert.equal(h.state('u_lea').workouts.length, 0);
+  assert.equal(late.status, 422);
+  assert.equal(late.body.code, 'workout-sync-rejected');
+  assert.deepEqual(h.state('u_lea'), moved);
+  assert.equal((await upload(early)).status, 200);
+  assert.equal(h.state('u_lea').trainingOccurrences.items[first.id].workoutId, 'legacy-log');
+});

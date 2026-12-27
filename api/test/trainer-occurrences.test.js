@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { editAssignedPlan, readAssignedPlan } from '../trainers/assigned-plan.js';
+import { assignedDay } from '../trainers/supervised.js';
 import { compileTrainerProgram } from '../trainers/program-compile.js';
 import { applyOps } from '../trainers/ops.js';
 import { protectSupervisedState } from '../trainers/supervised.js';
@@ -160,4 +162,90 @@ test('compares known sets, strength load and work time without mixing units or u
   assert.equal(detail[2].metrics.distance, undefined);
   assert.equal(doseSummary(detail).reps.percent, null);
   assert.equal(doseSummary(detail).duration.percent, null);
+});
+
+test('assigned-plan batch moves preserve occurrence identity and original dates, including offline completion', () => {
+  const program = { ...p('p3'), weeks: [{ ...week, sessions: [
+    ...week.sessions.map((s, i) => ({ ...s, weekday: i ? 3 : 1 })),
+    { ...week.sessions[0], id: 'third', name: 'third', weekday: 5 },
+  ] }] };
+  const initial = fixture(program), current = structuredClone(initial);
+  const days = [date, '2026-11-25', '2026-11-27'];
+  const ids = days.map(d => assignedDay(initial, d).ids[0]);
+  const old = ids.map(id => rows(initial).find(i => i.routineId === id));
+  const changedAt = started + 100000;
+  const moves = [2, 0, 1].map((source, target) => ({ id: ids[source], date: days[source], target: days[target] }));
+  const token = readAssignedPlan(current, trainer.id, changedAt).token;
+  editAssignedPlan(current, trainer, { token, changes: moves }, changedAt);
+  reconcileOccurrenceSchedule(initial, current, changedAt);
+  assert.deepEqual(days.map(d => assignedDay(current, d).ids), [[ids[2]], [ids[0]], [ids[1]]]);
+  assert.equal(rows(current).length, 3);
+  for (const [target, source] of [2, 0, 1].entries()) {
+    const item = current.trainingOccurrences.items[old[source].id];
+    assert.equal(item.date, days[target]);
+    assert.equal(item.originalDate, days[source]);
+    assert.equal(item.retired, undefined);
+    assert.equal(item.revisions[0].id, old[source].revisions[0].id);
+    assert.equal(item.revisions[0].until, changedAt);
+    assert.equal(item.revisions[1].date, days[target]);
+  }
+  const workout = claim(initial, old[0]);
+  assert.equal(occurrenceForWorkout(current, { ...workout, start: changedAt + 50 }, changedAt + 500000), null);
+  const synced = sync(current, [workout], changedAt + 500000);
+  assert.equal(synced.trainingOccurrences.items[old[0].id].workoutId, 'log');
+  const matching = occurrenceReadModel(synced, { trainerId: trainer.id, now: changedAt + 500000, canReadWorkouts: true })
+    .filter(row => row.item.routineId === ids[0]);
+  assert.equal(matching.length, 1);
+  assert.equal(matching[0].state, 'completed');
+  assert.throws(() => editAssignedPlan(current, trainer, { token, changes: moves }, changedAt + 1), { code: 'stale-plan' });
+});
+
+test('ambiguous tracked move is rejected without mutating the draft or ledger', () => {
+  const S = fixture(), [item] = rows(S);
+  S.trainingOccurrences.items.duplicate = { ...structuredClone(item), id: 'duplicate' };
+  const token = readAssignedPlan(S, trainer.id, started).token;
+  const before = structuredClone(S);
+  assert.throws(() => editAssignedPlan(S, trainer, { token, changes: [
+    { id: item.routineId, date, target: nextDay },
+  ] }, started), { code: 'stale-plan' });
+  assert.deepEqual(S, before);
+});
+
+test('explicit reorder uses stable occurrence identities and keeps an older offline revision valid', () => {
+  const initial=fixture(), S=structuredClone(initial), [a,b]=rows(initial), changedAt=started+100000;
+  // Same-day order changes don't create a new prescription interval, as date/content stay identical.
+  const keys=[a,b].map(item=>JSON.stringify([item.date,item.routineId]));
+  const token=readAssignedPlan(S,trainer.id,changedAt).token;
+  editAssignedPlan(S,trainer,{token,reorder:{weekStart:date,originalKeys:keys,orderedKeys:[...keys].reverse()}},changedAt);
+  reconcileOccurrenceSchedule(initial,S,changedAt);
+  assert.deepEqual(assignedDay(S,date).ids,[b.routineId,a.routineId]);
+  assert.deepEqual(S.trainingOccurrences,initial.trainingOccurrences);
+  const synced=sync(S,[claim(initial,a)],changedAt+500000);
+  assert.equal(synced.trainingOccurrences.items[a.id].workoutId,'log');
+  assert.equal(occurrenceReadModel(synced,{trainerId:trainer.id,canReadWorkouts:true,now:changedAt+500000})
+    .find(row=>row.item.id===a.id).state,'completed');
+});
+
+for (const mode of ['reorder', 'position']) test('L2 refuses ambiguous intraday ' + mode + ' before writing', () => {
+  const S = fixture(), [first, last] = rows(S);
+  S.trainingOccurrences.items.duplicate = { ...structuredClone(last), id: 'duplicate' };
+  const token = readAssignedPlan(S, trainer.id, started).token;
+  const keys = [first, last].map(item => JSON.stringify([date, item.routineId]));
+  const payload = mode === 'reorder'
+    ? { reorder: { weekStart: date, originalKeys: keys, orderedKeys: [...keys].reverse() } }
+    : { changes: [{ id: last.routineId, date, position: 'first' }] };
+  const before = structuredClone(S);
+  assert.throws(() => editAssignedPlan(S, trainer, { token, ...payload }, started), { code: 'stale-plan' });
+  assert.deepEqual(S, before);
+});
+
+test('L2 moving the other intraday slot cannot displace an ambiguous neighbor', () => {
+  const S = fixture(), [first, last] = rows(S);
+  S.trainingOccurrences.items.duplicate = { ...structuredClone(first), id: 'duplicate' };
+  const token = readAssignedPlan(S, trainer.id, started).token;
+  const before = structuredClone(S);
+  assert.throws(() => editAssignedPlan(S, trainer, { token, changes: [
+    { id: last.routineId, date, position: 'first' },
+  ] }, started), { code: 'stale-plan' });
+  assert.deepEqual(S, before);
 });

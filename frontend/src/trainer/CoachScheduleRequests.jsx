@@ -1,60 +1,88 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { useStore } from '../store/useStore.js'
+import { useVisibleProjection } from './dashboard/useVisibleProjection.js'
+import { Link } from 'react-router-dom'
 import { api } from '../lib/api.js'
 import { t } from '../lib/i18n.js'
 import { fmtDate } from '../lib/format.js'
+import { scheduleRequestReason } from '../lib/schedule-requests.js'
 import { Button, Section } from '../components/ui.jsx'
 
-export default function CoachScheduleRequests({ onChanged, compact = false }) {
-  const [requests, setRequests] = useState([])
-  const [error, setError] = useState('')
+const PATH = '/api/trainer/schedule-requests'
+const refreshOnError = new Set(['target-past', 'schedule-changed', 'connection-changed', 'no-request', 'request-closed', 'outside-week', 'active-session', 'level'])
+
+export default function CoachScheduleRequests({ members, ...props }) {
+  const ownerId = useStore(state => state.user?.id)
+  if (!ownerId) return null
+  // Discard the entire view, including pending actions, when access changes.
+  const grants = members?.filter(row => !row.paused && row.levels?.plans && row.levels.plans !== 'off')
+    .map(row => [row.member.id, row.grantId, row.levels.plans])
+  const scope = JSON.stringify([ownerId, grants])
+  return <RequestList key={scope} ownerId={ownerId} grants={grants} {...props} />
+}
+
+function RequestList({ ownerId, grants, onChanged, compact = false }) {
+  const [dismissed, setDismissed] = useState([])
+  const [message, setMessage] = useState('')
   const [busy, setBusy] = useState('')
-  const refresh = useCallback(async signal => {
-    try {
-      const result = await api('/api/trainer/schedule-requests', { signal })
-      if (!signal?.aborted) { setRequests(result.requests || []); setError('') }
-    } catch {
-      if (!signal?.aborted) setError('No se pudieron cargar las solicitudes.')
-    }
+  const mounted = useRef(false)
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
   }, [])
-  useEffect(() => {
-    const controller = new AbortController()
-    refresh(controller.signal)
-    return () => controller.abort()
-  }, [refresh])
+  const { result, retry } = useVisibleProjection(ownerId, async signal => {
+    const data = await api(PATH, { signal, cache: 'no-store' })
+    if (!Array.isArray(data.requests)) throw new Error()
+    return data.requests.filter(row => !grants || grants.some(([id]) => id === row.member?.id))
+  }, { ownerId, budget: 'schedule-requests' })
+  const requests = (result?.data || []).filter(row => !dismissed.includes(row.id))
+  const error = message || (result?.error ? t('Could not load schedule requests.') : '')
+  const refresh = () => { setMessage(''); retry() }
 
   const answer = async (id, accept) => {
     setBusy(id)
-    setError('')
+    setMessage('')
     try {
-      await api('/api/trainer/schedule-requests/answer', { method: 'POST', body: JSON.stringify({ id, accept }) })
-      setRequests(current => current.filter(request => request.id !== id))
+      await api(PATH + '/answer', { method: 'POST', body: JSON.stringify({ id, accept }) })
+      if (!mounted.current) return
+      setDismissed(ids => [...ids, id])
       onChanged?.()
     } catch (e) {
-      setError(e?.data?.code === 'outside-week'
-        ? 'Esta solicitud requiere actualizar el programa desde el constructor.'
-        : 'No se pudo resolver la solicitud. Actualiza la lista e inténtalo de nuevo.')
+      if (!mounted.current) return
+      const code = e?.data?.code
+      if ([401, 403, 404, 409].includes(e?.status) || refreshOnError.has(code)) retry()
+      setMessage(scheduleRequestReason(code) || t('Could not resolve the request. Refresh the list and try again.'))
     } finally {
-      setBusy('')
+      if (mounted.current) setBusy('')
     }
   }
   const pending = requests.filter(request => request.status === 'pending')
-  const content = <Section title={compact ? undefined : t("Session change requests")}>
+  const expired = requests.filter(request => request.needsClosure && ['expired', 'superseded'].includes(request.status))
+  const row = (request, stale = false) => <div className="lrow tr-req" key={request.id}>
+    <span className="lrow-m">
+      <span className="lrow-t">{request.member?.name} · {request.routineName}</span>
+      <span className="lrow-s">{fmtDate(request.sourceDate, true)} → {fmtDate(request.targetDate, true)}</span>
+      {(request.reason || !request.sameWeek) && <span className="lrow-s">{scheduleRequestReason(request.reason || 'outside-week')}</span>}
+      {request.canReplan && request.member?.id && <Link className="trainer-action" to={'/trainer/programs/assigned/' + encodeURIComponent(request.member.id) + '?' + new URLSearchParams({ date: request.sourceDate, session: request.routineId, from: 'calendar', week: request.sourceDate, panel: 'requests' })}
+        state={{ athleteName: request.member.name }}>{t('Open programme builder')}</Link>}
+    </span>
+    {!stale && request.sameWeek && request.canApply !== false && <Button size="xs" variant="tinted" disabled={!!busy} onClick={() => answer(request.id, true)}>{t('Approve')}</Button>}
+    <Button size="xs" variant="plain" disabled={!!busy} onClick={() => answer(request.id, false)}>{t(stale ? 'Close request' : 'Reject')}</Button>
+  </div>
+  const content = <Section title={compact ? undefined : t('Session change requests')}>
     {error && <p role="alert" className="small muted">{error}</p>}
-    {!pending.length && !error && <p className="small muted">No hay solicitudes pendientes.</p>}
-    {pending.map(request => <div className="lrow tr-req" key={request.id}>
-      <span className="lrow-m">
-        <span className="lrow-t">{request.member?.name} · {request.routineName}</span>
-        <span className="lrow-s">{fmtDate(request.sourceDate, true)} → {fmtDate(request.targetDate, true)}</span>
-        {!request.sameWeek && <span className="lrow-s">Fuera de la semana programada. Ajusta el programa desde el constructor.</span>}
-      </span>
-      {request.sameWeek && request.canApply !== false && <Button size="xs" variant="tinted" disabled={!!busy} onClick={() => answer(request.id, true)}>Aprobar</Button>}
-      <Button size="xs" variant="plain" disabled={!!busy} onClick={() => answer(request.id, false)}>Rechazar</Button>
-    </div>)}
-    <Button size="xs" variant="plain" disabled={!!busy} onClick={() => refresh()}>Actualizar solicitudes</Button>
+    {!pending.length && !expired.length && !error && <p className="small muted">{t('No pending requests.')}</p>}
+    {pending.map(request => row(request))}
+    {!!expired.length && <>
+      <h3 className="small muted">{t('Expired requests')}</h3>
+      {expired.map(request => row(request, true))}
+    </>}
+    <Button size="xs" variant="plain" disabled={!!busy} onClick={() => refresh()}>{t('Refresh requests')}</Button>
   </Section>
   if (!compact) return content
-  return <details className="tr-schedule-requests" open={pending.length > 0 || !!error}>
-    <summary>{t('Session change requests')}{pending.length > 0 && ` (${pending.length})`}</summary>
+  const count = pending.length + expired.length
+  return <details className="tr-schedule-requests" open={count > 0 || !!error}>
+    <summary>{t('Session change requests')}{count > 0 && ` (${count})`}</summary>
     {content}
   </details>
 }

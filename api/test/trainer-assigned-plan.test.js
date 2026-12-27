@@ -186,3 +186,58 @@ test('converts spreadsheet kilograms to the athlete’s native pounds on publish
   }] }]);
   assert.equal(S.routines.find(row => row.id === 'sunday').ex[0].weight, 44.0925);
 });
+
+const key = (date, id) => JSON.stringify([date, id]);
+const permutation = (S, originalKeys, orderedKeys, weekStart = '2026-12-07') => ({
+  token: readAssignedPlan(S, coach.id, now).token, reorder: { weekStart, originalKeys, orderedKeys },
+});
+test('reorders only eligible occupied slots atomically; locked sessions remain fixed', () => {
+  const S = makePlan(), before = structuredClone(S);
+  S.routines.push({ ...S.routines[1], id: 'second', name: 'second' });
+  S.programmes.p.weeks[0].days[4].push('second');
+  const keys = [key('2026-12-10', 'thursday'), key('2026-12-10', 'second'), key('2026-12-13', 'sunday')];
+  const payload = permutation(S, keys, [keys[2], keys[0], keys[1]]);
+  const initial = structuredClone(S);
+  const preview = structuredClone(S);
+  editAssignedPlan(preview, coach, payload, now);
+  assert.deepEqual(S, initial);
+  editAssignedPlan(S, coach, payload, now);
+  assert.deepEqual(assignedDay(S, '2026-12-10').ids, ['sunday','thursday']);
+  assert.deepEqual(assignedDay(S, '2026-12-13').ids, ['second']);
+  assert.deepEqual(assignedDay(S, '2026-12-07').ids, ['monday']);
+  assert.deepEqual(assignedDay(S, '2026-12-11').ids, []);
+  assert.deepEqual(S.workouts, before.workouts);
+  assert.deepEqual(S.routines, initial.routines);
+  assert.throws(() => editAssignedPlan(S, coach, payload, now), { code: 'stale-plan' });
+});
+
+test('reorder rejects invalid week, malicious keys, completion or live session without modifying state', () => {
+  const S = makePlan();
+  const keys = [key('2026-12-10','thursday'), key('2026-12-13','sunday')], reversed = [...keys].reverse();
+  for (const [payload, active] of [
+    [permutation(S, keys, reversed, '2026-12-09')],
+    [permutation(S, [key('2026-12-07','monday'), ...keys], [...reversed, key('2026-12-07','monday')])],
+    [permutation(S, keys, [keys[0],keys[0]])],
+    [{ ...permutation(S, keys, reversed), changes: [{ id:'sunday', date:'2026-12-13' }] }],
+    [permutation(S, keys, reversed), true],
+  ]) {
+    const before = structuredClone(S);
+    assert.throws(() => editAssignedPlan(S, coach, payload, now, active));
+    assert.deepEqual(S, before);
+  }
+  const payload = permutation(S, keys, reversed);
+  S.workouts.push({ d:'2026-12-10',routineId:'thursday', entries:[] });
+  assert.throws(() => editAssignedPlan(S, coach, payload, now));
+});
+
+test('accepts a full 40-slot reorder without truncation', () => {
+  const S = makePlan();
+  S.routines = Array.from({ length: 40 }, (_, n) => ({
+    id:'r'+n,name:'r'+n,origin:S.routines[1].origin,ex:S.routines[1].ex,
+  }));
+  const split = S.routines.map(r=>r.id);
+  S.programmes.p.weeks[0].days = { 4: split.slice(0,20), 5: split.slice(20) };
+  const keys = split.map((id,n) => key(n<20?'2026-12-10':'2026-12-11',id));
+  editAssignedPlan(S, coach, permutation(S, keys, [...keys].reverse()), now);
+  assert.deepEqual([...assignedDay(S,'2026-12-10').ids,...assignedDay(S,'2026-12-11').ids], [...split].reverse());
+});

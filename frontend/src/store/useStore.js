@@ -808,6 +808,12 @@ export const useStore = create((set, get) => {
     const { base, owed } = metaOf()   // the copy being replaced; the new one stands where it stood
     const joined = joinSaved(S, get()?.S)
     if (joined) S = joined
+    // Legacy syncs included internal schedule requests. Only the live API
+    // projection may supply these rows, never the durable device profile.
+    if (Object.hasOwn(S, 'scheduleRequests')) {
+      S = { ...S }
+      delete S.scheduleRequests
+    }
     if (get().workoutStorage === 'conflict' && requirePrimary) return false
     // A join holds another tab's changes, which this copy then owes the server too.
     if (stamp || joined) S._ts = Math.max(Date.now(), (base?.ts || 0) + 1, Number(S._ts) || 0)
@@ -1065,9 +1071,15 @@ export const useStore = create((set, get) => {
       // error — the copy stays owed to the server and the next check retries it.
       markOwed(true)
       if (isNetworkError(e)) offlineChanges = true
-      failed(e, { pending: true, ...(e.code === 'workout-sync-rejected' ? {
-        workoutRecovery: { owner: tok.uid, ids: e.data?.recoverableIds || [] }
-      } : {}) })
+      // exchange() keeps server codes in data. A rejected assigned log stays
+      // pending on this device and must never become a complementary session.
+      const rejected = e.code === 'workout-sync-rejected' ||
+        (e.status === 422 && e.data?.code === 'workout-sync-rejected')
+      if (rejected) {
+        failed({ status: e.status, code: 'workout-sync-rejected' }, {
+          pending: true, workoutRecovery: { owner: tok.uid, ids: e.data?.recoverableIds || [] },
+        })
+      } else failed(e, { pending: true })
       // A 413 comes from the proxy in front of the API (nginx: client_max_body_size), which
       // caps the request body. Every later push is at least as big, so nothing reaches the
       // server until the limit is raised — said once per refusal streak; the owed copy keeps
@@ -1654,6 +1666,7 @@ export const useStore = create((set, get) => {
   }
 
   const S0 = loadState()
+  delete S0.scheduleRequests
   S0.customEx = healCustomEx(S0.customEx)
   registerCustom(S0.customEx)
   registerExerciseAliases(S0.exAliases, S0.exShownName)

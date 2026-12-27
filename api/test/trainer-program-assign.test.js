@@ -203,3 +203,36 @@ test('exact start persists the choice and puts the selected week’s first sessi
   assert.deepEqual(assignedDay(athlete, '2026-11-12').ids, [athlete.routines[1].id]);
   assert.equal(assignedDay(athlete, '2026-11-11'), null);
 });
+
+test('assigned reorder route requires live apply grants, preview is inert, saves once with one notification', async () => {
+  let active = false;
+  const h = harness({ liveWorkout: () => active });
+  const first = h.states.get('trainer').trainerPrograms.p1.published.weeks[0];
+  first.sessions.push({ ...clone(first.sessions[0]), id:'s3', name:'Miércoles', weekday:3 });
+  const monday = new Date(Date.now() + 7*86400000);
+  monday.setUTCDate(monday.getUTCDate()-((monday.getUTCDay()+6)%7));
+  const dateOf = offset => new Date(monday.getTime()+offset*86400000).toISOString().slice(0,10);
+  await h.call({memberIds:['apply'],programId:'p1',version:2,startDate:dateOf(0)});
+  const S=h.states.get('apply'), initial=clone(S), [one,two]=[dateOf(0),dateOf(2)].map(date=>assignedDay(S,date).ids[0]);
+  const keys=[[dateOf(0),one],[dateOf(2),two]].map(pair=>JSON.stringify(pair));
+  const {body}=await h.assigned('apply');
+  const draft={token:body.token,reorder:{weekStart:dateOf(0),originalKeys:keys,orderedKeys:[...keys].reverse()}};
+  const initialNotifications=h.notifications.length;
+  active=true;
+  assert.equal((await h.assigned('apply',{...draft,preview:true})).body.code,'active-session');
+  active=false;
+  assert.equal((await h.assigned('suggest',{...draft,preview:true})).status,403);
+  assert.equal((await h.assigned('ghost',{...draft,preview:false})).status,404);
+  const preview=await h.assigned('apply',{...draft,preview:true});
+  assert.equal(preview.status,200);
+  assert.deepEqual(assignedDay(preview.body.plan,dateOf(0)).ids,[two]);
+  assert.deepEqual(S,initial);
+  assert.equal(h.notifications.length,initialNotifications);
+  const saved=await h.assigned('apply',{...draft,preview:false});
+  assert.equal(saved.status,200);
+  assert.deepEqual(assignedDay(S,dateOf(0)).ids,[two]);
+  assert.deepEqual(assignedDay(S,dateOf(2)).ids,[one]);
+  assert.equal(h.notifications.length,initialNotifications+1);
+  assert.equal((await h.assigned('apply',{...draft,preview:false})).body.code,'stale-plan');
+  assert.equal(h.notifications.length,initialNotifications+1);
+});

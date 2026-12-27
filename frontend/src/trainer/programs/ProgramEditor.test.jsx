@@ -848,3 +848,19 @@ describe('ProgramEditor', () => {
     expect(css).toMatch(/\.tr-variable-detail-row\s*>\s*td[^{]*\{[^}]*padding:\s*0/s)
   })
 })
+
+it('moves template session content into occupied weekday and turn slots only on applying draft', () => {
+  const base=initialProgram()
+  base.weeks[0].sessions.push({id:'fri',weekday:5,slot:'custom',slotLabel:'Noche',name:'Viernes',exercises:[]})
+  useStore.setState(state=>({S:{...state.S,trainerPrograms:{p1:base}}}))
+  const host=mount()
+  const button=label=>[...host.querySelectorAll('button')].find(node=>node.textContent===label)
+  click(button('Reordenar sesiones'))
+  const handles=()=>[...host.querySelectorAll('[data-action="session-order-handle"]')]
+  key(handles()[2],'ArrowUp'); key(handles()[1],'ArrowUp')
+  expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions.map(s=>s.id)).toEqual(['am','pm','fri'])
+  click(button('Aplicar al borrador'))
+  const rows=useStore.getState().S.trainerPrograms.p1.weeks[0].sessions
+  expect(rows.map(s=>[s.id,s.weekday,s.slot,s.slotLabel])).toEqual([['fri',1,'AM',undefined],['am',1,'PM',undefined],['pm',5,'custom','Noche']])
+  expect(rows[1].exercises).toEqual(base.weeks[0].sessions[0].exercises.map(row=>row.pending ? {...row,exerciseId:''} : row))
+})
