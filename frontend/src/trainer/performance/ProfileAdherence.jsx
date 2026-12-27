@@ -7,15 +7,25 @@ import { weekDates } from '../dashboard/agenda-context.js'
 import SessionBars from '../dashboard/SessionBars.jsx'
 import AdherenceRing from './AdherenceRing.jsx'
 import ProfilePerformanceCards from './ProfilePerformanceCards.jsx'
-import { presetRange } from './performance-range.js'
+import { presetRange, closedAdherenceRange } from './performance-range.js'
 import { usePerformanceDate, usePerformanceResult } from './usePerformanceResult.js'
 
 export default function ProfileAdherence({ athleteId, onOpen }) {
   const [selection, setSelection] = useState('')
   const { today, attempt, retry } = usePerformanceDate()
-  const range = presetRange(today, 7)
-  const { current } = usePerformanceResult(athleteId, range, today, attempt)
-  const reveal = useCoachReveal(Boolean(current?.data), 'profile-stats:' + athleteId + ':' + range.from + ':' + range.to)
+  const recentRange = presetRange(today, 7)
+  const range = closedAdherenceRange(new Date().toISOString().slice(0, 10))
+  // Keep recent activity and closed prescription outcomes separate: last
+  // week's workouts are useful now but their grace periods have not expired.
+  const { current: recent } = usePerformanceResult(athleteId, recentRange, today, attempt)
+  const { current: closed } = usePerformanceResult(athleteId, range, today, attempt)
+  // Either permission failure invalidates both projections, even if the
+  // other response completed before the revocation.
+  const denied = recent?.denied ? recent : closed?.denied ? closed : null
+  const current = denied || closed
+  const recentData = denied ? null : recent?.data
+  const recentReveal = useCoachReveal(Boolean(recentData), 'profile-stats:' + athleteId + ':' + recentRange.from + ':' + recentRange.to)
+  const reveal = useCoachReveal(Boolean(current?.data), 'profile-adherence:' + athleteId + ':' + range.from + ':' + range.to)
   const model = current?.data?.adherence
   const covered = ['available', 'empty'].includes(model?.coverage?.status)
   const ratio = model?.summary?.adherence
@@ -32,7 +42,7 @@ export default function ProfileAdherence({ athleteId, onOpen }) {
   }
   const selected = byDate.has(selection) ? selection : range.to
   return <>
-  <ProfilePerformanceCards result={current?.data} onOpen={onOpen} reveal={reveal} />
+  <ProfilePerformanceCards result={recentData} onOpen={onOpen} reveal={recentReveal} />
   <section className="trainer-team-card" data-profile-adherence data-coach-reveal={reveal}>
     <header className="trainer-panel-heading"><h3>{t('Plan and adherence')}</h3>
       <span className="trainer-team-note">{fmtDateRange(range.from, range.to)}</span>
@@ -44,7 +54,8 @@ export default function ProfileAdherence({ athleteId, onOpen }) {
       : current.error ? <p className="trainer-team-note" role="status">{current.error}</p>
         : covered ? <SessionBars closed days={[...byDate.values()]} selected={selected} onSelect={setSelection} />
           : <p className="trainer-team-note">{t('Adherence is unavailable.')}</p>}
-    {current?.error && !current.denied && <Button size="sm" onClick={retry}>{t('Retry')}</Button>}
+    {!denied && recent?.error && <p className="trainer-team-note" role="status">{recent.error}</p>}
+    {!denied && (current?.error || recent?.error) && <Button size="sm" onClick={retry}>{t('Retry')}</Button>}
     <Button size="sm" variant="plain" onClick={onOpen}>{t('View adherence')}</Button>
   </section>
   </>

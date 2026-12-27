@@ -15,8 +15,8 @@ const metrics = [
   ['workSets', 'Completed work sets', num], ['strengthVolume', 'Strength volume', volume],
 ]
 
-// This is a read-only view of the same scoped performance response already used for the
-// adherence card. No requests, derivation of training load, or alternate permissions.
+// This is a read-only view of the recent scoped performance response. The closed
+// adherence window is separate. No requests, derived load, or alternate permissions here.
 export default function ProfilePerformanceCards({ result, onOpen, reveal }) {
   if (!['available', 'empty', 'partial'].includes(result?.coverage?.status)) return null
   const summary = result.summary || {}

@@ -5,6 +5,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { coachTeam } from '../../../api/trainers/coach-status.js'
 let TrainerPage
 let DirectoryNavigationScope
 
@@ -590,7 +591,7 @@ describe('one member', () => {
     expect([...status.querySelectorAll('.vs-value')].map(value => value.textContent)).toEqual(['—', '—', '—'])
     expect(host.querySelector('a[href="/trainer/calendar?athlete=u_lea"]')).toBeTruthy()
     expect(byText(host, 'View adherence')).toBeTruthy()
-    expect(mocks.calls.filter(path => path.startsWith('/api/trainer/member/performance'))).toHaveLength(1)
+    expect(mocks.calls.filter(path => path.startsWith('/api/trainer/member/performance'))).toHaveLength(2)
   })
 
   it('filters the agenda strip to the profile athlete and selected date using one roster request', async () => {
@@ -640,18 +641,25 @@ describe('one member', () => {
     mocks.answers['/api/trainer/member/performance'] = path => {
       const { searchParams } = new URL(path, 'https://test.invalid')
       const from = searchParams.get('from'), to = searchParams.get('to')
+      const closed = coachTeam([{ status: null, adherence: null }], Date.now()).adherence
+      const isClosedRange = from === closed.from && to === closed.to
       const done = { id: 'done', date: from, closed: true, state: 'completed' }
-      return { athleteId: 'u_lea', range: { from, to }, coverage: { status: 'partial', sessions: 2 },
+      const recent = { athleteId: 'u_lea', range: { from, to }, coverage: { status: 'partial', sessions: 2 },
         summary: { sessions: { value: 2 }, durationSeconds: { value: 0, observed: 1, eligible: 2 },
           strengthVolume: { value: 840, observed: 1, eligible: 2 }, workSets: { value: 6 } },
         trainingLoad: { status: 'subtotal', load: 120, observed: 1, recorded: 2,
           daily: [{ from, to: from, load: null }, { from: to, to, load: 120 }] },
+        adherence: { coverage: { status: 'available', trackedFrom: from },
+          summary: { adherence: { completed: 0, eligible: 0, percent: null } }, rows: [],
+        } }
+      if (!isClosedRange) return recent
+      return { athleteId: 'u_lea', range: { from, to },
         adherence: {
-        coverage: { status: 'available', trackedFrom: from },
-        summary: { adherence: { completed: 1, eligible: 2, percent: 50 } },
-        rows: [done, done, { id: 'miss', date: to, closed: true, state: 'missed' },
-          { id: 'e', date: to, closed: true, state: 'excused' }, { id: 'o', date: from, closed: false, state: 'completed' }],
-      }}
+          coverage: { status: 'available', trackedFrom: from },
+          summary: { adherence: { completed: 1, eligible: 2, percent: 50 } },
+          rows: [done, done, { id: 'miss', date: to, closed: true, state: 'missed' },
+            { id: 'e', date: to, closed: true, state: 'excused' }, { id: 'o', date: from, closed: false, state: 'completed' }],
+        } }
     }
     const host = render(<TrainerPage />)
     await settle()
@@ -671,15 +679,44 @@ describe('one member', () => {
     expect(host.querySelector('[data-profile-performance-summary]').textContent).toContain('0 min')
     expect(host.querySelector('[data-profile-training-load]').textContent).toContain('120 AU')
     expect(host.querySelector('[data-profile-training-load]').textContent).toContain('Observed load subtotal')
-    expect(mocks.calls.filter(path => path.startsWith('/api/trainer/member/performance'))).toHaveLength(1)
+    expect(mocks.calls.filter(path => path.startsWith('/api/trainer/member/performance'))).toHaveLength(2)
     const days = card.querySelectorAll('button[data-date]')
     expect(days).toHaveLength(7)
+    const expectedClosed = coachTeam([{ status: null, adherence: null }], Date.now()).adherence
+    expect(days[0].getAttribute('data-date')).toBe(expectedClosed.from)
+    expect(days[6].getAttribute('data-date')).toBe(expectedClosed.to)
+    // Period activity retains its latest-seven-day request; it must not be moved
+    // back to the conservative closed adherence period.
+    const queries = mocks.calls.filter(path => path.startsWith('/api/trainer/member/performance')).map(path => new URL(path, 'https://test.invalid').searchParams)
+    expect(queries.some(q => q.get('from') === expectedClosed.from && q.get('to') === expectedClosed.to)).toBe(true)
+    expect(queries.some(q => Date.parse(q.get('to')) - Date.parse(expectedClosed.to) >= 7 * 86400000)).toBe(true)
     expect(days[0].getAttribute('aria-label')).toContain('1 verified completion')
     await click(days[0])
     expect(days[0].getAttribute('aria-pressed')).toBe('true')
     expect(card.querySelector('.trainer-chart-detail').textContent).toContain('1 verified completion')
     expect(days[6].getAttribute('aria-label')).toContain('1 closed prescribed session')
     expect(days[6].getAttribute('aria-label')).toContain('0 verified completions')
+  })
+
+  it.each([true, false])('hides both profile projections when one request is denied (closed=%s)', async denyClosed => {
+    mocks.params = { id: 'u_lea' }
+    const expected = coachTeam([{ status: null, adherence: null }], Date.now()).adherence
+    mocks.answers['/api/trainer/member/performance'] = path => {
+      const q = new URL(path, 'https://test.invalid').searchParams
+      const from = q.get('from'), to = q.get('to')
+      if ((from === expected.from && to === expected.to) === denyClosed) {
+        return Promise.reject(Object.assign(new Error('revoked'), { status: 403 }))
+      }
+      return { athleteId: 'u_lea', range: { from, to }, coverage: { status: 'available', sessions: 2 },
+        summary: { sessions: { value: 2 } },
+        adherence: { coverage: { status: 'available' },
+          summary: { adherence: { completed: 1, eligible: 1, percent: 100 } }, rows: [] } }
+    }
+    const host = render(<TrainerPage />)
+    await settle()
+    expect(host.querySelector('[data-profile-period]')).toBeNull()
+    expect(host.querySelector('[data-adherence-ring]')).toBeNull()
+    expect(host.querySelector('[data-profile-adherence]').textContent).toContain('Performance data is no longer shared.')
   })
 
   it('shows the muscle map from shared completed non-warmup sets, and removes it on revoked sharing', async () => {
