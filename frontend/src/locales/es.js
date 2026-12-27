@@ -99,6 +99,7 @@ export default {
   "With assessment": "Con valoración",
   "Favorable": "Favorable",
   "Moderate": "Moderada",
+  "Low": "Baja",
   "No data": "Sin dato",
   "Other or unverified": "Otro estado o sin verificar",
   "Sleep period": "Periodo de sueño",

@@ -13,6 +13,7 @@ import TrainerPhotos from './TrainerPhotos.jsx'
 import VantStatus from './VantStatus.jsx'
 import ProfileAdherence from '../trainer/performance/ProfileAdherence.jsx'
 import ProfileAgenda from '../trainer/dashboard/ProfileAgenda.jsx'
+import { MetricSeries, ComparisonBars, MetricLine } from '../trainer/dashboard/CoachMetricVisuals.jsx'
 
 const PRIVATE_STATUS = { sleep: { status: 'error' }, readiness: { status: 'error' }, demand: { status: 'error' } }
 
@@ -50,7 +51,7 @@ function ProfileHealth({ status }) {
       <p className="trainer-team-note">{t('Sleep history is unavailable.')}</p>
     </div>}
     {!status && <p className="trainer-team-note">{t('Health and VANT Status data are not shared here.')}</p>}
-    <dl className="trainer-health-pair">
+    <dl className="trainer-health-pair coach-health-vitals">
       <div><dt>HRV</dt><dd>{metric(status?.physiology?.hrvMs, 'ms')}</dd></div>
       <div><dt>{t('Resting heart rate')}</dt><dd>{metric(status?.physiology?.restingHeartRateBpm, t('bpm'))}</dd></div>
     </dl>
@@ -105,14 +106,9 @@ export function Avatar({ id, name, size = 40, maySeePhoto = false }) {
 
 // Sessions per week as bars, the last one this week. Numbers on top, so it reads without a legend.
 function WeekBars({ weeks }) {
-  const max = Math.max(1, ...weeks.map(w => w.sessions))
-  return <div className="tr-bars" role="img" aria-label={t('Sessions per week, last {0} weeks: {1}', weeks.length, weeks.map(w => w.sessions).join(', '))}>
-    {weeks.map((w, i) => <div key={w.week} className={'tr-bar' + (i === weeks.length - 1 ? ' now' : '')}>
-      <span className="tr-bar-n">{w.sessions || ''}</span>
-      <span className="tr-bar-f" style={{ height: `${Math.max(w.sessions ? 10 : 3, Math.round(w.sessions / max * 100))}%` }} />
-      <span className="tr-bar-l">{fmtDate(w.week).replace(/\s.*/, '')}</span>
-    </div>)}
-  </div>
+  return <MetricSeries label={t('Sessions per week')}
+    points={weeks.map(w => ({ key: w.week, label: fmtDate(w.week, true), shortLabel: fmtDate(w.week).replace(/\s.*/, ''), value: w.sessions }))}
+    format={fmtNum} />
 }
 
 // The weight line of the last entries, scaled to its own range.
@@ -130,8 +126,8 @@ function Tile({ label, value, sub }) {
 function Overview({ d }) {
   const m = d.metrics, bw = d.bodyweight
   const today = d.today || todayISO()
-  return <>
-    {m && <div className="tr-tiles">
+  return <div className="coach-profile-overview">
+    {m && <div className="tr-tiles coach-visual-kpis">
       <Tile label={t('Last workout')} value={m.lastWorkout ? fmtDaysAgo(m.lastWorkout, today) : t('Not yet')} />
       <Tile label={t('Streak')} value={t('{0} wk', m.streak ?? 0)} />
       <Tile label={t('Sessions recorded this week')} value={m.week?.done ?? '—'}
@@ -139,12 +135,11 @@ function Overview({ d }) {
       <Tile label={t('Per week')} value={fmtNum(m.perWeek ?? 0)} sub={t('last 4 weeks')} />
     </div>}
     {m?.flags?.length > 0 && <div className="tr-flags tr-flags-wide">{m.flags.map(f => <FlagPill key={f.kind} f={f} exNames={d.customEx} unit={d.unit} />)}</div>}
-    {m?.readiness?.length > 0 && <div className="tr-card">
+    {m?.readiness?.length > 0 && <div className="tr-card tr-profile-module">
       <div className="tr-card-t">{t('Readiness')} · {readinessText('Estimated from training')}</div>
-      {m.readiness.map(row => <div key={row.date} className="tr-line">
-        <span className="tr-line-t">{fmtDate(row.date, true)}</span>
-        <span className="tr-line-v">{row.score === null ? readinessText('No score') : fmtNum(row.score) + ' / 100'}</span>
-      </div>)}
+      <MetricSeries label={readinessText('Estimated from training')} maximum={100}
+        points={m.readiness.map(row => ({ key: row.date, label: fmtDate(row.date, true), shortLabel: row.date.slice(-2), value: row.score }))}
+        format={value => fmtNum(value) + ' / 100'} />
     </div>}
     {m?.stats?.weeks && <section className="tr-card tr-profile-module">
       <h3 className="tr-card-t">{t('Sessions per week')}</h3>
@@ -154,9 +149,10 @@ function Overview({ d }) {
       <h3 className="tr-card-t">{t('Best estimated 1RM, last 120 days')}</h3>
       {m.stats.lifts.map(l => {
         const pct = l.before ? Math.round((l.e1rm - l.before) / l.before * 100) : null
-        return <div key={l.id} className="tr-line">
-          <span className="tr-line-t">{exName(l.id, d.customEx)}</span>
-          <span className="tr-line-v">{fmtNum(l.e1rm)} {d.unit}{pct != null && pct !== 0 && <b className={pct > 0 ? 'up' : 'down'}> {pct > 0 ? '+' : ''}{pct}%</b>}</span>
+        return <div key={l.id} className="coach-lift-comparison">
+          <div className="tr-line"><span className="tr-line-t">{exName(l.id, d.customEx)}</span>
+          <span className="tr-line-v">{fmtNum(l.e1rm)} {d.unit}{pct != null && pct !== 0 && <b className={pct > 0 ? 'up' : 'down'}> {pct > 0 ? '+' : ''}{pct}%</b>}</span></div>
+          <ComparisonBars current={l.e1rm} previous={l.before} label={[exName(l.id, d.customEx), fmtNum(l.e1rm) + ' ' + d.unit, Number.isFinite(l.before) ? t('Previous: {0}', fmtNum(l.before) + ' ' + d.unit) : null].filter(Boolean).join(' · ')} />
         </div>
       })}
     </section>}
@@ -165,11 +161,13 @@ function Overview({ d }) {
       <div className="tr-weight">
         <div><span className="tr-weight-v">{fmtNum(bw.entries[bw.entries.length - 1].w)}</span> <span className="muted">{d.unit}</span>
           <div className="tr-tile-s">{fmtDate(bw.entries[bw.entries.length - 1].d)}{bw.targetW ? ' · ' + t('Goal {0} {1}', fmtNum(bw.targetW), d.unit) : ''}</div></div>
-        <Spark points={bw.entries.slice(-30)} />
+        <MetricLine label={t('Body weight')} points={bw.entries.slice(-30).map(entry => ({
+          key: entry.d, label: fmtDate(entry.d, true), value: entry.w,
+        }))} format={value => fmtNum(value) + ' ' + d.unit} />
       </div>
     </section>}
     {!m && !bw && <p className="tr-empty">{t('No key numbers shared. The other tabs show what is.')}</p>}
-  </>
+  </div>
 }
 
 export function FlagPill({ f, exNames, unit }) {
@@ -391,7 +389,7 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
             <VantStatus metrics={d.coachStatus?.metrics || PRIVATE_STATUS} className="home-status-slot" />
             {d.coachStatus?.metrics?.readiness?.status === 'partial' && <p className="trainer-team-note">{t('Low-confidence readiness estimate')}</p>}
           </section>
-          <ProfileAgenda key={d.member.id + ':' + agenda.from} {...agenda} member={d.member} shared={shared.has('plans')} levels={levels} />
+          <ProfileHealth status={d.coachStatus} />
           {renderPerformance && shared.has('plans')
             ? <ProfileAdherence key={d.member.id} athleteId={d.member.id} onOpen={() => selectTab('performance')} />
             : <section className="trainer-team-card" data-profile-adherence>
@@ -399,7 +397,7 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
               <p className="trainer-team-note">{t('Adherence is unavailable.')}</p>
               {renderPerformance && <Button size="sm" variant="plain" onClick={() => selectTab('performance')}>{t('View adherence')}</Button>}
             </section>}
-          <ProfileHealth status={d.coachStatus} />
+          <ProfileAgenda key={d.member.id + ':' + agenda.from} {...agenda} member={d.member} shared={shared.has('plans')} levels={levels} />
         </div>
         <Overview d={d} />
       </>}

@@ -59,7 +59,7 @@ describe('TrainerHome', () => {
     expect(host.textContent).not.toContain('Privada')
   })
 
-  it('shows four team cards and selects real agenda dates without turning planned days into adherence', async () => {
+  it('shows five distinct team cards and selects real agenda dates without turning planned days into adherence', async () => {
     const today = todayISO()
     const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10)
     const roster = members.map(row => ({ ...row, levels: { ...row.levels, workouts: 'view' } }))
@@ -75,7 +75,9 @@ describe('TrainerHome', () => {
     })
     const host = mount(); await settle()
     expect(host.querySelector('h1').textContent).toBe('Team')
-    expect(host.querySelectorAll('[data-team-card]')).toHaveLength(4)
+    expect(host.querySelectorAll('[data-team-card]')).toHaveLength(5)
+    expect(host.querySelector('[data-team-card=today] [data-team-today]')).toBeTruthy()
+    expect(host.querySelector('[data-team-card=agenda] [data-team-today]')).toBeNull()
     expect(mocks.getMembers.mock.calls[0][0].to).toBe(today)
     expect(host.textContent).toContain('Team adherence is unavailable.')
     expect(host.textContent).not.toContain('Planned athlete-days')
@@ -146,6 +148,9 @@ describe('TrainerHome', () => {
       const host = mount()
       await settle()
       expect([...host.querySelectorAll('[data-team-metrics] dd')].at(-1).textContent).toBe('0%')
+      const coverage = host.querySelector('[data-team-metrics] [aria-label="Adherence · 7 days"]')
+      expect(coverage?.getAttribute('aria-valuenow')).toBe('0')
+      expect(coverage?.getAttribute('aria-valuemax')).toBe('3')
       expect(host.querySelector('[data-team-card=coverage] strong').textContent).toBe('1/2')
       expect(host.querySelector('[data-team-card=coverage]').textContent).toContain('Low-confidence estimate')
       await act(async () => vi.advanceTimersByTimeAsync(120000))

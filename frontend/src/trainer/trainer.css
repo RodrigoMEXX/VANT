@@ -1094,3 +1094,113 @@
   .trainer-team-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; }
   .trainer-team-metrics > div:nth-child(3) { border: 0; }
 }
+
+/* Coach Intelligence visual QA. Use the shared VANT glass palette without a
+   second background, expensive backdrop filter, or changes to the athlete UI. */
+.trainer-content .coach-visual-kpis,
+.trainer-content .coach-profile-overview .tr-tiles.coach-visual-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 166px), 1fr));
+  gap: 12px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 16px;
+}
+.trainer-content .coach-visual-kpis > div,
+.trainer-content .coach-profile-overview .tr-tiles.coach-visual-kpis > .tr-tile,
+.trainer-content .coach-profile-overview .tr-profile-module,
+.trainer-content .coach-profile-stat-grid > div,
+.trainer-content .coach-health-vitals > div {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--vds-glass-solid);
+  background: linear-gradient(162deg, var(--vds-glass-top), var(--vds-glass-base));
+}
+.trainer-content .coach-visual-kpis > div {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.trainer-content .coach-visual-kpis dd { font-family: Hind, sans-serif; font-weight: 700; line-height: 1.1; margin-block: 4px; }
+.trainer-content .coach-visual-kpis small,
+.trainer-content .coach-visual-kpis a { color: var(--label-2); }
+.coach-metric-meter { overflow: hidden; flex: none; height: 6px; border-radius: 99px; background: var(--line); margin-top: 10px; }
+.coach-metric-meter > span { display:block; height:100%; background:var(--acc-ink); border-radius:inherit; }
+.trainer-content .coach-visual-team { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.trainer-content .coach-visual-team .trainer-team-coverage { grid-row:auto; }
+.trainer-content .coach-profile-overview { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:12px; }
+.trainer-content .coach-profile-overview > .coach-visual-kpis,
+.trainer-content .coach-profile-overview > .tr-flags,
+.trainer-content .coach-profile-overview > .tr-empty { grid-column: 1 / -1; margin-bottom:0; }
+.trainer-content .coach-profile-overview > .tr-card { margin:0; }
+.trainer-content .coach-profile-stat-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:12px 0 8px; }
+.trainer-content .coach-profile-stat-grid > div, .trainer-content .coach-health-vitals > div { padding:12px; border-radius:var(--r-sm); }
+.coach-profile-stat-grid dt { color:var(--label-2); font-size:var(--fs-footnote); overflow-wrap:anywhere; }
+.coach-profile-stat-grid dd,
+.trainer-content .coach-health-vitals dd { margin:4px 0 0; font-family:Hind,sans-serif; font-size:clamp(20px,2.3vw,26px); font-weight:700; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.coach-profile-stat-grid small { display:block; color:var(--label-2); font-size:var(--fs-caption); }
+.coach-series { margin-block:8px; }
+.coach-series-bars { display:grid; grid-template-columns:repeat(var(--coach-points),minmax(0,1fr)); gap:3px; }
+.coach-series-bars button {
+  color:var(--label-2); display:grid; grid-template-rows:74px auto; gap:6px; padding:6px 2px; min-width:0;
+  border:1px solid transparent; border-radius:var(--r-sm); background:transparent; font:inherit; cursor:pointer;
+}
+.coach-series-bars button[aria-pressed="true"] { background:var(--acc-soft); border-color:var(--acc-ink); color:var(--label); }
+.coach-series-bars button:focus-visible { outline:2px solid var(--acc-ink); outline-offset:2px; }
+.coach-series-track { display:flex; justify-content:center; align-items:flex-end; border-bottom:1px solid var(--line); }
+.coach-series-fill { width:min(70%,32px); display:block; min-height:0; border-radius:4px 4px 0 0; background:var(--acc-ink); }
+.coach-series-fill.is-zero { height:2px!important; opacity:.8; }
+.coach-series-missing { width:12px; height:1px; background:var(--label-2); }
+.coach-series-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-caption); }
+.coach-series-detail, .coach-metric-empty { font-size:var(--fs-footnote); color:var(--label-2); margin:6px 0 0; overflow-wrap:anywhere; }
+.coach-lift-comparison { margin-block:8px; }
+.coach-comparison-bars { display:grid; gap:3px; margin:1px 0 9px; }
+.coach-comparison-bars > div { display:grid; grid-template-columns:minmax(52px,auto) minmax(0,1fr); align-items:center; gap:6px; }
+.coach-comparison-bars small { color:var(--label-2); font-size:var(--fs-caption); }
+.coach-comparison-track { display:block; height:5px; background:var(--line); border-radius:99px; }
+.coach-comparison-track i { display:block; height:5px; border-radius:99px; }
+.coach-comparison-previous { background:var(--label-2); }
+.coach-comparison-current { background:var(--acc-ink); }
+.trainer-content .tr-period-metrics { gap:10px; border:0; }
+.trainer-content .tr-period-metrics > div { border:1px solid var(--line); border-radius:var(--r-card); padding:14px; background:var(--vds-glass-solid); }
+.trainer-content .tr-performance-trends > * { border:1px solid var(--line); border-radius:var(--r-card); padding:12px; background:var(--vds-glass-solid); min-width:0; }
+@media (max-width: 760px) {
+  .trainer-content .coach-visual-team, .trainer-content .coach-profile-overview { grid-template-columns:minmax(0,1fr); }
+  .trainer-content .coach-visual-kpis,
+  .trainer-content .coach-profile-overview .tr-tiles.coach-visual-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .trainer-content .coach-visual-kpis > div { padding:12px 10px; }
+}
+.coach-metric-line { min-width:0; flex:1 1 160px; }
+.coach-metric-line svg { width:100%; height:80px; color:var(--acc-ink); overflow:visible; }
+.coach-metric-line polyline { fill:none; stroke:currentColor; stroke-width:1.7; stroke-linejoin:round; stroke-linecap:round; }
+.coach-metric-line circle { fill:var(--surface); stroke:currentColor; stroke-width:2; }
+.coach-metric-line input[type="range"] { display:block; width:100%; accent-color:var(--acc-ink); min-height:24px; }
+.coach-metric-line input[type="range"]:focus-visible { outline:2px solid var(--acc-ink); outline-offset:3px; }
+.coach-metric-line p { margin-top:2px; }
+
+/* More information above the fold on a coach's desktop, without compressing
+   the original ring geometry or leaving tall, empty attention cards. */
+@media (min-width: 1320px) {
+  .trainer-content .coach-visual-team { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .trainer-content .coach-visual-team [data-team-card="agenda"] { grid-column: span 2; }
+  .trainer-content .coach-visual-team > :nth-child(-n+3) { height:100%; }
+  .trainer-content .trainer-profile-context { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; }
+  .trainer-content .trainer-profile-context > * { min-width:0; }
+  .trainer-content .trainer-profile-status { min-height:240px; align-content:start; }
+  .trainer-content .trainer-profile-status .home-status-slot { align-self:center; }
+  .trainer-content .trainer-profile-context .trainer-team-card { padding:12px 15px 16px; }
+}
+@media (min-width: 761px) and (max-width: 1319px) {
+  .trainer-content .coach-visual-team [data-team-card="today"] { grid-column:1; }
+}
+.trainer-content [data-profile-health] .trainer-chart-track > span { background: #4da3ff; }
+.trainer-content [data-profile-training-load] .coach-series-fill { background: var(--orange); }
+.trainer-content .coach-profile-overview .tr-profile-module,
+.trainer-content .coach-visual-kpis > div { box-shadow: inset 0 1px 0 var(--vds-glass-highlight); }
+.trainer-content .trainer-team-card select {
+  color:var(--label); background:var(--surface-2); border:1px solid var(--line);
+  border-radius:var(--r-sm); padding:5px 8px; font:inherit; min-height:32px;
+}

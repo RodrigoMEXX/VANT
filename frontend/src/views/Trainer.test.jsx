@@ -641,7 +641,12 @@ describe('one member', () => {
       const { searchParams } = new URL(path, 'https://test.invalid')
       const from = searchParams.get('from'), to = searchParams.get('to')
       const done = { id: 'done', date: from, closed: true, state: 'completed' }
-      return { athleteId: 'u_lea', range: { from, to }, adherence: {
+      return { athleteId: 'u_lea', range: { from, to }, coverage: { status: 'partial', sessions: 2 },
+        summary: { sessions: { value: 2 }, durationSeconds: { value: 0, observed: 1, eligible: 2 },
+          strengthVolume: { value: 840, observed: 1, eligible: 2 }, workSets: { value: 6 } },
+        trainingLoad: { status: 'subtotal', load: 120, observed: 1, recorded: 2,
+          daily: [{ from, to: from, load: null }, { from: to, to, load: 120 }] },
+        adherence: {
         coverage: { status: 'available', trackedFrom: from },
         summary: { adherence: { completed: 1, eligible: 2, percent: 50 } },
         rows: [done, done, { id: 'miss', date: to, closed: true, state: 'missed' },
@@ -652,6 +657,11 @@ describe('one member', () => {
     await settle()
     const card = host.querySelector('[data-profile-adherence]')
     expect(card.textContent).toContain('1 / 2')
+    expect(host.querySelector('[data-profile-performance-summary]').textContent).toContain('840 kg')
+    expect(host.querySelector('[data-profile-performance-summary]').textContent).toContain('0 min')
+    expect(host.querySelector('[data-profile-training-load]').textContent).toContain('120 AU')
+    expect(host.querySelector('[data-profile-training-load]').textContent).toContain('Observed load subtotal')
+    expect(mocks.calls.filter(path => path.startsWith('/api/trainer/member/performance'))).toHaveLength(1)
     const days = card.querySelectorAll('button[data-date]')
     expect(days).toHaveLength(7)
     expect(days[0].getAttribute('aria-label')).toContain('1 verified completion')

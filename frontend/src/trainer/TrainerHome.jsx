@@ -8,6 +8,7 @@ import { flagText, sharesCoachData, trainerRoles } from '../lib/trainer-api.js'
 import { useStore } from '../store/useStore.js'
 import TrainerPageHeader from './TrainerPageHeader.jsx'
 import SessionBars from './dashboard/SessionBars.jsx'
+import { CoverageBar } from './dashboard/CoachMetricVisuals.jsx'
 import TrainerAgendaRows from './dashboard/TrainerAgendaRows.jsx'
 import { agendaEntryOrder, attentionLink, shiftAgendaDate, weekDates } from './dashboard/agenda-context.js'
 import { visibleAttentionFlags } from './dashboard/selectors.js'
@@ -19,15 +20,18 @@ const pendingStatuses = new Set(['scheduled', 'rescheduled', 'in-progress'])
 const verifiedOutcomes = new Set(['completed', 'partial', 'missed'])
 
 function TeamMetrics({ active, shared, attention, today, adherence }) {
-  return <dl className="trainer-team-card trainer-team-metrics" data-team-metrics>
-    <div><dt>{t('Linked athletes')}</dt><dd>{active}</dd><small>{t('{0} share data', shared)}</small></div>
+  return <dl className="trainer-team-metrics coach-visual-kpis" data-team-metrics>
+    <div><dt>{t('Linked athletes')}</dt><dd>{active}</dd><small>{t('{0} share data', shared)}</small>
+      <CoverageBar numerator={shared} denominator={active} label={t('Linked athletes')} /></div>
     <div><dt>{t('Needs attention')}</dt><dd>{attention}</dd>
       <Link to="/trainer/athletes?filter=attention">{t('View athletes')}</Link></div>
     <div><dt>{t('Today’s sessions')}</dt><dd>{today?.count ?? '—'}</dd>
-      <small>{today?.completed == null ? t('Completion unverified') : t('{0} verified completions', today.completed)}</small></div>
+      <small>{today?.completed == null ? t('Completion unverified') : t('{0} verified completions', today.completed)}</small>
+      <CoverageBar numerator={today?.completed} denominator={today?.count} label={t('Today’s sessions')} /></div>
     <div><dt>{t('Adherence · 7 days')}</dt>
       <dd>{Number.isFinite(adherence?.percent) ? fmtNum(adherence.percent) + '%' : '—'}</dd>
-      <small>{adherence ? t('{0} of {1} athletes with verified coverage', adherence.covered, adherence.denominator) : t('Team adherence is unavailable.')}</small></div>
+      <small>{adherence ? t('{0} of {1} athletes with verified coverage', adherence.covered, adherence.denominator) : t('Team adherence is unavailable.')}</small>
+      {Number.isFinite(adherence?.percent) && <CoverageBar numerator={adherence.completed} denominator={adherence.eligible} label={t('Adherence · 7 days')} />}</div>
   </dl>
 }
 
@@ -89,7 +93,7 @@ function TeamCards({ view, dates, selection, setSelection }) {
   const uncertainEnd = distribution ? lowEnd + (distribution.uncertain || 0) / readiness.denominator * 100 : 0
   return <>
     <TeamMetrics adherence={adherence} active={active.length} shared={shared} attention={attention.size} today={canShowAgenda ? days.at(-1) : null} />
-    <div className="trainer-team-grid">
+    <div className="trainer-team-grid coach-visual-team">
     <section className="trainer-team-card trainer-team-coverage" data-team-card="coverage" aria-labelledby="trainer-team-coverage">
       <header className="trainer-panel-heading"><h2 id="trainer-team-coverage">{t('Team readiness')}</h2></header>
       <div className="trainer-donut-layout">
@@ -115,15 +119,16 @@ function TeamCards({ view, dates, selection, setSelection }) {
         ? t('Closed sessions · {0} – {1}', fmtDate(adherence.from, false), fmtDate(adherence.to, false))
         : t('Team adherence is unavailable.')}</p>
     </section>
-    <section className="trainer-team-card" data-team-card="agenda" id="trainer-team-agenda" aria-labelledby="trainer-team-agenda-title">
-      <header className="trainer-panel-heading"><h2 id="trainer-team-agenda-title">{t('Today’s sessions')}</h2>
+    <section className="trainer-team-card" data-team-card="today" aria-labelledby="trainer-team-today-title">
+      <header className="trainer-panel-heading"><h2 id="trainer-team-today-title">{t('Today’s sessions')}</h2>
         <time className="trainer-team-note" dateTime={dates.at(-1)}>{fmtDate(dates.at(-1), false)}</time>
       </header>
       <TodaySessions day={canShowAgenda ? days.at(-1) : null} />
-      <div className="trainer-agenda-selection">
-        <h3>{t('Agenda')}</h3>
+    </section>
+    <section className="trainer-team-card" data-team-card="agenda" id="trainer-team-agenda" aria-labelledby="trainer-team-agenda-title">
+      <header className="trainer-panel-heading"><h2 id="trainer-team-agenda-title">{t('Agenda')}</h2>
         <Link className="trainer-action" to={selected === dates.at(-1) ? '/trainer/calendar' : '/trainer/calendar?week=' + selected}>{t('Open calendar')}</Link>
-      </div>
+      </header>
       {canShowAgenda && <p className="trainer-team-note"><time dateTime={selected}>{fmtDate(selected, true)}</time></p>}
       {!canShowAgenda ? <p className="trainer-team-note">{t(view.hasAgenda ? 'No athlete plans are shared.' : 'Team agenda is unavailable.')}</p>
         : agenda.length ? <TrainerAgendaRows items={agenda} people={people} context={{ from: 'home' }} />

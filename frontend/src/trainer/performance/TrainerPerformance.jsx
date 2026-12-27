@@ -1,6 +1,7 @@
 import TrainerAdherence from './TrainerAdherence.jsx'
 import TrainerTrainingLoad from './TrainerTrainingLoad.jsx'
 import PerformanceBars from './PerformanceBars.jsx'
+import { CoverageBar, ComparisonBars } from '../dashboard/CoachMetricVisuals.jsx'
 import TrainerReport from './TrainerReport.jsx'
 import { shift, presetRange, periodOptions, validRange } from './performance-range.js'
 import { useId, useState } from 'react'
@@ -46,7 +47,12 @@ function Metrics({ result }) {
       return <div key={key}>
         <dt>{t(label)}</dt><dd>{valueText(key, sample.value)}</dd>
         {sample.value == null && <small>{t('No recorded value')}</small>}
-        {sampleText(key, sample) && <small>{sampleText(key, sample)}</small>}
+        {sampleText(key, sample) && <>
+          <small>{sampleText(key, sample)}</small>
+          <CoverageBar numerator={sample.observed} denominator={sample.eligible} label={t(label)} />
+        </>}
+        {comparison.status === 'available' && change && <ComparisonBars current={sample.value} previous={change.previous}
+          label={t(label) + ' · ' + valueText(key, sample.value) + ' · ' + t('Previous: {0}', valueText(key, change.previous))} />}
         {change && <div className="tr-period-change">
           {change.percent != null && <small className="tr-performance-comparison">{t('{0}% vs. previous period', signed(change.percent))}</small>}
           <small>{t('Previous: {0}', valueText(key, change.previous))}
