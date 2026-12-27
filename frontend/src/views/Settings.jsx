@@ -88,6 +88,7 @@ import { DeleteAccountRow } from '../components/DeleteAccount.jsx'
 import { warmupAutoOf } from '../lib/warmup-ramp.js'
 import { MACHINE_EQ, machinesSummary } from '../lib/machine-kinds.js'
 import { Section, Row, SelectRow, Switch, Segmented, Button, SearchField } from '../components/ui.jsx'
+import StagingAccountPerf from '../components/StagingAccountPerf.jsx'
 import LiveWidgetSettings, { LiveWidgetCustomise } from '../components/LiveWidgetSettings.jsx'
 import { liveOff } from '../lib/live-activity.js'
 import ForgottenRows from '../components/ForgottenRows.jsx'
@@ -1566,11 +1567,12 @@ function SettingsRoot({ ctx, preview, open, user, syncStatus, go, entryKey, rest
           {g.ids.map(id => <Fragment key={id}>
             <Row icon={PAGES[id].icon} iconTint={PAGES[id].tint} title={title(id)}
               subtitle={id === 'account' && pendingSync ? t('Sync needs a look') : undefined} value={preview[id]?.() || null} accessory="chevron" onClick={() => open(id)} className="sp-root-row" tour={'settings-' + id} />
-            {id === 'data' && <Row icon="download" iconTint="var(--purple)" title={t('Export your data')} accessory="chevron"
+            {id === 'data' && <Row icon="download" iconTint="var(--purple)" title={t('Export your data')} accessory="chevron" tour="settings-export"
               onClick={() => go({ page: 'data', title: 'Export backup (JSON)' })} />}
           </Fragment>)}
         </Section>
       ))}
+      <StagingAccountPerf user={user} />
       {signOut && <Section><Row icon="signOut" title={t('Sign out')} danger tour="settings-signout" accessory="chevron" onClick={signOut} /></Section>}
       <div className="dim small sp-version">VANT {__VANT_VERSION__}</div>
     </>}
