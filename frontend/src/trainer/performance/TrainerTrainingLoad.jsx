@@ -3,6 +3,7 @@ import { Button, Segmented } from '../../components/ui.jsx'
 import { dateLocale, t } from '../../lib/i18n.js'
 import { fmtDate, fmtDateRange, fmtNum, fmtClock } from '../../lib/format.js'
 import PerformanceBars from './PerformanceBars.jsx'
+import { CoachNumber } from '../dashboard/CoachMotion.jsx'
 
 const modalityLabels = { strength: 'Strength', cardio: 'Cardio', mixed: 'Mixed session', unknown: 'Unknown modality' }
 const num = value => value == null ? '—' : fmtNum(value, 2)
@@ -44,7 +45,7 @@ export default function TrainerTrainingLoad({ model, days, onInspect }) {
     </div>
     <dl className="tr-performance-metrics">
       <div><dt>{t(model.status === 'subtotal' || model.unmeasuredActivities ? 'Observed load subtotal' : 'Accumulated internal load')}</dt>
-        <dd>{load(model.load)}</dd>
+        <dd><CoachNumber value={model.load} format={load} /></dd>
         {model.load == null && <small>{t('No recorded value')}</small>}
         <small>{samples(model)}</small>
         {model.undated > 0 && <small>{t('Undated workouts limit coverage.')}</small>}
@@ -52,7 +53,7 @@ export default function TrainerTrainingLoad({ model, days, onInspect }) {
         {comparison.status !== 'available' && <small>{t('Training load needs two closed periods with full coverage for comparison.')}</small>}
       </div>
       <div><dt>{t('Average Session RPE (arithmetic mean)')}</dt>
-        <dd>{model.averageRpe == null ? '—' : t('{0} / 10', num(model.averageRpe))}</dd>
+        <dd><CoachNumber value={model.averageRpe} format={n => t('{0} / 10', num(n))} /></dd>
         <small>{t('{0} of {1} sessions rated', model.evaluated, model.recorded)}</small>
       </div>
     </dl>

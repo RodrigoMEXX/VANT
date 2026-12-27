@@ -2,6 +2,7 @@ import TrainerAdherence from './TrainerAdherence.jsx'
 import TrainerTrainingLoad from './TrainerTrainingLoad.jsx'
 import PerformanceBars from './PerformanceBars.jsx'
 import { CoverageBar, ComparisonBars } from '../dashboard/CoachMetricVisuals.jsx'
+import { CoachNumber, useCoachReveal } from '../dashboard/CoachMotion.jsx'
 import TrainerReport from './TrainerReport.jsx'
 import { shift, presetRange, periodOptions, validRange } from './performance-range.js'
 import { useId, useState } from 'react'
@@ -43,7 +44,9 @@ function MetricValue({ result, metricKey }) {
   const sample = result.summary[metricKey]
   const label = metricLabels[metricKey]
   return <div data-mosaic-metric={metricKey}>
-    <dt>{t(label)}</dt><dd>{valueText(metricKey, sample.value)}</dd>
+    <dt>{t(label)}</dt><dd><CoachNumber value={sample.value} format={n => durations.has(metricKey)
+      ? (sample.value >= 3600 ? t('{0} h', number(n / 3600)) : t('{0} min', number(n / 60)))
+      : valueText(metricKey, n)} /></dd>
     {sample.value == null && <small>{t('No recorded value')}</small>}
     {sampleText(metricKey, sample) && <>
       <small>{sampleText(metricKey, sample)}</small>
@@ -220,7 +223,8 @@ export default function TrainerPerformance({ athleteId, athlete, reportAthletes,
     setCustom({ from: start, to: end })
   }
   const result = current?.data
-  return <div className="tr-performance">
+  const reveal = useCoachReveal(Boolean(result && result.coverage.status !== 'unavailable'), 'performance:' + athleteId + ':' + range?.from + ':' + range?.to)
+  return <div className="tr-performance" data-coach-reveal={reveal}>
     <header className="tr-performance-header">
       <div><h3>{t('Performance')}</h3>
         <p>{range ? dateSpan(range) : t('Choose a date range.')}</p></div>

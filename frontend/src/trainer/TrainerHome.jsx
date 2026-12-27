@@ -9,6 +9,7 @@ import { useStore } from '../store/useStore.js'
 import TrainerPageHeader from './TrainerPageHeader.jsx'
 import SessionBars from './dashboard/SessionBars.jsx'
 import { CoverageBar } from './dashboard/CoachMetricVisuals.jsx'
+import { CoachNumber, useCoachReveal } from './dashboard/CoachMotion.jsx'
 import TrainerAgendaRows from './dashboard/TrainerAgendaRows.jsx'
 import { agendaEntryOrder, attentionLink, shiftAgendaDate, weekDates } from './dashboard/agenda-context.js'
 import { visibleAttentionFlags } from './dashboard/selectors.js'
@@ -21,11 +22,11 @@ const verifiedOutcomes = new Set(['completed', 'partial', 'missed'])
 
 function TeamMetrics({ active, shared, adherence }) {
   return <dl className="trainer-team-metrics coach-team-summary trainer-team-card" data-team-metrics>
-    <div><dt>{t('Linked athletes')}</dt><dd>{active}</dd>
+    <div><dt>{t('Linked athletes')}</dt><dd><CoachNumber value={active} /></dd>
       <small>{t('{0} share data', shared)} · <Link to="/trainer/athletes?filter=unshared">{t('{0} without shared data', active - shared)}</Link></small>
       <CoverageBar numerator={shared} denominator={active} label={t('Linked athletes')} /></div>
     <div><dt>{t('Adherence · 7 days')}</dt>
-      <dd>{Number.isFinite(adherence?.percent) ? fmtNum(adherence.percent) + '%' : '—'}</dd>
+      <dd><CoachNumber value={adherence?.percent} format={n => fmtNum(n) + '%'} /></dd>
       <small>{adherence ? t('{0} of {1} athletes with verified coverage', adherence.covered, adherence.denominator) : t('Team adherence is unavailable.')}</small>
       {adherence && <small>{t('Closed sessions · {0} – {1}', fmtDate(adherence.from, false), fmtDate(adherence.to, false))}</small>}
       {Number.isFinite(adherence?.percent) && <CoverageBar numerator={adherence.completed} denominator={adherence.eligible} label={t('Adherence · 7 days')} />}</div>
@@ -38,7 +39,7 @@ function TodaySessions({ day }) {
   const completedEnd = count ? (completed ?? 0) / count * 100 : 0
   const pendingEnd = count ? completedEnd + day.pending / count * 100 : 0
   return <div className="trainer-donut-layout" data-team-today>
-    <div className="trainer-donut" style={count ? {
+    <div className="trainer-donut" data-coach-ring={count > 0 ? 'true' : undefined} style={count ? {
       '--trainer-donut-fill': `conic-gradient(var(--coach-status-completed) 0 ${completedEnd}%, var(--coach-status-pending) ${completedEnd}% ${pendingEnd}%, var(--coach-status-empty) ${pendingEnd}% 100%)`,
     } : undefined}>
       <strong>{count === null ? '—' : `${completed ?? '—'}/${count}`}</strong>
@@ -117,7 +118,7 @@ function TeamCards({ view, dates, selection, setSelection }) {
     <section className="trainer-team-card trainer-team-coverage" data-team-card="coverage" aria-labelledby="trainer-team-coverage">
       <header className="trainer-panel-heading"><h2 id="trainer-team-coverage">{t('Team readiness')}</h2></header>
       <div className="trainer-donut-layout">
-        <div className="trainer-donut" style={readiness?.denominator ? {
+        <div className="trainer-donut" data-coach-ring={readiness?.denominator > 0 ? 'true' : undefined} style={readiness?.denominator ? {
           '--trainer-donut-fill': `conic-gradient(var(--coach-status-favorable) 0 ${favorableEnd}%, var(--coach-status-moderate) ${favorableEnd}% ${moderateEnd}%, var(--coach-status-low) ${moderateEnd}% ${lowEnd}%, var(--coach-status-uncertain) ${lowEnd}% ${uncertainEnd}%, var(--coach-status-empty) ${uncertainEnd}% 100%)`,
         } : undefined}><strong>{readiness ? `${readiness.assessed}/${readiness.denominator}` : '—'}</strong><small>{t('With assessment')}</small></div>
         <dl className="trainer-donut-legend">
@@ -164,7 +165,8 @@ function Team({ ownerId }) {
   const dates = weekDates(start)
   const { view, retry } = useTrainerMembers(ownerId, start, today)
   const ready = view.status === 'ready'
-  return <main className="trainer-home" data-state={ready && !view.members.length ? 'empty' : view.status} aria-busy={view.status === 'loading'}>
+  const reveal = useCoachReveal(ready && view.members.length > 0, ownerId)
+  return <main className="trainer-home" data-coach-reveal={reveal} data-state={ready && !view.members.length ? 'empty' : view.status} aria-busy={view.status === 'loading'}>
     <TrainerPageHeader title={t('Team')} status={<p><time dateTime={view.today}>{fmtDate(view.today, true)}</time></p>} />
     {view.status === 'loading' && <p role="status" className="trainer-empty">{t('Loading…')}</p>}
     {view.status === 'unauthorized' && <p role="alert" className="trainer-empty">{t('Team data is not shared with you.')}</p>}

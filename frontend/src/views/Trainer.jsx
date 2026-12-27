@@ -25,6 +25,7 @@ import {
 import { confirmSheet } from '../sheets.jsx'
 import { Section, Row, Button, SearchField, Segmented, Check, TextField, openSelectSheet } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
+import { CoachMotionScope } from '../trainer/dashboard/CoachMotion.jsx'
 import TrainerMember, { Avatar, FlagPill } from '../components/TrainerMember.jsx'
 import { InviteSheet, GymCodeSheet, AssignSheet, CommentSheet, WeighSheet, WorkoutEditSheet, WorkoutAddSheet, MeasureSheet } from '../components/TrainerSheets.jsx'
 import CoachScheduleRequests from '../trainer/CoachScheduleRequests.jsx'
@@ -539,7 +540,7 @@ function Dashboard({ config, ownerId }) {
     agenda={{ roster: list, status: rosterStatus, from: agendaFrom, today: list?.today || today, date: planDate, retry: load }}
     reportGymId={gyms.some(gym => gym.id === view) ? view : undefined}
     historyFrom={historyFrom} historyTo={historyTo} onHistoryRange={selectHistoryRange} sessionChanged={search.has('sessionChanged')} suggestionId={search.get('suggestion')} />
-  if (id) return <main className="tr-dash trainer-profile">{detail}</main>
+  if (id) return <main className="tr-dash trainer-profile"><CoachMotionScope key={id + loc.search}>{detail}</CoachMotionScope></main>
   return <main className="tr-dash trainer-directory" ref={directoryRoot}>
     {switcher}{left}
   </main>

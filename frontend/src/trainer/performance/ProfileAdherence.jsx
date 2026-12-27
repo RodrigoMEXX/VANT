@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useCoachReveal } from '../dashboard/CoachMotion.jsx'
 import { Button } from '../../components/ui.jsx'
 import { fmtDateRange } from '../../lib/format.js'
 import { t } from '../../lib/i18n.js'
@@ -14,6 +15,7 @@ export default function ProfileAdherence({ athleteId, onOpen }) {
   const { today, attempt, retry } = usePerformanceDate()
   const range = presetRange(today, 7)
   const { current } = usePerformanceResult(athleteId, range, today, attempt)
+  const reveal = useCoachReveal(Boolean(current?.data), 'profile-stats:' + athleteId + ':' + range.from + ':' + range.to)
   const model = current?.data?.adherence
   const covered = ['available', 'empty'].includes(model?.coverage?.status)
   const ratio = model?.summary?.adherence
@@ -30,8 +32,8 @@ export default function ProfileAdherence({ athleteId, onOpen }) {
   }
   const selected = byDate.has(selection) ? selection : range.to
   return <>
-  <ProfilePerformanceCards result={current?.data} onOpen={onOpen} />
-  <section className="trainer-team-card" data-profile-adherence>
+  <ProfilePerformanceCards result={current?.data} onOpen={onOpen} reveal={reveal} />
+  <section className="trainer-team-card" data-profile-adherence data-coach-reveal={reveal}>
     <header className="trainer-panel-heading"><h3>{t('Plan and adherence')}</h3>
       <span className="trainer-team-note">{fmtDateRange(range.from, range.to)}</span>
     </header>

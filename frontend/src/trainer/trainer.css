@@ -1420,3 +1420,57 @@
 
 .trainer-content [data-profile-adherence] .trainer-chart-completed,
 .trainer-content [data-profile-adherence] .trainer-chart-legend li + li::before { background:var(--coach-status-favorable); }
+
+/* Coach Intelligence motion is presentation only. The values are already rendered
+   at final geometry; no loading gates, backdrop fades, or blocking navigation. */
+.coach-number { position:relative; display:inline-block; font-variant-numeric:tabular-nums; }
+.coach-number-overlay { display:none; pointer-events:none; }
+@property --coach-ring-sweep {
+  syntax:"<angle>"; inherits:false; initial-value:360deg;
+}
+@keyframes coach-card-arrive {
+  from { opacity:.76; transform:translateY(4px); }
+  to { opacity:1; transform:none; }
+}
+@keyframes coach-bar-up { from { transform:scaleY(.08); } to { transform:scaleY(1); } }
+@keyframes coach-bar-across { from { transform:scaleX(.08); } to { transform:scaleX(1); } }
+@keyframes coach-line-draw { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0); } }
+@keyframes coach-ring-draw { from { --coach-ring-sweep:0deg; } to { --coach-ring-sweep:360deg; } }
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.reduce-motion) .trainer-content [data-coach-reveal="true"] .coach-number[data-coach-counting] .coach-number-value { opacity:0; }
+  html:not(.reduce-motion) .trainer-content [data-coach-reveal="true"] .coach-number[data-coach-counting] .coach-number-overlay {
+    display:block; position:absolute; inset:0; white-space:nowrap;
+  }
+  .coach-number-overlay::after { content:attr(data-coach-count-overlay); }
+  html:not(.reduce-motion) .trainer-content :is([data-coach-reveal="true"] .coach-mosaic-stack > .trainer-team-card,
+    [data-coach-reveal="true"] .coach-mosaic-stack > .tr-profile-module,
+    [data-coach-reveal="true"] .coach-mosaic-stack > .tr-performance-section,
+    [data-coach-reveal="true"] .coach-period-card,
+    [data-coach-reveal="true"] .coach-team-summary,
+    [data-coach-reveal="true"][data-profile-period]) {
+    animation:coach-card-arrive 600ms cubic-bezier(.25,.1,.25,1) both;
+  }
+  html:not(.reduce-motion) .trainer-content [data-coach-reveal="true"] :is(.coach-mosaic-stack > :nth-child(2), .coach-period-card:nth-child(2)) { animation-delay:150ms; }
+  html:not(.reduce-motion) .trainer-content [data-coach-reveal="true"] :is(.coach-mosaic-stack > :nth-child(3), .coach-period-card:nth-child(3)) { animation-delay:300ms; }
+  html:not(.reduce-motion) .trainer-content [data-coach-reveal="true"] :is(.coach-mosaic-stack > :nth-child(n+4), .coach-period-card:nth-child(n+4)) { animation-delay:450ms; }
+  html:not(.reduce-motion) .trainer-content [data-coach-reveal="true"] :is(.trainer-chart-track > span,
+    .coach-series-fill:not(.is-zero), .tr-performance-bars rect.tr-performance-bar) {
+    transform-box:fill-box; transform-origin:center bottom;
+    animation:coach-bar-up 1650ms cubic-bezier(.42,0,.2,1) 70ms both;
+  }
+  html:not(.reduce-motion) .trainer-content [data-coach-reveal="true"] :is(.coach-metric-meter > span, .coach-comparison-track i, .coach-muscle-rank button i b) {
+    transform-origin:left center;
+    animation:coach-bar-across 1650ms cubic-bezier(.42,0,.2,1) 70ms both;
+  }
+  html:not(.reduce-motion) .trainer-content [data-coach-reveal="true"] :is(.tr-performance-bars[data-chart-variant="line"] svg,
+    .tr-performance-bars[data-chart-variant="area"] svg, .coach-metric-line svg, .tr-performance-line) {
+    animation:coach-line-draw 1750ms cubic-bezier(.42,0,.2,1) 70ms both;
+  }
+  html:not(.reduce-motion) .trainer-content [data-coach-reveal="true"] [data-coach-ring="true"] { position:relative; }
+  html:not(.reduce-motion) .trainer-content [data-coach-reveal="true"] [data-coach-ring="true"]::before {
+    content:""; position:absolute; inset:0; border-radius:50%; pointer-events:none;
+    background:conic-gradient(transparent 0 var(--coach-ring-sweep), var(--line) var(--coach-ring-sweep) 360deg);
+    mask-image:radial-gradient(closest-side,transparent 76%,#000 77%);
+    animation:coach-ring-draw 1750ms cubic-bezier(.42,0,.2,1) 70ms both;
+  }
+}

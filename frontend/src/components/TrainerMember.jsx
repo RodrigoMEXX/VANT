@@ -15,6 +15,7 @@ import ProfileMuscles from '../trainer/performance/ProfileMuscles.jsx'
 import ProfileAdherence from '../trainer/performance/ProfileAdherence.jsx'
 import ProfileAgenda from '../trainer/dashboard/ProfileAgenda.jsx'
 import { MetricSeries, ComparisonBars, MetricLine } from '../trainer/dashboard/CoachMetricVisuals.jsx'
+import { CoachNumber, useCoachReveal } from '../trainer/dashboard/CoachMotion.jsx'
 
 const PRIVATE_STATUS = { sleep: { status: 'error' }, readiness: { status: 'error' }, demand: { status: 'error' } }
 
@@ -35,7 +36,7 @@ function ProfileHealth({ status }) {
       </select>
     </header>
     <p className="trainer-team-note">{t('Sleep · Today')}</p>
-    <strong className="trainer-profile-metric">{Number.isFinite(status?.sleepMinutes) ? describe(status) : '—'}</strong>
+    <strong className="trainer-profile-metric"><CoachNumber value={status?.sleepMinutes} format={n => t('{0} min', fmtNum(n))} /></strong>
     {hasHistory && days.some(day => Number.isFinite(day.sleepMinutes)) ? <>
       <div className="trainer-team-chart" role="group" aria-label={t('Sleep by date')}>
         {days.map(day => <button type="button" key={day.date} data-date={day.date} aria-pressed={activeDay?.date === day.date}
@@ -53,8 +54,8 @@ function ProfileHealth({ status }) {
     </div>}
     {!status && <p className="trainer-team-note">{t('Health and VANT Status data are not shared here.')}</p>}
     <dl className="trainer-health-pair coach-health-vitals">
-      <div><dt>HRV</dt><dd>{metric(status?.physiology?.hrvMs, 'ms')}</dd></div>
-      <div><dt>{t('Resting heart rate')}</dt><dd>{metric(status?.physiology?.restingHeartRateBpm, t('bpm'))}</dd></div>
+      <div><dt>HRV</dt><dd>{Number.isFinite(status?.physiology?.hrvMs) ? <CoachNumber value={status.physiology.hrvMs} format={n => metric(n, 'ms')} /> : metric(null,'ms')}</dd></div>
+      <div><dt>{t('Resting heart rate')}</dt><dd>{Number.isFinite(status?.physiology?.restingHeartRateBpm) ? <CoachNumber value={status.physiology.restingHeartRateBpm} format={n => metric(n, t('bpm'))} /> : metric(null,t('bpm'))}</dd></div>
     </dl>
   </section>
 }
@@ -140,10 +141,10 @@ function Overview({ d }) {
       <h3 className="tr-card-t">{t('Activity')}</h3>
           <div className="coach-activity-stats">
       <Tile label={t('Last workout')} value={m.lastWorkout ? fmtDaysAgo(m.lastWorkout, today) : t('Not yet')} />
-      <Tile label={t('Streak')} value={t('{0} wk', m.streak ?? 0)} />
-      <Tile label={t('Sessions recorded this week')} value={m.week?.done ?? '—'}
+      <Tile label={t('Streak')} value={<CoachNumber value={m.streak ?? 0} format={n => t('{0} wk', n)} />} />
+      <Tile label={t('Sessions recorded this week')} value={<CoachNumber value={m.week?.done} />}
         sub={m.week?.planned == null ? null : t('{0} planned days', m.week.planned)} />
-      <Tile label={t('Per week')} value={fmtNum(m.perWeek ?? 0)} sub={t('last 4 weeks')} />
+      <Tile label={t('Per week')} value={<CoachNumber value={m.perWeek ?? 0} />} sub={t('last 4 weeks')} />
     </div>
 
       {m.stats?.weeks && <><h4>{t('Sessions per week')}</h4><WeekBars weeks={m.stats.weeks} /></>}
@@ -151,7 +152,7 @@ function Overview({ d }) {
     {bw?.entries?.length > 0 && <section className="tr-card tr-profile-module" data-mosaic-card="weight">
       <h3 className="tr-card-t">{t('Body weight')}</h3>
       <div className="tr-weight">
-        <div><span className="tr-weight-v">{fmtNum(bw.entries[bw.entries.length - 1].w)}</span> <span className="muted">{d.unit}</span>
+        <div><span className="tr-weight-v"><CoachNumber value={bw.entries[bw.entries.length - 1].w} /></span> <span className="muted">{d.unit}</span>
           <div className="tr-tile-s">{fmtDate(bw.entries[bw.entries.length - 1].d)}{bw.targetW ? ' · ' + t('Goal {0} {1}', fmtNum(bw.targetW), d.unit) : ''}</div></div>
         <MetricLine label={t('Body weight')} points={bw.entries.slice(-30).map(entry => ({
           key: entry.d, label: fmtDate(entry.d, true), value: entry.w,
@@ -169,7 +170,7 @@ function Overview({ d }) {
         const pct = l.before ? Math.round((l.e1rm - l.before) / l.before * 100) : null
         return <div key={l.id} className="coach-lift-comparison">
           <div className="tr-line"><span className="tr-line-t">{exName(l.id, d.customEx)}</span>
-          <span className="tr-line-v">{fmtNum(l.e1rm)} {d.unit}{pct != null && pct !== 0 && <b className={pct > 0 ? 'up' : 'down'}> {pct > 0 ? '+' : ''}{pct}%</b>}</span></div>
+          <span className="tr-line-v"><CoachNumber value={l.e1rm} /> {d.unit}{pct != null && pct !== 0 && <b className={pct > 0 ? 'up' : 'down'}> {pct > 0 ? '+' : ''}{pct}%</b>}</span></div>
           <ComparisonBars current={l.e1rm} previous={l.before} tone="strength" label={[exName(l.id, d.customEx), fmtNum(l.e1rm) + ' ' + d.unit, Number.isFinite(l.before) ? t('Previous: {0}', fmtNum(l.before) + ' ' + d.unit) : null].filter(Boolean).join(' · ')} />
         </div>
       })}
@@ -377,6 +378,7 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
   ].filter(Boolean), [shared, renderPerformance])
   const [tab, setTab] = useState(() => tabs.some(item => item.value === initialTab) ? initialTab : 'overview')
   useEffect(() => { if (!tabs.some(x => x.value === tab)) setTab('overview') }, [tabs])
+  const reveal = useCoachReveal(tab === 'overview', d.member?.id + ':' + tab)
   const selectTab = value => { setTab(value); onTabChange?.(value) }
   const notShared = CATEGORY_IDS.filter(c => !shared.has(c))
   const levels = d.levels || {}
@@ -392,7 +394,7 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
       {onProgram && <Button className="tr-profile-action" variant="tinted" size="sm" onClick={onProgram}>{t('Open program')}</Button>}
     </div>
     {tabs.length > 1 && <Segmented className="tr-tabs" options={tabs} value={tab} onChange={selectTab} />}
-    <div className="tr-pane" key={tab}>
+    <div className="tr-pane" data-coach-reveal={reveal} key={tab}>
       {tab === 'overview' && <>
         <div className="trainer-profile-context">
           <div className="coach-mosaic-stack" data-coach-stack="profile-health">
