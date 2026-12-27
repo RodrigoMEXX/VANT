@@ -67,7 +67,7 @@ export default function TrainerTrainingLoad({ model, days, onInspect }) {
     {model.recorded > 0 && model.observed === 0 && <p className="small muted">{t('Load requires both an effort rating and a valid duration.')}</p>}
     {model.observed > 0 && timeline.length > 0 && <div className="tr-load-trend">
       <Segmented value={interval} options={labels} onChange={value => { setInterval(value); setSelected('') }} />
-      <PerformanceBars title={t('Internal load over time')} values={timeline.map(row => row.load)} format={load}
+      <PerformanceBars tone="load" variant="area" title={t('Internal load over time')} values={timeline.map(row => row.load)} format={load}
         dates={[timeline[0].from, timeline.at(-1).to]} />
     </div>}
     {knownModalities.length > 0 && <details className="tr-performance-disclosure">

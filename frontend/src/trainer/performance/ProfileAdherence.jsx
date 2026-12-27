@@ -4,6 +4,7 @@ import { fmtDateRange } from '../../lib/format.js'
 import { t } from '../../lib/i18n.js'
 import { weekDates } from '../dashboard/agenda-context.js'
 import SessionBars from '../dashboard/SessionBars.jsx'
+import AdherenceRing from './AdherenceRing.jsx'
 import ProfilePerformanceCards from './ProfilePerformanceCards.jsx'
 import { presetRange } from './performance-range.js'
 import { usePerformanceDate, usePerformanceResult } from './usePerformanceResult.js'
@@ -28,12 +29,15 @@ export default function ProfileAdherence({ athleteId, onOpen }) {
     }
   }
   const selected = byDate.has(selection) ? selection : range.to
-  return <><section className="trainer-team-card" data-profile-adherence>
+  return <>
+  <ProfilePerformanceCards result={current?.data} onOpen={onOpen} />
+  <section className="trainer-team-card" data-profile-adherence>
     <header className="trainer-panel-heading"><h3>{t('Plan and adherence')}</h3>
       <span className="trainer-team-note">{fmtDateRange(range.from, range.to)}</span>
     </header>
-    <strong className="trainer-profile-metric">{covered && ratio?.eligible ? `${ratio.completed} / ${ratio.eligible}` : '—'}</strong>
-    {covered && !!ratio?.eligible && <span className="trainer-team-note"> · {t('Closed prescribed sessions')}</span>}
+    {covered && Number.isFinite(ratio?.percent) && ratio?.eligible > 0
+      ? <AdherenceRing ratio={ratio} />
+      : <strong className="trainer-profile-metric">—</strong>}
     {!current ? <p role="status">{t('Loading…')}</p>
       : current.error ? <p className="trainer-team-note" role="status">{current.error}</p>
         : covered ? <SessionBars closed days={[...byDate.values()]} selected={selected} onSelect={setSelection} />
@@ -41,6 +45,5 @@ export default function ProfileAdherence({ athleteId, onOpen }) {
     {current?.error && !current.denied && <Button size="sm" onClick={retry}>{t('Retry')}</Button>}
     <Button size="sm" variant="plain" onClick={onOpen}>{t('View adherence')}</Button>
   </section>
-  <ProfilePerformanceCards result={current?.data} onOpen={onOpen} />
   </>
 }

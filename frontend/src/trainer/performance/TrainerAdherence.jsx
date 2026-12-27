@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { PreviewSession } from '../../components/StartSheets.jsx'
 import { WorkoutCard } from '../../components/TrainerMember.jsx'
+import AdherenceRing from './AdherenceRing.jsx'
+import { CoverageBar } from '../dashboard/CoachMetricVisuals.jsx'
 import { Button } from '../../components/ui.jsx'
 import { fmtDate, fmtNum } from '../../lib/format.js'
 import { t } from '../../lib/i18n.js'
@@ -24,10 +26,14 @@ function Doses({ values }) {
   return <dl className="tr-dose-values">{keys.map(key => {
     const value = values[key]
     const [label, unit] = doseMetrics[key]
+    const comparable = Number.isFinite(value.planned) && Number.isFinite(value.executed) && value.planned >= 0 && value.executed >= 0
+    const maximum = comparable ? Math.max(value.planned, value.executed) : 0
     return <div key={key}>
       <dt>{t(label)}{unit && ` · ${unit}`}</dt>
-      <dd><span>{t('Prescribed')} <strong>{n(value.planned)}</strong></span>
-        <span>{t('Executed')} <strong>{n(value.executed)}</strong></span></dd>
+      <dd data-dose-chart><span>{t('Prescribed')} <strong>{n(value.planned)}</strong></span>
+        {comparable && <CoverageBar numerator={value.planned} denominator={maximum} label={t(label) + ' · ' + t('Prescribed')} tone="duration" />}
+        <span>{t('Executed')} <strong>{n(value.executed)}</strong></span>
+        {comparable && <CoverageBar numerator={value.executed} denominator={maximum} label={t(label) + ' · ' + t('Executed')} tone="activity" />}</dd>
       <small>{t('{0} comparable exercise rows', n(value.samples))}{value.percent == null ? '' : ` · ${n(value.percent)} %`}</small>
     </div>
   })}</dl>
@@ -116,8 +122,10 @@ export default function TrainerAdherence({ athleteId, model, onChanged }) {
     {messages[coverage.status] && <p className="tr-performance-coverage">{t(messages[coverage.status])}</p>}
     {summary && <>
       <dl className="tr-performance-metrics tr-adherence-totals">
-        <div><dt>{t('Verifiable adherence')}</dt><dd>{summary.adherence.percent == null ? '—' : `${n(summary.adherence.percent)} %`}</dd>
-          <small>{t('{0} completed of {1} eligible', n(summary.adherence.completed), n(summary.adherence.eligible))}</small></div>
+        <div className="coach-performance-adherence-stat"><dt>{t('Verifiable adherence')}</dt>
+          {Number.isFinite(summary.adherence.percent) && summary.adherence.eligible > 0
+            ? <dd><AdherenceRing ratio={summary.adherence} /></dd>
+            : <><dd>—</dd><small>{t('{0} completed of {1} eligible', n(summary.adherence.completed), n(summary.adherence.eligible))}</small></>}</div>
         <div><dt>{t('Planned sessions')}</dt><dd>{n(summary.planned)}</dd><small>{t('{0} linked workouts', n(coverage.linkedWorkouts))}</small></div>
         <div><dt>{t('Additional workouts')}</dt><dd>{n(summary.additional)}</dd><small>{t('{0} workouts without a verified link', n(coverage.unlinkedWorkouts))}</small></div>
       </dl>

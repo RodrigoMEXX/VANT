@@ -19,18 +19,15 @@ const isAgendaSession = item => !item.pending && item.status !== 'pending' && it
 const pendingStatuses = new Set(['scheduled', 'rescheduled', 'in-progress'])
 const verifiedOutcomes = new Set(['completed', 'partial', 'missed'])
 
-function TeamMetrics({ active, shared, attention, today, adherence }) {
-  return <dl className="trainer-team-metrics coach-visual-kpis" data-team-metrics>
-    <div><dt>{t('Linked athletes')}</dt><dd>{active}</dd><small>{t('{0} share data', shared)}</small>
+function TeamMetrics({ active, shared, adherence }) {
+  return <dl className="trainer-team-metrics coach-team-summary trainer-team-card" data-team-metrics>
+    <div><dt>{t('Linked athletes')}</dt><dd>{active}</dd>
+      <small>{t('{0} share data', shared)} · <Link to="/trainer/athletes?filter=unshared">{t('{0} without shared data', active - shared)}</Link></small>
       <CoverageBar numerator={shared} denominator={active} label={t('Linked athletes')} /></div>
-    <div><dt>{t('Needs attention')}</dt><dd>{attention}</dd>
-      <Link to="/trainer/athletes?filter=attention">{t('View athletes')}</Link></div>
-    <div><dt>{t('Today’s sessions')}</dt><dd>{today?.count ?? '—'}</dd>
-      <small>{today?.completed == null ? t('Completion unverified') : t('{0} verified completions', today.completed)}</small>
-      <CoverageBar numerator={today?.completed} denominator={today?.count} label={t('Today’s sessions')} /></div>
     <div><dt>{t('Adherence · 7 days')}</dt>
       <dd>{Number.isFinite(adherence?.percent) ? fmtNum(adherence.percent) + '%' : '—'}</dd>
       <small>{adherence ? t('{0} of {1} athletes with verified coverage', adherence.covered, adherence.denominator) : t('Team adherence is unavailable.')}</small>
+      {adherence && <small>{t('Closed sessions · {0} – {1}', fmtDate(adherence.from, false), fmtDate(adherence.to, false))}</small>}
       {Number.isFinite(adherence?.percent) && <CoverageBar numerator={adherence.completed} denominator={adherence.eligible} label={t('Adherence · 7 days')} />}</div>
   </dl>
 }
@@ -42,15 +39,15 @@ function TodaySessions({ day }) {
   const pendingEnd = count ? completedEnd + day.pending / count * 100 : 0
   return <div className="trainer-donut-layout" data-team-today>
     <div className="trainer-donut" style={count ? {
-      '--trainer-donut-fill': `conic-gradient(var(--acc-ink) 0 ${completedEnd}%, var(--label-2) ${completedEnd}% ${pendingEnd}%, var(--line) ${pendingEnd}% 100%)`,
+      '--trainer-donut-fill': `conic-gradient(var(--coach-status-completed) 0 ${completedEnd}%, var(--coach-status-pending) ${completedEnd}% ${pendingEnd}%, var(--coach-status-empty) ${pendingEnd}% 100%)`,
     } : undefined}>
       <strong>{count === null ? '—' : `${completed ?? '—'}/${count}`}</strong>
       <small>{t('Verified completions')}</small>
     </div>
     <dl className="trainer-donut-legend">
-      <div><dt>{t('Verified completions')}</dt><dd>{completed ?? '—'}</dd></div>
-      <div><dt>{t('Pending sessions')}</dt><dd>{day?.pending ?? '—'}</dd></div>
-      <div><dt>{t('Other or unverified')}</dt><dd>{day?.other ?? '—'}</dd></div>
+      <div data-chart-band="completed"><dt>{t('Verified completions')}</dt><dd>{completed ?? '—'}</dd></div>
+      <div data-chart-band="pending"><dt>{t('Pending sessions')}</dt><dd>{day?.pending ?? '—'}</dd></div>
+      <div data-chart-band="other"><dt>{t('Other or unverified')}</dt><dd>{day?.other ?? '—'}</dd></div>
     </dl>
   </div>
 }
@@ -92,22 +89,11 @@ function TeamCards({ view, dates, selection, setSelection }) {
   const lowEnd = distribution ? moderateEnd + distribution.low / readiness.denominator * 100 : 0
   const uncertainEnd = distribution ? lowEnd + (distribution.uncertain || 0) / readiness.denominator * 100 : 0
   return <>
-    <TeamMetrics adherence={adherence} active={active.length} shared={shared} attention={attention.size} today={canShowAgenda ? days.at(-1) : null} />
+    <TeamMetrics adherence={adherence} active={active.length} shared={shared} />
     <div className="trainer-team-grid coach-visual-team">
-    <section className="trainer-team-card trainer-team-coverage" data-team-card="coverage" aria-labelledby="trainer-team-coverage">
-      <header className="trainer-panel-heading"><h2 id="trainer-team-coverage">{t('Team readiness')}</h2></header>
-      <div className="trainer-donut-layout">
-        <div className="trainer-donut" style={readiness?.denominator ? {
-          '--trainer-donut-fill': `conic-gradient(var(--acc-ink) 0 ${favorableEnd}%, var(--label-2) ${favorableEnd}% ${moderateEnd}%, var(--orange) ${moderateEnd}% ${lowEnd}%, var(--label-3) ${lowEnd}% ${uncertainEnd}%, var(--line) ${uncertainEnd}% 100%)`,
-        } : undefined}><strong>{readiness ? `${readiness.assessed}/${readiness.denominator}` : '—'}</strong><small>{t('With assessment')}</small></div>
-        <dl className="trainer-donut-legend">
-          {bands.filter(([key]) => !['low','uncertain'].includes(key) || distribution?.[key] > 0).map(([key, label]) =>
-            <div key={key}><dt>{t(label)}</dt><dd>{distribution?.[key] ?? '—'}</dd></div>)}
-        </dl>
-      </div>
-      <p className="trainer-team-note">{readiness ? t('Readiness coverage among athletes sharing Status.') : t('Readiness data is unavailable for this team.')}</p>
-    </section>
-    <section className="trainer-team-card" data-team-card="sessions" aria-labelledby="trainer-team-sessions">
+      <div className="coach-mosaic-stack" data-coach-stack="team-main">
+    <div className="trainer-team-card coach-agenda-block" data-team-block="agenda">
+    <section data-team-card="sessions" aria-labelledby="trainer-team-sessions">
       <header className="trainer-panel-heading"><h2 id="trainer-team-sessions">{t('Workouts · 7 days')}</h2>
         {canShowAgenda && <p className="trainer-team-note">{fmtDate(dates[0], false)} – {fmtDate(dates.at(-1), false)}</p>}
       </header>
@@ -115,17 +101,8 @@ function TeamCards({ view, dates, selection, setSelection }) {
         <p className="trainer-team-note">{t('Shared agenda for {0} of {1} active athletes.', planPeople.size, active.length)}</p>
         <SessionBars days={days} selected={selected} onSelect={setSelection} controls="trainer-team-agenda" />
       </>}
-      <p className="trainer-team-note">{adherence
-        ? t('Closed sessions · {0} – {1}', fmtDate(adherence.from, false), fmtDate(adherence.to, false))
-        : t('Team adherence is unavailable.')}</p>
     </section>
-    <section className="trainer-team-card" data-team-card="today" aria-labelledby="trainer-team-today-title">
-      <header className="trainer-panel-heading"><h2 id="trainer-team-today-title">{t('Today’s sessions')}</h2>
-        <time className="trainer-team-note" dateTime={dates.at(-1)}>{fmtDate(dates.at(-1), false)}</time>
-      </header>
-      <TodaySessions day={canShowAgenda ? days.at(-1) : null} />
-    </section>
-    <section className="trainer-team-card" data-team-card="agenda" id="trainer-team-agenda" aria-labelledby="trainer-team-agenda-title">
+    <section data-team-card="agenda" id="trainer-team-agenda" aria-labelledby="trainer-team-agenda-title">
       <header className="trainer-panel-heading"><h2 id="trainer-team-agenda-title">{t('Agenda')}</h2>
         <Link className="trainer-action" to={selected === dates.at(-1) ? '/trainer/calendar' : '/trainer/calendar?week=' + selected}>{t('Open calendar')}</Link>
       </header>
@@ -133,6 +110,28 @@ function TeamCards({ view, dates, selection, setSelection }) {
       {!canShowAgenda ? <p className="trainer-team-note">{t(view.hasAgenda ? 'No athlete plans are shared.' : 'Team agenda is unavailable.')}</p>
         : agenda.length ? <TrainerAgendaRows items={agenda} people={people} context={{ from: 'home' }} />
           : <p className="trainer-team-note">{t('No shared agenda entries for this date.')}</p>}
+    </section>
+    </div>
+      </div>
+      <div className="coach-mosaic-stack" data-coach-stack="team-side">
+    <section className="trainer-team-card trainer-team-coverage" data-team-card="coverage" aria-labelledby="trainer-team-coverage">
+      <header className="trainer-panel-heading"><h2 id="trainer-team-coverage">{t('Team readiness')}</h2></header>
+      <div className="trainer-donut-layout">
+        <div className="trainer-donut" style={readiness?.denominator ? {
+          '--trainer-donut-fill': `conic-gradient(var(--coach-status-favorable) 0 ${favorableEnd}%, var(--coach-status-moderate) ${favorableEnd}% ${moderateEnd}%, var(--coach-status-low) ${moderateEnd}% ${lowEnd}%, var(--coach-status-uncertain) ${lowEnd}% ${uncertainEnd}%, var(--coach-status-empty) ${uncertainEnd}% 100%)`,
+        } : undefined}><strong>{readiness ? `${readiness.assessed}/${readiness.denominator}` : '—'}</strong><small>{t('With assessment')}</small></div>
+        <dl className="trainer-donut-legend">
+          {bands.filter(([key]) => !['low','uncertain'].includes(key) || distribution?.[key] > 0).map(([key, label]) =>
+            <div key={key} data-chart-band={key}><dt>{t(label)}</dt><dd>{distribution?.[key] ?? '—'}</dd></div>)}
+        </dl>
+      </div>
+      <p className="trainer-team-note">{readiness ? t('Readiness coverage among athletes sharing Status.') : t('Readiness data is unavailable for this team.')}</p>
+    </section>
+    <section className="trainer-team-card" data-team-card="today" aria-labelledby="trainer-team-today-title">
+      <header className="trainer-panel-heading"><h2 id="trainer-team-today-title">{t('Today’s sessions')}</h2>
+        <time className="trainer-team-note" dateTime={dates.at(-1)}>{fmtDate(dates.at(-1), false)}</time>
+      </header>
+      <TodaySessions day={canShowAgenda ? days.at(-1) : null} />
     </section>
     <section className="trainer-team-card" data-team-card="priorities" aria-labelledby="trainer-team-priorities">
       <header className="trainer-panel-heading"><h2 id="trainer-team-priorities">{t('Needs attention')} <span>{attention.size}</span></h2>
@@ -145,9 +144,9 @@ function TeamCards({ view, dates, selection, setSelection }) {
             <small>{flagText(flag, item.exNames, item.summary?.unit).text}</small></span>
           <Icon name="chevronRight" />
         </Link>))}</div> : <p className="trainer-team-note">{t('No shared alerts to review.')}</p>}
-      <p className="trainer-team-note">{t('{0} of {1} share data', shared, active.length)} ·{' '}
-        <Link to="/trainer/athletes?filter=unshared">{t('{0} without shared data', active.length - shared)}</Link></p>
+
     </section>
+      </div>
     </div>
   </>
 }

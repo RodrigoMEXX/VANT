@@ -657,6 +657,16 @@ describe('one member', () => {
     await settle()
     const card = host.querySelector('[data-profile-adherence]')
     expect(card.textContent).toContain('1 / 2')
+    const ring = card.querySelector('[data-adherence-ring]')
+    expect(ring?.getAttribute('aria-valuenow')).toBe('50')
+    expect(ring?.textContent).toContain('50%')
+    expect(host.querySelector('[data-profile-recovery] [data-profile-status]')).toBeTruthy()
+    expect(host.querySelector('[data-profile-recovery] [data-profile-health]')).toBeTruthy()
+    expect(host.querySelector('[data-profile-period] [data-profile-performance-summary]')).toBeTruthy()
+    expect(host.querySelector('[data-profile-period] [data-profile-training-load]')).toBeTruthy()
+    expect(host.querySelector('[data-coach-stack=profile-health] [data-profile-health]')).toBeTruthy()
+    expect(host.querySelector('[data-coach-stack=profile-performance] [data-profile-adherence]')).toBeTruthy()
+    expect(host.querySelector('[data-coach-stack=profile-performance] [data-profile-training-load]')).toBeTruthy()
     expect(host.querySelector('[data-profile-performance-summary]').textContent).toContain('840 kg')
     expect(host.querySelector('[data-profile-performance-summary]').textContent).toContain('0 min')
     expect(host.querySelector('[data-profile-training-load]').textContent).toContain('120 AU')
@@ -670,6 +680,53 @@ describe('one member', () => {
     expect(card.querySelector('.trainer-chart-detail').textContent).toContain('1 verified completion')
     expect(days[6].getAttribute('aria-label')).toContain('1 closed prescribed session')
     expect(days[6].getAttribute('aria-label')).toContain('0 verified completions')
+  })
+
+  it('shows the muscle map from shared completed non-warmup sets, and removes it on revoked sharing', async () => {
+    mocks.params = { id: 'u_lea' }
+    const projection = mocks.answers['/api/trainer/member']
+    const row = projection.workouts.list[0]
+    row.entries = [
+      { id: '0025', sets: [{ done: true }, { done: true }, { done: true, phase: 'warmup' }, { done: false }, { done: true, skipped: true }] },
+      { id: 'qa-custom', sets: [{ done: true }] },
+      { id: 'qa-unknown', sets: [{ done: true }] },
+    ]
+    projection.customEx = [{ id: 'qa-custom', name: 'QA curl', muscles: ['biceps'] }]
+    const { registerCustom } = await import('../lib/exercises.js')
+    registerCustom([{id:'qa-unknown', name:'Coach private exercise', muscles:['chest']}])
+    projection.workouts.next = today
+    const host = render(<TrainerPage />)
+    await settle()
+    const map = host.querySelector('[data-profile-muscles]')
+    expect(map).toBeTruthy()
+    expect(map.querySelector('[data-muscle=chest]').textContent).toContain('2')
+    expect(map.querySelector('[data-muscle=biceps]').textContent).toContain('1')
+    expect(map.textContent).toContain('1 of 4 work sets without muscle mapping')
+    expect(map.textContent).toContain('Only loaded workouts are included.')
+    expect(mocks.calls.filter(path => path.startsWith('/api/trainer/member?'))).toHaveLength(1)
+    await click(map.querySelector('[data-muscle=biceps]'))
+    expect(map.querySelector('[data-selected-muscle]').textContent).toContain('Biceps')
+    mocks.answers['/api/trainer/member'] = { ...projection, shared: ['metrics','plans'], levels: lv({workouts:'off'}) }
+    act(() => window.dispatchEvent(new Event('focus')))
+    await settle()
+    expect(host.querySelector('[data-profile-muscles]')).toBeNull()
+    registerCustom([])
+  })
+
+  it('does not represent absent adherence as zero percent or unknown muscle sets as training', async () => {
+    mocks.params = { id: 'u_lea' }
+    const projection = mocks.answers['/api/trainer/member']
+    projection.workouts.list[0].entries = [{id:'qa-unknown', sets:[{done:true}]}]
+    mocks.answers['/api/trainer/member/performance'] = path => {
+      const q = new URL(path, 'https://test.invalid').searchParams
+      return { athleteId: 'u_lea', range: { from:q.get('from'),to:q.get('to') }, adherence: {
+        coverage: {status:'partial'}, summary: {adherence:{eligible:2,completed:1,percent:null}}, rows:[] } }
+    }
+    const host = render(<TrainerPage />)
+    await settle()
+    expect(host.querySelector('[data-adherence-ring]')).toBeNull()
+    expect(host.querySelector('[data-profile-muscles]').textContent).toContain('No mapped work sets in these workouts.')
+    expect(host.querySelector('[data-profile-muscles] .bodymap')).toBeNull()
   })
 
   it('says it plainly when the connection ended', async () => {

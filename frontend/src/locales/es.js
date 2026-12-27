@@ -1,5 +1,15 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  'Completed / eligible sessions': 'Sesiones completadas / elegibles',
+  '{0} loaded workouts': '{0} entrenamientos cargados',
+  'Estimated effective sets': 'Series efectivas estimadas',
+  '{0} effective sets': '{0} series efectivas',
+  'Most worked muscles': 'Músculos más trabajados',
+  'No mapped work sets in these workouts.': 'No hay series de trabajo con grupos musculares identificados.',
+  '{0} of {1} work sets without muscle mapping': '{0} de {1} series de trabajo sin clasificación muscular',
+  'Only loaded workouts are included.': 'Solo se incluyen los entrenamientos cargados.',
+  'Relative distribution, not a physiological measurement.': 'Distribución relativa, no una medición fisiológica.',
+
   'This athlete is no longer shared.': 'El atleta ya no comparte sus datos.',
   'Some imported activities are temporarily unavailable.': 'Algunas actividades importadas están temporalmente fuera de servicio.',
   'Export account history': 'Exportar historial de mi cuenta',

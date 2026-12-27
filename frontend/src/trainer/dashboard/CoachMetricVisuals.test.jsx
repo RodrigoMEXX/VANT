@@ -40,6 +40,16 @@ describe('coach data visuals', () => {
     act(() => { slider.value = '0'; slider.dispatchEvent(new Event('input', { bubbles: true })) })
     expect(host.querySelector('[aria-live]').textContent).toContain('Dec 1 · 72 kg')
   })
+  it('provides metric-specific tones and a lollipop variant without replacing accessible date controls', () => {
+    mount(<MetricSeries label="Readiness" tone="readiness" variant="lollipop" points={[
+      { key:'1', label:'Mon', value:0 }, { key:'2', label:'Tue', value:null }, { key:'3', label:'Wed', value:65 }
+    ]} format={String} />)
+    expect(host.querySelector('.coach-series').dataset.chartTone).toBe('readiness')
+    expect(host.querySelector('.coach-series').dataset.chartVariant).toBe('lollipop')
+    expect(host.querySelectorAll('.coach-series-fill')).toHaveLength(2)
+    expect(host.querySelectorAll('[data-missing]')).toHaveLength(1)
+    expect(host.querySelector('button').getAttribute('aria-label')).toBe('Mon · 0')
+  })
   it('keeps omitted readings distinct from zero, exposes exact values and responds to keyboard/focus', () => {
     const points = [{ key: '1', label: 'Mon', value: 0 }, { key: '2', label: 'Tue', value: null }, { key: '3', label: 'Wed', value: 12 }]
     mount(<MetricSeries label="Sessions" points={points} format={v => String(v)} />)

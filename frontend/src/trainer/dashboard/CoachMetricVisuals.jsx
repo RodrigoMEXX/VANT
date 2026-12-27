@@ -4,9 +4,9 @@ import { t } from '../../lib/i18n.js'
 const valid = value => Number.isFinite(value) && value >= 0
 
 // A visual encoding of already authorized, observed counts. Never invent coverage.
-export function CoverageBar({ numerator, denominator, label }) {
+export function CoverageBar({ numerator, denominator, label, tone = 'activity' }) {
   if (!valid(numerator) || !valid(denominator) || denominator === 0 || numerator > denominator) return null
-  return <div className="coach-metric-meter" role="meter" aria-label={label}
+  return <div className="coach-metric-meter" data-chart-tone={tone} role="meter" aria-label={label}
     aria-valuemin={0} aria-valuemax={denominator} aria-valuenow={numerator}
     aria-valuetext={t('{0} / {1}', numerator, denominator)}>
     <span aria-hidden="true" style={{ width: `${numerator / denominator * 100}%` }} />
@@ -15,14 +15,14 @@ export function CoverageBar({ numerator, denominator, label }) {
 
 // Dates and values come from the existing projection, with null distinct from observed zero.
 // The focus/hover detail also supplies a readable alternative to the graphical marks.
-export function MetricSeries({ points = [], label, format, maximum }) {
+export function MetricSeries({ points = [], label, format, maximum, tone = 'activity', variant = 'bars' }) {
   const [selected, setSelected] = useState(null)
   const validPoints = points.filter(point => valid(point.value))
   const ceiling = Math.max(1, ...validPoints.map(point => point.value), valid(maximum) ? maximum : 1)
   const active = points.find(point => point.key === selected) || points.at(-1)
   const describe = point => point.label + ' · ' + (valid(point.value) ? format(point.value) : t(point.missingLabel || 'Unavailable'))
   if (!points.length || !validPoints.length) return <p className="coach-metric-empty">{t('No recorded value')}</p>
-  return <div className="coach-series">
+  return <div className="coach-series" data-chart-tone={tone} data-chart-variant={variant}>
     <div className="coach-series-bars" role="group" aria-label={label}
       style={{ '--coach-points': Math.max(1, points.length) }}>
       {points.map(point => <button type="button" key={point.key} aria-pressed={active?.key === point.key}
@@ -40,10 +40,10 @@ export function MetricSeries({ points = [], label, format, maximum }) {
   </div>
 }
 
-export function ComparisonBars({ current, previous, label }) {
+export function ComparisonBars({ current, previous, label, tone = 'activity' }) {
   if (!valid(current) || !valid(previous)) return null
   const max = Math.max(1, current, valid(previous) ? previous : 0)
-  return <div role="img" aria-label={label} className="coach-comparison-bars">
+  return <div role="img" aria-label={label} className="coach-comparison-bars" data-chart-tone={tone}>
     <div><small>{t('Previous')}</small><span className="coach-comparison-track"><i className="coach-comparison-previous" style={{ width: `${previous / max * 100}%` }} /></span></div>
     <div><small>{t('Current')}</small><span className="coach-comparison-track"><i className="coach-comparison-current" style={{ width: `${current / max * 100}%` }} /></span></div>
   </div>
@@ -51,7 +51,7 @@ export function ComparisonBars({ current, previous, label }) {
 
 // Time-proportional evolution for recorded dates; the accessible range input
 // reveals the exact observation and avoids inventing any intermediate samples.
-export function MetricLine({ points = [], label, format }) {
+export function MetricLine({ points = [], label, format, tone = 'weight' }) {
   const [selected, setSelected] = useState(null)
   const actual = points.filter(point => valid(point.value) && Number.isFinite(Date.parse(point.key)))
     .sort((a, b) => Date.parse(a.key) - Date.parse(b.key))
@@ -70,7 +70,7 @@ export function MetricLine({ points = [], label, format }) {
     const chosen = actual[Number(event.currentTarget.value)]
     if (chosen) setSelected(chosen.key)
   }
-  return <div className="coach-metric-line">
+  return <div className="coach-metric-line" data-chart-tone={tone}>
     <svg viewBox="0 0 100 48" preserveAspectRatio="none" aria-hidden="true">
       <polyline points={coords.map(point => point.x + ',' + point.y).join(' ')} vectorEffect="non-scaling-stroke" />
       <circle cx={point.x} cy={point.y} r="1.8" vectorEffect="non-scaling-stroke" />

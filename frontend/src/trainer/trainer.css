@@ -1129,9 +1129,7 @@
 .trainer-content .coach-visual-kpis a { color: var(--label-2); }
 .coach-metric-meter { overflow: hidden; flex: none; height: 6px; border-radius: 99px; background: var(--line); margin-top: 10px; }
 .coach-metric-meter > span { display:block; height:100%; background:var(--acc-ink); border-radius:inherit; }
-.trainer-content .coach-visual-team { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
-.trainer-content .coach-visual-team .trainer-team-coverage { grid-row:auto; }
-.trainer-content .coach-profile-overview { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:12px; }
+.trainer-content .coach-profile-overview { display:grid; gap:12px; margin-top:12px; }
 .trainer-content .coach-profile-overview > .coach-visual-kpis,
 .trainer-content .coach-profile-overview > .tr-flags,
 .trainer-content .coach-profile-overview > .tr-empty { grid-column: 1 / -1; margin-bottom:0; }
@@ -1168,7 +1166,6 @@
 .trainer-content .tr-period-metrics > div { border:1px solid var(--line); border-radius:var(--r-card); padding:14px; background:var(--vds-glass-solid); }
 .trainer-content .tr-performance-trends > * { border:1px solid var(--line); border-radius:var(--r-card); padding:12px; background:var(--vds-glass-solid); min-width:0; }
 @media (max-width: 760px) {
-  .trainer-content .coach-visual-team, .trainer-content .coach-profile-overview { grid-template-columns:minmax(0,1fr); }
   .trainer-content .coach-visual-kpis,
   .trainer-content .coach-profile-overview .tr-tiles.coach-visual-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   .trainer-content .coach-visual-kpis > div { padding:12px 10px; }
@@ -1181,21 +1178,69 @@
 .coach-metric-line input[type="range"]:focus-visible { outline:2px solid var(--acc-ink); outline-offset:3px; }
 .coach-metric-line p { margin-top:2px; }
 
-/* More information above the fold on a coach's desktop, without compressing
-   the original ring geometry or leaving tall, empty attention cards. */
-@media (min-width: 1320px) {
-  .trainer-content .coach-visual-team { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .trainer-content .coach-visual-team [data-team-card="agenda"] { grid-column: span 2; }
-  .trainer-content .coach-visual-team > :nth-child(-n+3) { height:100%; }
-  .trainer-content .trainer-profile-context { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; }
-  .trainer-content .trainer-profile-context > * { min-width:0; }
-  .trainer-content .trainer-profile-status { min-height:240px; align-content:start; }
-  .trainer-content .trainer-profile-status .home-status-slot { align-self:center; }
-  .trainer-content .trainer-profile-context .trainer-team-card { padding:12px 15px 16px; }
+/* Coach mosaics use independent stacks, so a tall plot never stretches the
+   neighbouring cards or creates an artificial empty row. DOM order follows
+   the visual column order; no dense placement or JS measurement. */
+.trainer-content :is(.coach-visual-team, .trainer-profile-context, .coach-profile-overview, .coach-performance-mosaic) {
+  display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:12px;
 }
-@media (min-width: 761px) and (max-width: 1319px) {
-  .trainer-content .coach-visual-team [data-team-card="today"] { grid-column:1; }
+.trainer-content .coach-mosaic-stack {
+  display:grid; grid-template-columns:minmax(0,1fr); align-content:start; align-items:start;
+  gap:12px; min-width:0;
 }
+.trainer-content .coach-mosaic-stack:empty { display:none; }
+.trainer-content .coach-mosaic-stack > * { min-width:0; margin-block:0; }
+.trainer-content .coach-visual-team .trainer-team-coverage { grid-row:auto; }
+.trainer-content .trainer-profile-context .trainer-team-card,
+.trainer-content .coach-performance-mosaic .tr-performance-section {
+  padding:16px; min-width:0;
+}
+.trainer-content .trainer-profile-status { min-height:0; }
+.trainer-content .coach-visual-team [data-team-card="sessions"] .trainer-team-chart button {
+  grid-template-rows:auto clamp(84px, 10vw, 146px) auto;
+}
+.trainer-content .coach-visual-team [data-team-card="sessions"] .trainer-chart-track { width:min(80%,64px); }
+.trainer-content .coach-performance-mosaic .tr-performance-section {
+  border:1px solid var(--line); border-radius:var(--r-card);
+  background:var(--vds-glass-solid);
+  background:linear-gradient(162deg,var(--vds-glass-top),var(--vds-glass-base));
+}
+.trainer-content .coach-performance-mosaic .tr-performance-metrics { grid-template-columns:repeat(auto-fit,minmax(min(100%,148px),1fr)); gap:8px; }
+.trainer-content .coach-performance-mosaic .tr-performance-metrics > div { padding:8px 4px; }
+.trainer-content .coach-performance-mosaic .tr-performance-trends { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.trainer-content .coach-performance-mosaic .tr-performance-trends > :last-child { grid-column:1/-1; }
+.trainer-content .coach-performance-mosaic .tr-performance-bars svg { height:84px; }
+.trainer-content .coach-performance-mosaic .tr-performance-line { height:180px; }
+.trainer-content .coach-performance-mosaic .tr-performance-section-head { align-items:start; }
+.trainer-content .tr-period-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.trainer-content .tr-period-metrics > div { overflow-wrap:anywhere; }
+.trainer-content .tr-period-metrics > [data-mosaic-metric="strengthVolume"] { grid-column:1/-1; }
+.trainer-content .tr-period-metrics > [data-mosaic-metric="strengthVolume"] dd { font-size:clamp(22px,2.3vw,32px); }
+
+@media (min-width:1100px) {
+  .trainer-content .coach-visual-team,
+  .trainer-content .coach-performance-mosaic { grid-template-columns:minmax(0,7fr) minmax(0,5fr); }
+  .trainer-content .trainer-profile-context { grid-template-columns:minmax(0,5fr) minmax(0,7fr); }
+  .trainer-content .coach-profile-overview { grid-template-columns:minmax(0,6fr) minmax(0,5fr); }
+  .trainer-content .tr-performance-actions { width:min(100%,400px); }
+  .trainer-content .tr-performance-header .seg { width:100%; }
+  .trainer-content .tr-performance-header .seg > button > span { white-space:nowrap; overflow-wrap:normal; }
+  .trainer-content .tr-period-metrics { grid-template-columns:repeat(12,minmax(0,1fr)); }
+  .trainer-content .tr-period-metrics > div { grid-column:span 2; }
+  .trainer-content .tr-period-metrics > :is([data-mosaic-metric="durationSeconds"],[data-mosaic-metric="typicalDurationSeconds"],[data-mosaic-metric="workSets"],[data-mosaic-metric="reps"]) { grid-column:span 3; }
+  .trainer-content .tr-period-metrics > [data-mosaic-metric="strengthVolume"] { grid-column:span 6; }
+}
+@media (min-width:761px) and (max-width:1099px) {
+  .trainer-content .tr-period-metrics { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .trainer-content .tr-period-metrics > [data-mosaic-metric="strengthVolume"] { grid-column:auto; }
+}
+@media (max-width:480px) {
+  .trainer-content .coach-performance-mosaic .tr-performance-trends { grid-template-columns:minmax(0,1fr); }
+  .trainer-content .coach-performance-mosaic .tr-performance-trends > :last-child { grid-column:auto; }
+}
+.trainer-content .coach-profile-overview:has(> .coach-mosaic-stack:empty) > .coach-mosaic-stack:not(:empty),
+.trainer-content .coach-performance-mosaic:has(> .coach-mosaic-stack:empty) > .coach-mosaic-stack:not(:empty),
+.trainer-content .coach-exercise-wide { grid-column:1/-1; }
 .trainer-content [data-profile-health] .trainer-chart-track > span { background: #4da3ff; }
 .trainer-content [data-profile-training-load] .coach-series-fill { background: var(--orange); }
 .trainer-content .coach-profile-overview .tr-profile-module,
@@ -1204,3 +1249,174 @@
   color:var(--label); background:var(--surface-2); border:1px solid var(--line);
   border-radius:var(--r-sm); padding:5px 8px; font:inherit; min-height:32px;
 }
+
+/* Coach-only palette: meaning by metric, not random decoration. The same tone
+   is used for a metric at different time scales. Status ring colors follow
+   readiness semantics and every swatch also has an explicit text label. */
+.trainer-content {
+  --coach-tone-duration:#1764b8;
+  --coach-tone-load:#9f5c06;
+  --coach-tone-strength:#7450bc;
+  --coach-tone-weight:#ae426b;
+  --coach-tone-readiness:#167b4b;
+  --coach-status-favorable:#168351;
+  --coach-status-moderate:#ad650b;
+  --coach-status-low:#bb4048;
+  --coach-status-uncertain:#697386;
+  --coach-status-empty:#d3d5da;
+  --coach-status-completed:var(--acc-ink);
+  --coach-status-pending:var(--coach-tone-load);
+}
+[data-theme="dark"] .trainer-content {
+  --coach-tone-duration:#60a5fa;
+  --coach-tone-load:#f5ae50;
+  --coach-tone-strength:#b39af8;
+  --coach-tone-weight:#f28eae;
+  --coach-tone-readiness:#50cd91;
+  --coach-status-favorable:#50cd91;
+  --coach-status-moderate:#f1ad49;
+  --coach-status-low:#f16d78;
+  --coach-status-uncertain:#8d9ab0;
+  --coach-status-empty:#454852;
+}
+.trainer-content [data-chart-tone] { --coach-chart-color:var(--acc-ink); }
+.trainer-content [data-chart-tone="duration"] { --coach-chart-color:var(--coach-tone-duration); }
+.trainer-content [data-chart-tone="load"] { --coach-chart-color:var(--coach-tone-load); }
+.trainer-content [data-chart-tone="strength"] { --coach-chart-color:var(--coach-tone-strength); }
+.trainer-content [data-chart-tone="weight"] { --coach-chart-color:var(--coach-tone-weight); }
+.trainer-content [data-chart-tone="readiness"] { --coach-chart-color:var(--coach-tone-readiness); }
+.trainer-content [data-chart-tone] :is(.coach-metric-meter > span,.coach-series-fill,.coach-comparison-current),
+.trainer-content .coach-metric-meter[data-chart-tone] > span,
+.trainer-content [data-profile-training-load] .coach-series[data-chart-tone] .coach-series-fill { background:var(--coach-chart-color); }
+.trainer-content [data-chart-tone] .tr-performance-bar { fill:var(--coach-chart-color); }
+.trainer-content [data-chart-tone] .coach-chart-area { fill:var(--coach-chart-color); opacity:.22; }
+.trainer-content [data-chart-tone] .coach-chart-path { fill:none; stroke:var(--coach-chart-color); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.trainer-content [data-chart-tone] .coach-chart-dot { fill:var(--coach-chart-color); stroke:var(--surface); stroke-width:1; }
+.trainer-content .coach-series[data-chart-variant="lollipop"] .coach-series-fill { width:3px; border-radius:3px; position:relative; }
+.trainer-content .coach-series[data-chart-variant="lollipop"] .coach-series-fill::before {
+  content:""; position:absolute; inset-block-start:-3px; inset-inline-start:50%; transform:translateX(-50%);
+  inline-size:10px; block-size:10px; border-radius:50%; background:var(--coach-chart-color);
+  border:1px solid var(--surface);
+}
+.trainer-content .coach-metric-line[data-chart-tone] svg { color:var(--coach-chart-color); }
+.trainer-content .coach-metric-line[data-chart-tone] input[type="range"] { accent-color:var(--coach-chart-color); }
+.trainer-content [data-profile-health] .trainer-chart-track > span { background:var(--coach-tone-duration); }
+.trainer-content .tr-performance-line [data-line="load"] { fill:var(--coach-tone-strength); stroke:var(--coach-tone-strength); }
+.trainer-content .tr-performance-line [data-line="estimate"] { fill:var(--coach-tone-duration); stroke:var(--coach-tone-duration); }
+.trainer-content .tr-performance-legend span::before { border-top-color:var(--coach-tone-strength); }
+.trainer-content .tr-performance-legend span + span::before { background:transparent; border-top-color:var(--coach-tone-duration); }
+.trainer-content .trainer-donut-legend [data-chart-band] { --coach-band-color:var(--coach-status-empty); }
+.trainer-content .trainer-donut-legend [data-chart-band="favorable"] { --coach-band-color:var(--coach-status-favorable); }
+.trainer-content .trainer-donut-legend [data-chart-band="moderate"] { --coach-band-color:var(--coach-status-moderate); }
+.trainer-content .trainer-donut-legend [data-chart-band="low"] { --coach-band-color:var(--coach-status-low); }
+.trainer-content .trainer-donut-legend [data-chart-band="uncertain"] { --coach-band-color:var(--coach-status-uncertain); }
+.trainer-content .trainer-donut-legend [data-chart-band="completed"] { --coach-band-color:var(--coach-status-completed); }
+.trainer-content .trainer-donut-legend [data-chart-band="pending"] { --coach-band-color:var(--coach-status-pending); }
+.trainer-content .trainer-donut-legend [data-chart-band] dt { display:flex; align-items:baseline; gap:6px; }
+.trainer-content .trainer-donut-legend [data-chart-band] dt::before {
+  content:""; display:inline-block; flex:none; width:8px; height:8px; border-radius:50%;
+  background:var(--coach-band-color); border:1px solid var(--label-3);
+}
+
+/* One card per coaching question. Related metrics share a surface rather
+   than competing as nested cards; details and source-session links remain. */
+.trainer-content .coach-team-summary {
+  grid-template-columns:repeat(2,minmax(0,1fr)); gap:0; margin:0 0 12px; padding:10px 8px;
+}
+.trainer-content .coach-team-summary > div { padding:6px 14px; min-width:0; align-content:start; }
+.trainer-content .coach-team-summary dd { font-family:Hind,sans-serif; line-height:1.1; }
+.trainer-content .coach-team-summary .coach-metric-meter { width:min(100%,260px); margin-top:5px; }
+.trainer-content .coach-agenda-block [data-team-card="agenda"] { border-top:1px solid var(--line); padding-top:8px; margin-top:8px; }
+
+.trainer-content .coach-recovery-block .coach-health-section,
+.trainer-content .coach-profile-period .coach-profile-load {
+  border-top:1px solid var(--line); padding-top:10px; margin-top:12px;
+}
+.trainer-content .coach-profile-period .coach-profile-load:only-of-type { border-top:0; padding-top:0; margin-top:0; }
+.trainer-content .coach-profile-stat-grid > div,
+.trainer-content .coach-health-vitals > div {
+  border:0; border-radius:0; background:transparent; box-shadow:none; padding:6px 4px;
+}
+.trainer-content .coach-profile-stat-grid > div { border-top:1px solid var(--line); }
+.trainer-content .coach-health-vitals > div + div { border-inline-start:1px solid var(--line); padding-inline-start:12px; }
+.trainer-content .coach-profile-stat-grid .coach-metric-meter { margin-top:5px; }
+.trainer-content .coach-profile-period > .btn { margin-top:6px; }
+.trainer-content .coach-activity-stats {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; margin-block:6px 12px;
+}
+.trainer-content .coach-activity-stats > .tr-tile {
+  min-width:0; padding:6px 2px; border:0; background:none; border-top:1px solid var(--line);
+}
+.trainer-content .coach-activity-stats .tr-tile-v { font-size:var(--fs-title3); }
+.trainer-content [data-mosaic-card="activity"] h4 { margin:0 0 6px; font-size:var(--fs-subhead); }
+
+.trainer-content .coach-period-groups {
+  display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:12px;
+}
+.trainer-content .coach-period-card { min-width:0; padding:15px; }
+.trainer-content .coach-period-card h4 { font-size:var(--fs-title3); margin:0 0 10px; }
+.trainer-content .coach-period-values {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:0 0 12px;
+}
+.trainer-content .coach-period-values > div { min-width:0; border-top:1px solid var(--line); padding:8px 0 0; overflow-wrap:anywhere; }
+.trainer-content .coach-period-values > div:first-child { grid-column:1/-1; border-top:0; padding-top:0; }
+.trainer-content .coach-period-values > div:last-child:nth-child(2) { grid-column:1/-1; }
+.trainer-content .coach-period-values dt { font-size:var(--fs-caption); color:var(--label-2); }
+.trainer-content .coach-period-values dd { margin:3px 0; font-weight:680; font-variant-numeric:tabular-nums; font-size:var(--fs-title3); line-height:1.1; }
+.trainer-content .coach-period-values > div:first-child dd { font-family:Hind,sans-serif; font-size:clamp(25px,2.5vw,34px); }
+.trainer-content .coach-period-values small { display:block; overflow-wrap:anywhere; }
+.trainer-content .coach-period-values .coach-metric-meter { margin-top:5px; }
+.trainer-content .coach-period-card .tr-performance-bars { border-top:1px solid var(--line); padding-top:10px; }
+.trainer-content .coach-period-card .tr-performance-bars svg { height:100px; }
+.trainer-content .coach-group-comparison dl { display:grid; gap:6px; margin:8px 0 0; }
+.trainer-content .coach-group-comparison dl > div { border-top:1px solid var(--line); padding-top:6px; min-width:0; }
+.trainer-content .coach-group-comparison dt { font-size:var(--fs-footnote); font-weight:650; }
+.trainer-content .coach-group-comparison dd { margin:3px 0 0; }
+.trainer-content .coach-group-comparison .coach-comparison-bars { margin:4px 0; }
+.trainer-content .coach-weekly-details { margin-top:10px; }
+@media (min-width:1100px) {
+  .trainer-content .coach-period-groups { grid-template-columns:minmax(0,4fr) minmax(0,3fr) minmax(0,5fr); }
+  .trainer-content .coach-activity-stats { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+@media (min-width:761px) and (max-width:1099px) {
+  .trainer-content .coach-period-groups { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .trainer-content .coach-period-card[data-period-group="strength"] { grid-column:1/-1; }
+}
+@media (max-width:480px) {
+  .trainer-content .coach-team-summary > div { padding:5px 8px; }
+}
+.trainer-content .coach-team-summary small { display:block; margin-top:2px; }
+
+/* Complementary visual summaries use the existing scoped data and design tokens. */
+.trainer-content .coach-adherence-visual {
+  display:flex; align-items:center; justify-content:flex-start; gap:16px;
+  margin-block:12px; min-width:0;
+}
+.trainer-content .coach-adherence-ring { width:clamp(90px, 12vw, 116px); }
+.trainer-content .coach-adherence-visual .trainer-profile-metric { font-size:var(--fs-title2); }
+.trainer-content .coach-adherence-visual p { margin:2px 0 0; font-size:var(--fs-footnote); line-height:1.35; font-weight:400; color:var(--label-2); }
+.trainer-content .coach-performance-adherence-stat { grid-column:1/-1; }
+.trainer-content .coach-performance-adherence-stat dd { margin:0; }
+.trainer-content .coach-muscle-card { --acc:var(--coach-tone-strength); }
+.trainer-content .coach-muscle-card .coach-body-map { gap:12px; margin:12px auto 8px; max-width:340px; }
+.trainer-content .coach-body-map .bm-v { max-height:240px; }
+.trainer-content .coach-body-map .bm-ph { height:240px; }
+.trainer-content .coach-muscle-card .hm-legend { justify-content:center; }
+.trainer-content .coach-muscle-selected {
+  display:flex; justify-content:space-between; gap:8px; align-items:center;
+  font-size:var(--fs-footnote); border-top:1px solid var(--line); padding-top:10px; margin:10px 0;
+}
+.trainer-content .coach-muscle-rank { display:grid; gap:6px; }
+.trainer-content .coach-muscle-rank button {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px;
+  border:0; background:none; text-align:start; color:var(--label); padding:4px 0;
+  font-size:var(--fs-footnote); cursor:pointer; width:100%;
+}
+.trainer-content .coach-muscle-rank button[aria-pressed=true] { color:var(--coach-tone-strength); }
+.trainer-content .coach-muscle-rank button i { grid-column:1/-1; height:6px; border-radius:6px; background:var(--line); overflow:hidden; }
+.trainer-content .coach-muscle-rank button b { display:block; height:100%; border-radius:inherit; background:var(--coach-tone-strength); }
+.trainer-content .coach-muscle-card .trainer-team-note { margin-top:8px; font-size:var(--fs-footnote); color:var(--label-2); font-weight:400; }
+.trainer-content [data-dose-chart] .coach-metric-meter { margin:3px 0 5px; padding:0; border:0; }
+
+.trainer-content [data-profile-adherence] .trainer-chart-completed,
+.trainer-content [data-profile-adherence] .trainer-chart-legend li + li::before { background:var(--coach-status-favorable); }

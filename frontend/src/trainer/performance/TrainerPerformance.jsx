@@ -12,6 +12,7 @@ import { exOr } from '../../lib/exercises.js'
 import { usePerformanceDate, usePerformanceResult } from './usePerformanceResult.js'
 
 const durations = new Set(['durationSeconds', 'typicalDurationSeconds'])
+const metricTone = key => durations.has(key) ? 'duration' : ['workSets', 'reps', 'strengthVolume'].includes(key) ? 'strength' : 'activity'
 const metricLabels = {
   sessions: 'Sessions recorded', activeDays: 'Active days', frequencyPerWeek: 'Sessions per week',
   durationSeconds: 'Total duration', typicalDurationSeconds: 'Typical duration',
@@ -32,47 +33,74 @@ function sampleText(key, sample) {
   return t('{0} of {1} observations', number(sample.observed), number(sample.eligible))
 }
 
-function Metrics({ result }) {
+const periodGroups = [
+  { id: 'activity', title: 'Activity', keys: ['sessions', 'activeDays', 'frequencyPerWeek'] },
+  { id: 'duration', title: 'Duration', keys: ['durationSeconds', 'typicalDurationSeconds'] },
+  { id: 'strength', title: 'Strength', keys: ['strengthVolume', 'workSets', 'reps'] },
+]
+
+function MetricValue({ result, metricKey }) {
+  const sample = result.summary[metricKey]
+  const label = metricLabels[metricKey]
+  return <div data-mosaic-metric={metricKey}>
+    <dt>{t(label)}</dt><dd>{valueText(metricKey, sample.value)}</dd>
+    {sample.value == null && <small>{t('No recorded value')}</small>}
+    {sampleText(metricKey, sample) && <>
+      <small>{sampleText(metricKey, sample)}</small>
+      <CoverageBar tone={metricTone(metricKey)} numerator={sample.observed} denominator={sample.eligible} label={t(label)} />
+    </>}
+  </div>
+}
+
+function GroupComparison({ result, keys }) {
   const comparison = result.comparison
-  return <section className="tr-performance-section">
+  const compared = keys.filter(key => comparison.metrics[key])
+  if (!compared.length) return null
+  return <details className="tr-performance-disclosure coach-group-comparison">
+    <summary>{t('Previous period')}</summary>
+    <dl>{compared.map(key => {
+      const sample = result.summary[key], change = comparison.metrics[key], label = t(metricLabels[key])
+      return <div key={key}><dt>{label}</dt>
+        <dd>{comparison.status === 'available' && <ComparisonBars tone={metricTone(key)} current={sample.value} previous={change.previous}
+          label={label + ' · ' + valueText(key, sample.value) + ' · ' + t('Previous: {0}', valueText(key, change.previous))} />}
+          <div className="tr-period-change">
+            {change.percent != null && <small className="tr-performance-comparison">{t('{0}% vs. previous period', signed(change.percent))}</small>}
+            <small>{t('Previous: {0}', valueText(key, change.previous))}
+              {change.delta != null && <> · {t('Change: {0}', signedValue(key, change.delta))}</>}</small>
+          </div>
+        </dd>
+      </div>
+    })}</dl>
+  </details>
+}
+
+function Metrics({ result, onInspect }) {
+  const comparison = result.comparison
+  const timeline = Array.isArray(result.timeline) ? result.timeline : []
+  const hasTrends = result.coverage.sessions > 0 && timeline.length > 0
+  return <section className="tr-performance-section" data-performance-trends>
     <div className="tr-performance-section-head">
       <h3>{t('Period summary')}</h3>
       {comparison.status === 'available' && <p>{t('Compared with {0}', dateSpan(comparison.range))}</p>}
       {comparison.status === 'open-period' && <p>{t('Comparisons require closed periods.')}</p>}
       {['undated-records', 'insufficient', 'unavailable'].includes(comparison.status) && <p>{t('The previous period cannot be compared with this data.')}</p>}
     </div>
-    <dl className="tr-performance-metrics tr-period-metrics">{Object.entries(metricLabels).map(([key, label]) => {
-      const sample = result.summary[key]
-      const change = comparison.metrics[key]
-      return <div key={key}>
-        <dt>{t(label)}</dt><dd>{valueText(key, sample.value)}</dd>
-        {sample.value == null && <small>{t('No recorded value')}</small>}
-        {sampleText(key, sample) && <>
-          <small>{sampleText(key, sample)}</small>
-          <CoverageBar numerator={sample.observed} denominator={sample.eligible} label={t(label)} />
-        </>}
-        {comparison.status === 'available' && change && <ComparisonBars current={sample.value} previous={change.previous}
-          label={t(label) + ' · ' + valueText(key, sample.value) + ' · ' + t('Previous: {0}', valueText(key, change.previous))} />}
-        {change && <div className="tr-period-change">
-          {change.percent != null && <small className="tr-performance-comparison">{t('{0}% vs. previous period', signed(change.percent))}</small>}
-          <small>{t('Previous: {0}', valueText(key, change.previous))}
-            {change.delta != null && <> · {t('Change: {0}', signedValue(key, change.delta))}</>}</small>
-        </div>}
-      </div>
-    })}</dl>
-  </section>
-}
-
-function Trends({ result, onInspect }) {
-  const { timeline } = result
-  const metrics = ['sessions', 'durationSeconds', 'strengthVolume']
-  return <section className="tr-performance-section">
-    <div className="tr-performance-section-head"><h3>{t('Week by week')}</h3>
-      <p>{t('From {0} to {1}', fmtDate(timeline[0].from), fmtDate(timeline.at(-1).to))}</p>
+    <div className="coach-period-groups">
+      {periodGroups.map(({ id, title, keys }) => {
+        const key = keys[0]
+        return <section className="coach-period-card trainer-team-card" data-period-group={id} key={id}>
+          <h4>{t(title)}</h4>
+          <dl className="coach-period-values">
+            {keys.map(metricKey => <MetricValue key={metricKey} result={result} metricKey={metricKey} />)}
+          </dl>
+          {hasTrends && <PerformanceBars tone={metricTone(key)} variant={key === 'durationSeconds' ? 'line' : 'bars'}
+            title={t('Week by week')} dates={[timeline[0].from, timeline.at(-1).to]}
+            values={timeline.map(week => seriesValue(week[key]))} format={value => valueText(key, value)} />}
+          <GroupComparison result={result} keys={keys} />
+        </section>
+      })}
     </div>
-    <div className="tr-performance-trends">{metrics.map(key => <PerformanceBars key={key} title={t(metricLabels[key])}
-      dates={[timeline[0].from, timeline.at(-1).to]} values={timeline.map(week => seriesValue(week[key]))} format={value => valueText(key, value)} />)}</div>
-    <details className="tr-performance-disclosure">
+    {hasTrends && <details className="tr-performance-disclosure coach-weekly-details">
       <summary>{t('Weekly values and sessions')}</summary>
       <ul className="tr-performance-values">
         {timeline.map(week => <li key={week.from}>
@@ -81,7 +109,7 @@ function Trends({ result, onInspect }) {
             valueText('strengthVolume', week.strengthVolume.value), week.open ? t('Open week') : !week.complete ? t('Partial week') : null].filter(Boolean).join(' · ')}</span>
         </li>)}
       </ul>
-    </details>
+    </details>}
   </section>
 }
 
@@ -109,7 +137,7 @@ function ExerciseTrend({ result, onInspect }) {
     return { id: item.id, label: counts.get(text) > 1 ? `${text} · ${t('Variant {0}', order)}` : text }
   })
   const selectedLabel = options.find(item => item.id === group?.id)?.label
-  return <section className="tr-performance-section">
+  return <section className="tr-performance-section" data-performance-exercise>
     <div className="tr-performance-section-head"><h3>{t('Exercise progression')}</h3></div>
     {!group ? <p className="muted small">{t('No comparable load records in this period.')}</p> : <>
       <label className="tr-performance-select" htmlFor={seriesId}>{t('Exercise and variant')}</label>
@@ -217,11 +245,19 @@ export default function TrainerPerformance({ athleteId, athlete, reportAthletes,
     {result && result.coverage.status !== 'unavailable' && <>
       {result.coverage.status === 'empty' && <p className="tr-empty">{t('No recorded workouts in this range.')}</p>}
       {result.coverage.status === 'partial' && <p className="tr-performance-coverage">{t('Partial coverage. Some records or fields could not be used.')}</p>}
-      <Metrics result={result} />
-      {result.trainingLoad && <TrainerTrainingLoad key={key} model={result.trainingLoad}
-        days={result.range.days} onInspect={onInspect} />}
-      <TrainerAdherence athleteId={athleteId} model={showAdherence ? result.adherence : undefined} onChanged={retry} />
-      {result.coverage.sessions > 0 && <><Trends result={result} onInspect={onInspect} /><ExerciseTrend result={result} onInspect={onInspect} /></>}
+      <Metrics result={result} onInspect={onInspect} />
+      <div className="coach-performance-mosaic">
+        <div className="coach-mosaic-stack" data-coach-stack="performance-analysis">
+          {result.trainingLoad && <TrainerTrainingLoad key={key} model={result.trainingLoad}
+            days={result.range.days} onInspect={onInspect} />}
+        </div>
+        <div className="coach-mosaic-stack" data-coach-stack="performance-adherence">
+          <TrainerAdherence athleteId={athleteId} model={showAdherence ? result.adherence : undefined} onChanged={retry} />
+        </div>
+        {result.coverage.sessions > 0 && <div className="coach-mosaic-stack coach-exercise-wide" data-coach-stack="performance-detail">
+          <ExerciseTrend result={result} onInspect={onInspect} />
+        </div>}
+      </div>
       <FormulaNotes version={result.version} />
     </>}
   </div>
