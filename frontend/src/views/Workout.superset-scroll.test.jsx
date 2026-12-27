@@ -31,7 +31,7 @@ const mocks = vi.hoisted(() => {
     update: mut => { const next = structuredClone(state.S); mut(next); state.S = next },
   })
   state.uiSnapshot = () => ({
-    timer: state.timer, work: state.work,
+    timer: state.timer, work: state.work, sheets: [],
     startRest: state.startRest, stopRest: state.stopRest, stopWork: state.stopWork,
     shiftRestOwner: vi.fn(), startWork: state.startWork, toast: state.toast,
   })
@@ -141,25 +141,44 @@ describe('the superset card after a rating', () => {
     mocks.S = { ...mocks.S, effort: kind }; await rerender()
     const seen = watchScrolls()
     await press(container.querySelector('.setrow:not(.done) .effcell.is-empty'))
-    const pick = kind === 'rir' ? null : effortPickerSheet.mock.calls.at(-1)?.[2]
-    if (kind === 'rpe') expect(effortPickerSheet.mock.calls.at(-1)?.[0]).toBe(kind)
-    // The picker closes in this same commit: Modals.jsx hands the page back later.
-    const queued = []
-    if (kind === 'rpe') mocks.afterScrollRestore.mockImplementationOnce(fn => { queued.push(fn); return () => {} })
     const rating = kind === 'rpe' ? 8 : 2
     if (kind === 'rir') await press([...container.querySelectorAll('.quick-rir__ticks button')].find(button => button.textContent === '2'))
-    else await act(async () => { pick(rating) })
+    else {
+      const slider = container.querySelector('.inline-rpe [role="slider"]')
+      expect(slider).toBeTruthy()
+      const key = async value => {
+        const event = new dom.Event('keydown', { bubbles: true, cancelable: true })
+        Object.defineProperty(event, 'key', { value })
+        await act(async () => slider.dispatchEvent(event))
+      }
+      for (let i = 0; i < rating * 2; i++) await key('ArrowRight')
+      await key('Enter')
+    }
     await rerender()
     expect(mocks.S.active.entries[0].sets[0].done).toBe(true)
     expect(mocks.S.active.entries[0].sets[0][kind]).toBe(rating)
     expect(mocks.S.active.cur).toBe(1)
-    if (kind === 'rir') { expect(queued).toHaveLength(0); expect(seen).toEqual([partnerFirstRow()]); return }
+    expect(seen).toEqual([partnerFirstRow()])
+  })
+
+  it('exact RIR waits for sheet restore and uses the latest partner row', async () => {
+    await mount(superset(), 0)
+    mocks.S = { ...mocks.S, effort: 'rir' }; await rerender()
+    const seen = watchScrolls()
+    await press(container.querySelector('.setrow .n'))
+    const exact = menuItemsOf(mocks.menuSheet.mock.calls.at(-1)[0]).find(item => item.label === 'Exact RIR')
+    expect(exact).toBeTruthy()
+    await act(async () => exact.onClick())
+    const [kind, , pick] = effortPickerSheet.mock.calls.at(-1)
+    expect(kind).toBe('rir')
+    const queued = []
+    mocks.afterScrollRestore.mockImplementationOnce(fn => { queued.push(fn); return () => {} })
+    await act(async () => pick(2))
+    await rerender()
     expect(queued).toHaveLength(1)
     expect(seen).toHaveLength(0)
-    // Another write lands before the wait is over. Every write clones the whole state, so the
-    // entry the asking render had is under no row ref any more.
     mocks.storeSnapshot().update(s => { s.active.entries[2].sets[0].w = 62.5 }); await rerender()
-    await act(async () => { queued[0]() })
+    await act(async () => queued[0]())
     expect(seen).toEqual([partnerFirstRow()])
   })
 
@@ -196,9 +215,12 @@ describe('the superset card after a rating', () => {
 
   it('unpairing during the wait cancels the queued scroll', async () => {
     await mount(superset(), 0)
-    mocks.S = { ...mocks.S, effort: 'rpe' }; await rerender()
+    mocks.S = { ...mocks.S, effort: 'rir' }; await rerender()
     const seen = watchScrolls()
-    await press(container.querySelector('.setrow:not(.done) .effcell.is-empty'))
+    await press(container.querySelector('.setrow .n'))
+    const exact = menuItemsOf(mocks.menuSheet.mock.calls.at(-1)[0]).find(item => item.label === 'Exact RIR')
+    expect(exact).toBeTruthy()
+    await act(async () => exact.onClick())
     const [, , pick] = effortPickerSheet.mock.calls.at(-1)
     const cancel = vi.fn(); const queued = []
     mocks.afterScrollRestore.mockImplementationOnce(fn => { queued.push(fn); return cancel })

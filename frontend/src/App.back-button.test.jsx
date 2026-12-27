@@ -74,9 +74,9 @@ describe("a page's own back button", () => {
     await go('#/settings/workout')
     await scrolledTo(400)                                    // an earlier visit, left halfway down
     await go('#/settings')
-    await tap(await appear(() => row('Workout')))            // opened again: at the top
+    await tap(await appear(() => row('Training')))            // opened again: at the top
     expect(window.location.hash).toBe('#/settings/workout')
-    await tap(row('Fine-tuning'))
+    await tap(await appear(() => row('Fine-tuning')))
     await tap(document.querySelector('#app [data-back]'))    // back the way it came
     expect(window.location.hash).toBe('#/settings/workout')
     expect(scrolls.at(-1)).toEqual([0, 0])
