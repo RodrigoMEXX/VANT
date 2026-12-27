@@ -87,6 +87,7 @@ const isRtl = doc => (doc.documentElement.dir || '').toLowerCase() === 'rtl'
 export function installEdgeSwipeBack(win = window, opts = {}) {
   const doc = win.document
   let enabled = opts.enabled
+  let touchOwner = opts.touchOwner === true
   if (enabled === undefined) {
     enabled = false
     const ios = /iPhone|iPad|iPod/.test(win.navigator.userAgent) ||
@@ -94,38 +95,57 @@ export function installEdgeSwipeBack(win = window, opts = {}) {
     let standalone = false
     try { standalone = !!(win.matchMedia?.('(display-mode: standalone)').matches || win.navigator.standalone === true) } catch { /* not standalone */ }
     if (MOBILE) nativePlatform().then(p => { enabled = edgeSwipeEnabled({ mobile: true, platform: p }) })
-    else enabled = edgeSwipeEnabled({ mobile: false, ios, standalone })
+    else {
+      enabled = edgeSwipeEnabled({ mobile: false, ios, standalone })
+      // A standalone WebKit view may also begin a native interactive history swipe. Claim
+      // the physical TouchEvent before its default action, rather than waiting for touchmove.
+      touchOwner = opts.touchOwner ?? (ios && standalone)
+    }
   }
 
+  let settleTimer = null, settling = null
   let g = null   // { id, x0, y0, lastX, lastT, vx, rtl, width, target, path, lock, page, under, shade }
 
   // The page it goes back to (App.jsx renders it underneath while asked to; `path` null ends
   // that), and, as the swipe lands, where it is returning, so App restores its scroll position.
   const preview = path => win.dispatchEvent(new win.CustomEvent(BACK_PREVIEW_EVENT, { detail: { path } }))
   const committing = path => win.dispatchEvent(new win.CustomEvent(BACK_PREVIEW_EVENT, { detail: { commit: path } }))
-  const underlay = () => (g && (g.under || (g.under = doc.querySelector('#app > .page.under')))) || null
+  const underlay = () => {
+    if (!g) return null
+    if (!g.under?.isConnected) g.under = doc.querySelector('#app > .page.under')
+    return g.under || null
+  }
+  const readyUnder = () => {
+    const under = underlay()
+    return under?.dataset.path === g?.path &&
+      !!under.querySelector('.page-in')?.firstElementChild &&
+      !under.querySelector('.route-loading[aria-busy="true"]') ? under : null
+  }
 
   // transform and opacity only, so the frames stay on the compositor
   const paint = (dx, ms = 0) => {
     if (!g || !g.page) return
+    const under = touchOwner ? readyUnder() : underlay()
+    // If React has not mounted the real destination (or it disappeared), keep the outgoing
+    // page painted. Never animate a full-width slide toward an empty compositor surface.
+    if (touchOwner && !under) { resetVisual(g); return }
     const p = Math.min(1, Math.max(0, dx) / g.width)
     const dir = g.rtl ? -1 : 1
     const tr = prop => (ms ? `${prop} ${ms}ms cubic-bezier(.32,.72,0,1)` : 'none')
-    g.page.style.transition = tr('transform')
-    g.page.style.transform = p ? `translateX(${p * g.width * dir}px)` : ''
-    const under = underlay()
     if (under) {
       under.style.visibility = 'visible'
       under.style.transition = tr('transform')
       under.style.transform = `translateX(${-PARALLAX * (1 - p) * g.width * dir}px)`
     }
+    g.page.style.transition = tr('transform')
+    g.page.style.transform = p ? `translateX(${p * g.width * dir}px)` : ''
     if (g.shade) {
       g.shade.style.transition = ms ? `opacity ${ms}ms linear` : 'none'
       g.shade.style.opacity = String((1 - p) * SHADE)
     }
   }
   const startVisual = () => {
-    if (reducedMotion(win)) return
+    if (reducedMotion(win) || (touchOwner && !readyUnder())) return
     const page = doc.querySelector('#app > .page:not(.under)') || doc.getElementById('app')
     if (!page) return
     g.page = page
@@ -143,13 +163,20 @@ export function installEdgeSwipeBack(win = window, opts = {}) {
     g.shade = shade
   }
   // Cancelled: everything back as it was, and the page underneath goes away.
-  const endVisual = gesture => {
+  const resetVisual = gesture => {
     if (gesture.page) {
       gesture.page.style.transition = ''; gesture.page.style.transform = ''
       for (const v of ['--eb-l', '--eb-r', '--eb-t', '--eb-b']) gesture.page.style.removeProperty(v)
       gesture.page.classList.remove('edge-back-page')
     }
     gesture.shade?.remove()
+    if (touchOwner && gesture.under?.classList.contains('under')) {
+      gesture.under.style.visibility = ''; gesture.under.style.transition = ''; gesture.under.style.transform = ''
+    }
+    gesture.page = null; gesture.shade = null
+  }
+  const endVisual = gesture => {
+    resetVisual(gesture)
     if (gesture.path) preview(null)
   }
   // Landed: the page underneath is the page now (App keeps it, same element). The page that
@@ -166,7 +193,7 @@ export function installEdgeSwipeBack(win = window, opts = {}) {
   }
 
   const onDown = e => {
-    if (!enabled || g || (e.pointerType && e.pointerType !== 'touch' && e.pointerType !== 'pen')) return
+    if (!enabled || g || settling || (e.pointerType && e.pointerType !== 'touch' && e.pointerType !== 'pen')) return
     const rtl = isRtl(doc)
     const width = win.innerWidth || doc.documentElement.clientWidth
     if (!startsAtEdge(e.clientX, width, rtl)) return
@@ -191,9 +218,9 @@ export function installEdgeSwipeBack(win = window, opts = {}) {
     if (!g.lock) {
       g.lock = lockOf(dx, e.clientY - g.y0)
       if (g.lock === 'abort') { const done = g; g = null; endVisual(done); return }
-      if (g.lock === 'go') startVisual()
-      else return
+      if (g.lock !== 'go') return
     }
+    if (!g.page) startVisual()
     paint(dx)
   }
   const onUp = e => {
@@ -208,24 +235,100 @@ export function installEdgeSwipeBack(win = window, opts = {}) {
     g = done   // for paint
     paint(go ? done.width : 0, SETTLE_MS)
     g = null
-    win.setTimeout(() => { if (go) landed(done); else endVisual(done) }, SETTLE_MS)
+    if (!done.page) { if (go) landed(done); else endVisual(done); return }
+    settling = done
+    settleTimer = win.setTimeout(() => {
+      settling = null; settleTimer = null
+      if (go) landed(done); else endVisual(done)
+    }, SETTLE_MS)
   }
   // A claimed touch must not scroll the page under it: pointer events alone do not stop a WebKit
   // scroll, and a scroll that starts in the slop cancels the pointer. Only touches that began in
   // the back edge of a page with a back button are held like this.
-  const onTouchMove = e => { if (g && e.cancelable) e.preventDefault() }
+  const edgeTarget = (x, target) => {
+    if (!enabled || !startsAtEdge(x, win.innerWidth || doc.documentElement.clientWidth, isRtl(doc))) return false
+    const back = backTarget(doc)
+    // Keep the arrow's ordinary click accessible even if the tap lands at the very edge.
+    return !!back && !back.contains(target)
+  }
+  const touchAsPointer = (e, touch, type) => ({
+    pointerId: touch.identifier, pointerType: 'touch', clientX: touch.clientX, clientY: touch.clientY,
+    timeStamp: e.timeStamp, type, stopPropagation: () => e.stopPropagation(),
+  })
+  const claimedTouch = e => Array.from(e.changedTouches || []).find(t => t.identifier === g?.id)
+  const touchStart = e => {
+    if (!touchOwner) return
+    if (e.touches?.length !== 1) {
+      if (g) { const done = g; g = null; endVisual(done) }
+      return
+    }
+    const t = e.changedTouches?.[0]
+    if (!t || !edgeTarget(t.clientX, e.target)) return
+    // Reserve the edge on touchstart. Preventing only touchmove is too late for a second
+    // native WebKit history animation. Never intercept the actual arrow or off-edge taps.
+    if (!e.cancelable) return
+    e.preventDefault()
+    if (!e.defaultPrevented) return
+    e.stopPropagation()
+    if (!settling) onDown(touchAsPointer(e, t, 'pointerdown'))
+  }
+  const onTouchMove = e => {
+    if (!g) return
+    if (touchOwner) {
+      const t = claimedTouch(e)
+      if (!t) return
+      if (e.cancelable) e.preventDefault()
+      onMove(touchAsPointer(e, t, 'pointermove'))
+    } else if (e.cancelable) e.preventDefault()
+  }
+  const touchEnd = e => {
+    if (!touchOwner || !g) return
+    const t = claimedTouch(e)
+    if (!t) return
+    if (e.cancelable) e.preventDefault()
+    onUp(touchAsPointer(e, t, e.type === 'touchcancel' ? 'pointercancel' : 'pointerup'))
+  }
+  const pointerDown = e => {
+    if (touchOwner && e.pointerType === 'touch') {
+      // The matching TouchEvent is the sole driver. Keep other edge row gestures from
+      // starting first on the parallel PointerEvent stream.
+      if (edgeTarget(e.clientX, e.target)) e.stopPropagation()
+      return
+    }
+    onDown(e)
+  }
+  const pointerMove = e => {
+    if (touchOwner && e.pointerType === 'touch') { if (g) e.stopPropagation(); return }
+    onMove(e)
+  }
+  const pointerEnd = e => {
+    if (touchOwner && e.pointerType === 'touch') { if (g) e.stopPropagation(); return }
+    onUp(e)
+  }
 
-  win.addEventListener('pointerdown', onDown, true)
-  win.addEventListener('pointermove', onMove, true)
-  win.addEventListener('pointerup', onUp, true)
-  win.addEventListener('pointercancel', onUp, true)
-  doc.addEventListener('touchmove', onTouchMove, { passive: false })
+  win.addEventListener('pointerdown', pointerDown, true)
+  win.addEventListener('pointermove', pointerMove, true)
+  win.addEventListener('pointerup', pointerEnd, true)
+  win.addEventListener('pointercancel', pointerEnd, true)
+  if (touchOwner) {
+    win.addEventListener('touchstart', touchStart, { capture: true, passive: false })
+    win.addEventListener('touchmove', onTouchMove, { capture: true, passive: false })
+    win.addEventListener('touchend', touchEnd, { capture: true, passive: false })
+    win.addEventListener('touchcancel', touchEnd, { capture: true, passive: false })
+  } else doc.addEventListener('touchmove', onTouchMove, { passive: false })
   return () => {
-    win.removeEventListener('pointerdown', onDown, true)
-    win.removeEventListener('pointermove', onMove, true)
-    win.removeEventListener('pointerup', onUp, true)
-    win.removeEventListener('pointercancel', onUp, true)
-    doc.removeEventListener('touchmove', onTouchMove)
+    win.removeEventListener('pointerdown', pointerDown, true)
+    win.removeEventListener('pointermove', pointerMove, true)
+    win.removeEventListener('pointerup', pointerEnd, true)
+    win.removeEventListener('pointercancel', pointerEnd, true)
+    if (touchOwner) {
+      win.removeEventListener('touchstart', touchStart, true)
+      win.removeEventListener('touchmove', onTouchMove, true)
+      win.removeEventListener('touchend', touchEnd, true)
+      win.removeEventListener('touchcancel', touchEnd, true)
+    } else doc.removeEventListener('touchmove', onTouchMove)
+    if (settleTimer != null) win.clearTimeout(settleTimer)
+    if (settling) { endVisual(settling); settling = null }
     if (g) { endVisual(g); g = null }
   }
 }

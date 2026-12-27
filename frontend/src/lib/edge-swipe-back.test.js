@@ -299,3 +299,103 @@ describe('the page underneath', () => {
     expect(back.onclick).toHaveBeenCalledTimes(1)
   })
 })
+
+// Physical iOS PWA: WebKit can start a second native back animation at the edge.
+// The app must claim the touch before that default action and never slide into a blank underlay.
+describe('standalone iOS touch ownership and continuous preview', () => {
+  const install = ({ ready = true } = {}) => {
+    document.body.innerHTML = '<div id="app"><div class="page" data-path="/settings/integrations"><button data-back="/account">Back</button><div class="page-in"><div class="swrow">Integration</div></div></div></div><div id="modal-root"></div>'
+    back = document.querySelector('[data-back]'); back.onclick = vi.fn()
+    row = document.querySelector('.swrow')
+    const events = []
+    const onPreview = e => {
+      events.push(e.detail)
+      const app = document.getElementById('app')
+      if ('path' in e.detail) {
+        app.querySelector('.page.under')?.remove()
+        if (e.detail.path && ready) {
+          const u = document.createElement('div')
+          u.className = 'page under'; u.dataset.path = e.detail.path
+          u.innerHTML = '<div class="page-in"><div>Account menu</div></div>'
+          app.append(u)
+        }
+      }
+    }
+    window.addEventListener(BACK_PREVIEW_EVENT, onPreview)
+    const cleanup = installEdgeSwipeBack(window, { enabled: true, touchOwner: true })
+    stop = () => { cleanup(); window.removeEventListener(BACK_PREVIEW_EVENT, onPreview) }
+    return events
+  }
+  const touch = (type, x, y = 300, id = 1, target = row) => {
+    const e = new Event(type, { bubbles: true, cancelable: true })
+    Object.defineProperties(e, {
+      changedTouches: { value: [{ identifier: id, clientX: x, clientY: y, target }] },
+      touches: { value: type === 'touchend' || type === 'touchcancel' ? [] : [{ identifier: id, clientX: x, clientY: y, target }] },
+    })
+    target.dispatchEvent(e)
+    return e
+  }
+
+  it('claims a valid edge touch before native history can start, ignores its matching pointer stream, and commits once', () => {
+    const events = install()
+    row.dispatchEvent(ptr('pointerdown', 6))
+    expect(touch('touchstart', 6).defaultPrevented).toBe(true)
+    expect(events).toEqual([{ path: '/account' }])
+    row.dispatchEvent(ptr('pointermove', 190))
+    expect(document.querySelector('.page:not(.under)').style.transform).toBe('')
+    touch('touchmove', 190)
+    const under = document.querySelector('.page.under')
+    expect(under.style.visibility).toBe('visible')
+    expect(document.querySelector('.page:not(.under)').style.transform).toBe('translateX(184px)')
+    row.dispatchEvent(ptr('pointerup', 190))
+    expect(back.onclick).not.toHaveBeenCalled()
+    touch('touchend', 190)
+    vi.advanceTimersByTime(400)
+    expect(back.onclick).toHaveBeenCalledTimes(1)
+    expect(events.filter(e => 'commit' in e)).toEqual([{ commit: '/account' }])
+  })
+
+  it('keeps the outgoing page visible when the destination is not ready and commits without a blank animation', () => {
+    install({ ready: false })
+    touch('touchstart', 6)
+    touch('touchmove', 220)
+    expect(document.querySelector('.page:not(.under)').style.transform).toBe('')
+    expect(document.querySelector('.edge-back-shade')).toBeNull()
+    touch('touchend', 220)
+    expect(back.onclick).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not cancel off-edge touches, taps on the actual back button, or pages without a back target', () => {
+    install()
+    expect(touch('touchstart', EDGE_PX + 10).defaultPrevented).toBe(false)
+    expect(touch('touchstart', 6, 300, 2, back).defaultPrevented).toBe(false)
+    back.disabled = true
+    expect(touch('touchstart', 6).defaultPrevented).toBe(false)
+    expect(back.onclick).not.toHaveBeenCalled()
+  })
+
+  it('does not launch a second app gesture when WebKit will not allow claiming the initial touch', () => {
+    const events = install()
+    const e = new Event('touchstart', { bubbles: true, cancelable: false })
+    const t = { identifier: 1, clientX: 6, clientY: 300, target: row }
+    Object.defineProperties(e, { changedTouches: { value: [t] }, touches: { value: [t] } })
+    row.dispatchEvent(e)
+    touch('touchmove', 220); touch('touchend', 220)
+    vi.advanceTimersByTime(400)
+    expect(events).toEqual([])
+    expect(back.onclick).not.toHaveBeenCalled()
+  })
+
+  it('handles cancelled and second gestures without multiple commits', () => {
+    const events = install()
+    touch('touchstart', 6); touch('touchmove', 190); touch('touchcancel', 190)
+    vi.advanceTimersByTime(400)
+    expect(back.onclick).not.toHaveBeenCalled()
+    expect(events.at(-1)).toEqual({ path: null })
+    touch('touchstart', 6); touch('touchmove', 220); touch('touchend', 220)
+    expect(touch('touchstart', 6, 300, 2).defaultPrevented).toBe(true)
+    touch('touchmove', 220, 300, 2); touch('touchend', 220, 300, 2)
+    vi.advanceTimersByTime(400)
+    expect(back.onclick).toHaveBeenCalledTimes(1)
+  })
+})

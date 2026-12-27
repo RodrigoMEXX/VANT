@@ -63,7 +63,7 @@ export function createAccountPerfRecorder(win = window, onChange = () => {}) {
     try { resources = summarizeResources(win.performance.getEntriesByType('resource'), p.start, end) } catch { /* not supported */ }
     const long = longObserver ? longTasks.filter(x => x.startTime + x.duration >= p.start && x.startTime <= end) : null
     const sample = {
-      menu: p.menu, online: p.online, pointerToClickMs: p.pointerToClickMs,
+      menu: p.menu, online: p.online, input: p.input, gestureToClickMs: p.gestureToClickMs, pointerToClickMs: p.pointerToClickMs,
       popMs: p.popMs, domMs: p.domMs, frame1Ms: p.frame1Ms, frame2Ms: p.frame2Ms,
       domScroll: p.domScroll, frame1Scroll: p.frame1Scroll, motion: p.motion,
       motionEndMs: p.motionEndMs, maxFrameGapMs: round(p.maxFrameGap),
@@ -98,7 +98,14 @@ export function createAccountPerfRecorder(win = window, onChange = () => {}) {
   const backButton = event => event.target?.closest?.('#app > .page:not(.under) [data-back]')
   const pointerDown = event => {
     const menu = routeMenu(pathOf(win.location))
-    if (menu && backButton(event)) pointer = { menu, at: now() }
+    if (menu && backButton(event)) pointer = { menu, at: now(), input: 'tap' }
+  }
+  // Edge swipes invoke a synthetic back click only after settling. Record the start of
+  // the app-owned preview too, without storing coordinates, URLs or device identity.
+  const gesture = event => {
+    const d = event.detail || {}, menu = routeMenu(pathOf(win.location))
+    if (menu && d.path === '/account') pointer = { menu, at: now(), input: 'swipe' }
+    if ('path' in d && d.path == null && pointer?.input === 'swipe') pointer = null
   }
   const click = event => {
     const path = pathOf(win.location)
@@ -115,10 +122,12 @@ export function createAccountPerfRecorder(win = window, onChange = () => {}) {
     if (!menu || !backButton(event)) return
     if (pending) complete(pending.domMs == null ? 'interrupted' : 'ok')
     const t = now()
+    const source = pointer?.menu === menu && t - pointer.at < 10000 ? pointer : null
     pending = {
       start: t, menu: entry?.route === menu ? entry.menu : menu,
-      online: win.navigator.onLine !== false,
-      pointerToClickMs: pointer?.menu === menu && t - pointer.at < 3000 ? round(t - pointer.at) : null,
+      online: win.navigator.onLine !== false, input: source?.input || 'unknown',
+      gestureToClickMs: source?.input === 'swipe' ? round(t - source.at) : null,
+      pointerToClickMs: source?.input === 'tap' ? round(t - source.at) : null,
       popMs: null, domMs: null, frame1Ms: null, frame2Ms: null,
       motion: null, motionEndMs: null, domScroll: null, frame1Scroll: null,
       maxFrameGap: 0, lastFrame: null,
@@ -143,7 +152,7 @@ export function createAccountPerfRecorder(win = window, onChange = () => {}) {
   }
   const onHide = () => stop()
   const bindings = [
-    ['pointerdown', pointerDown], ['click', click], ['popstate', history], ['hashchange', history],
+    ['pointerdown', pointerDown], ['opengym:back-preview', gesture], ['click', click], ['popstate', history], ['hashchange', history],
     ['animationend', ended], ['pagehide', onHide],
   ]
   const stop = () => {

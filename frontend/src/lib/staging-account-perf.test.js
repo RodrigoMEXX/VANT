@@ -60,6 +60,8 @@ describe('temporary local Account performance recorder', () => {
     try {
       const recorder = createAccountPerfRecorder(fake)
       expect(recorder.start()).toBe(true)
+      now = -200; listeners.get('opengym:back-preview')({ detail: { path: '/account' } })
+      now = 100; listeners.get('opengym:back-preview')({ detail: { commit: '/account' } })
       listeners.get('click')({ target: root.querySelector('button') })
       now = 110; loc.hash = '#/account'; listeners.get('popstate')()
       now = 130; root.innerHTML = '<div class="page vfade" data-path="/account"><div class="vant-account-header"><h1>Account</h1></div></div>'; observer()
@@ -68,7 +70,7 @@ describe('temporary local Account performance recorder', () => {
       now = 640; frames.shift()(now)
       expect(recorder.getSnapshot().samples).toHaveLength(1)
       const sample = recorder.getSnapshot().samples[0]
-      expect(sample).toMatchObject({ menu: 'integrations', popMs: 10, domMs: 30, frame1Ms: 47, frame2Ms: 64, online: true })
+      expect(sample).toMatchObject({ menu: 'integrations', input: 'swipe', gestureToClickMs: 300, popMs: 10, domMs: 30, frame1Ms: 47, frame2Ms: 64, online: true })
       expect(sample).not.toHaveProperty('url')
       recorder.stop()
       expect(listeners.size).toBe(0)
