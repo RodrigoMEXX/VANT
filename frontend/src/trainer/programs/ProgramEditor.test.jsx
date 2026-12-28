@@ -864,3 +864,35 @@ it('moves template session content into occupied weekday and turn slots only on 
   expect(rows.map(s=>[s.id,s.weekday,s.slot,s.slotLabel])).toEqual([['fri',1,'AM',undefined],['am',1,'PM',undefined],['pm',5,'custom','Noche']])
   expect(rows[1].exercises).toEqual(base.weeks[0].sessions[0].exercises.map(row=>row.pending ? {...row,exerciseId:''} : row))
 })
+
+it('moves a single template card to an empty weekday only after applying the draft', async () => {
+  const base=initialProgram()
+  base.weeks[0].sessions=base.weeks[0].sessions.slice(0,1)
+  useStore.setState(state=>({S:{...state.S,trainerPrograms:{p1:base}}}))
+  const host=mount()
+  const handle=()=>host.querySelector('[data-action="session-order-handle"]')
+  const button=label=>[...host.querySelectorAll('button')].find(node=>node.textContent===label)
+  const zone=()=>host.querySelector('[data-session-empty-key="3"]')
+  const hit=vi.spyOn(document,'elementFromPoint').mockImplementation(()=>zone())
+  const drop=async()=>{
+    const source=handle()
+    const emit=type=>source.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'touch',button:0,clientX:20,clientY:20}))
+    await act(()=>emit('pointerdown'));await act(()=>emit('pointerup'))
+  }
+  try {
+    expect(handle()).toBeTruthy()
+    expect(host.querySelector('[aria-label="Subir Día 1 AM"]')).toBeNull()
+    expect(zone()).toBeTruthy()
+    await drop()
+    expect(host.querySelector('[data-field="weekday"]').value).toBe('3')
+    expect(document.activeElement).toBe(host.querySelector('[data-session-id="am"] .tr-session-toggle'))
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].weekday).toBe(1)
+    click(button('Cancelar orden'))
+    expect(host.querySelector('[data-field="weekday"]').value).toBe('1')
+    expect(document.activeElement).toBe(handle())
+    await drop()
+    click(button('Aplicar al borrador'))
+    const row=useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0]
+    expect([row.id,row.weekday,row.slot]).toEqual(['am',3,'AM'])
+  } finally {hit.mockRestore()}
+})

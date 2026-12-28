@@ -9,7 +9,7 @@ import { trainerProgrammeRow } from '../library/model.js'
 import { createBlankTrainerWeek, duplicateTrainerWeek, MAX_PROGRAM_WEEKS } from './model.js'
 import { saveTrainerProgram } from './store.js'
 import WeekTabs from './WeekTabs.jsx'
-import { useDirectSessionOrder, applyTemplateOrder, templateSlotLabel, templateSlots } from './SessionOrderList.jsx'
+import { useDirectSessionOrder, useMovedSessionFocus, applyTemplateOrder, templateSlotLabel, templateSlots } from './SessionOrderList.jsx'
 import SessionCard from './SessionCard.jsx'
 import AssignProgramSheet from './AssignProgramSheet.jsx'
 import PublishUpdateSheet from './PublishUpdateSheet.jsx'
@@ -34,13 +34,27 @@ export default function ProgramEditor({ programId, athleteId }) {
   const [orderDraft, setOrderDraft] = useState(null)
   const orderedSlots = templateSlots(selectedWeek?.sessions || [])
   const keys = orderedSlots.map(session=>session.id)
+  const weekdays = [1,2,3,4,5,6,0]
+  const dayNames = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado']
+  const emptyKeys = weekdays.filter(day=>!orderedSlots.some(session=>session.weekday===day)).map(String)
+  const templateDraft = orderDraft?.move ? orderedSlots.map(session=>session.id===orderDraft.move.id ? {...session,weekday:orderDraft.move.weekday} : session)
+    : orderDraft ? applyTemplateOrder(orderedSlots,orderDraft.order) : orderedSlots
   const direct = useDirectSessionOrder(orderDraft?.order || keys, order=>{
     setOrderDraft(keys.every((key,index)=>key===order[index]) ? null :
       {weekId:selectedWeek.id,originalKeys:keys,order,
         slots:orderedSlots.map(session=>({key:session.id,name:session.name,label:templateSlotLabel(session)}))})
-  }, assignBusy || previewOpen)
+  }, assignBusy || previewOpen || !!orderDraft?.move, {
+    emptyKeys:orderDraft ? [] : emptyKeys,
+    onEmptyDrop:(id,target)=>{
+      if (orderDraft || !keys.includes(id) || !emptyKeys.includes(target)) return
+      setOrderDraft({weekId:selectedWeek.id,originalKeys:keys,order:keys,
+        slots:orderedSlots.map(session=>({key:session.id,name:session.name,label:templateSlotLabel(session)})),
+        move:{id,weekday:Number(target)}})
+    },
+  })
 
 
+  useMovedSessionFocus(direct.root,orderDraft?.move || null)
   useEffect(() => {
     if (!program?.weeks?.some(week => week.id === selectedWeekId)) setSelectedWeekId(program?.weeks?.[0]?.id || '')
   }, [program, selectedWeekId])
@@ -161,10 +175,11 @@ export default function ProgramEditor({ programId, athleteId }) {
         orderDraft.slots.some((slot,index)=>slot.label !== templateSlotLabel(orderedSlots[index]))) {
       setOrderDraft(null); useUI.getState().toast('La semana cambió. Vuelve a abrir el orden de sesiones.'); return
     }
-    if (orderDraft.originalKeys.every((id,index)=>id === orderDraft.order[index])) { setOrderDraft(null); return }
+    if (!orderDraft.move && orderDraft.originalKeys.every((id,index)=>id === orderDraft.order[index])) { setOrderDraft(null); return }
     persist(next => {
       const week = next.weeks.find(item => item.id === selectedWeek.id)
-      week.sessions = applyTemplateOrder(week.sessions, orderDraft.order)
+      week.sessions = orderDraft.move ? templateSlots(week.sessions.map(session=>session.id===orderDraft.move.id
+        ? {...session,weekday:orderDraft.move.weekday} : session)) : applyTemplateOrder(week.sessions, orderDraft.order)
     })
     setOrderDraft(null)
   }
@@ -199,7 +214,11 @@ export default function ProgramEditor({ programId, athleteId }) {
             <button type="button" onClick={applyOrder}>Aplicar al borrador</button>
             <button type="button" onClick={()=>setOrderDraft(null)}>Cancelar orden</button>
           </>}
-          {(orderDraft ? applyTemplateOrder(orderedSlots,orderDraft.order) : orderedSlots).map((session, index) => (
+          {weekdays.flatMap(day=>{
+            const sessions = templateDraft.filter(session=>session.weekday===day)
+            if (!sessions.length) return [<div key={'empty:'+day} className="tr-template-empty-day" {...direct.emptyProps(String(day))}>
+              <strong>{dayNames[day]}</strong><span>Sin sesiones</span></div>]
+            return sessions.map(session=>(
             <SessionCard
               key={session.id}
               session={session}
@@ -214,7 +233,7 @@ export default function ProgramEditor({ programId, athleteId }) {
               onCreateReusable={createReusableExercise}
               onOpenExercise={exerciseDetailSheet}
             />
-          ))}
+          ))})}
           <button type="button" className="tr-add-session" onClick={addSession} disabled={!!orderDraft || (selectedWeek?.sessions.length || 0) >= 40}>+ Añadir sesión</button>
         </section>
       </div>

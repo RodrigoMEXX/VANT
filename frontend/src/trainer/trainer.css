@@ -1474,3 +1474,11 @@
     animation:coach-ring-draw 1750ms cubic-bezier(.42,0,.2,1) 70ms both;
   }
 }
+
+
+/* A single low-emphasis grip: generous invisible hitbox, no extra controls. */
+.tr-session-grip-wrap { flex: none; }
+.tr-session-grip { box-sizing: border-box; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.tr-session-grip:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.tr-template-empty-day { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); }
+[data-session-empty-hover="true"] { outline: 2px solid var(--acc); outline-offset: -2px; background: var(--acc-soft); }

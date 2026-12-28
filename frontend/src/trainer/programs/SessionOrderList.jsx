@@ -79,7 +79,7 @@ export default function SessionOrderList({ slots, order, onChange, disabled = fa
 
 // Direct-card ordering shares the same permutation rule as the compact list.
 // Only the handle captures touch; the session fields and surrounding page can scroll.
-export function useDirectSessionOrder(order, onChange, disabled = false) {
+export function useDirectSessionOrder(order, onChange, disabled = false, { emptyKeys = [], onEmptyDrop } = {}) {
   const root = useRef(null), drag = useRef(null), focus = useRef(null), frame = useRef(null)
   const [hover, setHover] = useState(null)
   const stopFrame = () => {
@@ -93,8 +93,9 @@ export function useDirectSessionOrder(order, onChange, disabled = false) {
   useLayoutEffect(() => () => { stopFrame(); drag.current = null }, [])
   useLayoutEffect(() => { if (disabled) clear() }, [disabled])
   const hit = event => {
-    const row = document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-session-order-key]')
-    return row && root.current?.contains(row) ? row.dataset.sessionOrderKey : null
+    const row = document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-session-order-key], [data-session-empty-key]')
+    if (!row || !root.current?.contains(row)) return null
+    return row.dataset.sessionOrderKey ?? (row.dataset.sessionEmptyKey !== undefined && emptyKeys.includes(row.dataset.sessionEmptyKey) ? 'empty:' + row.dataset.sessionEmptyKey : null)
   }
   // A captured pointer cannot natively pan a touch surface. Scroll only the
   // nearest vertical viewport containing these cards, while the pointer is
@@ -157,13 +158,14 @@ export function useDirectSessionOrder(order, onChange, disabled = false) {
   },[order])
   const controls = (key,name) => {
     const i=order.indexOf(key)
-    if (disabled || i<0 || order.length<2) return {}
+    if (disabled || i<0 || (order.length<2 && !emptyKeys.length)) return {}
     const step = offset => move(key,order[i+offset])
     return {
       orderKey:key, orderHover:hover===key,
-      orderControls:<div className="tr-session-tools" style={{marginInlineStart:0}}>
-        <button type="button" data-action="session-order-handle" aria-label={'Arrastrar '+name}
-          style={{touchAction:'none',cursor:'grab',minWidth:44,minHeight:44}}
+      orderControls:<div className="tr-session-grip-wrap">
+        <button type="button" data-action="session-order-handle" className="tr-session-grip" aria-label={'Arrastrar '+name}
+          aria-description="Usa las flechas arriba y abajo para reordenar. Para cambiar a un día vacío, arrastra o edita la fecha de la sesión."
+          title="Arrastrar sesión" style={{touchAction:'none',cursor:'grab',minWidth:44,minHeight:44}}
           onKeyDown={event=>{
             if(event.key!=='ArrowUp'&&event.key!=='ArrowDown') return
             event.preventDefault(); step(event.key==='ArrowUp'?-1:1)
@@ -178,13 +180,38 @@ export function useDirectSessionOrder(order, onChange, disabled = false) {
           onPointerUp={event=>{
             if(drag.current?.pointerId!==event.pointerId) return
             const target=hit(event),source=drag.current.key; clear()
-            if(target!==null) move(source,target)
+            if(target?.startsWith('empty:')) {
+              const empty=target.slice(6)
+              if (!disabled && emptyKeys.includes(empty)) onEmptyDrop?.(source,empty)
+            } else if(target!==null) move(source,target)
           }}
-          onPointerCancel={clear} onLostPointerCapture={clear}>↕</button>
-        <button type="button" aria-label={'Subir '+name} disabled={i===0} onClick={()=>step(-1)}>↑</button>
-        <button type="button" aria-label={'Bajar '+name} disabled={i===order.length-1} onClick={()=>step(1)}>↓</button>
+          onPointerCancel={clear} onLostPointerCapture={clear}>
+          <svg aria-hidden="true" width="16" height="20" viewBox="0 0 16 20" fill="currentColor">
+            {[5,10,15].flatMap(y=>[5,11].map(x=><circle key={x+':'+y} cx={x} cy={y} r="1.5"/>))}
+          </svg>
+        </button>
       </div>,
     }
   }
-  return {root,controls}
+  const emptyProps = key => !disabled && emptyKeys.includes(key) ? {
+    'data-session-empty-key':key,
+    'data-session-empty-hover':hover === 'empty:'+key ? 'true' : undefined,
+  } : {}
+  return {root,controls,emptyProps}
+}
+
+
+// Moving to an empty date remounts the card under a different day. While its
+// draft is locked, focus its disclosure; on cancellation focus its grip again.
+export function useMovedSessionFocus(root, move) {
+  const last = useRef(null)
+  useLayoutEffect(() => {
+    if (last.current === move) return
+    const id = move?.id || last.current?.id
+    last.current = move
+    if (!id) return
+    const row = [...(root.current?.querySelectorAll('[data-session-id]') || [])].find(el=>el.dataset.sessionId===id)
+    const control = row?.querySelector(move ? '.tr-session-toggle' : '[data-action="session-order-handle"]')
+    control?.focus({preventScroll:!!move})
+  },[root,move])
 }

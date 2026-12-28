@@ -277,3 +277,49 @@ it('direct touch handle reorders original cards, preserves locked dates, restore
     expect(host.querySelectorAll('[data-action="session-order-handle"]')).toHaveLength(0)
   } finally {hit.mockRestore();await act(()=>root.unmount());host.remove()}
 })
+
+it('drags a lone pending session to an empty future date, cancels or reviews and saves without mixing order', async () => {
+  const src={kind:'trainer-program',trainerId:'coach',programId:'plan',version:1}
+  const plan={programme:{id:'plan',startedOn:'2026-12-07',startsOn:'2026-12-07',startMode:'calendar'},
+    programmes:{plan:{id:'plan',src,weeks:[{id:'w1',days:{1:['old'],4:['one']}}]}},
+    routines:['old','one'].map(id=>({id,name:id,origin:{...src,weekId:'w1'},ex:[{id:'0027',sets:2}]})),
+    workouts:[{d:'2026-12-07',routineId:'old'}],customEx:[]}
+  const updated={plan:{...plan,supervisedSchedule:{'2026-12-10':[],'2026-12-12':['one']}},token:'next',today:'2026-12-09',editable:true,changed:true}
+  getAssignedPlan.mockResolvedValue({plan,token:'initial',today:'2026-12-09',editable:true})
+  editAssignedPlan.mockReset().mockResolvedValue(updated)
+  const host=document.createElement('div'),root=createRoot(host)
+  document.body.append(host)
+  const button=label=>[...host.querySelectorAll('button')].find(node=>node.textContent===label)
+  const handle=()=>host.querySelector('[data-action="session-order-handle"]')
+  const zone=()=>host.querySelector('[data-session-empty-key="2026-12-12"]')
+  const hit=vi.spyOn(document,'elementFromPoint')
+  const drop=async()=>{
+    hit.mockImplementation(()=>zone())
+    const source=handle()
+    const emit=type=>source.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'touch',button:0,clientX:20,clientY:20}))
+    await act(()=>emit('pointerdown'))
+    await act(()=>emit('pointerup'))
+  }
+  try {
+    await act(()=>root.render(<AssignedPlanEditor athlete={{member:{id:'qa'}}}/>))
+    expect(handle()).toBeTruthy()
+    expect(host.querySelector('[aria-label="Subir one"]')).toBeNull()
+    expect(host.querySelector('[aria-label="Bajar one"]')).toBeNull()
+    expect(host.querySelector('[data-session-empty-key="2026-12-08"]')).toBeNull()
+    expect(zone()).toBeTruthy()
+    await drop()
+    expect(host.querySelector('[data-session-id="one"]').closest('section').textContent).toContain('12')
+    expect(document.activeElement).toBe(host.querySelector('[data-session-id="one"] .tr-session-toggle'))
+    expect(editAssignedPlan).not.toHaveBeenCalled()
+    expect(host.querySelector('[data-session-id="one"] [inert]')).toBeTruthy()
+    await act(()=>button('Cancelar movimiento').click())
+    expect(host.querySelector('[data-session-id="one"]').closest('section').textContent).toContain('10')
+    expect(document.activeElement).toBe(handle())
+    await drop()
+    await act(()=>button('Revisar cambios').click())
+    expect(editAssignedPlan.mock.lastCall[0]).toEqual({memberId:'qa',token:'initial',preview:true,changes:[{id:'one',date:'2026-12-10',target:'2026-12-12'}]})
+    await act(()=>button('Guardar cambios').click())
+    expect(editAssignedPlan.mock.lastCall[0]).toEqual({memberId:'qa',token:'initial',preview:false,changes:[{id:'one',date:'2026-12-10',target:'2026-12-12'}]})
+    expect(host.querySelector('.tr-completed-prescription')).toBeTruthy()
+  } finally {hit.mockRestore();await act(()=>root.unmount());host.remove()}
+})
