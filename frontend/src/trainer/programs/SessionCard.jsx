@@ -3,20 +3,21 @@ import DraftLabel from './DraftLabel.jsx'
 
 const DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 
-export default function SessionCard({ session, expanded, catalogue, onToggle, onChange, onDelete, onCreateReusable, onOpenExercise, onDuplicate, onMove, canMoveUp, canMoveDown, scheduleFields, focusExerciseOnMount }) {
-  const edit = fields => onChange({ ...session, ...fields })
+export default function SessionCard({ session, expanded, catalogue, onToggle, onChange, onDelete, onCreateReusable, onOpenExercise, onDuplicate, onMove, canMoveUp, canMoveDown, scheduleFields, focusExerciseOnMount, orderKey, orderHover, orderControls, orderLocked = false }) {
+  const edit = fields => { if (!orderLocked) onChange({ ...session, ...fields }) }
   return (
-    <article className={'tr-session-card' + (expanded ? ' expanded' : '')} data-session-id={session.id}>
+    <article className={'tr-session-card' + (expanded ? ' expanded' : '')} data-session-id={session.id} data-session-order-key={orderKey} style={orderHover ? {borderColor:'var(--acc)'} : undefined}>
       <header className="tr-session-header">
+        {orderControls}
         <button type="button" className="tr-session-toggle" aria-expanded={expanded} onClick={onToggle}>
           <span className="tr-session-title">{session.name || `Día ${session.weekday} ${session.slot}`}</span>
           <span>{expanded ? '−' : '+'}</span>
         </button>
-        {onDelete && <button type="button" className="tr-session-delete" data-action="delete-session" aria-label={`Eliminar sesión ${session.name}`} onClick={onDelete}>
+        {onDelete && !orderLocked && <button type="button" className="tr-session-delete" data-action="delete-session" aria-label={`Eliminar sesión ${session.name}`} onClick={onDelete}>
           {scheduleFields ? 'Eliminar sesión' : 'Eliminar'}
         </button>}
       </header>
-      {expanded && <>
+      {expanded && <div inert={orderLocked || undefined} style={{display:'contents'}}>
         <div className="tr-session-settings">
           <label>Nombre<DraftLabel data-field="session-name" value={session.name} maxLength={80} onSave={name => edit({ name })} /></label>
           {scheduleFields ?? <>
@@ -40,7 +41,7 @@ export default function SessionCard({ session, expanded, catalogue, onToggle, on
         </div>
         <ExerciseGrid exercises={session.exercises || []} catalogue={catalogue} onChange={rows => edit({ exercises: rows })}
           onCreateReusable={onCreateReusable} onOpenExercise={onOpenExercise} focusOnMount={focusExerciseOnMount} />
-      </>}
+      </div>}
     </article>
   )
 }

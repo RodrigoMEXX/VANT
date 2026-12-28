@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 export function moveOrderedKey(order, source, target) {
   const from = order.indexOf(source), to = order.indexOf(target)
@@ -75,4 +75,116 @@ export default function SessionOrderList({ slots, order, onChange, disabled = fa
       </div>
     </article>)}
   </div>
+}
+
+// Direct-card ordering shares the same permutation rule as the compact list.
+// Only the handle captures touch; the session fields and surrounding page can scroll.
+export function useDirectSessionOrder(order, onChange, disabled = false) {
+  const root = useRef(null), drag = useRef(null), focus = useRef(null), frame = useRef(null)
+  const [hover, setHover] = useState(null)
+  const stopFrame = () => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current)
+    frame.current = null
+  }
+  const clear = event => {
+    if (event && drag.current?.pointerId !== event.pointerId) return
+    stopFrame(); drag.current = null; setHover(null)
+  }
+  useLayoutEffect(() => () => { stopFrame(); drag.current = null }, [])
+  useLayoutEffect(() => { if (disabled) clear() }, [disabled])
+  const hit = event => {
+    const row = document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-session-order-key]')
+    return row && root.current?.contains(row) ? row.dataset.sessionOrderKey : null
+  }
+  // A captured pointer cannot natively pan a touch surface. Scroll only the
+  // nearest vertical viewport containing these cards, while the pointer is
+  // held inside its edge band. Re-hit-test after each frame as rows move.
+  const scrollViewport = () => {
+    const page = document.scrollingElement
+    for (let node = root.current; node && node !== page && node !== document.body; node = node.parentElement) {
+      if (/(auto|scroll|overlay)/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) return node
+    }
+    return page
+  }
+  const scrollDelta = state => {
+    const el = state.scrollEl
+    if (!el) return 0
+    const rect = el === document.scrollingElement
+      ? {top:0,bottom:window.innerHeight,left:0,right:window.innerWidth}
+      : el.getBoundingClientRect()
+    const top = Math.max(0,rect.top), bottom = Math.min(window.innerHeight,rect.bottom)
+    const band = Math.min(72,(bottom-top)/3)
+    if (band <= 0 || state.clientX < Math.max(0,rect.left) || state.clientX > Math.min(window.innerWidth,rect.right) ||
+        state.clientY < top || state.clientY > bottom) return 0
+    const velocity = state.clientY < top+band ? -(top+band-state.clientY)/band
+      : state.clientY > bottom-band ? (state.clientY-(bottom-band))/band : 0
+    if ((velocity < 0 && el.scrollTop <= 0) || (velocity > 0 && el.scrollTop >= el.scrollHeight-el.clientHeight-1)) return 0
+    return velocity * 750
+  }
+  const scrollFrame = now => {
+    frame.current = null
+    const state = drag.current
+    if (!state || !root.current?.isConnected) return
+    const speed = scrollDelta(state)
+    if (!speed) { state.lastFrame = null; return }
+    const elapsed = state.lastFrame === null ? 16 : Math.min(32,Math.max(0,now-state.lastFrame))
+    state.lastFrame = now
+    state.scrollEl.scrollBy({top:speed*elapsed/1000,behavior:'instant'})
+    setHover(hit(state))
+    frame.current = requestAnimationFrame(scrollFrame)
+  }
+  const track = event => {
+    const state = drag.current
+    if (state?.pointerId !== event.pointerId) return
+    state.clientX = event.clientX; state.clientY = event.clientY
+    setHover(hit(state))
+    if (scrollDelta(state)) {
+      if (frame.current === null) frame.current = requestAnimationFrame(scrollFrame)
+    } else { stopFrame(); state.lastFrame = null }
+  }
+  const move = (from,to) => {
+    if (disabled) return
+    const next = moveOrderedKey(order,from,to)
+    if (next === order) return
+    if (root.current?.contains(document.activeElement)) focus.current = from
+    onChange(next)
+  }
+  useLayoutEffect(() => {
+    if (!focus.current) return
+    const key=focus.current; focus.current=null
+    const row=[...(root.current?.querySelectorAll('[data-session-order-key]') || [])].find(el=>el.dataset.sessionOrderKey===key)
+    row?.querySelector('[data-action="session-order-handle"]')?.focus({preventScroll:true})
+  },[order])
+  const controls = (key,name) => {
+    const i=order.indexOf(key)
+    if (disabled || i<0 || order.length<2) return {}
+    const step = offset => move(key,order[i+offset])
+    return {
+      orderKey:key, orderHover:hover===key,
+      orderControls:<div className="tr-session-tools" style={{marginInlineStart:0}}>
+        <button type="button" data-action="session-order-handle" aria-label={'Arrastrar '+name}
+          style={{touchAction:'none',cursor:'grab',minWidth:44,minHeight:44}}
+          onKeyDown={event=>{
+            if(event.key!=='ArrowUp'&&event.key!=='ArrowDown') return
+            event.preventDefault(); step(event.key==='ArrowUp'?-1:1)
+          }}
+          onPointerDown={event=>{
+            if(drag.current || event.button!==0) return
+            event.preventDefault(); event.currentTarget.focus({preventScroll:true})
+            event.currentTarget.setPointerCapture?.(event.pointerId)
+            drag.current={key,pointerId:event.pointerId,clientX:event.clientX,clientY:event.clientY,scrollEl:scrollViewport(),lastFrame:null}; setHover(key)
+          }}
+          onPointerMove={track}
+          onPointerUp={event=>{
+            if(drag.current?.pointerId!==event.pointerId) return
+            const target=hit(event),source=drag.current.key; clear()
+            if(target!==null) move(source,target)
+          }}
+          onPointerCancel={clear} onLostPointerCapture={clear}>↕</button>
+        <button type="button" aria-label={'Subir '+name} disabled={i===0} onClick={()=>step(-1)}>↑</button>
+        <button type="button" aria-label={'Bajar '+name} disabled={i===order.length-1} onClick={()=>step(1)}>↓</button>
+      </div>,
+    }
+  }
+  return {root,controls}
 }

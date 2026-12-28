@@ -855,7 +855,7 @@ it('moves template session content into occupied weekday and turn slots only on 
   useStore.setState(state=>({S:{...state.S,trainerPrograms:{p1:base}}}))
   const host=mount()
   const button=label=>[...host.querySelectorAll('button')].find(node=>node.textContent===label)
-  click(button('Reordenar sesiones'))
+  expect(button('Reordenar sesiones')).toBeUndefined()
   const handles=()=>[...host.querySelectorAll('[data-action="session-order-handle"]')]
   key(handles()[2],'ArrowUp'); key(handles()[1],'ArrowUp')
   expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions.map(s=>s.id)).toEqual(['am','pm','fri'])

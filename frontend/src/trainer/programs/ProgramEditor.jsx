@@ -9,7 +9,7 @@ import { trainerProgrammeRow } from '../library/model.js'
 import { createBlankTrainerWeek, duplicateTrainerWeek, MAX_PROGRAM_WEEKS } from './model.js'
 import { saveTrainerProgram } from './store.js'
 import WeekTabs from './WeekTabs.jsx'
-import SessionOrderList, { applyTemplateOrder, moveOrderedKey, templateSlotLabel, templateSlots } from './SessionOrderList.jsx'
+import { useDirectSessionOrder, applyTemplateOrder, templateSlotLabel, templateSlots } from './SessionOrderList.jsx'
 import SessionCard from './SessionCard.jsx'
 import AssignProgramSheet from './AssignProgramSheet.jsx'
 import PublishUpdateSheet from './PublishUpdateSheet.jsx'
@@ -32,6 +32,14 @@ export default function ProgramEditor({ programId, athleteId }) {
   const [previewOpen, setPreviewOpen] = useState(false)
   const [assignBusy, setAssignBusy] = useState(false)
   const [orderDraft, setOrderDraft] = useState(null)
+  const orderedSlots = templateSlots(selectedWeek?.sessions || [])
+  const keys = orderedSlots.map(session=>session.id)
+  const direct = useDirectSessionOrder(orderDraft?.order || keys, order=>{
+    setOrderDraft(keys.every((key,index)=>key===order[index]) ? null :
+      {weekId:selectedWeek.id,originalKeys:keys,order,
+        slots:orderedSlots.map(session=>({key:session.id,name:session.name,label:templateSlotLabel(session)}))})
+  }, assignBusy || previewOpen)
+
 
   useEffect(() => {
     if (!program?.weeks?.some(week => week.id === selectedWeekId)) setSelectedWeekId(program?.weeks?.[0]?.id || '')
@@ -78,7 +86,7 @@ export default function ProgramEditor({ programId, athleteId }) {
     setSelectedWeekId(fallback.id)
     setExpandedSessionId(fallback.sessions?.[0]?.id || '')
   }
-  const updateSession = changed => persist(next => {
+  const updateSession = changed => !orderDraft && persist(next => {
     const week = next.weeks.find(item => item.id === selectedWeek.id)
     const at = week.sessions.findIndex(session => session.id === changed.id)
     if (at >= 0) week.sessions[at] = changed
@@ -102,12 +110,6 @@ export default function ProgramEditor({ programId, athleteId }) {
     })
     setExpandedSessionId(id)
   }
-  const moveSession = (id, offset) => persist(next => {
-    const week = next.weeks.find(item => item.id === selectedWeek.id)
-    const order = templateSlots(week.sessions).map(session => session.id)
-    const at = order.indexOf(id), to = at + offset
-    if (at >= 0 && to >= 0 && to < order.length) week.sessions = applyTemplateOrder(week.sessions, moveOrderedKey(order,id,order[to]))
-  })
   const deleteSession = session => {
     if (!selectedWeek || !window.confirm(`¿Eliminar la sesión “${session.name}” y sus ejercicios?`)) return
     const at = selectedWeek.sessions.findIndex(item => item.id === session.id)
@@ -152,7 +154,6 @@ export default function ProgramEditor({ programId, athleteId }) {
   const saveState = sync?.offline ? 'Sin conexión · guardado aquí'
     : sync?.lastError || sync?.auth || sync?.held ? 'Guardado aquí · sincronización pendiente'
     : sync?.pending ? 'Guardando…' : 'Guardado'
-  const orderedSlots = templateSlots(selectedWeek?.sessions || [])
   const applyOrder = () => {
     if (!orderDraft || orderDraft.weekId !== selectedWeek.id ||
         orderDraft.originalKeys.some((id,index)=>orderedSlots[index]?.id !== id) ||
@@ -193,19 +194,12 @@ export default function ProgramEditor({ programId, athleteId }) {
         deleteDisabled={program.weeks.length <= 1}
       />}
       <div className="tr-program-workspace">
-        <section className="tr-session-stack" aria-label="Sesiones de la semana">
-          {orderDraft ? <>
-            <SessionOrderList slots={orderDraft.slots}
-              order={orderDraft.order} onChange={order=>setOrderDraft(draft=>({...draft,order}))} />
+        <section ref={direct.root} className="tr-session-stack" aria-label="Sesiones de la semana">
+          {orderDraft && <>
             <button type="button" onClick={applyOrder}>Aplicar al borrador</button>
             <button type="button" onClick={()=>setOrderDraft(null)}>Cancelar orden</button>
-          </> : <>
-          {orderedSlots.length > 1 && <button type="button" onClick={()=> {
-            const keys=orderedSlots.map(session=>session.id)
-            setOrderDraft({weekId:selectedWeek.id,originalKeys:keys,order:keys,
-              slots:orderedSlots.map(session=>({key:session.id,name:session.name,label:templateSlotLabel(session)}))})
-          }}>Reordenar sesiones</button>}
-          {orderedSlots.map((session, index) => (
+          </>}
+          {(orderDraft ? applyTemplateOrder(orderedSlots,orderDraft.order) : orderedSlots).map((session, index) => (
             <SessionCard
               key={session.id}
               session={session}
@@ -215,15 +209,13 @@ export default function ProgramEditor({ programId, athleteId }) {
               onChange={updateSession}
               onDelete={() => deleteSession(session)}
               onDuplicate={selectedWeek.sessions.length < 40 ? () => duplicateSession(session) : undefined}
-              onMove={offset => moveSession(session.id, offset)}
-              canMoveUp={index > 0}
-              canMoveDown={index + 1 < orderedSlots.length}
+              {...direct.controls(session.id,session.name)}
+              orderLocked={!!orderDraft}
               onCreateReusable={createReusableExercise}
               onOpenExercise={exerciseDetailSheet}
             />
           ))}
-          <button type="button" className="tr-add-session" onClick={addSession} disabled={(selectedWeek?.sessions.length || 0) >= 40}>+ Añadir sesión</button>
-          </>}
+          <button type="button" className="tr-add-session" onClick={addSession} disabled={!!orderDraft || (selectedWeek?.sessions.length || 0) >= 40}>+ Añadir sesión</button>
         </section>
       </div>
       {previewOpen && <div className="tr-preview-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setPreviewOpen(false) }}>

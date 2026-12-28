@@ -186,7 +186,7 @@ it('reorders pending sessions in calendar slots only after preview and save', as
   const button=label=>[...host.querySelectorAll('button')].find(node=>node.textContent===label)
   try {
     await act(async()=>root.render(<AssignedPlanEditor athlete={{member:{id:'qa'}}}/>))
-    await act(async()=>button('Reordenar sesiones').click())
+    expect(button('Reordenar sesiones')).toBeUndefined()
     const handles=()=>[...host.querySelectorAll('[data-action="session-order-handle"]')]
     expect(handles()).toHaveLength(3)
     const up=()=>handles()[2].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}))
@@ -218,7 +218,7 @@ it.each([401, 403, 404, 409])('L2 invalidates the old preview on a %i save respo
   const button = label => [...host.querySelectorAll('button')].find(node => node.textContent === label)
   try {
     await act(async () => root.render(<AssignedPlanEditor athlete={{ member: { id: 'qa', name: 'Private athlete' } }} />))
-    await act(async () => button('Reordenar sesiones').click())
+    expect(button('Reordenar sesiones')).toBeUndefined()
     await act(async () => host.querySelector('[data-action="session-order-handle"]').dispatchEvent(
       new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })))
     await act(async () => button('Revisar cambios').click())
@@ -229,4 +229,51 @@ it.each([401, 403, 404, 409])('L2 invalidates the old preview on a %i save respo
     expect(host.textContent).not.toContain('Vista previa')
     if (status !== 409) expect(host.textContent).not.toContain('Private')
   } finally { await act(() => root.unmount()) }
+})
+
+it('direct touch handle reorders original cards, preserves locked dates, restores focus and cancels without writing', async () => {
+  const src={kind:'trainer-program',trainerId:'coach',programId:'plan',version:1}
+  const plan={programme:{id:'plan',startedOn:'2026-12-07',startsOn:'2026-12-07',startMode:'calendar'},
+    programmes:{plan:{id:'plan',src,weeks:[{id:'w1',days:{1:['old'],2:['one'],4:['two'],6:['three']}}]}},
+    routines:['old','one','two','three'].map(id=>({id,name:id,origin:{...src,weekId:'w1'},ex:[{id:'0027',sets:2}]})),
+    workouts:[{d:'2026-12-07',routineId:'old'}],customEx:[]}
+  getAssignedPlan.mockResolvedValue({plan,token:'initial',today:'2026-12-08',editable:true})
+  editAssignedPlan.mockReset()
+  const host=document.createElement('div'),root=createRoot(host)
+  document.body.append(host)
+  const card=id=>host.querySelector('[data-session-id="'+id+'"]')
+  const handle=id=>card(id).querySelector('[data-action="session-order-handle"]')
+  const day=id=>card(id).closest('section.card')
+  const order=()=>[...host.querySelectorAll('[data-session-order-key]')].map(row=>row.dataset.sessionId)
+  const button=label=>[...host.querySelectorAll('button')].find(node=>node.textContent===label)
+  const hit=vi.spyOn(document,'elementFromPoint')
+  const emit=(id,type)=>handle(id).dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'touch',button:0,clientX:20,clientY:20}))
+  try {
+    await act(async()=>root.render(<AssignedPlanEditor athlete={{member:{id:'qa'}}}/>))
+    expect(order()).toEqual(['one','two','three'])
+    expect(host.querySelector('.tr-completed-prescription').textContent).toContain('old')
+    expect(handle('three').style.touchAction).toBe('none')
+    expect(card('three').style.touchAction).toBe('')
+    const firstDay=day('one')
+    hit.mockImplementation(()=>card('one'))
+    await act(()=>emit('three','pointerdown'))
+    await act(()=>emit('three','pointermove'))
+    await act(()=>emit('three','pointercancel'))
+    expect(order()).toEqual(['one','two','three'])
+    await act(()=>emit('three','pointerdown'))
+    await act(()=>emit('three','pointerup'))
+    expect(order()).toEqual(['three','one','two'])
+    expect(day('three')).toBe(firstDay)
+    expect(document.activeElement).toBe(handle('three'))
+    expect(card('one').querySelector('[inert]')).not.toBeNull()
+    expect(editAssignedPlan).not.toHaveBeenCalled()
+    await act(()=>button('Cancelar orden').click())
+    expect(order()).toEqual(['one','two','three'])
+    expect(card('one').querySelector('[inert]')).toBeNull()
+    expect(editAssignedPlan).not.toHaveBeenCalled()
+    // Editing a prescription disables the ordering affordances.
+    const field=card('one').querySelector('input[type=date]')
+    await act(()=>{field.value='2026-12-09';field.dispatchEvent(new Event('input',{bubbles:true}))})
+    expect(host.querySelectorAll('[data-action="session-order-handle"]')).toHaveLength(0)
+  } finally {hit.mockRestore();await act(()=>root.unmount());host.remove()}
 })
