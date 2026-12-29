@@ -17,7 +17,7 @@ const Field=({label,value,selected})=><div className="vhs-native-field-wrap"><sm
 const Credentials=({field})=><><Field label="Backend URL" value="https://…" selected={field==='url'}/><Field label="Auth token" value="••••••••••••" selected={field==='token'}/></>
 const ScrollHint=({text})=><div className="vhs-native-hint"><Icon name="chevronDown" size={18}/>{text}</div>
 export function GuideVisual({name,caption,scrollHint,allowFull=false,scopes=[],reference}) {
-  let title,app='HealthySync',body
+  let title,body
   switch(name){
     case 'welcome': title='Welcome to HealthySync';body=<><div className="vhs-native-heart"><Icon name="heart" size={62}/></div><p className="vhs-native-sub">Your health data, your choice.</p><NativeButton pink>Continue</NativeButton></>;break
     case 'destination':title='Storage Destination';body=<Row selected icon="link">My own backend</Row>;break
@@ -25,8 +25,8 @@ export function GuideVisual({name,caption,scrollHint,allowFull=false,scopes=[],r
     case 'accepted':title='Connection test';body=<><Row selected sub="Backend accepted the configuration.">Connection successful</Row><NativeButton>Continue</NativeButton></>;break
     case 'fitness':title='Choose Health data';body=<>{allowFull?<><Row sub="7 types · essential data" icon="heart">Core</Row><Row selected sub="43 types" icon="figureRun" tail="check">Fitness</Row></>:scopes.map(([id,label])=><Row key={id} selected tail="check">{label}</Row>)}<ScrollHint text={scrollHint}/></>;break
     case 'accessButton':title='Choose Health data';body=<><ScrollHint text={scrollHint}/><p className="vhs-native-sub">Health data selected</p><NativeButton pink>Allow Health Access</NativeButton></>;break
-    case 'permissions':title='Health Access';app='Apple Health';body=<><div className="vhs-native-apps"><Icon name="heart" size={34}/><Icon name="chevronRight" size={24}/><img src={officialIcon} alt="HealthySync"/></div><p className="vhs-native-sub">Allow “HealthySync” to access your Health data?</p><div className="vhs-native-select">Select All 19 Topics</div><ScrollHint text={scrollHint}/><NativeButton>Continue / Allow</NativeButton></>;break
-    case 'historyPermission':title='Health Data Access';app='Apple Health';body=<><Row selected tail="check" icon="shield">Past 30 Days and Future Data</Row><Row icon="calendar">All historical data</Row><NativeButton>Allow</NativeButton></>;break
+    case 'permissions':title='Health Access';body=<><div className="vhs-native-apps"><Icon name="heart" size={34}/><Icon name="chevronRight" size={24}/><img src={officialIcon} alt="HealthySync"/></div><p className="vhs-native-sub">Allow “HealthySync” to access your Health data?</p><div className="vhs-native-select">Select All 19 Topics</div><ScrollHint text={scrollHint}/><NativeButton>Continue / Allow</NativeButton></>;break
+    case 'historyPermission':title='Health Data Access';body=<><Row selected tail="check" icon="shield">Past 30 Days and Future Data</Row><Row icon="calendar">All historical data</Row><NativeButton>Allow</NativeButton></>;break
     case 'routes':title='Health Data';body=<><div className="vhs-native-row"><span><strong>Include workout GPS routes</strong><small>Off</small></span><span className="vhs-native-toggle"/></div><NativeButton>Save selection</NativeButton></>;break
     case 'sync':title='Dashboard';body=<><Row selected icon="clock">Sync Last 24 Hours</Row><Row icon="calendar">Sync historical data</Row></>;break
     case 'progress':title='Sync in progress';body=<><Row selected icon="clock">Syncing health data…</Row><div className="vhs-native-progress"><span/></div></>;break
@@ -35,5 +35,5 @@ export function GuideVisual({name,caption,scrollHint,allowFull=false,scopes=[],r
     case 'historical':title='Sync historical data';body=<NativeButton>Keep Screen On &amp; Sync</NativeButton>;break
     default:return null
   }
-  return <figure className="vhs-native-figure"><div className="vhs-native-preview" data-guide-illustration><div className="vhs-native-head">{app} · {caption}</div><h4>{title}</h4>{body}</div>{reference}</figure>
+  return <figure className="vhs-native-figure"><div className="vhs-native-preview" data-guide-illustration aria-label={caption}><h4>{title}</h4>{body}</div>{reference}</figure>
 }

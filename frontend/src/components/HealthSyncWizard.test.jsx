@@ -355,3 +355,16 @@ it('provides an actionable failure state after a completed check with no new rec
   expect(host.textContent).not.toContain('Todo listo')
   expect(request).not.toHaveBeenCalled()
 })
+
+it('keeps one bottom navigation row with an accessible exit above the instructions',async()=>{
+  saveGuide(localStorage,'a',{step:'open',baseline:null,pasted:true})
+  await render()
+  const footer=host.querySelector('.vhs-guided .vhs-footer')
+  expect(footer.querySelector('.vhs-nav')).toBeNull()
+  expect(footer.querySelector('button[aria-label="Atrás"]')).not.toBeNull()
+  expect(host.querySelector('button[aria-label="Guardar y salir"]')).not.toBeNull()
+  expect(host.querySelector('.vhs-native-preview').textContent).not.toContain('Ilustración')
+  expect(host.querySelector('.vhs-native-preview').textContent).toContain('Welcome to HealthySync')
+  await act(async()=>footer.querySelector('button[aria-label="Atrás"]').click())
+  expect(readGuide(localStorage,'a').step).toBe('install')
+})

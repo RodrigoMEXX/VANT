@@ -117,6 +117,12 @@ function StatusRows({ data, scopes }) {
 function Help({ children, detailsRef }) {return <details ref={detailsRef} className="vhs-help"><summary tabIndex={0}>{L('Need help?','¿Necesitas ayuda?')}</summary><div>{children}</div></details>}
 function Primary({ children, ...props }) { return <Button variant="primary" {...props}>{children}</Button> }
 function Footer({ back, close, busy, children }) { return <footer className="vhs-footer">{children}<div className="vhs-nav">{back&&<Button variant="ghost" disabled={busy} onClick={back}>{t('Back')}</Button>}<Button variant="ghost" disabled={busy} onClick={close}>{L('Save and exit','Guardar y salir')}</Button></div></footer> }
+function GuidedFooter({back,busy,children}) {
+  return <footer className="vhs-footer vhs-footer-compact">
+    {back&&<Button className="vhs-back" variant="ghost" disabled={busy} onClick={back} aria-label={L('Back','Atrás')}><Icon name="chevronLeft" size={24}/></Button>}
+    {children}
+  </footer>
+}
 function History({ close, back }) {
   const [step,setStep]=useState(0),[days,setDays]=useState(30)
   const heading=useRef(null)
@@ -369,7 +375,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
           {copyResult==='ok' && <p role="status">{L('Copied to clipboard.', 'Copiado al portapapeles.')}</p>}
           {copyResult==='failed' && <p role="alert">{L('Copy failed. Try again.', 'No se pudo copiar. Intenta otra vez.')}</p>}
         </> : <div className="vhs-panel">
-          <p>{L('The private code is only available in VANT when you create it. If you still need it, return to consent to generate a new one.', 'El código privado solo está disponible en VANT cuando lo creas. Si aún lo necesitas, vuelve al consentimiento para generar uno nuevo.')}</p>
+          <p>{L('VANT only shows the private code when created. If you need it again, generate a new code after confirming consent.', 'VANT solo muestra el código al crearlo. Si lo necesitas, genera otro tras confirmar el consentimiento.')}</p>
           <Button onClick={()=>go('consent')}>{L('Generate a new code','Generar un código nuevo')}</Button>
         </div>}
       </>
@@ -531,14 +537,14 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
   const phaseNames=[L('Prepare','Preparar'),L('Connect','Conectar'),L('Authorize','Autorizar'),L('Sync','Sincronizar'),L('Ready','Listo')]
   const progressText = L('Step','Paso') + ' ' + (index+1) + '/' + STEPS.length
   return <section className="vhs vhs-guided">
-    <div className="vhs-guide-top"><strong>VANT <span>CONNECT</span></strong><button type="button" className="vhs-guide-close" onClick={close} disabled={busy} aria-label={L('Close setup','Cerrar configuración')}><Icon name="xmark" size={22}/></button></div>
+    <div className="vhs-guide-top"><strong>VANT <span>CONNECT</span></strong><button type="button" className="vhs-guide-close" onClick={close} disabled={busy} aria-label={L('Save and exit','Guardar y salir')}><Icon name="xmark" size={22}/></button></div>
     <div className="vhs-progress" role="progressbar" aria-label={L('Setup progress','Progreso de configuración')}
       aria-valuemin={0} aria-valuemax={STEPS.length} aria-valuenow={index+1} aria-valuetext={progressText}>
       {[[0,3],[4,9],[10,14],[15,16],[17,17]].map(([a,b])=><span key={a}><b style={{width:index<a?'0%':index>=b?'100%':((index-a+1)/(b-a+1)*100)+'%'}}/></span>)}
     </div>
     <div className="vhs-phase"><strong>{phaseNames[phase]} · {phase+1} {L('of','de')} 5</strong><span>{app}</span></div>
     <div className="vhs-scroll" ref={scroll} data-nodrag>
-      <div className="vhs-screen" data-direction={direction} key={step}>
+      <div className="vhs-screen" data-step={step} data-direction={direction} key={step}>
         <header className="vhs-header">
 
           <h3 tabIndex={-1} ref={heading} onKeyDown={fromHeading}>{title}</h3>
@@ -552,10 +558,10 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
       </div>
     </div>
     {step === 'success' && !needsReconnect && !scopeGate
-      ? <footer className="vhs-footer"><Primary onClick={finish}>{action}</Primary></footer>
-      : <Footer close={close} back={index>0&&!needsReconnect?back:null} busy={busy}>
+      ? <GuidedFooter><Primary onClick={finish}>{action}</Primary></GuidedFooter>
+      : <GuidedFooter back={index>0&&!needsReconnect?back:null} busy={busy}>
         {action &&
           <Primary disabled={disabled} onClick={onAction}>{busy?L('Please wait…','Procesando…'):action}</Primary>}
-      </Footer>}
+      </GuidedFooter>}
   </section>
 }
