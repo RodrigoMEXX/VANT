@@ -9,6 +9,7 @@ import { shareAvailability } from './model.js'
 import { sharingText as s, upper } from './strings.js'
 import { creativeColor, studioFace, studioFont, previewInk, studioDesign } from './creative.js'
 import './creative-fonts.css'
+import { MESSAGE_FONT, messageContent, messageLines, messageTypeface } from './message.js'
 
 const SANS = 'system-ui, sans-serif'
 const SERIF = 'Georgia, serif'
@@ -117,12 +118,23 @@ function signature(d, m) {
   d.label(primary?.label || heading(m), center, 124, w - 16, { align: 'center' })
 }
 
-function message(d, m) {
+function message(d, m, options, size) {
   const { w, ctx } = d
-  const primary = m.selected[0]
-  const message = s('completed')
-  const headline = primary ? message + ' ' + (primary.inline || primary.value) : message
-  const secondary = values(m.selected.slice(1, 3))
+  const { headline, summary: secondary, original } = messageContent(m, options)
+  const type = { family: MESSAGE_FONT, weight: 400 }
+  if (!original) {
+    const { lines, bubbleHeight } = size
+    d.rect(0, 0, w - 8, bubbleHeight, 25, '#007AFF')
+    ctx.fillStyle = '#007AFF'
+    ctx.beginPath()
+    ctx.moveTo(w - 38, bubbleHeight - 13)
+    ctx.quadraticCurveTo(w - 30, bubbleHeight + 1, w, bubbleHeight)
+    ctx.quadraticCurveTo(w - 12, bubbleHeight - 4, w - 10, bubbleHeight - 19)
+    ctx.fill()
+    lines.forEach((line, i) => d.text(line, (w - 8) / 2, 30 + i * 28, w - 42, 23, { ...type, align: 'center', color: WHITE }))
+    d.text(secondary, w - 18, bubbleHeight + 24, w - 20, 17, { ...type, align: 'right' })
+    return
+  }
   d.ctx.save()
   d.ctx.translate(0, -22)
   d.rect(0, 28, w - 8, 56, 28, d.grad(85, '#1599f9', '#0076df'))
@@ -132,8 +144,8 @@ function message(d, m) {
   ctx.quadraticCurveTo(w - 30, 85, w, 84)
   ctx.quadraticCurveTo(w - 12, 80, w - 10, 65)
   ctx.fill()
-  d.text(headline, (w - 8) / 2, 63, w - 42, 23, { align: 'center', color: WHITE })
-  d.text(secondary, w - 23, 108, w - 24, 18, { align: 'right' })
+  d.text(headline, (w - 8) / 2, 63, w - 42, 23, { ...type, align: 'center', color: WHITE })
+  d.text(secondary, w - 23, 108, w - 24, 18, { ...type, align: 'right' })
   d.ctx.restore()
 }
 
@@ -776,8 +788,13 @@ function layout(id, model, options, measure) {
   const primary = m.selected[0]?.inline || m.selected[0]?.value || s('done')
   switch (id) {
     case '01': {
-      const headline = measure(s('completed') + (selected ? ' ' + primary : ''), 23)
-      return { w: Math.min(574, Math.max(260, headline + 44)), h: secondary ? 92 : 66 }
+      const content = messageContent(m, options)
+      const nativeMeasure = text => measure(text, 23, { family: MESSAGE_FONT, weight: 400 })
+      if (content.original) return { w: Math.min(574, Math.max(260, nativeMeasure(content.headline) + 44)), h: secondary ? 92 : 66 }
+      const w = Math.min(420, Math.max(170, nativeMeasure(content.headline) + 50, measure(content.summary, 17, { family: MESSAGE_FONT, weight: 400 }) + 24))
+      const lines = messageLines(content.headline, nativeMeasure, w - 46)
+      const bubbleHeight = 48 + (lines.length - 1) * 28
+      return { w, h: bubbleHeight + (content.summary ? 30 : 0), lines, bubbleHeight }
     }
     case '16': return { w: 440, h: 134 }
     case '18': return { w: Math.min(250, Math.max(160, measure(upper(m.weekday, m.locale), 72, CONDENSED) + 8, ...m.selected.map((metric, i) => measure(compactStat(metric, m.locale), i === 0 ? 52 : 42, CONDENSED) + 8))), h: selected ? 149 + (selected - 1) * 45 : 90 }
@@ -841,7 +858,7 @@ function layout(id, model, options, measure) {
 export async function renderWorkoutCanvas(id, model, options = {}) {
   if (id === '07') return renderReceipt({ title: model.title, date: [model.date, model.time].filter(Boolean).join(' · '), metrics: model.selected, items: model.rows.filter(row => row.type !== 'lap').map(row => ({ name: row.label, value: row.value })) }, options.receiptVariant || 'classic')
   if (shareAvailability(id, model, options)) return null
-  const face = studioFace(options.typeface)
+  const face = studioFace(messageTypeface(id, options.typeface))
   const color = creativeColor(id, options)
   // Explicitly load the local typeface before measuring or painting so the
   // clipboard/export is the same artifact the user previewed.
