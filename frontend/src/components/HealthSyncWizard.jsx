@@ -25,6 +25,7 @@ import routes from '../assets/healthsync-guide/gps-routes.jpg'
 import syncLast24h from '../assets/healthsync-guide/sync-last-24h.jpg'
 import verifiedConnection from '../assets/healthsync-guide/verified-connection.jpg'
 import syncProgress from '../assets/healthsync-guide/sync-progress.jpg'
+import { GuideHero, GuideVisual } from './HealthSyncGuideVisual.jsx'
 import './HealthSyncWizard.css'
 
 // New microcopy is bilingual; other locales use English, matching the actual HealthySync UI.
@@ -85,23 +86,19 @@ function GuideVideo() {
   </details>
 }
 function Crop({ name, label }) {
-  const [src,w,h,start,fraction,x,y,width,height] = crops[name]
-  return <figure className="vhs-figure">
-    {w ? <div className="vhs-crop" style={{aspectRatio:`${w} / ${h*fraction}`}}>
-      <img src={src} alt={label} style={{top:`${-start/fraction*100}%`}} />
-      <span aria-hidden="true" className="vhs-mark" style={{left:`${x*100}%`,top:`${(y-start)/fraction*100}%`,width:`${width*100}%`,height:`${height/fraction*100}%`}} />
-    </div> : <img className="vhs-full" src={src} alt={label} />}
-    <figcaption>{label}</figcaption>
-    <details className="vhs-original"><summary tabIndex={0}>{L('See full screen','Ver pantalla completa')}</summary><img className="vhs-full" src={src} alt={label} loading="lazy" /></details>
-  </figure>
+  const [src] = crops[name]
+  return <GuideVisual name={name} caption={L('Illustration','Ilustración')} scrollHint={L('Scroll to the bottom','Desliza hasta abajo')}
+    reference={<details className="vhs-original"><summary tabIndex={0}>{L('See real screen','Ver pantalla real')}</summary><img className="vhs-full" src={src} alt={label} loading="lazy" /></details>}/>
 }
+function Illustration(props){return <GuideVisual {...props} caption={L('Illustration','Ilustración')} scrollHint={L('Scroll to the bottom','Desliza hasta abajo')}/>}
+function Hero(props){return <GuideHero {...props}/>}
 // These are already anonymized excerpts, not full-screen captures. Do not
 // offer a full-screen expansion or present the example as account status.
 function GuideReference({ src, label, caption = label }) {
-  return <figure className="vhs-figure">
-    <img className="vhs-full vhs-reference" src={src} alt={label} />
+  return <details className="vhs-original"><summary tabIndex={0}>{L('See real screen','Ver pantalla real')}</summary><figure className="vhs-figure">
+    <img className="vhs-full vhs-reference" src={src} alt={label} loading="lazy" />
     <figcaption>{caption}</figcaption>
-  </figure>
+  </figure></details>
 }
 function StatusRows({ data, scopes }) {
   const labels = metricLabels()
@@ -140,6 +137,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
   const contextual = useStore(s=>s.config?.contextualSmartSync === true)
   const autoSync = !!useSmartSyncScope(!contextual)
   const [refresh,setRefresh]=useState(0)
+  const [checked,setChecked]=useState(false)
   const state=useHealthSync(true,7,1,refresh,true), data=state?.data
   const [draft,setDraft]=useState(()=>readGuide(guideStorage(),owner)),[initialized,setInitialized]=useState(false)
   const [editedScopes,setEditedScopes]=useState(null),[credential,setCredential]=useState(null)
@@ -177,7 +175,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
     setDirection(STEPS.indexOf(next)<index?'back':'forward')
     setError('')
     setCopyResult('')
-    if(next==='verify' && step!=='verify') reload()
+    if(next==='verify' && step!=='verify') {setChecked(false);reload()}
     update({...draft,...extra,step:next})
   }
   const next=()=>go(STEPS[index+1])
@@ -212,7 +210,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
     if(step!=='verify')return
     const deadline=Date.now()+90000
     const id=setInterval(()=>{if(Date.now()<deadline)poll()},15000)
-    const stop=setTimeout(()=>clearInterval(id),90000)
+    const stop=setTimeout(()=>{clearInterval(id);setChecked(true)},90000)
     return()=>{clearInterval(id);clearTimeout(stop)}
   },[step])
   useEffect(()=>{
@@ -262,7 +260,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
     {error&&<p role="alert">{error}</p>}<Button variant="ghost" disabled={busy} onClick={close}>{t('Close')}</Button>
   </section>
   const titles = {
-    intro: L('Connect Apple Health', 'Conecta Apple Salud'),
+    intro: L('All your effort.\nOne place.', 'Todo tu esfuerzo.\nEn un solo lugar.'),
     device: L('Get your iPhone ready', 'Prepara tu iPhone'),
     install: L('Install HealthySync', 'Instala HealthySync'),
     open: L('Open HealthySync', 'Abre HealthySync'),
@@ -292,28 +290,25 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
   const app = context[step] ?? (['intro','consent','verify','success'].includes(step) ? 'VANT Connect' : 'HealthySync')
   let content
   let title = titles[step]
-  let icon
   let action = L('Continue', 'Continuar')
   let onAction = next
   let disabled = busy
 
   if (!scopeGate && !needsReconnect) switch (step) {
     case 'intro':
-      icon = 'heart'
       content = <>
         <p>{L('Bring your workouts, sleep and recovery into VANT with HealthySync.', 'Reúne tus entrenamientos, sueño y recuperación en VANT con HealthySync.')}</p>
-        <GuideVideo />
+        <Hero kind="intro" label="Apple Health · HealthySync · VANT"/><p className="vhs-note"><Icon name="shield" size={20}/>{L('You choose what to share. Disconnect at any time.','Tú eliges qué datos compartir. Puedes desconectarte en cualquier momento.')}</p><GuideVideo />
       </>
       action = L('Get started', 'Comenzar')
       break
     case 'device':
-      icon = 'phoneScreen'
-      content = <p>{L('HealthySync is a free iPhone app. It requires iOS 17 or later.', 'HealthySync es una app gratuita para iPhone con iOS 17 o posterior.')}</p>
+      content = <><p>{L('HealthySync is a free iPhone app. It requires iOS 17 or later and internet access.', 'Necesitas un iPhone con iOS 17 o posterior y acceso a internet.')}</p><Hero kind="device" label="iPhone"/><p className="vhs-note">{L('HealthySync connects Apple Health to VANT.','HealthySync funciona como puente entre Apple Salud y VANT.')}</p></>
       break
     case 'install':
       content = <>
         <p>{L('Find HealthySync by Yash Garg in the App Store.', 'Busca HealthySync de Yash Garg en App Store.')}</p>
-        <a className="btn tinted vhs-store" href={STORE} target="_blank" rel="noreferrer">{L('Open App Store', 'Abrir App Store')}</a>
+        <Hero kind="install" label={L('Official HealthySync icon','Icono oficial de HealthySync')}/><a className="btn tinted vhs-store" href={STORE} target="_blank" rel="noreferrer">{L('Open App Store', 'Abrir App Store')}</a>
       </>
       action = L('HealthySync is installed', 'Ya instalé HealthySync')
       break
@@ -346,10 +341,11 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
                     return checked ? [...selection,id] : selection.filter(scope=>scope!==id)
                   })
                 }} />
-              <span><strong>{label}</strong><small>{description}</small></span>
+              <span className="vhs-scope-icon"><Icon name={{workouts:'figureRun',recovery:'heart',activity:'chart',body:'scale',advanced:'bolt'}[id]} size={20}/></span><span><strong>{label}</strong><small>{description}</small></span>
             </label>
           ))}
         </fieldset>
+        <Button variant="ghost" disabled={busy} onClick={()=>setEditedScopes(Object.keys(scopeLabels()))}>{L('Select complete fitness connection','Seleccionar conexión deportiva completa')}</Button>
         <p>{L('You can disconnect or delete your imported data at any time.', 'Puedes desconectar o borrar los datos importados cuando quieras.')}</p>
         {(data?.connected || credential) && <p className="vhs-warning">{L('Accepting creates a new private code and invalidates the previous one.', 'Al aceptar se crea un código privado nuevo y el anterior deja de funcionar.')}</p>}
         {DEMO && <p>{L('A VANT account is required to connect Apple Health.', 'Para conectar Apple Salud necesitas una cuenta de VANT.')}</p>}
@@ -398,7 +394,6 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
       onAction = ()=>{setCredential(null);next()}
       break
     case 'accepted':
-      icon = 'check'
       content = <>
         <p>{L('When the green test confirmation appears, tap Continue.', 'Cuando aparezca la confirmación verde, pulsa Continue.')}</p>
         <Crop name="accepted" label="Continue" />
@@ -409,11 +404,11 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
       const fullFitness = Object.keys(scopeLabels()).every(id => authorizedScopes.includes(id))
       content = <>
         {fullFitness ? <>
-          <p>{L('Choose Fitness (43 types) for the complete fitness connection.', 'Elige Fitness (43 tipos) para la conexión deportiva completa.')}</p>
-          <Crop name="fitness" label="Fitness · 43 types" />
+          <p>{L('Choose Fitness (43 types) for the complete fitness connection, or Core for essential data. Scroll down.', 'Elige Fitness (43 tipos) para la conexión deportiva completa o Core para los datos esenciales. Desliza hacia abajo.')}</p>
+          <Illustration name="fitness" allowFull reference={<details className="vhs-original"><summary tabIndex={0}>{L('See real screen','Ver pantalla real')}</summary><img className="vhs-full" src={fitness} alt="Fitness · 43 types" loading="lazy"/></details>}/>
         </> : <>
           <p>{L('Manually select only the Health Data categories you authorized in VANT.', 'Selecciona manualmente solo los datos que autorizaste en VANT.')}</p>
-          <div className="vhs-panel">{authorizedScopes.map(id=>scopeLabels()[id]).filter(Boolean).map(([label,description])=><div key={label}><strong>{label}</strong><br/><span>{description}</span></div>)}</div>
+          <Illustration name="fitness" scopes={authorizedScopes.map(id=>[id,scopeLabels()[id]?.[0]]).filter(([,label])=>label)}/>
         </>}
         <Help>{L('On an existing setup, open Settings → Health Data to edit your selections.', 'Si ya configuraste la app, abre Settings → Health Data para editar tu selección.')}</Help>
       </>
@@ -422,15 +417,15 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
     }
     case 'access':
       content = <>
-        <p>{L('Tap Allow Health Access in HealthySync to open Apple Health permissions.', 'Pulsa Allow Health Access en HealthySync para abrir los permisos de Apple Salud.')}</p>
+        <p>{L('After choosing Core or Fitness (or individual allowed types), scroll to the bottom and tap Allow Health Access.', 'Una vez seleccionado Core o Fitness (o los tipos autorizados), desliza hasta la parte inferior y pulsa Allow Health Access.')}</p>
         <Crop name="accessButton" label="Allow Health Access" />
       </>
       break
     case 'permissions':
       content = <>
-        <p>{L('Enable the types you selected, then scroll down and tap Continue or Allow. The number of topics varies.', 'Activa los tipos seleccionados, baja y pulsa Continue o Allow. El número de permisos puede variar.')}</p>
-        <Crop name="access" label={L('Apple Health read permissions', 'Permisos de lectura de Apple Salud')} />
-        <Crop name="accessConfirm" label="Continue" />
+        <p>{L('In Apple Health, tap Select All Topics if all topics match your authorized categories. Scroll down and tap Continue or Allow.', 'En Apple Salud, pulsa Select All Topics si todos pertenecen a las categorías autorizadas. Desliza hasta abajo y toca Continue o Allow.')}</p>
+        <Illustration name="permissions" reference={<details className="vhs-original"><summary tabIndex={0}>{L('See real screen','Ver pantalla real')}</summary><img className="vhs-full" src={access} alt={L('Apple Health read permissions','Permisos de lectura de Apple Salud')} loading="lazy"/><img className="vhs-full" src={accessConfirm} alt="Continue" loading="lazy"/></details>}/>
+        <p className="vhs-note">{L('The number of topics varies (19 is an example). If any types were not authorized in VANT, select only the authorized ones individually.', 'El número de temas varía (19 es un ejemplo). Si aparecen tipos no autorizados en VANT, selecciónalos individualmente.')}</p>
         <Help>{L('Review your access in Apple Health → profile → Apps → HealthySync.', 'Puedes revisar el acceso desde tu perfil en Apple Salud, en Apps → HealthySync.')}</Help>
       </>
       action = L('I allowed access', 'Ya concedí los permisos')
@@ -439,7 +434,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
       content = <>
         <p>{L('If iOS asks, select Past 30 Days and Future Data, then tap Allow.', 'Si iOS lo pregunta, elige Past 30 Days and Future Data y pulsa Allow.')}</p>
         <Crop name="historyPermission" label="Past 30 Days and Future Data / Allow" />
-        <Button variant="ghost" onClick={next}>{L('This screen did not appear', 'No apareció esta pantalla')}</Button>
+        <p className="vhs-note">{L('If this screen did not appear, continue.','Si no apareció esta pantalla, continúa.')}</p>
       </>
       break
     case 'routes':
@@ -449,7 +444,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
     case 'sync':
       content = <>
         <p>{L('In HealthySync, open Dashboard and tap Sync Last 24 Hours. Keep the app open until the sync finishes.', 'En HealthySync, abre Dashboard y pulsa Sync Last 24 Hours. Mantén la app abierta hasta que termine.')}</p>
-        <GuideReference src={syncLast24h} label="Sync Last 24 Hours" />
+        <Illustration name="sync"/><GuideReference src={syncLast24h} label="Sync Last 24 Hours" />
         <p>{L('Return to VANT when the sync finishes. You can import earlier records after verifying the connection.', 'Regresa a VANT cuando termine. Puedes importar registros anteriores después de verificar la conexión.')}</p>
         <Help>
           <Crop name="progress" label={L('Sync in progress', 'Sincronización en curso')} />
@@ -464,9 +459,13 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
       if (state?.pending) title = L('Checking your connection', 'Comprobando tu conexión')
       else if (state?.error) title = L('Could not check the connection', 'No se pudo comprobar la conexión')
       else if (inactive) title = L('Connection inactive', 'Conexión inactiva')
+      else if (verified && checked && !received(data,draft?.baseline)) title = L('No new records yet', 'Todavía no recibimos datos nuevos')
       else if (verified) title = L('Connection verified', 'Conexión verificada')
       else if (rejected) title = L('Records received, not usable', 'Registros recibidos, no utilizables')
+      else if (checked && authorizedScopes) title = L('No data received yet', 'Todavía no recibimos datos')
+      const failed = !state?.pending && (state?.error || inactive || rejected || (checked && authorizedScopes && !received(data,draft?.baseline)))
       content = <>
+        <Hero kind={failed?'failure':'waiting'} label="" caption={failed?L('Connection not verified','Conexión aún no verificada'):L('Waiting for data','Esperando datos')}/>
         <p role={state?.error && !state.pending ? 'alert' : 'status'}>{state?.pending
           ? L('Checking whether VANT received your records…', 'Consultando si VANT recibió tus registros…')
           : state?.error
@@ -479,7 +478,8 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
                   ? L('VANT verified an Apple Health connection on your account. We are checking for a later receipt on the account.', 'VANT verificó una conexión de Apple Salud en tu cuenta. Estamos comprobando si hay una recepción posterior en la cuenta.')
                   : rejected
                     ? L('VANT received records, but none were usable. Your connection is not verified yet.', 'VANT recibió registros, pero ninguno fue utilizable. Tu conexión aún no está verificada.')
-                    : L('Your account has an active code. VANT is waiting for usable Apple Health records.', 'Tu cuenta tiene un código activo. VANT espera registros utilizables de Apple Salud.')}</p>
+                    : checked ? L('The configuration may be correct, but VANT has not yet received usable records.', 'La configuración puede estar correcta, pero VANT aún no ha recibido registros utilizables.') : L('Your account has an active code. VANT is waiting for usable Apple Health records.', 'Tu cuenta tiene un código activo. VANT espera registros utilizables de Apple Salud.')}</p>
+        {failed && authorizedScopes && !rejected && <div className="vhs-panel"><strong>{L('Return to HealthySync','Vuelve a HealthySync')}</strong><p>{L('Open Dashboard, tap Sync Last 24 Hours and wait until it finishes. Then return to VANT.', 'Abre Dashboard, pulsa Sync Last 24 Hours y espera a que termine. Después regresa a VANT.')}</p><Button onClick={()=>go('sync')}>{L('Review first sync','Revisar el primer envío')}</Button></div>}
         {rejected && <div className="vhs-panel">
           {rejected.reasons?.scope_disabled > 0 && <p>{L('Some records were outside the categories allowed in VANT.', 'Algunos registros no pertenecen a las categorías autorizadas en VANT.')}</p>}
           {rejected.reasons?.unsupported_metric > 0 && <p>{L('Some metric types are not supported by VANT.', 'VANT no admite algunos de los tipos de datos enviados.')}</p>}
@@ -494,13 +494,13 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
         </Help>}
       </>
       action = state?.error && !state.pending ? L('Retry', 'Reintentar') : L('Check again', 'Volver a comprobar')
-      onAction = reload
+      onAction = ()=>{setChecked(true);reload()}
       disabled = busy || !!state?.pending
       break
     }
     case 'success':
-      icon = 'check'
       content = <>
+        <Hero kind="success" label=""/>
         <p role="status">{L('Your VANT account received usable Apple Health data.', 'Tu cuenta de VANT recibió datos utilizables de Apple Salud.')}</p>
         {received(data,draft?.baseline) && <GuideReference src={verifiedConnection}
           label={L('Example of a verified connection', 'Ejemplo de conexión verificada')}
@@ -523,22 +523,24 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
     onAction = reload
   } else if (needsReconnect) {
     title = L('Connection inactive', 'Conexión inactiva')
-    icon = null
     content = <p role="status">{L('There is no active code for this connection. Review consent to create a new one.', 'Esta conexión no tiene un código activo. Revisa el consentimiento para crear uno nuevo.')}</p>
     action = L('Review consent', 'Revisar consentimiento')
     onAction = ()=>go('consent', { pasted: false })
   }
+  const phase = index<4?0:index<10?1:index<15?2:index<17?3:4
+  const phaseNames=[L('Prepare','Preparar'),L('Connect','Conectar'),L('Authorize','Autorizar'),L('Sync','Sincronizar'),L('Ready','Listo')]
   const progressText = L('Step','Paso') + ' ' + (index+1) + '/' + STEPS.length
   return <section className="vhs vhs-guided">
+    <div className="vhs-guide-top"><strong>VANT <span>CONNECT</span></strong><button type="button" className="vhs-guide-close" onClick={close} disabled={busy} aria-label={L('Close setup','Cerrar configuración')}><Icon name="xmark" size={22}/></button></div>
     <div className="vhs-progress" role="progressbar" aria-label={L('Setup progress','Progreso de configuración')}
       aria-valuemin={0} aria-valuemax={STEPS.length} aria-valuenow={index+1} aria-valuetext={progressText}>
-      {STEPS.map((id,position)=><span key={id} data-filled={position<=index} />)}
+      {[[0,3],[4,9],[10,14],[15,16],[17,17]].map(([a,b])=><span key={a}><b style={{width:index<a?'0%':index>=b?'100%':((index-a+1)/(b-a+1)*100)+'%'}}/></span>)}
     </div>
+    <div className="vhs-phase"><strong>{phaseNames[phase]} · {phase+1} {L('of','de')} 5</strong><span>{app}</span></div>
     <div className="vhs-scroll" ref={scroll} data-nodrag>
       <div className="vhs-screen" data-direction={direction} key={step}>
         <header className="vhs-header">
-          <p className="vhs-step">{app} · {progressText}</p>
-          {icon && <Icon name={icon} size={56} className="vhs-symbol" aria-hidden="true" />}
+
           <h3 tabIndex={-1} ref={heading} onKeyDown={fromHeading}>{title}</h3>
         </header>
         <div className="vhs-content">{content}</div>
@@ -546,14 +548,13 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
         {((step==='intro' && (data?.connected || data?.disconnected || data?.lastSync!=null)) ||
           (step==='open' && authorizedScopes && received(data,null))) &&
           <Button variant="ghost" disabled={busy} onClick={manageExisting}>{L('Manage existing connection','Administrar conexión existente')}</Button>}
-        {step === 'consent' && action &&
-          <Primary className="vhs-consent-action" disabled={disabled} onClick={onAction}>{busy?L('Please wait…','Procesando…'):action}</Primary>}
+
       </div>
     </div>
     {step === 'success' && !needsReconnect && !scopeGate
       ? <footer className="vhs-footer"><Primary onClick={finish}>{action}</Primary></footer>
       : <Footer close={close} back={index>0&&!needsReconnect?back:null} busy={busy}>
-        {step !== 'consent' && action &&
+        {action &&
           <Primary disabled={disabled} onClick={onAction}>{busy?L('Please wait…','Procesando…'):action}</Primary>}
       </Footer>}
   </section>
