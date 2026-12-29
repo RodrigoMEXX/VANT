@@ -10,6 +10,7 @@ import { useUI } from './store/useUI.js'
 import { workoutDetailSheet } from './sheets.jsx'
 import { EXDB } from './lib/exercises-data.js'
 import { workoutOption } from './lib/workout-options.test-util.js'
+import { setLang } from './lib/i18n.js'
 
 const lifts = EXDB.filter(e => e.bp !== 'cardio' && e.eq === 'barbell').slice(0, 3).map(e => e.id)
 const clone = v => JSON.parse(JSON.stringify(v))
@@ -251,6 +252,17 @@ describe('workout detail: one options row instead of a column of buttons', () =>
     expect(row.getAttribute('role')).toBe('button')
     expect(row.getAttribute('tabindex')).toBe('0')
     expect(row.textContent).toContain('Workout options')
+  })
+
+  it('localizes the supervised workout options without suggesting restricted actions', async () => {
+    await setLang('es')
+    try {
+      const w = workout([{ id: lifts[0], target: { mode: 'reps' }, sets: [done(80, 5)] }], { supervised: true })
+      useStore.setState(s => ({ S: { ...s.S, workouts: [w] } }))
+      workoutDetailSheet(w)
+      const row = mountTopSheet().querySelector('[data-tour="wd-options"]')
+      expect(row.querySelector('.ss').textContent).toBe('Compartir · Exportar')
+    } finally { await act(async () => setLang('en')) }
   })
 
   it('opens the options as one menu over the sheet: when, keep, share, and Delete last on its own', () => {

@@ -4029,7 +4029,7 @@ function WorkoutDetail({ w, close }) {
       <div className="item menu-item menu-more" data-tour="wd-options" aria-haspopup="dialog" {...tappable(openOptions)}>
         <span className="lrow-i"><Icon name="more" /></span>
         <div className="grow"><div className="tt">{t('Workout options')}</div>
-          <div className="ss">{t(restricted ? 'Share and export' : 'Date, duration, share, export, delete')}</div></div>
+          <div className="ss">{restricted ? [t('Share'), t('Export')].join(' · ') : t('Date, duration, share, export, delete')}</div></div>
         <Icon name="chevronRight" className="menu-chev" />
       </div>
     </div>
