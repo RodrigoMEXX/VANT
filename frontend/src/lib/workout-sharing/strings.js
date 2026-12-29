@@ -121,6 +121,7 @@ const strings = {
   copyHint: ['Tap to copy', 'Toca para copiar'],
   transparentHint: ['Share-ready PNG', 'PNG listo para compartir'],
   copied: ['Sticker copied.', 'Sticker copiado.'],
+  copyConfirmed: ['Copied to clipboard', 'Copiado al portapapeles'],
   copyError: ['Could not copy the sticker. Try again or save the PNG and add it from your app.', 'No se pudo copiar el sticker. Reintenta o guarda el PNG y añádelo desde tu app.'],
   saveError: ['Could not save the PNG.', 'No se pudo guardar el PNG.'],
   shareError: ['Could not share the PNG. You can save it instead.', 'No se pudo compartir el PNG. Puedes guardarlo.'],

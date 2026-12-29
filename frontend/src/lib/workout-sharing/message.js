@@ -47,12 +47,18 @@ export function messageLines(headline, measure, maxWidth) {
   return lines
 }
 
+// Wrap first, then use the actual widest line instead of the container limit.
+export function fitWrappedMessage(text, measure, maxTextWidth, padding = 0) {
+  const lines = messageLines(text, measure, Math.max(1, maxTextWidth))
+  const widest = Math.max(0, ...lines.map(measure))
+  return { lines, width: Math.min(Math.ceil(maxTextWidth + padding), Math.ceil(widest + padding)) }
+}
+
 // Each outgoing bubble hugs its own content, anchored to the same right edge.
 export function instagramMessageLayout(content, measure) {
-  const headlineWidth = Math.min(420, Math.max(72, Math.ceil(measure(content.headline, 23) + 36)))
-  const summaryWidth = content.summary ? Math.min(420, Math.max(100, Math.ceil(measure(content.summary, 19) + 32))) : 0
+  const { lines, width: headlineWidth } = fitWrappedMessage(content.headline, text => measure(text, 23), 388, 32)
+  const summaryWidth = content.summary ? Math.min(420, Math.ceil(measure(content.summary, 19) + 32)) : 0
   const w = Math.max(headlineWidth, summaryWidth)
-  const lines = messageLines(content.headline, text => measure(text, 23), headlineWidth - 32)
   const bubbleHeight = 48 + (Math.max(1, lines.length) - 1) * 28
   return { w, h: bubbleHeight + (summaryWidth ? 49 : 0), lines, bubbleHeight,
     headlineWidth, headlineX: w - headlineWidth, summaryWidth, summaryX: w - summaryWidth }
@@ -62,9 +68,8 @@ export function instagramMessageLayout(content, measure) {
 export const MESSAGE_TAIL_PATH = 'M0 6 Q8 20 30 19 C21 16 18 10 18 0 Z'
 export function iMessageLayout(content, measure) {
   const bodyMax = content.original ? 566 : 412
-  const headlineWidth = Math.min(bodyMax, Math.max(72, Math.ceil(measure(content.headline, 23) + 32)))
+  const { lines, width: headlineWidth } = fitWrappedMessage(content.headline, text => measure(text, 23), bodyMax - 32, 32)
   const w = Math.min(bodyMax + 8, Math.max(headlineWidth + 8, content.summary ? Math.ceil(measure(content.summary, 17) + 40) : 0))
-  const lines = messageLines(content.headline, text => measure(text, 23), headlineWidth - 32)
   const bubbleHeight = (content.original ? 56 : 48) + (Math.max(1, lines.length) - 1) * 28
   return { w, h: bubbleHeight + (content.summary ? 30 : 0), headlineWidth, headlineX: w - 8 - headlineWidth,
     textRight: w - 24, summaryRight: w - 24, lines, bubbleHeight }

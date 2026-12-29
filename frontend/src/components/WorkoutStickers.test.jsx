@@ -382,3 +382,25 @@ it('places the selected custom input immediately before Customize and uses a cur
     act(() => card.querySelector('[aria-label="Done"]').click())
   }
 })
+
+it('confirms copying inside the tapped card only, then restores it without adding a visible status row', async () => {
+  let resolve
+  const write = vi.fn(() => new Promise(done => { resolve = done }))
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } })
+  act(() => root.render(<WorkoutStickers session={session} source="sport" />))
+  const card = host.querySelector('[data-sticker="17"]')
+  const preview = card.querySelector('.vant-sticker-preview')
+  await ready(() => !preview.disabled)
+  act(() => preview.click())
+  expect(preview.querySelector('.vant-copy-confirmation')).toBeNull()
+  expect(card.querySelector('[role="status"]').classList.contains('vant-sticker-guidance')).toBe(true)
+  await act(async () => resolve())
+  expect(preview.querySelector('.vant-copy-confirmation').textContent).toBe('Copied to clipboard')
+  expect(preview.querySelector('.vant-copy-confirmation [data-icon="check"]')).toBeTruthy()
+  expect(host.querySelectorAll('.vant-copy-confirmation')).toHaveLength(1)
+  expect(card.querySelector('[role="status"]').classList.contains('vant-sticker-guidance')).toBe(true)
+  await act(async () => new Promise(done => setTimeout(done, 1500)))
+  expect(preview.querySelector('.vant-copy-confirmation')).toBeNull()
+  expect(preview.querySelector('img')).toBeTruthy()
+  expect(card.querySelector('[role="status"]').textContent).toBe('')
+})

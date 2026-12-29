@@ -1,6 +1,6 @@
 import { mountReceiptCarousel } from '../lib/workout-sharing/receipt/carousel.mjs'
 import '../lib/workout-sharing/receipt/carousel.css'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { t, useLang } from '../lib/i18n.js'
 import { MOBILE, saveImageToPhotos } from '../lib/mobile.js'
@@ -14,7 +14,7 @@ import { renderWorkoutPng } from '../lib/workout-sharing/render.js'
 import { sharingText as s } from '../lib/workout-sharing/strings.js'
 import { TYPEFACES, STUDIO_PALETTE, supportsCreativeColor, creativeColor, normalizeCreativeColor, previewInk, studioDesigns, studioDesign } from '../lib/workout-sharing/creative.js'
 import '../lib/workout-sharing/creative-fonts.css'
-import { MESSAGE_PRESETS, messageContent, MESSAGE_TAIL_PATH } from '../lib/workout-sharing/message.js'
+import { MESSAGE_PRESETS, messageContent, MESSAGE_TAIL_PATH, fitWrappedMessage } from '../lib/workout-sharing/message.js'
 import { Button, Slider } from './ui.jsx'
 import Icon from './Icon.jsx'
 import ShareWorkout from './ShareWorkout.jsx'
@@ -160,14 +160,55 @@ function PhotoEditor({ family, model, options, update, fileRef, photoBusy, perfo
   </>
 }
 
-function MessageBubble({ family, children }) {
-  return <span className="vant-message-bubble">{children}
+// One measurement per grid, not a resize listener on every option. The
+// native font is measured at its actual size and reacts to viewport changes.
+function useMessageGridGeometry(ref, enabled) {
+  const [geometry, setGeometry] = useState(null)
+  useLayoutEffect(() => {
+    if (!enabled || !ref.current) return
+    const grid = ref.current
+    let ctx
+    const measure = () => {
+      const button = grid.querySelector('.vant-message-choice')
+      const bubble = button?.querySelector('.vant-message-bubble')
+      if (!button?.clientWidth || !bubble) return
+      const buttonStyle = getComputedStyle(button), bubbleStyle = getComputedStyle(bubble)
+      const horizontal = style => parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+      const padding = horizontal(bubbleStyle)
+      const max = Math.floor(button.clientWidth - horizontal(buttonStyle) - padding - 2)
+      if (!(max > 0)) return
+      ctx ||= document.createElement('canvas').getContext('2d')
+      if (!ctx) return
+      const font = `${bubbleStyle.fontWeight} ${bubbleStyle.fontSize} ${bubbleStyle.fontFamily}`
+      ctx.font = font
+      setGeometry(current => current?.max === max && current?.font === font && current?.padding === padding
+        ? current : { max, font, padding, ctx })
+    }
+    measure()
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
+    observer?.observe(grid)
+    if (!observer) window.addEventListener('resize', measure)
+    return () => { observer?.disconnect(); if (!observer) window.removeEventListener('resize', measure) }
+  }, [enabled, ref])
+  return geometry
+}
+
+function MessageBubble({ family, children, geometry }) {
+  const fit = useMemo(() => {
+    if (!geometry) return null
+    const { ctx, max, padding, font } = geometry
+    ctx.font = font
+    return fitWrappedMessage(children, line => ctx.measureText(line).width, max, padding + 2)
+  }, [children, geometry])
+  return <span className="vant-message-bubble" style={fit ? { width: fit.width, whiteSpace: 'pre' } : undefined}>{fit ? fit.lines.join('\n') : children}
     {family.id === '01' && <svg aria-hidden="true" className="vant-message-tail" viewBox="0 0 30 19"><path d={MESSAGE_TAIL_PATH} /></svg>}
   </span>
 }
 
 function StickerEditor({ family, model, options, inkOverride, slots, update, fileRef, photoBusy, perform, onDone }) {
   const textInput = useRef(null)
+  const messageGrid = useRef(null)
+  const messageGeometry = useMessageGridGeometry(messageGrid, ['01', '17'].includes(family.id))
   const onFocus = useSheetKeyboard(textInput, ['06', '10', '01', '17'].includes(family.id), { reveal: true })
   return <div className="vant-sticker-editor kb-lift">
     {['01', '17'].includes(family.id) && options.messagePrompt === 'custom' && <label className="vant-sticker-field vant-message-input"><span>{s('yourMessage')}</span>
@@ -177,17 +218,17 @@ function StickerEditor({ family, model, options, inkOverride, slots, update, fil
     <div className="vant-editor-heading"><strong>{s('customize')}</strong><button type="button" className="vant-editor-done" aria-label={s('finishEdit')} onClick={onDone}>{s('finishEdit')} <Icon name="check" /></button></div>
     {['01', '17'].includes(family.id) && <div className={'vant-message-editor' + (family.id === '17' ? ' vant-message-editor--ig' : '')}>
       <span>{s('messagePrompts')}</span>
-      <div role="group" aria-label={s('messagePrompts')} className="vant-message-grid">
+      <div role="group" aria-label={s('messagePrompts')} className="vant-message-grid" ref={messageGrid}>
         <button type="button" data-message-prompt="custom" aria-pressed={options.messagePrompt === 'custom'} className="vant-message-choice"
           onClick={() => update({ messagePrompt: 'custom' })}>
-          <Icon name="pencil" /><MessageBubble family={family}>{options.messageText || s('writeMessage')}</MessageBubble>
+          <Icon name="pencil" /><MessageBubble family={family} geometry={messageGeometry}>{options.messageText || s('writeMessage')}</MessageBubble>
           <small>{messageContent(model, { messagePrompt: 'balance' }).summary}</small>
         </button>
         {MESSAGE_PRESETS.map(preset => {
           const content = messageContent(model, { messagePrompt: preset.id })
           return <button key={preset.id} type="button" data-message-prompt={preset.id} className="vant-message-choice"
             aria-pressed={(options.messagePrompt || 'original') === preset.id} onClick={() => update({ messagePrompt: preset.id })}>
-            <MessageBubble family={family}>{content.headline}</MessageBubble><small>{content.summary}</small>
+            <MessageBubble family={family} geometry={messageGeometry}>{content.headline}</MessageBubble><small>{content.summary}</small>
           </button>
         })}
       </div>
@@ -377,18 +418,25 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
     if (!slide) perform('copy')
   }
 
+  useEffect(() => {
+    if (feedback?.key !== 'copied') return
+    const timer = setTimeout(() => setFeedback(current => current === feedback ? null : current), 1320)
+    return () => clearTimeout(timer)
+  }, [feedback])
   const activeFeedback = image && feedback?.token === image.token ? feedback : null
   const compositionFeedback = feedback?.composition && editor ? feedback : null
   const status = activeFeedback || compositionFeedback
   const unavailable = reason ? s(reason === 'photo' ? 'needPhoto' : reason === 'record' ? 'noRecord' : reason) : ''
   const busy = activeFeedback?.key === 'copying'
+  const copied = activeFeedback?.key === 'copied'
+  const copyStatus = status?.key === 'copied' || status?.key === 'copying'
   const showOutputs = editor || status?.key === 'copyError'
   const description = family.record && model.record
     ? model.record.name + ' · ' + model.record.value
     : model.selected.map(metric => metric.label + ' ' + metric.value).join(' · ')
   return <article ref={ref} className="vant-sticker" data-sticker={family.id} aria-label={name}>
     <button type="button" className={'vant-sticker-preview' + (options.ink === 'black' && options.variant !== 'solid' ? ' is-light' : '')}
-      aria-label={s('copy') + ' · ' + name + (designs.length > 1 ? ' · ' + s(activeDesign) : '')} aria-busy={!reason && (!result || !!slide)} data-slide-direction={slide?.direction}
+      aria-label={s('copy') + ' · ' + name + (designs.length > 1 ? ' · ' + s(activeDesign) : '')} aria-busy={!reason && (!result || !!slide || busy)} data-slide-direction={slide?.direction} data-copy-confirmed={copied ? '' : undefined}
       aria-describedby={image ? undefined : guidanceId} aria-description={image ? description : undefined} aria-disabled={busy || undefined}
       disabled={!image || !!slide} onClick={previewClick} onPointerDown={pointerDown} onPointerUp={pointerUp}
       onPointerCancel={() => { swipe.current = null }} style={designs.length > 1 ? { touchAction: 'pan-y' } : undefined}>
@@ -398,6 +446,7 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
           src={image.url} alt="" width={image.width} height={image.height} draggable="false" decoding="async" />
         : slide ? null : example?.blob ? <img src={example.url} alt="" width={example.width} height={example.height} draggable="false" decoding="async" />
           : <span>{unavailable || s(result?.error ? 'renderError' : 'preparing')}</span>}
+      {copied && <span className="vant-copy-confirmation" aria-hidden="true"><Icon name="check" /><span>{s('copyConfirmed')}</span></span>}
       {example?.blob && !image && <span className="vant-sticker-example-label" aria-hidden="true">{s('examplePhoto')}</span>}
       {!image && <span id={guidanceId} className="vant-sticker-guidance">
         {example?.blob ? s('examplePhoto') + ' · ' + s('needPhoto') : unavailable || s(result?.error ? 'renderError' : 'preparing')}
@@ -418,7 +467,7 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
     </div>
     {reason === 'photo' && <div className="vant-sticker-actions"><Button variant="plain" icon="image"
       disabled={photoBusy} onClick={() => fileRef.current?.click()}>{t('Choose photo')}</Button></div>}
-    <div className="vant-sticker-status small" role="status" aria-live="polite">
+    <div className={'vant-sticker-status small' + (!photoError && copyStatus && !compositionFeedback ? ' vant-sticker-guidance' : '')} role="status" aria-live="polite">
       {photoError ? t('Could not open that photo.') : status?.label || (status?.key ? s(status.key) : '')}
     </div>
     {editor && <StickerEditor {...{ family, model, options, slots, update, fileRef, photoBusy, perform }} inkOverride={picks.ink} onDone={onEdit} />}
@@ -442,6 +491,7 @@ function ReceiptTile({ model }) {
     const carousel = mountReceiptCarousel(ref.current, data, {
       heading: s('receipt'),
       instruction: s('receiptSwipe'),
+      copyFeedback: s('copyConfirmed'),
       onExport: ({ blobPromise }) => {
         if (!globalThis.isSecureContext || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw new Error('clipboard')
         return navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]).then(() => setStatus(s('copied')))
@@ -450,7 +500,7 @@ function ReceiptTile({ model }) {
     })
     return () => carousel.destroy()
   }, [model])
-  return <article className="vant-sticker" data-sticker="07" aria-label={s('receipt')}><div ref={ref} /><div className="vant-sticker-status small" role="status">{status}</div></article>
+  return <article className="vant-sticker" data-sticker="07" aria-label={s('receipt')}><div ref={ref} /><div className={'vant-sticker-status small' + (status === s('copied') ? ' vant-sticker-guidance' : '')} role="status">{status}</div></article>
 }
 
 export default function WorkoutStickers({ session, source = 'workout', importedModel, close }) {

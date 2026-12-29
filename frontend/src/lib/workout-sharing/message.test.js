@@ -50,3 +50,17 @@ it('anchors iMessage body and metrics at the right even when the metrics are wid
   }
   expect(iMessageLayout({headline:'Hola',summary:'15:00 · 480 kg · 2 sets'},measure).headlineX).toBeGreaterThan(0)
 })
+
+it('shrink-wraps the widest actual line instead of keeping the maximum available width', async () => {
+  const { fitWrappedMessage, iMessageLayout, instagramMessageLayout } = await import('./message.js')
+  const measure=(text,size=1)=>Array.from(text).length*size*0.5
+  const example=fitWrappedMessage('same time tomorrow?', text=>text.length*6, 92, 18)
+  expect(example.lines).toEqual(['same time','tomorrow?'])
+  expect(example.width).toBe(72)
+  const content={headline:'before the world wakes up '.repeat(2).trim(),summary:'15:00'}
+  for (const layout of [iMessageLayout(content,measure),instagramMessageLayout(content,measure)]) {
+    expect(layout.lines.length).toBeGreaterThan(1)
+    expect(layout.headlineWidth).toBe(Math.ceil(Math.max(...layout.lines.map(line=>measure(line,23)))+32))
+    expect(layout.headlineWidth).toBeLessThan(412)
+  }
+})
