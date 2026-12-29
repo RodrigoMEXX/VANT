@@ -113,7 +113,7 @@ describe('TrainerHome', () => {
     })
     const host = mount(); await settle()
     const metrics = host.querySelector('[data-team-metrics]')
-    expect([...metrics.querySelectorAll('dd')].map(node => node.textContent)).toEqual(['4', '—'])
+    expect([...metrics.querySelectorAll('dd')].map(node => node.textContent)).toEqual(['4', '–'])
     expect(metrics.textContent).not.toContain('Needs attention')
     expect(host.querySelector('[data-team-card=priorities] h2 span').textContent).toBe('1')
     const sessions = host.querySelector('[data-team-today]')

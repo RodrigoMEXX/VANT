@@ -6,8 +6,8 @@ import PerformanceBars from './PerformanceBars.jsx'
 import { CoachNumber } from '../dashboard/CoachMotion.jsx'
 
 const modalityLabels = { strength: 'Strength', cardio: 'Cardio', mixed: 'Mixed session', unknown: 'Unknown modality' }
-const num = value => value == null ? '—' : fmtNum(value, 2)
-const load = value => value == null ? '—' : t('{0} AU', num(value))
+const num = value => value == null ? '–' : fmtNum(value, 2)
+const load = value => value == null ? '–' : t('{0} AU', num(value))
 const dateSpan = row => row.from === row.to ? fmtDate(row.from) : fmtDateRange(row.from, row.to)
 const clock = value => value == null ? '' : fmtClock(value)
 const samples = model => t('{0} of {1} sessions with measurable load', model.observed, model.recorded)

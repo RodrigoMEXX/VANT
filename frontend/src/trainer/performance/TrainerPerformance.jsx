@@ -19,8 +19,8 @@ const metricLabels = {
   durationSeconds: 'Total duration', typicalDurationSeconds: 'Typical duration',
   workSets: 'Completed work sets', reps: 'Recorded repetitions', strengthVolume: 'Strength volume',
 }
-const number = value => value == null ? '—' : fmtNum(value, 2)
-const duration = seconds => seconds == null ? '—' : seconds >= 3600
+const number = value => value == null ? '–' : fmtNum(value, 2)
+const duration = seconds => seconds == null ? '–' : seconds >= 3600
   ? t('{0} h', number(seconds / 3600)) : t('{0} min', number(seconds / 60))
 const valueText = (key, value) => durations.has(key) ? duration(value)
   : key === 'strengthVolume' && value != null ? `${number(value)} kg·${t('reps')}` : number(value)
@@ -156,7 +156,7 @@ function ExerciseTrend({ result, onInspect }) {
         <ul className="tr-performance-values">
           {group.points.map(point => <li key={point.date}>
             <button type="button" className="trainer-action" onClick={() => onInspect(point.date, point.date)}>{fmtDate(point.date, true)}</button>
-            <span>{point.loadKg == null ? '—' : `${number(point.loadKg)} kg`}
+            <span>{point.loadKg == null ? '–' : `${number(point.loadKg)} kg`}
               {point.estimate && ` · ${t(point.estimate.kind === 'estimated' ? 'Estimated 1RM' : 'Recorded single')} ${number(point.estimate.kg)} kg · ${number(point.estimate.fromKg)} × ${number(point.estimate.reps)} · ${point.estimate.rir == null ? t('RIR not recorded') : 'RIR ' + number(point.estimate.rir)}`}
             </span>
           </li>)}

@@ -322,7 +322,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
     return <>
       {status}
       {!renderStatus&&<section className="card vs-fallback"><h2 className="tt">{t('Readiness')}</h2>{edit}
-        <strong>{adaptiveReadiness?.score==null?'—':fmtNum(adaptiveReadiness.score)+' / 100'}</strong></section>}
+        <strong>{adaptiveReadiness?.score==null?'–':fmtNum(adaptiveReadiness.score)+' / 100'}</strong></section>}
       {!open&&error&&<p role="status" className="small">{t(error)} <Button type="button" size="sm" onClick={()=>setRefresh(n=>n+1)}>{t('Refresh')}</Button></p>}
       {open&&adaptiveToday&&<MorningCheckin morning={morning} metrics={adaptiveMetrics} manual={manualDate===morning.local_date}
         onSave={saveAdaptive} onClose={dismiss}/>}

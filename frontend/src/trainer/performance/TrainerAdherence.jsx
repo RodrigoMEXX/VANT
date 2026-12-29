@@ -17,7 +17,7 @@ const doseMetrics = {
   sets: ['Work sets', ''], reps: ['Recorded repetitions', ''],
   volume: ['Strength volume', 'kg·rep'], duration: ['Work duration', 's'], distance: ['Distance', 'm'],
 }
-const n = value => value == null ? '—' : fmtNum(value, 2)
+const n = value => value == null ? '–' : fmtNum(value, 2)
 const stateText = value => t(outcomes[value] || outcomes.unknown)
 
 function Doses({ values }) {
@@ -125,7 +125,7 @@ export default function TrainerAdherence({ athleteId, model, onChanged }) {
         <div className="coach-performance-adherence-stat"><dt>{t('Verifiable adherence')}</dt>
           {Number.isFinite(summary.adherence.percent) && summary.adherence.eligible > 0
             ? <dd><AdherenceRing ratio={summary.adherence} /></dd>
-            : <><dd>—</dd><small>{t('{0} completed of {1} eligible', n(summary.adherence.completed), n(summary.adherence.eligible))}</small></>}</div>
+            : <><dd>–</dd><small>{t('{0} completed of {1} eligible', n(summary.adherence.completed), n(summary.adherence.eligible))}</small></>}</div>
         <div><dt>{t('Planned sessions')}</dt><dd>{n(summary.planned)}</dd><small>{t('{0} linked workouts', n(coverage.linkedWorkouts))}</small></div>
         <div><dt>{t('Additional workouts')}</dt><dd>{n(summary.additional)}</dd><small>{t('{0} workouts without a verified link', n(coverage.unlinkedWorkouts))}</small></div>
       </dl>

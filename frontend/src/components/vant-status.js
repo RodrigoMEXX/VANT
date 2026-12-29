@@ -30,7 +30,7 @@ function normalize(key, raw = {}) {
   return { key, scale: raw.unit === 'index_0_21' ? 1 : 10, value: hasValue ? raw.value : null, fraction, band, color, status: !hasValue && (status === 'ready' || status === 'stale' || status === 'partial') ? 'missing' : status, unit: key === 'demand' ? '' : '%' };
 }
 function formatMetric(m, lang) {
-  if (m.value === null) return '—';
+  if (m.value === null) return '–';
   const number = new Intl.NumberFormat(lang === 'es' ? 'es-MX' : 'en-US', {maximumFractionDigits: m.key === 'demand' ? 2 : 0, minimumFractionDigits:0}).format(m.key === 'demand' ? m.value / m.scale : m.value);
   return number + m.unit;
 }

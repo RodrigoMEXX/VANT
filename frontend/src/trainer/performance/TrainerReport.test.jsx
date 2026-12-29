@@ -54,7 +54,7 @@ it('preserves the selected custom range and renders an executive document with c
   expect(doc.querySelector('h1').textContent).toBe('Executive Report')
   expect(doc.body.textContent).toContain(athlete.name)
   expect(sections(doc)).toEqual(['Period summary', 'Adherence and dose', 'Training load'])
-  for (const message of ['Partial coverage', '0 kg·rep', '—', 'a shared plan', 'cannot be compared', '180 AU', '0 / 10']) {
+  for (const message of ['Partial coverage', '0 kg·rep', '–', 'a shared plan', 'cannot be compared', '180 AU', '0 / 10']) {
     expect(doc.body.textContent).toContain(message)
   }
   expect(doc.querySelectorAll('figure')).toHaveLength(0)

@@ -87,6 +87,15 @@ describe('Settings: your own accent colour', () => {
     expect(picker().getAttribute('aria-label')).toBe('Pick your own color')
   })
 
+  it('names the retained brand default as Green without exposing its legacy swatch', () => {
+    mocks.S.accent = 'brand'
+    mount()
+    expect(host.querySelector('.lrow-v').textContent).toBe('Green')
+    expect(host.querySelector('button.swatch[aria-label="VANT teal"]')).toBeNull()
+    expect([...host.querySelectorAll('button.swatch:not(.swatch-own)')].map(e => e.getAttribute('aria-label')))
+      .toEqual(['Classic green', 'Blue', 'Orange', 'Purple', 'Pink', 'Red', 'Teal', 'Yellow'])
+  })
+
   it('picking a colour makes it the accent, and the row says so', () => {
     mount()
     pick('#FF00AA')

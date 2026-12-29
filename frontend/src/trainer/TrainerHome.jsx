@@ -42,13 +42,13 @@ function TodaySessions({ day }) {
     <div className="trainer-donut" data-coach-ring={count > 0 ? 'true' : undefined} style={count ? {
       '--trainer-donut-fill': `conic-gradient(var(--coach-status-completed) 0 ${completedEnd}%, var(--coach-status-pending) ${completedEnd}% ${pendingEnd}%, var(--coach-status-empty) ${pendingEnd}% 100%)`,
     } : undefined}>
-      <strong>{count === null ? '—' : `${completed ?? '—'}/${count}`}</strong>
+      <strong>{count === null ? '–' : `${completed ?? '–'}/${count}`}</strong>
       <small>{t('Verified completions')}</small>
     </div>
     <dl className="trainer-donut-legend">
-      <div data-chart-band="completed"><dt>{t('Verified completions')}</dt><dd>{completed ?? '—'}</dd></div>
-      <div data-chart-band="pending"><dt>{t('Pending sessions')}</dt><dd>{day?.pending ?? '—'}</dd></div>
-      <div data-chart-band="other"><dt>{t('Other or unverified')}</dt><dd>{day?.other ?? '—'}</dd></div>
+      <div data-chart-band="completed"><dt>{t('Verified completions')}</dt><dd>{completed ?? '–'}</dd></div>
+      <div data-chart-band="pending"><dt>{t('Pending sessions')}</dt><dd>{day?.pending ?? '–'}</dd></div>
+      <div data-chart-band="other"><dt>{t('Other or unverified')}</dt><dd>{day?.other ?? '–'}</dd></div>
     </dl>
   </div>
 }
@@ -120,10 +120,10 @@ function TeamCards({ view, dates, selection, setSelection }) {
       <div className="trainer-donut-layout">
         <div className="trainer-donut" data-coach-ring={readiness?.denominator > 0 ? 'true' : undefined} style={readiness?.denominator ? {
           '--trainer-donut-fill': `conic-gradient(var(--coach-status-favorable) 0 ${favorableEnd}%, var(--coach-status-moderate) ${favorableEnd}% ${moderateEnd}%, var(--coach-status-low) ${moderateEnd}% ${lowEnd}%, var(--coach-status-uncertain) ${lowEnd}% ${uncertainEnd}%, var(--coach-status-empty) ${uncertainEnd}% 100%)`,
-        } : undefined}><strong>{readiness ? `${readiness.assessed}/${readiness.denominator}` : '—'}</strong><small>{t('With assessment')}</small></div>
+        } : undefined}><strong>{readiness ? `${readiness.assessed}/${readiness.denominator}` : '–'}</strong><small>{t('With assessment')}</small></div>
         <dl className="trainer-donut-legend">
           {bands.filter(([key]) => !['low','uncertain'].includes(key) || distribution?.[key] > 0).map(([key, label]) =>
-            <div key={key} data-chart-band={key}><dt>{t(label)}</dt><dd>{distribution?.[key] ?? '—'}</dd></div>)}
+            <div key={key} data-chart-band={key}><dt>{t(label)}</dt><dd>{distribution?.[key] ?? '–'}</dd></div>)}
         </dl>
       </div>
       <p className="trainer-team-note">{readiness ? t('Readiness coverage among athletes sharing Status.') : t('Readiness data is unavailable for this team.')}</p>

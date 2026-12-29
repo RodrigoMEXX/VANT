@@ -31,7 +31,7 @@ function Scale({ k, value, onChange }) {
   return <div className="dfc-row">
     <div className="dfc-q">
       <label htmlFor={id}><Icon name={row.icon} /><span>{row.label}</span></label>
-      <span className="dfc-score" aria-hidden="true">{value == null ? '—' : fmtNum(value)}</span>
+      <span className="dfc-score" aria-hidden="true">{value == null ? '–' : fmtNum(value)}</span>
       {value != null && <button type="button" className="dfc-clear" aria-label={t('Clear {0} answer', row.label)}
         onClick={() => {
           document.getElementById(id)?.focus()

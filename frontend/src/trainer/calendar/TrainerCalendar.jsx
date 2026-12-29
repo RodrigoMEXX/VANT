@@ -76,7 +76,7 @@ export default function TrainerCalendar() {
       : <section className="trainer-calendar-days" aria-label={t('Weekly schedule')}>{[...days].map(([date, items]) => <article key={date}
         data-empty={!items.length} data-today={date === view.today}>
         <h2><time dateTime={date} aria-current={date === view.today ? 'date' : undefined}>{fmtDate(date, true)}</time></h2>
-        {items.length ? <TrainerAgendaRows items={items} people={people} context={context} showWeek /> : <span aria-hidden="true" className="muted">—</span>}
+        {items.length ? <TrainerAgendaRows items={items} people={people} context={context} showWeek /> : <span aria-hidden="true" className="muted">–</span>}
       </article>)}</section>
     )}
   </main>

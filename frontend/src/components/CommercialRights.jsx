@@ -6,7 +6,7 @@ import { Button } from './ui.jsx'
 
 const endpoint = '/api/admin/account-rights'
 const dateTime = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
-const when = stamp => Number.isFinite(stamp) ? dateTime.format(stamp) : '—'
+const when = stamp => Number.isFinite(stamp) ? dateTime.format(stamp) : '–'
 const kindLabel = kind => kind === 'eda' ? 'Acreditación EDA' : 'Premium'
 export const commercialLabel = status => status.eda ? 'EDA · Premium incluido'
   : status.premium ? 'Premium' : status.legacyAccess ? 'Acceso histórico' : 'Free'

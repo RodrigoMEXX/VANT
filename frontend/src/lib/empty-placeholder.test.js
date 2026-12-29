@@ -15,7 +15,7 @@ const files = dir => readdirSync(dir).flatMap(n => {
 describe('empty-value placeholders', () => {
   it('are an en dash in every source file', () => {
     const offenders = files(SRC).flatMap(p => readFileSync(p, 'utf8').split('\n')
-      .map((line, i) => (/(['"`])—\1/.test(line) ? `${p.slice(SRC.length + 1)}:${i + 1}` : null)).filter(Boolean))
+      .map((line, i) => (/(['"`])—\1|>\s*—\s*</.test(line) ? `${p.slice(SRC.length + 1)}:${i + 1}` : null)).filter(Boolean))
     expect(offenders).toEqual([])
   })
 })

@@ -413,7 +413,7 @@ function sessionMetricsHTML({ sessions, coverage, pending }, unit, status) {
   const origins = { vant: 'VANT', linked: 'VANT + Apple Health', healthsync: 'Apple Health', ah: 'Apple Health', hc: 'Health Connect' }
   const values = row => SESSION_METRICS.map(key => {
     const value = row[key]
-    if (value === null) return '—'
+    if (value === null) return '–'
     if (key === 'seconds') return value < 60 ? t('{0} sec', Math.round(value)) : fmtDur(value * 1000)
     const divisor = key === 'meters' ? (unit === 'lb' ? 1609.344 : 1000) : 1
     return fmtNum(Math.round(value / divisor * 100) / 100)
@@ -439,7 +439,7 @@ function sessionMetricsHTML({ sessions, coverage, pending }, unit, status) {
 
 function recoveryHTML({ daily, metrics, truncated, error }) {
   const format = (value, unit) => {
-    if (value === null) return '—'
+    if (value === null) return '–'
     if (unit === 'seconds') return value < 60 ? t('{0} sec', Math.round(value)) : fmtDur(value * 1000)
     return fmtNum(Math.round(value * 10) / 10) + ' ' + t(unit)
   }
@@ -448,7 +448,7 @@ function recoveryHTML({ daily, metrics, truncated, error }) {
   const rows = daily.map(row => '<tr><th scope="row">' + esc(listDate(row.d)) + '</th>' +
     metrics.map(metric => '<td>' + esc(format(row[metric.key], metric.unit)) + '</td>').join('') +
     '<td>' + (row.phases.length ? row.phases.map(phase =>
-      esc(t(phase.label) + ' · ' + format(phase.seconds, 'seconds'))).join('<br />') : '—') + '</td></tr>').join('')
+      esc(t(phase.label) + ' · ' + format(phase.seconds, 'seconds'))).join('<br />') : '–') + '</td></tr>').join('')
   const summary = metrics.map(metric => card(t(metric.label), esc(format(metric.average, metric.unit)),
     '<div class="c-s">' + esc(t('{0} of {1} days', fmtNum(metric.observedDays), fmtNum(metric.selectedDays))) + '</div>')).join('')
   return '<div class="panel list"><h3 class="sec-h">' + esc(t('Sleep and recovery')) + '</h3>' +

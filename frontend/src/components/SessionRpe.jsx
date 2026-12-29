@@ -40,7 +40,7 @@ export default function SessionRpe({ rating, onSave, initialOpen = false, durati
       <button type="button" className="session-metric" aria-label={editLabel} aria-expanded={open}
         onClick={() => setOpen(value => !value)}>
         <span><Icon name="bolt" /> {t('Session RPE')}</span>
-        <strong>{saved ? t('{0} / 10', saved.value) : '—'}</strong>
+        <strong>{saved ? t('{0} / 10', saved.value) : '–'}</strong>
       </button>
     </div> : <>
       <h4>{t('Session RPE')}</h4>

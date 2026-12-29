@@ -195,7 +195,7 @@ function prescriptionLine(config, unit) {
   if (labels.every(label => label === labels[0])) {
     return [count && tn('{0} set', '{0} sets', count), labels[0]].filter(Boolean).join(' · ')
   }
-  return labels.map((label, index) => `${index + 1}. ${label || '—'}`).join(' / ')
+  return labels.map((label, index) => `${index + 1}. ${label || '–'}`).join(' / ')
 }
 
 export function PreviewSession({ ids, date, supervised, canStart, close, st, request, requestChange, done, readOnly = false, prescriptionOnly = false, planned = false }) {
@@ -265,7 +265,7 @@ export function PreviewSession({ ids, date, supervised, canStart, close, st, req
               {!readOnly && <TechniqueThumb ex={ex} />}
               <span className="lrow-m">
                 <span className={'lrow-t ' + exerciseNameClass(ex)}>{exerciseNameFor(ex)}</span>
-                <span className="lrow-s">{dose || (prescriptionOnly ? '—' : t('Pick sets as you go'))}</span>
+                <span className="lrow-s">{dose || (prescriptionOnly ? '–' : t('Pick sets as you go'))}</span>
                 {e.target.note && <span className="lrow-s">{e.target.note}</span>}
               </span>
             </li>

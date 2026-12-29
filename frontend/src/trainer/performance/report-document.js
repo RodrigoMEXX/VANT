@@ -39,7 +39,7 @@ const modalities = { strength: 'Strength', cardio: 'Cardio', mixed: 'Mixed sessi
 const sides = { L: 'Left side', R: 'Right side', single: 'Unilateral', bilateral: 'Bilateral' }
 const conventions = { total: 'Total external load', 'per-limb': 'Load per limb', unknown: 'Load as entered' }
 
-const n = value => value == null ? '—' : fmtNum(Math.round(value * 100) / 100)
+const n = value => value == null ? '–' : fmtNum(Math.round(value * 100) / 100)
 const unit = (value, suffix) => value == null ? n(null) : [n(value), suffix].filter(Boolean).join(' ')
 const percent = value => value == null ? n(null) : n(value) + '\u00a0%'
 const au = value => value == null ? n(null) : t('{0} AU', n(value))
@@ -62,12 +62,12 @@ function summary(model, compare) {
     const observation = model.summary[key]
     const change = hasComparison ? comparison.metrics[key] : null
     const coverage = !['sessions', 'activeDays', 'frequencyPerWeek'].includes(key) && observation?.eligible > 0
-      ? t('{0} of {1} observations', n(observation.observed), n(observation.eligible)) : '—'
+      ? t('{0} of {1} observations', n(observation.observed), n(observation.eligible)) : '–'
     const reference = change ? [
       t('Previous: {0}', measure(key, change.previous)),
       t('Change: {0}', measure(key, change.delta)),
       change.percent == null ? null : percent(change.percent),
-    ].filter(Boolean).join(' · ') : '—'
+    ].filter(Boolean).join(' · ') : '–'
     return [t(label), measure(key, observation?.value), coverage, ...(hasComparison ? [reference] : [])]
   })
   return (model.coverage.status === 'available' ? '' : p(t(coverageLabels[model.coverage.status]))) + table(
@@ -168,7 +168,7 @@ function exercises(model, detailed) {
     return points.map(point => [variant, paperDate(point.date), unit(point.loadKg, 'kg'),
       point.estimate ? [unit(point.estimate.kg, 'kg'), t(point.estimate.kind === 'estimated' ? 'Estimated 1RM' : 'Recorded single'),
         unit(point.estimate.fromKg, 'kg') + ' × ' + n(point.estimate.reps),
-        point.estimate.rir == null ? t('RIR not recorded') : 'RIR ' + n(point.estimate.rir)].join(' · ') : '—'])
+        point.estimate.rir == null ? t('RIR not recorded') : 'RIR ' + n(point.estimate.rir)].join(' · ') : '–'])
   })
   return (!detailed ? p(t('Latest observation per exercise variant.')) : '') +
     table([t('Exercise and variant'), t('Date'), t('Recorded load'), t('Estimated 1RM / recorded single')], rows)

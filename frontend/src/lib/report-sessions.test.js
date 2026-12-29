@@ -21,7 +21,7 @@ describe('cross-device session reports', () => {
     expect(html).toContain('2 workouts')
     expect(html).toContain('0/2')
     expect(html).toContain('<td>0</td>')
-    expect(html).toContain('<td>—</td>')
+    expect(html).toContain('<td>–</td>')
     expect(html).not.toContain('private')
   })
 

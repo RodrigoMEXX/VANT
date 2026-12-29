@@ -241,7 +241,7 @@ describe('changing the duration of a saved workout', () => {
     expect(labels).toHaveLength(61)
     expect(labels.slice(11, 14)).toEqual(['55 min', '1h', '1h 5min'])
     expect(labels.at(-1)).toBe('5h')
-    pickWorkoutMinutes(host, '—')
+    pickWorkoutMinutes(host, '–')
     act(() => { button(host, 'Save').click() })
     expect(history()[1]).toEqual(before)
     expect(useUI.getState().toast).toHaveBeenLastCalledWith('Choose duration')

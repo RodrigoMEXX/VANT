@@ -3981,7 +3981,7 @@ function WorkoutDetail({ w, close }) {
       durationAction={<button type="button" className="session-metric" aria-label={t('Edit duration (minutes)')}
         onClick={() => { flushNote(); workoutDurationSheet(w, close) }}>
         <span><Icon name="stopwatch" /> {t('Duration')}</span>
-        <strong>{workoutDuration(w) > 0 ? t('{0} min', durationMinOf(w)) : '—'}</strong>
+        <strong>{workoutDuration(w) > 0 ? t('{0} min', durationMinOf(w)) : '–'}</strong>
       </button>} />}
     {/* Circuits, AMRAPs, EMOMs and intervals: the score and the round times (lib/circuit.js). */}
     <CircuitResults w={w} />

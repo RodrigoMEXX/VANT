@@ -5,11 +5,11 @@ import { CoverageBar, MetricSeries } from '../dashboard/CoachMetricVisuals.jsx'
 import { CoachNumber } from '../dashboard/CoachMotion.jsx'
 
 const has = value => Number.isFinite(value) && value >= 0
-const num = value => has(value) ? fmtNum(value, 2) : '—'
-const minutes = seconds => has(seconds) ? t('{0} min', num(seconds / 60)) : '—'
-const load = value => has(value) ? t('{0} AU', num(value)) : '—'
+const num = value => has(value) ? fmtNum(value, 2) : '–'
+const minutes = seconds => has(seconds) ? t('{0} min', num(seconds / 60)) : '–'
+const load = value => has(value) ? t('{0} AU', num(value)) : '–'
 const metricTone = { sessions: 'activity', durationSeconds: 'duration', workSets: 'strength', strengthVolume: 'strength' }
-const volume = value => has(value) ? `${num(value)} kg·${t('reps')}` : '—'
+const volume = value => has(value) ? `${num(value)} kg·${t('reps')}` : '–'
 const metrics = [
   ['sessions', 'Sessions recorded', num], ['durationSeconds', 'Total duration', minutes],
   ['workSets', 'Completed work sets', num], ['strengthVolume', 'Strength volume', volume],

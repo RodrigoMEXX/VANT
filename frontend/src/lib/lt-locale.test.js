@@ -71,6 +71,16 @@ describe('Lithuanian locale', () => {
     expect(tn('{0} workout this month', '{0} workouts this month', 1.5)).toBe('1.5 treniruotės šį mėnesį')
   })
 
+  test('uses Lithuanian forms for exercise counts and unconfirmed stations', () => {
+    _setLangState('lt', lt, null, null)
+    const strength = n => tn('{0} strength exercise', '{0} strength exercises', n)
+    const timed = n => tn('{0} timed or distance exercise', '{0} timed or distance exercises', n)
+    const stations = n => tn('{0} station advanced without confirmation', '{0} stations advanced without confirmation', n)
+    expect([1, 2, 10, 1.5].map(strength)).toEqual(['1 jėgos pratimas', '2 jėgos pratimai', '10 jėgos pratimų', '1.5 jėgos pratimo'])
+    expect([1, 2, 10, 1.5].map(timed)).toEqual(['1 pratimas pagal laiką ar atstumą', '2 pratimai pagal laiką ar atstumą', '10 pratimų pagal laiką ar atstumą', '1.5 pratimo pagal laiką ar atstumą'])
+    expect([1, 2, 10, 1.5].map(stations)).toEqual(['Be patvirtinimo pereita per 1 stotelę', 'Be patvirtinimo pereita per 2 stoteles', 'Be patvirtinimo pereita per 10 stotelių', 'Be patvirtinimo pereita per 1.5 stotelės'])
+  })
+
   test('matches the baseline key set and preserves interpolation placeholders', () => {
     expect(Object.keys(lt).sort()).toEqual(Object.keys(pl).sort())
     for (const [source, translated] of Object.entries(lt)) {

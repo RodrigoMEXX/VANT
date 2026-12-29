@@ -41,7 +41,7 @@ function ProfileHealth({ status }) {
       <div className="trainer-team-chart" role="group" aria-label={t('Sleep by date')}>
         {days.map(day => <button type="button" key={day.date} data-date={day.date} aria-pressed={activeDay?.date === day.date}
           aria-label={fmtDate(day.date, true) + ', ' + describe(day)} onClick={() => select(day.date)} onFocus={() => select(day.date)}>
-          <span aria-hidden="true">{day.sleepMinutes ?? '—'}</span>
+          <span aria-hidden="true">{day.sleepMinutes ?? '–'}</span>
           <span className="trainer-chart-track" aria-hidden="true">
             {Number.isFinite(day.sleepMinutes) && <span style={{ height: `${day.sleepMinutes / max * 100}%` }} />}
           </span>

@@ -99,8 +99,8 @@ function Recovery({ state, today }) {
   const hrv = daily.findLast(row => Number.isFinite(row.hrv))
   const missing = enabled && !health ? t('Loading…') : t('No data available')
   const values = [
-    ['sleep', 'moon', 'Sleep', sleep ? fmtDur(sleep.sleep * 1000) : '—', sleep ? fmtDate(sleep.d) : missing],
-    ['hrv', 'heart', 'HRV (SDNN)', hrv ? fmtNum(hrv.hrv) + ' ms' : '—', hrv ? fmtDate(hrv.d) : missing],
+    ['sleep', 'moon', 'Sleep', sleep ? fmtDur(sleep.sleep * 1000) : '–', sleep ? fmtDate(sleep.d) : missing],
+    ['hrv', 'heart', 'HRV (SDNN)', hrv ? fmtNum(hrv.hrv) + ' ms' : '–', hrv ? fmtDate(hrv.d) : missing],
   ]
   return <>
     <section className="card assigned-today-recovery">

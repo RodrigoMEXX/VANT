@@ -71,7 +71,7 @@ export default function VariableSets({ row, onSave, onClose }) {
             onInput={event => updateSets(index, numericValue(event))} onKeyDown={onGridFieldKeyDown} /></td>
           {fields.map(field => <td key={field} data-label={label(field)}>{fieldControl(block, index, field)}</td>)}
           <td data-label="Descanso entre series">{restControl(block, index)}</td>
-          <td data-label="Descanso entre bloques">{index < blocks.length - 1 ? restControl(block, index, true) : <span className="tr-variable-not-applicable">—</span>}</td>
+          <td data-label="Descanso entre bloques">{index < blocks.length - 1 ? restControl(block, index, true) : <span className="tr-variable-not-applicable">–</span>}</td>
           <td><button type="button" disabled={blocks.length <= 1} aria-label={`Quitar bloque ${index + 1}`} onClick={() => remove(index)}>×</button></td>
         </tr>)}</tbody>
       </table>

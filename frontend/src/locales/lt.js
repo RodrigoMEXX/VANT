@@ -5911,4 +5911,10 @@ export default {
   "Create and manage training plans.": "Create and manage training plans.",
   "Plan your athletes’ upcoming work.": "Plan your athletes’ upcoming work.",
   "Manage exercises for your programs.": "Manage exercises for your programs.",
+  "{0} strength exercise": "{0} jėgos pratimas",
+  "{0} strength exercises": {"one": "{0} jėgos pratimas", "few": "{0} jėgos pratimai", "many": "{0} jėgos pratimo", "other": "{0} jėgos pratimų"},
+  "{0} timed or distance exercise": "{0} pratimas pagal laiką ar atstumą",
+  "{0} timed or distance exercises": {"one": "{0} pratimas pagal laiką ar atstumą", "few": "{0} pratimai pagal laiką ar atstumą", "many": "{0} pratimo pagal laiką ar atstumą", "other": "{0} pratimų pagal laiką ar atstumą"},
+  "{0} station advanced without confirmation": "Be patvirtinimo pereita per {0} stotelę",
+  "{0} stations advanced without confirmation": {"one": "Be patvirtinimo pereita per {0} stotelę", "few": "Be patvirtinimo pereita per {0} stoteles", "many": "Be patvirtinimo pereita per {0} stotelės", "other": "Be patvirtinimo pereita per {0} stotelių"},
 }

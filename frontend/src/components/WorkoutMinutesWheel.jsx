@@ -31,6 +31,6 @@ export default function WorkoutMinutesWheel({ initialMinutes, readRef }) {
     <span className="dw-band" aria-hidden="true" />
     <WheelColumn count={options.length} index={index} rowRef={live} step={6}
       label={t('Duration (minutes)')}
-      format={i => options[i] === null ? '—' : workoutMinutesLabel(options[i])} valueText={text} onPick={setIndex} />
+      format={i => options[i] === null ? '–' : workoutMinutesLabel(options[i])} valueText={text} onPick={setIndex} />
   </div>
 }

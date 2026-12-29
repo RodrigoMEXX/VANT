@@ -49,7 +49,7 @@ export default function ProfileAdherence({ athleteId, onOpen }) {
     </header>
     {covered && Number.isFinite(ratio?.percent) && ratio?.eligible > 0
       ? <AdherenceRing ratio={ratio} />
-      : <strong className="trainer-profile-metric">—</strong>}
+      : <strong className="trainer-profile-metric">–</strong>}
     {!current ? <p role="status">{t('Loading…')}</p>
       : current.error ? <p className="trainer-team-note" role="status">{current.error}</p>
         : covered ? <SessionBars closed days={[...byDate.values()]} selected={selected} onSelect={setSelection} />

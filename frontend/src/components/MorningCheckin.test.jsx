@@ -120,7 +120,7 @@ it('shows the calculated readiness base prominently in a single ring below the h
 })
 it('does not fabricate a percentage if the relative reading is missing',async()=>{
   await mount({morning:{...morning,readiness:{score:null,base:null,mode:'wearable',revision:3},pending_questions:['relative']},onSave:vi.fn()})
-  expect(host.querySelector('.morning-relative-preview .vs-value')?.textContent).toBe('—')
+  expect(host.querySelector('.morning-relative-preview .vs-value')?.textContent).toBe('–')
   expect(host.textContent).not.toMatch(/NaN%|null%|0%/)
 })
 

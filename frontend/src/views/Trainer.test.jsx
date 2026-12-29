@@ -589,7 +589,7 @@ describe('one member', () => {
     await settle()
     const health = host.querySelector('[data-profile-health]')
     expect(health.querySelector('select').disabled).toBe(false)
-    expect([...host.querySelectorAll('[data-profile-status] .vs-value')].map(node => node.textContent)).toEqual(['0%', '75%', '—'])
+    expect([...host.querySelectorAll('[data-profile-status] .vs-value')].map(node => node.textContent)).toEqual(['0%', '75%', '–'])
     expect(health.textContent).toContain('38 ms')
     expect(health.querySelectorAll('button[data-date]')).toHaveLength(7)
     await act(async () => {
@@ -615,7 +615,7 @@ describe('one member', () => {
     expect(health.textContent).toContain('HRV')
     const status = host.querySelector('[data-profile-status]')
     expect([...status.querySelectorAll('.vs-label')].map(label => label.textContent)).toEqual(['Sleep', 'Readiness', 'Demand'])
-    expect([...status.querySelectorAll('.vs-value')].map(value => value.textContent)).toEqual(['—', '—', '—'])
+    expect([...status.querySelectorAll('.vs-value')].map(value => value.textContent)).toEqual(['–', '–', '–'])
     expect(host.querySelector('a[href="/trainer/calendar?athlete=u_lea"]')).toBeTruthy()
     expect(byText(host, 'View adherence')).toBeTruthy()
     expect(mocks.calls.filter(path => path.startsWith('/api/trainer/member/performance'))).toHaveLength(2)

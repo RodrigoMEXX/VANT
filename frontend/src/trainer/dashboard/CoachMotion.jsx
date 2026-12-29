@@ -42,7 +42,7 @@ export function useCoachReveal(ready, scope) {
 export function CoachNumber({ value, format = fmtNum }) {
   const ref = useRef(null)
   const played = useRef(false)
-  const final = value == null || !Number.isFinite(value) ? '—' : format(value)
+  const final = value == null || !Number.isFinite(value) ? '–' : format(value)
   useLayoutEffect(() => {
     const node = ref.current
     if (!node || played.current || !Number.isFinite(value) || value <= 0 ||

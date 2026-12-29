@@ -22,7 +22,7 @@ const mount = el => act(() => root.render(el))
 const step = elapsed => act(() => { const entries = [...frames.values()]; frames.clear(); entries.forEach(cb => cb(elapsed)) })
 function Demo({ ready = true, scope = 'a', value = 100 }) {
   const reveal = useCoachReveal(ready, scope)
-  return <div data-coach-reveal={reveal}>{ready && <CoachNumber value={value} format={n => n == null ? '—' : String(Math.round(n)) + ' kg'} />}</div>
+  return <div data-coach-reveal={reveal}>{ready && <CoachNumber value={value} format={n => n == null ? '–' : String(Math.round(n)) + ' kg'} />}</div>
 }
 describe('Coach motion', () => {
   it('reveals once per data context; refreshes are immediate, a new scope gets a new reveal', () => {
@@ -65,7 +65,7 @@ describe('Coach motion', () => {
   })
   it('does not render a counter for missing or zero values, nor with app or system reduced motion', () => {
     mount(<Demo value={null} />)
-    expect(host.textContent).toBe('—')
+    expect(host.textContent).toBe('–')
     expect(raf).not.toHaveBeenCalled()
     mount(<Demo value={0} />)
     expect(host.textContent).toBe('0 kg')

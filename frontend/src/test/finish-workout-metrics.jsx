@@ -7,7 +7,7 @@ import { useUI } from '../store/useUI.js'
 export function pickWorkoutMinutes(host, minutes) {
   const wheel = host.querySelector('.dw-scroll')
   const rows = [...wheel.querySelectorAll('.dw-it')]
-  const label = minutes === '—' ? minutes : workoutMinutesLabel(Number(minutes))
+  const label = minutes === '–' ? minutes : workoutMinutesLabel(Number(minutes))
   const index = rows.findIndex(row => row.textContent === label)
   if (index < 0) throw new Error('Expected the duration to be available on the wheel')
   act(() => {
