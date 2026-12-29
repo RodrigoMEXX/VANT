@@ -2,13 +2,17 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../lib/api.js', () => ({ api: vi.fn() }))
+// A PWA re-reads public login policy on sign-out and its next account on sign-in.
+// Keep config and profile API fixtures separate so an asynchronous config request can
+// neither consume a data response nor mask an unexpected cross-account data PUT.
+const { api, configApi } = vi.hoisted(() => ({ api: vi.fn(), configApi: vi.fn() }))
+vi.mock('../lib/api.js', () => ({ api: (path, options) =>
+  path === '/api/config' ? configApi(path, options) : api(path, options) }))
 // pushState reaches the toast through a lazy import of useUI (which imports this store) — the
 // tests only need to see that it was asked, not a rendered toast.
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }))
 vi.mock('./useUI.js', () => ({ useUI: { getState: () => ({ toast }) } }))
 
-import { api } from '../lib/api.js'
 import { DEF, hasData, restoredStateFor, useStore } from './useStore.js'
 
 const clone = value => JSON.parse(JSON.stringify(value))
@@ -19,12 +23,17 @@ const httpError = status => Object.assign(new Error('HTTP ' + status), { status 
 beforeEach(() => {
   localStorage.clear()
   api.mockReset()
-  useStore.setState({ S: clone(DEF), user: null, ready: false })
+  configApi.mockReset()
+  configApi.mockImplementation(async () => {
+    const signed_in = !!useStore.getState().user
+    return { signed_in, password_login: true, allow_guest: true }
+  })
+  useStore.setState({ S: clone(DEF), user: null, ready: false, config: null, workoutStorage: null })
 })
 
 afterEach(() => {
   localStorage.clear()
-  useStore.setState({ S: clone(DEF), user: null, ready: false })
+  useStore.setState({ S: clone(DEF), user: null, ready: false, config: null, workoutStorage: null })
 })
 
 describe('saved workout state sync and restore', () => {
@@ -182,6 +191,10 @@ describe('signing in as a different profile', () => {
     await useStore.getState().pullState()
 
     expect(api).toHaveBeenCalledTimes(1)   // the GET only — nothing was pushed under B
+    expect(api.mock.calls[0][0]).toBe('/api/data')
+    expect(api.mock.calls[0][1]).toBeUndefined()
+    await vi.waitFor(() => expect(configApi).toHaveBeenCalledTimes(2))
+    expect(useStore.getState().config?.signed_in).toBe(true)
     expect(useStore.getState().S.routines).toEqual([])
     expect(useStore.getState().S.bodyweight).toEqual([])
     expect(useStore.getState().S.active).toBeNull()
@@ -199,6 +212,7 @@ describe('signing in as a different profile', () => {
     await useStore.getState().pullState()
 
     expect(api).toHaveBeenCalledTimes(1)
+    expect(api.mock.calls[0]).toEqual(['/api/data', undefined])
     expect(useStore.getState().S.routines.map(r => r.id)).toEqual(['B-routine'])
     expect(useStore.getState().S.active).toBeNull()   // A's in-progress workout is not carried over
     expect(localStorage.getItem('gym_dirty')).toBeNull()
@@ -212,6 +226,7 @@ describe('signing in as a different profile', () => {
     await useStore.getState().pullState()
 
     expect(api).toHaveBeenCalledTimes(2)
+    expect(api.mock.calls.map(([path, opts]) => [path, opts?.method || 'GET'])).toEqual([['/api/data','GET'],['/api/data','PUT']])
     expect(JSON.parse(api.mock.calls[1][1].body).state.routines.map(r => r.id)).toEqual(['A-routine'])
     expect(useStore.getState().S.active).toEqual(active)
   })
@@ -325,6 +340,7 @@ describe('signing in as a different profile', () => {
     await useStore.getState().pushState()
 
     expect(api).toHaveBeenCalledTimes(1)
+    expect(api.mock.calls[0][0]).toBe('/api/data')
     expect(api.mock.calls[0][1].method).toBe('PUT')
     expect(JSON.parse(api.mock.calls[0][1].body).state.routines.map(r => r.id)).toEqual(['guest'])
   })
@@ -378,7 +394,7 @@ describe('a save this device refuses', () => {
     return () => Object.defineProperty(globalThis, 'localStorage', real)
   }
 
-  it('keeps the change, marks it owed to the server, and says so once', async () => {
+  it('keeps a refused workout in memory, marks it owed and retains the persistent recovery warning until saved', async () => {
     toast.mockClear()
     useStore.setState({ S: clone(DEF), user: { id: 'user-1' }, ready: true })
     api.mockResolvedValue({})
@@ -387,18 +403,40 @@ describe('a save this device refuses', () => {
       useStore.getState().update(s => { s.workouts.push(workout('logged-with-no-room')) }, false)
       expect(useStore.getState().S.workouts.map(w => w.id)).toEqual(['logged-with-no-room'])
       expect(localStorage.getItem('gym_dirty')).toBe('1')
-      await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
-      expect(toast.mock.calls[0][0]).toMatch(/out of storage/)
-
-      useStore.getState().update(s => { s.restSec = 120 }, false)   // still refused — said once
+      expect(useStore.getState().workoutStorage).toBe('failed')
+      expect(toast).not.toHaveBeenCalled()
+      useStore.getState().update(s => { s.restSec = 120 }, false)
       expect(useStore.getState().S.restSec).toBe(120)
+      expect(useStore.getState().workoutStorage).toBe('failed')
+    } finally { undo() }
+
+    // Successful primary write clears the persistent warning, but the workout still
+    // must make it to the server; never silently treat the failed save as synced.
+    useStore.getState().update(s => { s.restSec = 90 }, false)
+    expect(JSON.parse(localStorage.getItem('gym_state_v1')).restSec).toBe(90)
+    expect(JSON.parse(localStorage.getItem('gym_state_v1')).workouts.map(w => w.id)).toEqual(['logged-with-no-room'])
+    expect(useStore.getState().workoutStorage).toBeNull()
+    expect(localStorage.getItem('gym_dirty')).toBe('1')
+    await useStore.getState().pushState()
+    expect(JSON.parse(api.mock.calls[0][1].body).state.workouts.map(w => w.id)).toEqual(['logged-with-no-room'])
+    expect(localStorage.getItem('gym_dirty')).toBeNull()
+  })
+
+  it('says once when non-workout changes cannot be saved until storage is restored', async () => {
+    toast.mockClear()
+    const undo = refusingStorage()
+    try {
+      useStore.getState().update(s => { s.restSec = 120 }, false)
+      expect(useStore.getState().S.restSec).toBe(120)
+      expect(localStorage.getItem('gym_dirty')).toBe('1')
+      expect(useStore.getState().workoutStorage).toBeNull()
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+      expect(toast.mock.calls[0][0]).toMatch(/could not save your changes/)
+      useStore.getState().update(s => { s.restSec = 150 }, false)
       await new Promise(r => setTimeout(r, 0))
       expect(toast).toHaveBeenCalledTimes(1)
     } finally { undo() }
-
-    // Room again: the next refusal is news once more.
     useStore.getState().update(s => { s.restSec = 90 }, false)
-    expect(JSON.parse(localStorage.getItem('gym_state_v1')).restSec).toBe(90)
     const undo2 = refusingStorage()
     try {
       useStore.getState().update(s => { s.restSec = 150 }, false)
