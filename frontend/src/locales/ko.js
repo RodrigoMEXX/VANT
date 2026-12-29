@@ -788,6 +788,8 @@ export default {
   'Backup imported': '백업 가져옴',
   'Import failed: {0}': '가져오기 실패: {0}',
   'Tip': '팁',
+  "Install VANT": "VANT 설치",
+  "Installation guide for iPhone and Android": "iPhone 및 Android 설치 안내",
   'In Chrome: ⋮ menu → Add to Home screen': 'Chrome에서: ⋮ 메뉴 → 홈 화면에 추가',
   'In Chrome or Edge: the install icon in the address bar': 'Chrome 또는 Edge에서: 주소창의 설치 아이콘',
   'In Safari: Share → Add to Home Screen': 'Safari에서: 공유 → 홈 화면에 추가',

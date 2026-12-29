@@ -636,6 +636,8 @@ export default {
   'Backup imported': 'تم استيراد النسخة الاحتياطية',
   'Import failed: {0}': 'تعذّر الاستيراد: {0}',
   'Tip': 'نصيحة',
+  "Install VANT": "تثبيت VANT",
+  "Installation guide for iPhone and Android": "دليل التثبيت لأجهزة iPhone وAndroid",
   'In Chrome: ⋮ menu → Add to Home screen': 'في Chrome: قائمة ⋮ ← إضافة إلى الشاشة الرئيسية',
   'In Chrome or Edge: the install icon in the address bar': 'في Chrome أو Edge: أيقونة التثبيت في شريط العنوان',
   'In Safari: Share → Add to Home Screen': 'في Safari: مشاركة ← إضافة إلى الشاشة الرئيسية',

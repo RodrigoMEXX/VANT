@@ -787,6 +787,8 @@ export default {
   'Backup imported': 'Biztonsági mentés importálva',
   'Import failed: {0}': 'Az importálás sikertelen: {0}',
   'Tip': 'Tipp',
+  "Install VANT": "VANT telepítése",
+  "Installation guide for iPhone and Android": "Telepítési útmutató iPhone-ra és Androidra",
   'In Chrome: ⋮ menu → Add to Home screen': 'Chrome-ban: ⋮ menü → Hozzáadás a kezdőképernyőhöz',
   'In Chrome or Edge: the install icon in the address bar': 'Chrome-ban vagy Edge-ben: a címsorban lévő telepítés ikon',
   'In Safari: Share → Add to Home Screen': 'Safariban: Megosztás → Hozzáadás a kezdőképernyőhöz',

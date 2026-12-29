@@ -797,6 +797,8 @@ export default {
   'Backup imported': 'Záloha importována',
   'Import failed: {0}': 'Import se nezdařil: {0}',
   'Tip': 'Tip',
+  "Install VANT": "Nainstalovat VANT",
+  "Installation guide for iPhone and Android": "Průvodce instalací pro iPhone a Android",
   'In Chrome: ⋮ menu → Add to Home screen': 'V Chromu: nabídka ⋮ → Přidat na plochu',
   'In Safari: Share → Add to Home Screen': 'V Safari: Sdílet → Přidat na plochu',
   'to install openGym as a full-screen app.': 'a nainstaluj si openGym jako aplikaci na celou obrazovku.',

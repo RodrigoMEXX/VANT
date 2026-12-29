@@ -798,6 +798,8 @@ export default {
   "Backup imported": "Atsarginė kopija importuota",
   "Import failed: {0}": "Importavimas nepavyko: {0}",
   "Tip": "Patarimas",
+  "Install VANT": "Įdiegti VANT",
+  "Installation guide for iPhone and Android": "Diegimo vadovas „iPhone“ ir „Android“ įrenginiams",
   "In Chrome: ⋮ menu → Add to Home screen": "„Chrome“: ⋮ meniu → Pridėti prie pagrindinio ekrano",
   "In Safari: Share → Add to Home Screen": "„Safari“: Dalintis → Pridėti prie pagrindinio ekrano",
   "to install openGym as a full-screen app.": "kad įdiegtumėte openGym kaip pilno ekrano programą.",

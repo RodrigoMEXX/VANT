@@ -803,6 +803,8 @@ export default {
   'Backup imported': 'Backup importerad',
   'Import failed: {0}': 'Importen misslyckades: {0}',
   'Tip': 'Tips',
+  "Install VANT": "Installera VANT",
+  "Installation guide for iPhone and Android": "Installationsguide för iPhone och Android",
   'In Chrome: ⋮ menu → Add to Home screen': 'I Chrome: ⋮-menyn → Lägg till på startskärmen',
   'In Chrome or Edge: the install icon in the address bar': 'I Chrome eller Edge: installationsikonen i adressfältet',
   'In Safari: Share → Add to Home Screen': 'I Safari: Dela → Lägg till på hemskärmen',

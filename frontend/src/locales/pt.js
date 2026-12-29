@@ -788,6 +788,8 @@ export default {
   'Backup imported': 'Cópia importada',
   'Import failed: {0}': 'Importação falhou: {0}',
   'Tip': 'Dica',
+  "Install VANT": "Instalar VANT",
+  "Installation guide for iPhone and Android": "Guia de instalação para iPhone e Android",
   'In Chrome: ⋮ menu → Add to Home screen': 'No Chrome: menu ⋮ → Adicionar ao ecrã principal',
   'In Chrome or Edge: the install icon in the address bar': 'No Chrome ou Edge: o ícone de instalar na barra de endereço',
   'In Safari: Share → Add to Home Screen': 'No Safari: Partilhar → Adicionar ao ecrã principal',

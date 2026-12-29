@@ -86,6 +86,8 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const active = useStore(s => !!s.S.active || s.tourSandbox || s.sync?.held)
   const sheetsOpen = useUI(s => s.sheets.length > 0)
   const [data, setData] = useState(null)
+  const [initialFetched,setInitialFetched]=useState(false)
+  const [claimInFlight,setClaimInFlight]=useState(false)
   const [refresh, setRefresh] = useState(0)
   const [period, setPeriod] = useState('')
   const [presented, setPresented] = useState(null)
@@ -116,6 +118,14 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const auto = canOpen && presented === data?.local_date &&
     (adaptive ? adaptiveToday : period.endsWith('-morning') && today && hasScore && !snapshot?.feedback)
   const open = auto || (canOpen && (adaptive ? adaptiveToday : today && hasScore) && manualDate === data?.local_date)
+  // Installation is optional: don't cover a pending/claimed morning assessment, even
+  // while its API response is pending and before the native dialog is present in the DOM.
+  const awaitingClaim=!!(readyToClaim&&data?.local_date&&attempted.current!==data.local_date&&
+    (adaptive?adaptiveToday&&adaptiveEntry?.date!==data.local_date:period.endsWith('-morning')))
+  const pendingAdaptive=adaptiveEntry?.date===data?.local_date&&['requested','granted','presented'].includes(adaptiveEntry?.phase)
+  const installPriority=!initialFetched||claimInFlight||awaitingClaim||pendingAdaptive||open
+  const installPriorityMarker=installPriority?<span hidden data-vant-install-guide-priority/>:null
+
 
   useEffect(() => {
     const dialog = prompt.current
@@ -172,7 +182,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
       setError(previous => previous === 'Readiness is temporarily unavailable.' ? null : previous)
     }).catch(e => {
       if (!cancelled && e.status !== 404) setError('Readiness is temporarily unavailable.')
-    })
+    }).finally(()=>{if(!cancelled)setInitialFetched(true)})
     return () => { cancelled = true }
   }, [localZone, period, refresh, lastSynced, active])
 
@@ -185,6 +195,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
       // Check live clock before claiming, not the time of the last 15-second render.
       if (adaptive && readinessPeriod(Date.now(), zone).slice(0,10) !== date) return
       attempted.current = date
+      setClaimInFlight(true)
       const entry = adaptive ? {date,phase:'requested'} : null
       if (entry) setPromptEntry(entry)
       post(requestPath(localZone, adaptive ? '/morning/claim' : '/claim'), 'POST', { date }).then(result => {
@@ -199,7 +210,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
           ? {...current,morning_v2:{...latestMorning(current.morning_v2,result.morning_v2),can_claim:false}}
           : { ...current, current: latestSnapshot(current.current, result.snapshot), can_claim: false } : current)
         if (!adaptive) setPresented(date)
-      }).catch(() => {if(entry && samePrompt(entry))setPromptEntry(null)})
+      }).catch(() => {if(entry && samePrompt(entry))setPromptEntry(null)}).finally(()=>{if(mounted.current)setClaimInFlight(false)})
     }
     claim()
     const timer = setInterval(() => {
@@ -320,6 +331,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
         blocked={blocked||active||sheetsOpen||open||!!error}/>
     const status=renderStatus?.(adaptiveMetrics,<>{edit}{notice}</>)
     return <>
+      {installPriorityMarker}
       {status}
       {!renderStatus&&<section className="card vs-fallback"><h2 className="tt">{t('Readiness')}</h2>{edit}
         <strong>{adaptiveReadiness?.score==null?'–':fmtNum(adaptiveReadiness.score)+' / 100'}</strong></section>}
@@ -341,10 +353,11 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   }, !contextualSync && <SmartSleepNotice day={data?.local_date === period.slice(0, 10) ? data.local_date : null}
     zone={data?.timezone} manual={today && snapshot?.sources?.sleep?.source === 'manual'}
     blocked={blocked || active || sheetsOpen || open || !!error} />)
-  if (!data && !error) return status ?? null
+  if (!data && !error) return <>{installPriorityMarker}{status}</>
   const last = data?.previous || (!today && hasScore ? snapshot : null)
 
   return <>
+    {installPriorityMarker}
     {status}
     <div className="readiness-actions">
       {demand?.incomplete && <span className="small muted">{t('Some sessions are missing duration or effort.')}</span>}

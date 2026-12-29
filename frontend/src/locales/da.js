@@ -813,6 +813,8 @@ export default {
   "Backup imported": "Backup importeret",
   "Import failed: {0}": "Import mislykkedes: {0}",
   "Tip": "Tip",
+  "Install VANT": "Installer VANT",
+  "Installation guide for iPhone and Android": "Installationsvejledning til iPhone og Android",
   "In Chrome: ⋮ menu → Add to Home screen": "I Chrome: ⋮-menuen → Føj til startskærm",
   "In Chrome or Edge: the install icon in the address bar": "I Chrome eller Edge: installationsikonet i adresselinjen",
   "In Safari: Share → Add to Home Screen": "I Safari: Del → Føj til hjemmeskærm",

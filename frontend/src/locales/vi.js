@@ -797,6 +797,8 @@ export default {
   'Backup imported': 'Đã nhập bản sao lưu',
   'Import failed: {0}': 'Nhập thất bại: {0}',
   'Tip': 'Mẹo',
+  "Install VANT": "Cài đặt VANT",
+  "Installation guide for iPhone and Android": "Hướng dẫn cài đặt cho iPhone và Android",
   'In Chrome: ⋮ menu → Add to Home screen': 'Trong Chrome: biểu tượng menu ⋮ → Thêm vào Màn hình chính',
   'In Safari: Share → Add to Home Screen': 'Trong Safari: Chia sẻ → Thêm vào Màn hình chính',
   'to install openGym as a full-screen app.': 'để cài đặt openGym dưới dạng ứng dụng toàn màn hình.',

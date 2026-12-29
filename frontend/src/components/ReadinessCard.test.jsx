@@ -336,3 +336,12 @@ it('clears a pending adaptive claim across sign-out and sign-in even for the sam
   expect(auto()).toBeNull()
   expect(api.mock.calls.filter(([path])=>path.includes('/morning/claim'))).toHaveLength(1)
 })
+
+it('gives readiness priority over the optional install guide until a morning prompt is dismissed', async () => {
+  await mount()
+  expect(auto()).not.toBeNull()
+  expect(host.querySelector('[data-vant-install-guide-priority]')).not.toBeNull()
+  await click(button('Not now'))
+  expect(auto()).toBeNull()
+  expect(host.querySelector('[data-vant-install-guide-priority]')).toBeNull()
+})

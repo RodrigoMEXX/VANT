@@ -783,6 +783,8 @@ export default {
   'Backup imported': '備份已匯入',
   'Import failed: {0}': '匯入失敗：{0}',
   'Tip': '秘訣提示',
+  "Install VANT": "安裝 VANT",
+  "Installation guide for iPhone and Android": "iPhone 與 Android 安裝指南",
   'In Chrome: ⋮ menu → Add to Home screen': '在 Chrome 中：點擊選單 ⋮ → 加入主畫面',
   'In Chrome or Edge: the install icon in the address bar': '在 Chrome 或 Edge 中：網址列中的安裝圖示',
   'In Safari: Share → Add to Home Screen': '在 Safari 中：點擊分享按鈕 → 加入主畫面',

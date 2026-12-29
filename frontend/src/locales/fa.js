@@ -621,6 +621,8 @@ export default {
   "Backup imported": "نسخه پشتیبان وارد شد",
   "Import failed: {0}": "وارد کردن ناموفق بود: {0}",
   "Tip": "نکته",
+  "Install VANT": "نصب VANT",
+  "Installation guide for iPhone and Android": "راهنمای نصب برای iPhone و Android",
   "In Chrome: ⋮ menu → Add to Home screen": "در Chrome: ⋮ منو → افزودن به صفحه اصلی",
   "In Chrome or Edge: the install icon in the address bar": "در Chrome یا Edge: نماد نصب در نوار آدرس",
   "In Safari: Share → Add to Home Screen": "در سافاری: اشتراک‌گذاری → افزودن به صفحه اصلی",

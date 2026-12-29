@@ -624,6 +624,8 @@ export default {
   'Backup imported': 'Копію імпортовано',
   'Import failed: {0}': 'Імпорт не вдався: {0}',
   'Tip': 'Порада',
+  "Install VANT": "Встановити VANT",
+  "Installation guide for iPhone and Android": "Посібник зі встановлення для iPhone та Android",
   'In Chrome: ⋮ menu → Add to Home screen': 'У Chrome: меню ⋮ → Додати на головний екран',
   'In Chrome or Edge: the install icon in the address bar': 'У Chrome або Edge: значок встановлення в адресному рядку',
   'In Safari: Share → Add to Home Screen': 'У Safari: Поділитися → На екран «Додому»',

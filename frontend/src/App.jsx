@@ -1,5 +1,7 @@
 import { SmartSyncPrompts } from './components/SmartSyncNotice.jsx'
 import ProfileSetup,{profileSetupEligible} from './components/ProfileSetup.jsx'
+import InstallGuide from './components/InstallGuide.jsx'
+import {useInstallGuide} from './lib/use-install-guide.js'
 import { advancedOf, complementaryOf, supervisedOf } from './lib/supervised.js'
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createLazyScreen, scheduleScreenWarmup } from './lib/lazy-screen.jsx'
@@ -443,6 +445,11 @@ function Shell() {
     else if(!profileMounted)setProfileSetupAccount(null)
   },[profileEligible,profileMounted,user?.id])
   const setupDone = authed && ready && !needsMobileOnboarding && !permSteps && !profilePending && !profileOpen
+  // The web install guide is the lowest-priority optional prompt, and only at a safe landing.
+  // A full document visit (not SPA navigation or account switch) owns its one offer.
+  const installReady = !!setupDone && !user?.profileSetupRequired && !user?.profileSetupPending && !sync.held && !S.active && !sheetsOpen && !tour
+  const installGuide = useInstallGuide({ready:installReady&&online&&!loc.search&&!loc.hash,native:MOBILE,
+    landing:loc.pathname===trainerHome,route:loc.pathname+loc.search+loc.hash,manualReady:installReady})
   // On PWA, do not compete with login or Home's first paint. Warm reachable secondary pages
   // sequentially on idle after setup, cancel when leaving Home, and respect reduced-data links.
   useEffect(() => {
@@ -471,7 +478,7 @@ function Shell() {
 
   const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
     <Routes location={l}>
-      <Route path="/home" element={trainerHome !== '/home' ? <Navigate to={trainerHome} replace /> : <Home readinessBlocked={!setupDone || l !== loc || !!tour || !!l.search || !!l.hash} />} />
+      <Route path="/home" element={trainerHome !== '/home' ? <Navigate to={trainerHome} replace /> : <Home readinessBlocked={!setupDone || l !== loc || !!tour || installGuide.open || !!l.search || !!l.hash} />} />
       {/* A module switched off (Settings → Modules, lib/modules.js) takes its screens with it: the
           route falls through to the catch-all redirect below. The data stays where it is. */}
       {advanced && !supervised && isOn(S, 'checkin') && <Route path="/checkin" element={<CheckIn />} />}
@@ -544,7 +551,8 @@ function Shell() {
           st.updateManagedUser({...st.user,preferredName:confirmed.preferredName,profileSetupRequired:false,profileSetupPending:undefined})
         setProfileSetupAccount(null)
       }}/>}
-      <SmartSyncPrompts enabled={!!setupDone && !tour && !loc.search && !loc.hash} />
+      <SmartSyncPrompts enabled={!!setupDone && !tour && !installGuide.open && !loc.search && !loc.hash} />
+      {installGuide.open&&<InstallGuide onClose={installGuide.close} detected={installGuide.detected}/> }
       <Toast />
       <TimerFlash />
       {tour && authed && (APP_TOUR_ENABLED || (tour.kind === 'run' && tour.flow && tour.flow !== 'tour')) && <Suspense fallback={null}><Tour /></Suspense>}

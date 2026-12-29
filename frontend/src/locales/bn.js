@@ -817,6 +817,8 @@ export default {
   'Backup imported': 'ব্যাকআপ ইমপোর্ট হয়েছে',
   'Import failed: {0}': 'ইমপোর্ট ব্যর্থ: {0}',
   'Tip': 'টিপ',
+  "Install VANT": "VANT ইনস্টল করুন",
+  "Installation guide for iPhone and Android": "iPhone ও Android-এর জন্য ইনস্টলেশন নির্দেশিকা",
   'In Chrome: ⋮ menu → Add to Home screen': 'Chrome-এ: ⋮ মেনু → হোম স্ক্রিনে যোগ করুন',
   'In Chrome or Edge: the install icon in the address bar': 'Chrome বা Edge-এ: অ্যাড্রেস বারে ইনস্টল আইকন',
   'In Safari: Share → Add to Home Screen': 'Safari-তে: শেয়ার → হোম স্ক্রিনে যোগ করুন',

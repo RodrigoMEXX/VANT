@@ -51,6 +51,7 @@ import { sampleCue } from '../lib/spoken-cues.js'
 import { muscleTargetsSheet } from '../components/WeeklySets.jsx'
 import { aboutYouSheet } from '../components/StrengthLevel.jsx'
 import { api, webauthnOK, IS_ANDROID } from '../lib/api.js'
+import {installMode, requestInstallGuide} from '../lib/install-guide.js'
 import { pushSupported, enablePush, disablePush, sendTestPush, syncPushSubscription } from '../lib/push.js'
 import { wakeLockSupported } from '../lib/wakelock.js'
 import { t, tn, LANGS, INSTR_LANGS, EXERCISE_NAME_LANGS, baseLang, dateLocale } from '../lib/i18n.js'
@@ -191,9 +192,7 @@ const shortWeekday = day => {
 }
 
 // Running as an installed app (home-screen web app or the phone app): no install tip then.
-const standalone = () => {
-  try { return !!(window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true) } catch { return false }
-}
+const standalone = () => installMode()
 
 // Apple devices, the iPad included (it says Macintosh): the install tip's Safari wording. Read here
 // rather than from lib/api.js, whose test mocks across the Settings suites only carry IS_ANDROID.
@@ -1360,13 +1359,12 @@ export default function Settings({ page = null, find = null, via = null, entryKe
             onClick={() => (useStore.getState().S.active ? toast(t('Finish your workout first, then the tour is all yours.')) : startTour(null, f))} />
         })}
       </Section>
-      {/* "Add to Home screen": not inside the phone app, and not once it is installed. Safari's
-          Share menu only on Apple (an iPad says Macintosh too); Windows and Linux get Chrome's
-          install icon instead of an iPhone tip. */}
+      {/* Manual help remains reachable after a browser-local permanent dismissal. */}
       {!MOBILE && !standalone() && <Section title={t('Tip')}>
-        <Row icon="share" iconTint="var(--blue)"
-          title={IS_ANDROID ? t('In Chrome: ⋮ menu → Add to Home screen') : APPLE_UA ? t('In Safari: Share → Add to Home Screen') : t('In Chrome or Edge: the install icon in the address bar')}
-          subtitle={t('to install VANT as a full-screen app.') + ' ' + (user ? t('Your data syncs with your profile. Sign in anywhere and it’s there.') : t('Guest data stays on this device, so export a backup now and then!'))} />
+        <Row icon="share" iconTint="var(--blue)" accessory="chevron"
+          title={t('Install VANT')}
+          subtitle={t('Installation guide for iPhone and Android')}
+          onClick={()=>useStore.getState().S.active?toast(t('Finish your workout first, then the tour is all yours.')):requestInstallGuide()} />
       </Section>}
       {/* The version, where the support template tells people to look for it. On the phone
           build there is no address bar and no about box, so without this there is no way to tell

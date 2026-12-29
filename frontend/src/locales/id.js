@@ -817,6 +817,8 @@ export default {
   "Backup imported": "Cadangan diimpor",
   "Import failed: {0}": "Impor gagal: {0}",
   "Tip": "Tips",
+  "Install VANT": "Instal VANT",
+  "Installation guide for iPhone and Android": "Panduan instalasi untuk iPhone dan Android",
   "In Chrome: ⋮ menu → Add to Home screen": "Di Chrome: ⋮ menu → Tambahkan ke layar Utama",
   "In Chrome or Edge: the install icon in the address bar": "Di Chrome atau Edge: ikon instal di bilah alamat",
   "In Safari: Share → Add to Home Screen": "Di Safari: Bagikan → Tambahkan ke Layar Utama",

@@ -1,0 +1,55 @@
+.vant-install-guide {position:fixed;inset:0;margin:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;box-sizing:border-box;border:0;border-radius:0;padding:max(14px,env(safe-area-inset-top,0px),var(--sat,0px)) max(20px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px),var(--sab,0px)) max(20px,env(safe-area-inset-left,0px));background:var(--surface);color:var(--label);overflow:hidden;overscroll-behavior:contain;scrollbar-width:none;isolation:isolate}
+.vant-install-guide[open]{display:flex;flex-direction:column}
+.vant-install-guide::backdrop{background:var(--surface)}
+.vant-install-guide *{box-sizing:border-box}
+.vig-header{width:min(100%,480px);margin:0 auto 12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
+.vig-brand{font-size:18px;font-weight:820;letter-spacing:.12em;white-space:nowrap}
+.vig-brand small{font-size:13px;font-weight:500;letter-spacing:0;margin-inline-start:5px;color:var(--label-2,var(--muted))}
+.vig-close{width:42px;height:42px;border-radius:50%;border:1px solid var(--sep);background:var(--surface-2,var(--surface));color:var(--label);display:grid;place-items:center;flex:none;cursor:pointer}
+.vig-close .icn{width:22px;height:22px}
+.vig-progress{width:min(100%,480px);margin:0 auto 8px;display:flex;height:4px;gap:5px;flex:none}
+.vig-progress span{flex:1;background:var(--surface-3);border-radius:5px;transition:background .5s cubic-bezier(.22,.8,.18,1)}
+.vig-progress span[data-filled=true]{background:var(--acc)}
+.vig-counter{width:min(100%,480px);margin:0 auto 10px;display:flex;justify-content:space-between;color:var(--label-2,var(--muted));font-size:12px;flex:none;font-weight:600}
+.vig-counter strong{color:var(--acc)}
+.vig-scroll{width:100%;min-height:0;min-width:0;flex:1 1 auto;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain}
+.vig-scroll::-webkit-scrollbar{display:none}
+.vig-content{display:flex;min-height:100%;flex-direction:column;justify-content:center;width:min(100%,480px);margin:auto;gap:15px;padding:4px 0 12px}
+.vig-copy h2{color:var(--label);font-size:clamp(29px,7.4vw,40px);line-height:1.06;font-weight:760;letter-spacing:-.035em;margin:0 0 10px}
+.vig-copy h2:focus{outline:0}
+.vig-copy p{font-size:15px;line-height:1.43;margin:0 0 8px;color:var(--label-2,var(--muted))}
+.vig-copy p:last-child{margin-bottom:0}
+.vig-hero{position:relative;display:grid;justify-items:center;gap:9px;padding:21px 12px;border:1px solid var(--sep);border-radius:27px;background:linear-gradient(155deg,var(--surface),var(--surface-2,var(--surface-3)));overflow:hidden}
+.vig-hero img{width:86px;height:86px;border-radius:22px;box-shadow:0 8px 18px #0002}
+.vig-hero strong{font-size:13px;letter-spacing:.03em}
+.vig-platforms{display:grid;gap:10px}
+.vig-platform{display:grid;grid-template-columns:48px 1fr 20px;align-items:center;gap:12px;width:100%;min-height:83px;border:1px solid var(--sep);border-radius:18px;background:var(--surface-2,var(--surface));color:var(--label);text-align:start;padding:15px;cursor:pointer}
+.vig-platform strong,.vig-platform small{display:block}
+.vig-platform strong{font-size:19px;font-weight:750}
+.vig-platform small{font-size:13px;color:var(--label-2,var(--muted));margin-top:5px}
+.vig-platform-icon{width:47px;height:47px;border-radius:13px;display:grid;place-items:center;background:var(--surface-3)}
+.vig-platform-icon svg{width:30px;height:30px}
+.vig-platform-icon.android{color:#269e66}
+.vig-platform>.icn{width:19px;height:19px;color:var(--acc)}
+.vig-illustration{padding:0;margin:0;text-align:center;pointer-events:none;user-select:none;display:grid;justify-items:center;gap:7px}
+.vig-illustration svg{height:clamp(310px,48dvh,480px);width:auto;max-width:100%;display:block;filter:drop-shadow(0 9px 14px #0003);overflow:visible}
+.vig-illustration figcaption{font-size:11px;line-height:1.35;color:var(--label-2,var(--muted));max-width:40ch}
+.vig-hint{display:flex;align-items:flex-start;gap:6px;font-size:12px;line-height:1.35;color:var(--label-2,var(--muted));margin-top:9px}
+.vig-hint .icn{width:15px;height:15px;flex:none;color:var(--acc)}
+.vig-footer{display:grid;gap:6px;width:min(100%,480px);margin:0 auto;padding:7px 0 0;flex:none}
+.vig-footer .btn{width:100%;min-height:42px;border-radius:15px;font-size:15px;font-weight:650}
+.vig-footer .vig-primary{min-height:54px;font-size:16px;font-weight:720;color:var(--on-acc);background:var(--acc)}
+.vig-never{border:0;background:none;color:var(--label-2,var(--muted));min-height:36px;padding:7px 5px;font:inherit;font-size:13px;text-align:center;cursor:pointer}
+.vig-result{order:-1;width:88px;height:88px;margin:0 auto 8px;display:grid;place-items:center;background:var(--surface-3);border-radius:50%;color:var(--acc)}
+.vig-result .icn{width:48px;height:48px}
+.vig-result.detected{color:var(--green,var(--acc))}
+.vant-install-guide button:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+ .vig-content[data-direction=forward]{animation:vig-forward .68s cubic-bezier(.22,.8,.18,1) both}
+ .vig-content[data-direction=back]{animation:vig-back .58s cubic-bezier(.22,.8,.18,1) both}
+ @keyframes vig-forward{from{opacity:0;transform:translateX(15px)}to{opacity:1;transform:translateX(0)}}
+ @keyframes vig-back{from{opacity:0;transform:translateX(-15px)}to{opacity:1;transform:translateX(0)}}
+}
+@media(max-width:759px){.vig-device-step{gap:10px}.vig-device-step .vig-copy h2{font-size:clamp(27px,7vw,35px)}}
+@media(max-height:780px){.vig-content{gap:9px}.vig-hero{padding:13px}.vig-hero img{width:64px;height:64px;border-radius:16px}.vig-header{margin-bottom:8px}.vig-footer .vig-primary{min-height:49px}.vig-footer .btn:not(.vig-primary){min-height:38px}.vig-never{min-height:30px}.vig-illustration svg{height:clamp(285px,44dvh,400px)}}
+@media(min-width:760px){.vig-device-step{width:min(100%,800px);display:grid;grid-template-columns:minmax(250px,1fr) minmax(260px,.85fr);gap:26px;align-items:center}.vig-device-step .vig-copy{grid-column:1}.vig-device-step .vig-illustration{grid-column:2}.vig-illustration svg{height:clamp(350px,55dvh,540px)}}

@@ -778,6 +778,8 @@ export default {
   'Backup imported': 'Копия импортирована',
   'Import failed: {0}': 'Импорт не удался: {0}',
   'Tip': 'Совет',
+  "Install VANT": "Установить VANT",
+  "Installation guide for iPhone and Android": "Руководство по установке для iPhone и Android",
   'In Chrome: ⋮ menu → Add to Home screen': 'В Chrome: меню ⋮ → Добавить на главный экран',
   'In Chrome or Edge: the install icon in the address bar': 'В Chrome или Edge: значок установки в адресной строке',
   'In Safari: Share → Add to Home Screen': 'В Safari: Поделиться → На экран «Домой»',

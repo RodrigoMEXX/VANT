@@ -788,6 +788,8 @@ export default {
   'Backup imported': 'Yedek içe aktarıldı',
   'Import failed: {0}': 'İçe aktarma başarısız: {0}',
   'Tip': 'İpucu',
+  "Install VANT": "VANT’ı yükle",
+  "Installation guide for iPhone and Android": "iPhone ve Android için yükleme kılavuzu",
   'In Chrome: ⋮ menu → Add to Home screen': 'Chrome’da: ⋮ menü → Ana ekrana ekle',
   'In Chrome or Edge: the install icon in the address bar': 'Chrome veya Edge’de: adres çubuğundaki yükle simgesi',
   'In Safari: Share → Add to Home Screen': 'Safari’de: Paylaş → Ana Ekrana Ekle',
