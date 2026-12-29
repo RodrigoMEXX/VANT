@@ -287,26 +287,41 @@ describe('VANT Connect', () => {
     mocks.user = { id: 'test-member' }
     mocks.config = { healthsync: true }
     mocks.answers['/api/healthsync'] = { connected: false, scopes: [] }
-    mocks.answers['/api/healthsync/connect'] = { url: 'https://vant.example.test', token: 'fixture-token' }
+    mocks.answers['/api/healthsync/connect'] = body => {
+      mocks.answers['/api/healthsync'] = { connected: true, scopes: body.scopes }
+      return { url: 'https://vant.example.test', token: 'fixture-token' }
+    }
     await mount()
     const button = [...host.querySelectorAll('button')].find(item => item.textContent.includes('HealthySync'))
     expect(button).toBeTruthy()
     await act(async () => button.click())
     await showSheet()
-    expect(sheetHost.textContent).toContain('Set it up once')
+    expect(sheetHost.textContent).toContain('Connect Apple Health')
     expect(mocks.calls.some(([url]) => url === '/api/healthsync/connect')).toBe(false)
     await act(async () => sheetBtn('Get started').click())
+    await act(async () => sheetBtn('Continue').click())
     expect(sheetHost.querySelector('a[href*="id6776575569"]')).toBeTruthy()
     await act(async () => sheetBtn('HealthySync is installed').click())
+    await act(async () => sheetBtn('Continue').click())
     expect(sheetHost.textContent).toContain('My own backend')
     await act(async () => sheetBtn('I selected it').click())
     expect([...sheetHost.querySelectorAll('input[type="checkbox"]')].map(input => input.checked)).toEqual([true, true, false, false, false])
     expect(mocks.calls.some(([url]) => url === '/api/healthsync/connect')).toBe(false)
     await act(async () => sheetBtn('Accept and continue').click())
     expect(mocks.calls).toContainEqual(['/api/healthsync/connect', { consent: true, scopes: ['workouts', 'recovery'] }])
-    expect(sheetHost.querySelector('input[aria-label="Backend URL"]').value).toBe('https://vant.example.test')
-    await act(async () => sheetBtn('Address pasted').click())
-    expect(sheetHost.querySelector('input[aria-label="Auth token"]').value).toBe('fixture-token')
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    try {
+      expect(sheetHost.textContent).not.toContain('fixture-token')
+      await act(async () => sheetBtn('Copy VANT address').click())
+      expect(write).toHaveBeenLastCalledWith('https://vant.example.test')
+      await act(async () => sheetBtn('Address pasted').click())
+      expect(sheetHost.innerHTML).not.toContain('fixture-token')
+      await act(async () => sheetBtn('Copy private code').click())
+      expect(write).toHaveBeenLastCalledWith('fixture-token')
+    } finally {
+      write.mockRestore()
+      localStorage.clear()
+    }
 
   })
 })
