@@ -187,7 +187,7 @@ describe('a pull answered after another account signed in', () => {
     useStore.getState().setUser(B, { adopt: true })
     const adoption = useStore.getState().adoptProfile(async () => false)
     await flush()
-    const getB = pending().find(c => c.method === 'GET' && c !== getA)
+    const getB = pending().find(c => c.method === 'GET' && c.path === '/api/data' && c !== getA)
     expect(getB).toBeTruthy()
     answer(getB, { state: clone(SERVER_B), rev: 40 })
     await adoption
@@ -231,7 +231,7 @@ describe('an adoption interrupted by another sign-in', () => {
     const adoptB = useStore.getState().adoptProfile(async () => false)
     await flush()
     expect(adoptB).not.toBe(adoptA)
-    const getB = pending().find(c => c.method === 'GET' && c !== getA)
+    const getB = pending().find(c => c.method === 'GET' && c.path === '/api/data' && c !== getA)
     expect(getB).toBeTruthy()
 
     answer(getA, { state: clone(SERVER_A), rev: 4 })
