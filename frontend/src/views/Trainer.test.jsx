@@ -777,6 +777,20 @@ describe('one member', () => {
     registerCustom([])
   })
 
+  it('balances sparse overview with existing lift stats rather than stretching the activity chart', async () => {
+    mocks.params = { id: 'u_lea' }
+    const projection = mocks.answers['/api/trainer/member']
+    projection.metrics.stats.lifts = [{ id: '0025', e1rm: 90, before: 80 }]
+    const host = render(<TrainerPage />)
+    await settle()
+    const trends = host.querySelector('[data-coach-stack="profile-trends"]')
+    const progress = host.querySelector('[data-coach-stack="profile-progress"]')
+    expect(trends.querySelector('[data-mosaic-card="activity"]')).toBeTruthy()
+    expect(trends.querySelector('[data-mosaic-card="lifts"]')).toBeTruthy()
+    expect(progress.querySelector('[data-profile-muscles]')).toBeTruthy()
+    expect(host.querySelectorAll('[data-mosaic-card="lifts"]')).toHaveLength(1)
+  })
+
   it('does not represent absent adherence as zero percent or unknown muscle sets as training', async () => {
     mocks.params = { id: 'u_lea' }
     const projection = mocks.answers['/api/trainer/member']

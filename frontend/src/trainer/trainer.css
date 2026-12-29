@@ -1,3 +1,13 @@
+/* Desktop and mobile trainer workspace owns a single uninterrupted ambient
+   surface. Portrait artwork's stretched hairline curves looked like doubled
+   gradients at desktop aspect ratios; athlete routes keep their existing VDS. */
+:root:has(#app .trainer-workspace) {
+  --vds-backdrop: radial-gradient(ellipse at 27% 5%, #1c1c1c 0%, #0b0b0b 48%, #000 85%);
+}
+:root[data-theme="light"]:has(#app .trainer-workspace) {
+  --vds-backdrop: radial-gradient(ellipse at 27% 5%, #fff 0%, #f3f4f5 48%, #e8eaed 100%);
+}
+
 #app:has(.trainer-workspace) {
   max-width: none;
   padding-inline: 0;
@@ -1389,6 +1399,8 @@
   }
   .trainer-content .coach-profile-overview [data-mosaic-card] .coach-series-bars { flex:1 1 auto; }
   .trainer-content .coach-profile-overview [data-mosaic-card] .coach-series-bars button { grid-template-rows:minmax(74px,1fr) auto; }
+  .trainer-content .coach-profile-overview [data-mosaic-card="activity"] .coach-series-bars { max-height:268px; }
+  .trainer-content .coach-profile-overview [data-mosaic-card="activity"] .coach-series-bars button { grid-template-rows:minmax(110px,1fr) auto; }
   .trainer-content .coach-profile-overview [data-mosaic-card="weight"] .tr-weight:has(.coach-metric-line) {
     flex:1 1 auto; align-items:stretch;
   }

@@ -128,6 +128,21 @@ function Tile({ label, value, sub }) {
 function Overview({ d }) {
   const m = d.metrics, bw = d.bodyweight
   const today = d.today || todayISO()
+  const hasMuscles = d.shared?.includes('workouts') && ['view', 'suggest', 'apply'].includes(d.levels?.workouts) && d.workouts?.list
+  // When Activity would otherwise be the only trend tile, share the existing
+  // strength comparison with that column instead of inflating its plot.
+  const liftsInTrends = Boolean(hasMuscles && m && !m.readiness?.length && !bw?.entries?.length)
+  const lifts = (m?.stats?.lifts?.length > 0 && <section className="tr-card tr-profile-module" data-mosaic-card="lifts">
+      <h3 className="tr-card-t">{t('Best estimated 1RM, last 120 days')}</h3>
+      {m.stats.lifts.map(l => {
+        const pct = l.before ? Math.round((l.e1rm - l.before) / l.before * 100) : null
+        return <div key={l.id} className="coach-lift-comparison">
+          <div className="tr-line"><span className="tr-line-t">{exName(l.id, d.customEx)}</span>
+          <span className="tr-line-v"><CoachNumber value={l.e1rm} /> {d.unit}{pct != null && pct !== 0 && <b className={pct > 0 ? 'up' : 'down'}> {pct > 0 ? '+' : ''}{pct}%</b>}</span></div>
+          <ComparisonBars current={l.e1rm} previous={l.before} tone="strength" label={[exName(l.id, d.customEx), fmtNum(l.e1rm) + ' ' + d.unit, Number.isFinite(l.before) ? t('Previous: {0}', fmtNum(l.before) + ' ' + d.unit) : null].filter(Boolean).join(' · ')} />
+        </div>
+      })}
+    </section>)
   return <div className="coach-profile-overview">
     {m?.flags?.length > 0 && <div className="tr-flags tr-flags-wide">{m.flags.map(f => <FlagPill key={f.kind} f={f} exNames={d.customEx} unit={d.unit} />)}</div>}
     <div className="coach-mosaic-stack" data-coach-stack="profile-trends">
@@ -159,22 +174,13 @@ function Overview({ d }) {
         }))} format={value => fmtNum(value) + ' ' + d.unit} />
       </div>
     </section>}
+    {liftsInTrends && lifts}
     </div>
     <div className="coach-mosaic-stack" data-coach-stack="profile-progress">
-    {d.shared?.includes('workouts') && ['view', 'suggest', 'apply'].includes(d.levels?.workouts) && d.workouts?.list &&
+    {hasMuscles &&
       <ProfileMuscles key={d.member.id} workouts={d.workouts.list} customEx={d.customEx}
         limited={Boolean(d.history?.nextCursor || d.workouts.next || d.history?.coverage?.status === 'partial')} />}
-    {m?.stats?.lifts?.length > 0 && <section className="tr-card tr-profile-module" data-mosaic-card="lifts">
-      <h3 className="tr-card-t">{t('Best estimated 1RM, last 120 days')}</h3>
-      {m.stats.lifts.map(l => {
-        const pct = l.before ? Math.round((l.e1rm - l.before) / l.before * 100) : null
-        return <div key={l.id} className="coach-lift-comparison">
-          <div className="tr-line"><span className="tr-line-t">{exName(l.id, d.customEx)}</span>
-          <span className="tr-line-v"><CoachNumber value={l.e1rm} /> {d.unit}{pct != null && pct !== 0 && <b className={pct > 0 ? 'up' : 'down'}> {pct > 0 ? '+' : ''}{pct}%</b>}</span></div>
-          <ComparisonBars current={l.e1rm} previous={l.before} tone="strength" label={[exName(l.id, d.customEx), fmtNum(l.e1rm) + ' ' + d.unit, Number.isFinite(l.before) ? t('Previous: {0}', fmtNum(l.before) + ' ' + d.unit) : null].filter(Boolean).join(' · ')} />
-        </div>
-      })}
-    </section>}
+    {!liftsInTrends && lifts}
 
     </div>
     {!m && !bw && <p className="tr-empty">{t('No key numbers shared. The other tabs show what is.')}</p>}
