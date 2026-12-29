@@ -132,7 +132,7 @@ function CredentialCopyCard({ field, result, onCopy }) {
     </div>
     {copied?<p role="status" className="vhs-copy-status">{L('Copied to clipboard.','Copiado al portapapeles.')}</p>
       : result==='failed'?<p role="alert" className="vhs-copy-error">{L('Copy failed. Try again.','No se pudo copiar. Intenta otra vez.')}</p>
-      : <p className="vhs-copy-hint">{L('Tap the button to copy the full value.','Pulsa el botón para copiar el valor completo.')}</p>}
+      : null}
   </div>
 }
 function GuidedFooter({back,busy,children}) {
