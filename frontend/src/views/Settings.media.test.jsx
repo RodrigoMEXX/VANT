@@ -205,44 +205,59 @@ describe('Settings — photos and videos', () => {
     expect(mocks.importBackup.mock.calls[1][1]).toEqual({ mergeWith: null })
   })
 
-  it('Reset, signed in: pushes, asks the server to sweep, and keeps only what a stash refers to', async () => {
+  it('Reset is unavailable on signed-in and expired copies and leaves server and local media alone', async () => {
     mocks.user = { id: 'u1', name: 'Ana' }
     mocks.config = { media: { imageMB: 2 } }
+    await media.put(HASH, new Blob([PHOTO]), { mime: 'image/jpeg', pending: false })
+    await mount()
+    expect(row('Reset everything')).toBeUndefined()
+    expect(mocks.confirmSheet).not.toHaveBeenCalled()
+    expect(mocks.resetEverything).not.toHaveBeenCalled()
+    expect(mocks.pushState).not.toHaveBeenCalled()
+    expect(mocks.api.mock.calls.map(c => c[0])).not.toContain('/api/media/sweep')
+    expect(await media.has(HASH)).toBe(true)
+
+    act(() => root.unmount()); root = createRoot(host)
+    mocks.user = null
+    localStorage.setItem('gym_owner', 'u1')
+    try {
+      await mount()
+      expect(row('Reset everything')).toBeUndefined()
+      expect(mocks.resetEverything).not.toHaveBeenCalled()
+      expect(await media.has(HASH)).toBe(true)
+    } finally { localStorage.removeItem('gym_owner') }
+  })
+
+  it('Reset on truly unowned local profile removes only non-stashed media and never asks the server to sweep', async () => {
     const other = 'c'.repeat(64)
     await media.put(HASH, new Blob([PHOTO]), { mime: 'image/jpeg', pending: false })
     await media.put(other, new Blob(['x']), { mime: 'image/png', pending: true })
     mocks.stashed = new Set([other])
     await mount()
     act(() => { row('Reset everything').click() })
+    expect(mocks.confirmSheet.mock.calls[0][0].danger).toBe(true)
     act(() => { mocks.confirmSheet.mock.calls[0][0].onConfirm() })
     await until(async () => !(await media.has(HASH)))
-    expect(mocks.pushState).toHaveBeenCalled()
-    expect(mocks.api.mock.calls.map(c => c[0])).toContain('/api/media/sweep')
+    expect(mocks.resetEverything).toHaveBeenCalledTimes(1)
+    expect(mocks.pushState).not.toHaveBeenCalled()
+    expect(mocks.api).not.toHaveBeenCalled()
     expect(await media.has(HASH)).toBe(false)
     expect(await media.has(other)).toBe(true)
   })
 
-  it('Reset: no sweep before the empty state is on the server, nor for a guest', async () => {
-    mocks.user = { id: 'u1', name: 'Ana' }
-    mocks.config = { media: { imageMB: 2 } }
-    mocks.sync = { status: 'offline' }
-    await mount()
-    act(() => { row('Reset everything').click() })
-    act(() => { mocks.confirmSheet.mock.calls[0][0].onConfirm() })
-    await until(() => mocks.pushState.mock.calls.length > 0)
-    await settle()
-    expect(mocks.api.mock.calls.map(c => c[0])).not.toContain('/api/media/sweep')
-    act(() => root.unmount())
-    root = createRoot(host)
-    mocks.user = null
-    mocks.sync = { status: 'ok' }
-    mocks.confirmSheet.mockClear(); mocks.api.mockClear()
+  it('Reset confirmation rechecks a profile that signs in before it is confirmed', async () => {
     await media.put(HASH, new Blob([PHOTO]), { mime: 'image/jpeg', pending: true })
     await mount()
     act(() => { row('Reset everything').click() })
-    act(() => { mocks.confirmSheet.mock.calls[0][0].onConfirm() })
-    await until(async () => !(await media.has(HASH)))
-    expect(mocks.api).not.toHaveBeenCalled()
-    expect(await media.has(HASH)).toBe(false)
+    const confirm = mocks.confirmSheet.mock.calls[0][0].onConfirm
+    mocks.user = { id:'u1', name:'Ana' }
+    mocks.config = { media: { imageMB: 2 } }
+    act(() => { confirm() })
+    await settle()
+    expect(mocks.resetEverything).not.toHaveBeenCalled()
+    expect(mocks.pushState).not.toHaveBeenCalled()
+    expect(mocks.api.mock.calls.map(c=>c[0])).not.toContain('/api/media/sweep')
+    expect(await media.has(HASH)).toBe(true)
   })
+
 })

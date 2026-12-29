@@ -238,7 +238,8 @@ describe('Settings — reading back', () => {
     expect(sw('Weigh-ins from other apps').getAttribute('aria-checked')).toBe('false')
     expect(writeSwitch().getAttribute('aria-checked')).toBe('false')
     expect(mocks.enableHealth).not.toHaveBeenCalled()
-    expect(host.textContent).toContain('openGym reads only while it is open')
+    expect(host.textContent).toContain('VANT reads only while it is open: heart rate for workouts of the last day, weigh-ins of the last 30 days. Older workouts stay as they are.')
+    expect(host.textContent).not.toContain('openGym reads only while it is open')
     expect(row('Open Health Connect')).toBeTruthy()
   })
 

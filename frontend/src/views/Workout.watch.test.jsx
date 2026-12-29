@@ -9,7 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Workout, { _resetHintQuiet } from './Workout.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { applyEvents, _resetWatchSync } from '../lib/watch-sync.js'
+import { applyEvents, ackedIds, _resetWatchSync } from '../lib/watch-sync.js'
+import { submitWorkoutMetrics } from '../test/finish-workout-metrics.jsx'
 
 vi.mock('../lib/sound.js', () => ({ beep: vi.fn(), chime: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn() }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({})), beacon: vi.fn(), appBase: () => '/' }))
@@ -58,15 +59,37 @@ describe('a set ticked on the watch', () => {
     expect(useStore.getState().S.active.entries[0].sets[0]).toMatchObject({ w: 65, r: 6, done: true })
   })
 
-  it('keeps the watch\'s time on the set, and the watch\'s Finish saves the workout like Finish and save', () => {
+  it('keeps the watch\'s time on the set, requires session metrics on Finish and acks only after the workout is saved', () => {
     const at = Date.now() - 60000
     act(() => { applyEvents([{ id: 'e3', type: 'setDone', wid: 'w-watch', exId: '0025', entryIdx: 0, setIdx: 0, w: 60, r: 8, at }], () => useStore.getState()) })
     expect(useStore.getState().S.active.entries[0].sets[0].at).toBe(at)
-    act(() => { applyEvents([{ id: 'f1', type: 'finish', wid: 'w-watch', at: at + 1000 }], () => useStore.getState()) })
+    const finish = { id: 'f1', type: 'finish', wid: 'w-watch', at: at + 1000 }
+    let applied
+    act(() => { applied = applyEvents([finish], () => useStore.getState()) })
+    expect(applied).toEqual([])
+    expect(ackedIds()).not.toContain('f1')
+    expect(useStore.getState().S.active.id).toBe('w-watch')
+    expect(useStore.getState().S.workouts).toHaveLength(0)
+    const sheet = useUI.getState().sheets.at(-1)
+    act(() => { applied = applyEvents([finish], () => useStore.getState()) })
+    expect(applied).toEqual([])
+    expect(useUI.getState().sheets.at(-1).id).toBe(sheet.id)
+    expect(useUI.getState().sheets.filter(s=>s.id===sheet.id)).toHaveLength(1)
+    submitWorkoutMetrics({rpe:'7',minutes:'20',verify:form => {
+      expect(form.textContent).toContain('Log your session')
+      act(()=>form.requestSubmit())
+      expect(form.querySelector('[role="alert"]')).not.toBeNull()
+      expect(useStore.getState().S.active.id).toBe('w-watch')
+      expect(ackedIds()).not.toContain('f1')
+    }})
     const S = useStore.getState().S
     expect(S.active).toBeNull()
-    expect(S.workouts.at(-1)).toMatchObject({ id: 'w-watch' })
+    expect(S.workouts.at(-1)).toMatchObject({ id: 'w-watch', reportedDurationMin:20, sessionRpe:{value:7,source:'athlete'} })
     expect(S.workouts.at(-1).entries[0].sets[0]).toMatchObject({ w: 60, r: 8, done: true, at })
+    act(() => { applied = applyEvents([finish], () => useStore.getState()) })
+    expect(applied).toEqual(['f1'])
+    expect(ackedIds()).toContain('f1')
+    expect(useStore.getState().S.workouts.filter(w=>w.id==='w-watch')).toHaveLength(1)
   })
 
   it('the watch\'s RPE goes on the set it ticked, and a later phone rating is not overwritten', () => {
