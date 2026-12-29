@@ -75,6 +75,7 @@ const scopeLabels = () => ({
   body: [L('Body weight','Peso corporal'),L('Weight recorded in Apple Health.','Peso registrado en Apple Salud.')],
   advanced: [L('Advanced metrics','Métricas avanzadas'),L('Pulse, power, speed, cadence, oxygen and wrist temperature.','Pulso, potencia, velocidad, cadencia, oxígeno y temperatura de muñeca.')],
 })
+const scopeRows = scopes => scopes.map(id=>[id,...(scopeLabels()[id]||[])]).filter(([,label])=>label)
 const metricLabels = () => ({workouts:L('Apple Health workouts','Entrenamientos de Apple Salud'),hrv:L('Heart rate variability','Variabilidad cardíaca (VFC)'),resting:L('Resting heart rate','Pulso en reposo'),sleep:L('Sleep','Sueño'),respiratory:L('Respiratory rate','Frecuencia respiratoria'),activity:L('Daily activity','Actividad diaria'),body:L('Body weight','Peso corporal'),advanced:L('Advanced metrics','Métricas avanzadas')})
 function GuideVideo() {
   const [open, setOpen] = useState(false)
@@ -435,7 +436,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
           <Illustration name="fitness" allowFull reference={<details className="vhs-original"><summary tabIndex={0}>{L('See real screen','Ver pantalla real')}</summary><img className="vhs-full" src={fitness} alt="Fitness · 43 types" loading="lazy"/></details>}/>
         </> : <>
           <p>{L('Manually select only the Health Data categories you authorized in VANT.', 'Selecciona manualmente solo los datos que autorizaste en VANT.')}</p>
-          <Illustration name="fitness" scopes={authorizedScopes.map(id=>[id,scopeLabels()[id]?.[0]]).filter(([,label])=>label)}/>
+          <Illustration name="fitness" scopes={scopeRows(authorizedScopes)}/>
         </>}
         <Help>{L('On an existing setup, open Settings → Health Data to edit your selections.', 'Si ya configuraste la app, abre Settings → Health Data para editar tu selección.')}</Help>
       </>
@@ -448,15 +449,19 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
         <Crop name="accessButton" label="Allow Health Access" />
       </>
       break
-    case 'permissions':
+    case 'permissions': {
+      const fullFitness = Object.keys(scopeLabels()).every(id => authorizedScopes.includes(id))
       content = <>
-        <p>{L('In Apple Health, tap Select All Topics if all topics match your authorized categories. Scroll down and tap Continue or Allow.', 'En Apple Salud, pulsa Select All Topics si todos pertenecen a las categorías autorizadas. Desliza hasta abajo y toca Continue o Allow.')}</p>
-        <Illustration name="permissions" reference={<details className="vhs-original"><summary tabIndex={0}>{L('See real screen','Ver pantalla real')}</summary><img className="vhs-full" src={access} alt={L('Apple Health read permissions','Permisos de lectura de Apple Salud')} loading="lazy"/><img className="vhs-full" src={accessConfirm} alt="Continue" loading="lazy"/></details>}/>
-        <p className="vhs-note">{L('The number of topics varies (19 is an example). If any types were not authorized in VANT, select only the authorized ones individually.', 'El número de temas varía (19 es un ejemplo). Si aparecen tipos no autorizados en VANT, selecciónalos individualmente.')}</p>
+        <p>{fullFitness
+          ? L('In Apple Health, tap Select All Topics if all topics match your authorized categories. Scroll down and tap Continue or Allow.', 'En Apple Salud, pulsa Select All Topics si todos pertenecen a las categorías autorizadas. Desliza hasta abajo y toca Continue o Allow.')
+          : L('In Apple Health, authorize only the individual topics that match the categories below. Scroll down and tap Continue or Allow.', 'En Apple Salud, autoriza individualmente solo los temas de las categorías siguientes. Desliza hasta abajo y toca Continue o Allow.')}</p>
+        <Illustration name="permissions" allowFull={fullFitness} scopes={scopeRows(authorizedScopes)} reference={fullFitness?<details className="vhs-original"><summary tabIndex={0}>{L('See real screen','Ver pantalla real')}</summary><img className="vhs-full" src={access} alt={L('Apple Health read permissions','Permisos de lectura de Apple Salud')} loading="lazy"/><img className="vhs-full" src={accessConfirm} alt="Continue" loading="lazy"/></details>:null}/>
+        {fullFitness&&<p className="vhs-note">{L('The number of topics varies (19 is an example). If any types were not authorized in VANT, select only the authorized ones individually.', 'El número de temas varía (19 es un ejemplo). Si aparecen tipos no autorizados en VANT, selecciónalos individualmente.')}</p>}
         <Help>{L('Review your access in Apple Health → profile → Apps → HealthySync.', 'Puedes revisar el acceso desde tu perfil en Apple Salud, en Apps → HealthySync.')}</Help>
       </>
       action = L('I allowed access', 'Ya concedí los permisos')
       break
+    }
     case 'access-history':
       content = <>
         <p>{L('If iOS asks, select Past 30 Days and Future Data, then tap Allow.', 'Si iOS lo pregunta, elige Past 30 Days and Future Data y pulsa Allow.')}</p>

@@ -296,7 +296,7 @@ describe('VANT Connect', () => {
     expect(button).toBeTruthy()
     await act(async () => button.click())
     await showSheet()
-    expect(sheetHost.textContent).toContain('Connect Apple Health')
+    expect(sheetHost.textContent).toContain('All your effort.')
     expect(mocks.calls.some(([url]) => url === '/api/healthsync/connect')).toBe(false)
     await act(async () => sheetBtn('Get started').click())
     await act(async () => sheetBtn('Continue').click())

@@ -48,7 +48,7 @@ async function render({ standalone = true, userAgent = 'iPhone' } = {}) {
   Object.defineProperty(navigator, 'standalone', { configurable: true, value: standalone })
   await act(async () => root.render(<HealthSync.HealthSyncWelcome />))
 }
-const button = label => [...host.querySelectorAll('button')].find(item => item.textContent === label)
+const button = label => [...host.querySelectorAll('button')].find(item => (item.getAttribute('aria-label') || item.textContent) === label)
 
 it('offers setup on the installed iPhone web app and opens the existing connection sheet', async () => {
   await render()
@@ -323,7 +323,7 @@ it('keeps copy and scope instructions gated until the queued foreground status a
     await act(async () => button(label).click())
   }
   expect(host.textContent).toContain('Steps, active calories')
-  expect([...host.querySelectorAll('.vhs-panel strong')].map(label => label.textContent)).toEqual(['Daily activity'])
+  expect([...host.querySelectorAll('.vhs-native-row strong')].map(label => label.textContent)).toEqual(['Daily activity'])
   expect(mocks.api.mock.calls.map(([path]) => path)).toEqual([
     '/api/healthsync?status=1', '/api/healthsync/connect', '/api/healthsync?status=1', '/api/healthsync?status=1',
   ])
@@ -368,7 +368,8 @@ it('lets an 18-second verification request settle and stops automatic polling at
     expect(button('Retry')).toBeTruthy()
     await act(async () => button('Retry').click())
     expect(mocks.api).toHaveBeenCalledTimes(2)
-    expect(host.querySelector('h3').textContent).toBe('Connection verified')
+    expect(host.querySelector('h3').textContent).toBe('No new records yet')
+    expect(host.querySelector('[data-vhs-result="failure"]')).not.toBeNull()
     for (let i = 0; i < 4; i++) await act(async () => vi.advanceTimersByTimeAsync(15000))
     expect(mocks.api).toHaveBeenCalledTimes(6)
     await act(async () => vi.advanceTimersByTimeAsync(60000))

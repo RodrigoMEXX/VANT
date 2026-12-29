@@ -409,3 +409,15 @@ it('does not carry a delayed copy confirmation into a different field',async()=>
   expect(host.querySelector('[data-vhs-secret="token"]')?.dataset.copyState).toBe('ready')
   expect(host.textContent).not.toContain('Copiado al portapapeles.')
 })
+
+it('shows only authorized individual categories in the partial-consent permissions illustration',async()=>{
+  mocks.data={connected:true,scopes:['activity']}
+  saveGuide(localStorage,'a',{step:'permissions',baseline:null,pasted:true})
+  await render()
+  const preview=host.querySelector('.vhs-native-preview')
+  expect(preview.textContent).toContain('Actividad diaria')
+  expect(preview.textContent).toContain('Pasos, calorías activas')
+  expect(preview.textContent).not.toMatch(/Select All|Recuperación|Entrenamientos/)
+  expect(host.querySelector('img[alt="Permisos de lectura de Apple Salud"]')).toBeNull()
+  expect(request).not.toHaveBeenCalled()
+})
