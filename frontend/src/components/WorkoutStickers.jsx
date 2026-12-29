@@ -162,10 +162,10 @@ function PhotoEditor({ family, model, options, update, fileRef, photoBusy, perfo
 
 function StickerEditor({ family, model, options, inkOverride, slots, update, fileRef, photoBusy, perform, onDone }) {
   const textInput = useRef(null)
-  const onFocus = useSheetKeyboard(textInput, family.id === '06' || family.id === '10' || family.id === '01', { reveal: true })
+  const onFocus = useSheetKeyboard(textInput, ['06', '10', '01', '17'].includes(family.id), { reveal: true })
   return <div className="vant-sticker-editor kb-lift">
     <div className="vant-editor-heading"><strong>{s('customize')}</strong><button type="button" className="vant-editor-done" aria-label={s('finishEdit')} onClick={onDone}>{s('finishEdit')} <Icon name="check" /></button></div>
-    {family.id === '01' && <div className="vant-message-editor">
+    {['01', '17'].includes(family.id) && <div className={'vant-message-editor' + (family.id === '17' ? ' vant-message-editor--ig' : '')}>
       <span>{s('messagePrompts')}</span>
       {options.messagePrompt === 'custom' && <label className="vant-sticker-field"><span>{s('yourMessage')}</span>
         <input ref={textInput} onFocus={onFocus} className="input" aria-label={s('yourMessage')} value={options.messageText || ''} maxLength={80}

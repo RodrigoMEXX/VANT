@@ -149,11 +149,22 @@ function message(d, m, options, size) {
   d.ctx.restore()
 }
 
-function instagramDm(d, m) {
+function instagramDm(d, m, options, size) {
   const { w } = d
-  const [primary, ...rest] = m.selected
-  const headline = primary ? s('completed') + ' ' + (primary.inline || primary.value) : s('completed')
-  const secondary = values(rest)
+  const content = messageContent(m, options)
+  const { headline, summary: secondary } = content
+  // Keep the historical gradient, tail-free design and paired metric bubble.
+  if (!content.original) {
+    const { lines, bubbleHeight } = size
+    d.rect(0, 0, w, bubbleHeight, 25, d.grad(bubbleHeight, '#a044e8', '#6349eb'))
+    lines.forEach((line, i) => d.text(line, w / 2, 30 + 28 * i, w - 32, 23, { align: 'center', color: WHITE, weight: 500 }))
+    if (secondary) {
+      const bubbleWidth = Math.min(w, Math.max(100, d.measure(secondary, 19, { weight: 500 }) + 32))
+      d.rect(w - bubbleWidth, bubbleHeight + 7, bubbleWidth, 42, 21, d.grad(bubbleHeight + 49, '#6740e8', '#435be6'))
+      d.text(secondary, w - bubbleWidth / 2, bubbleHeight + 34, bubbleWidth - 28, 19, { align: 'center', color: WHITE, weight: 500 })
+    }
+    return
+  }
   // Tail-free, grouped outgoing chat bubbles. No external icon, art or network asset.
   d.ctx.save()
   d.ctx.translate(0, -22)
@@ -803,8 +814,13 @@ function layout(id, model, options, measure) {
     case '21': return { w: 350, h: 263 }
     case '22': return { w: Math.min(240, Math.max(150, measure(m.time, 88, DIGITAL) + 8, selected ? measure(compactStat(m.selected[0], m.locale), 31, DIGITAL) + 8 : 0)), h: selected ? 174 : 135 }
     case '17': {
-      const headline = measure(s('completed') + (selected ? ' ' + primary : ''), 23)
-      return { w: Math.min(574, Math.max(260, headline + 44)), h: secondary ? 118 : 66 }
+      const content = messageContent(m, options)
+      const dmMeasure = text => measure(text, 23, { weight: 500 })
+      if (content.original) return { w: Math.min(574, Math.max(260, dmMeasure(content.headline) + 44)), h: secondary ? 118 : 66 }
+      const w = Math.min(420, Math.max(170, dmMeasure(content.headline) + 40, measure(content.summary, 19, { weight: 500 }) + 32))
+      const lines = messageLines(content.headline, dmMeasure, w - 36)
+      const bubbleHeight = 48 + (lines.length - 1) * 28
+      return { w, h: bubbleHeight + (content.summary ? 49 : 0), lines, bubbleHeight }
     }
     case '02': return { w: 428, h: selected ? 94 : 70 }
     case '03': return { w: Math.min(440, Math.max(128, measure(primary, 39, LIKE_FACE) + 78)), h: secondary ? 121 : 92 }

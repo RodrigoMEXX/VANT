@@ -291,3 +291,7 @@
 @keyframes vant-sticker-exit { from { transform:translate3d(0,0,0); } to { transform:translate3d(calc(var(--vant-slide-sign) * -108%),0,0); } }
 .vant-design-rail button span { transition:width 260ms cubic-bezier(.22,.8,.2,1),opacity 220ms ease; }
 @media (prefers-reduced-motion:reduce) { .vant-slide-in,.vant-slide-out { animation-duration:1ms; } .vant-design-rail button span { transition:none; } }
+/* Instagram DM has its own tail-free purple bubbles; keep its editing controls shared. */
+.vant-message-editor--ig .vant-message-bubble { background:linear-gradient(160deg,#a044e8,#6349eb); }
+.vant-message-editor--ig .vant-message-bubble::after { display:none; }
+.vant-message-editor--ig .vant-message-choice small:not(:empty) { display:block;max-width:100%;padding:4px 7px;border-radius:12px;background:linear-gradient(160deg,#6740e8,#435be6);color:#fff;text-align:center; }
