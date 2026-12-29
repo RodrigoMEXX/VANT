@@ -18,6 +18,31 @@ import { LANGS } from './i18n-core.js'
 
 const KEYS = Object.keys(LANGS)
 
+// Public VANT web launch (managed access): keep all inherited packs and persisted
+// preferences, but expose only the languages verified for this release. Re-enable a
+// locale here after translation QA. The inline boot policy in index.html mirrors this list.
+export const VANT_RELEASE_LANGS = ['en', 'es']
+
+function releasePolicy(config, { mobile = false } = {}) {
+  if (mobile) return false
+  if (config) return config.managed_access === true
+  try { return localStorage.getItem('vant_managed_access') === '1' } catch { return false }
+}
+
+export function availableLanguages(config, options) {
+  return releasePolicy(config, options)
+    ? Object.fromEntries(VANT_RELEASE_LANGS.map(key => [key, LANGS[key]]))
+    : LANGS
+}
+
+/** Only an explicit user choice changes the synced profile preference. */
+export function selectLanguage(state, value, config, options) {
+  if (!Object.hasOwn(availableLanguages(config, options), value)) return false
+  state.lang = value
+  state.langAuto = false
+  return true
+}
+
 /** A language tag ('pt-BR', 'pt_br', 'de-AT', 'en-US') as one of LANGS' keys, or null. */
 export function matchLocale(tag) {
   if (typeof tag !== 'string') return null
@@ -56,8 +81,19 @@ function cachedDefaultLang() {
  * picked one, what autoLang says. Before the config is in, the default this device last saw
  * stands in for it; with none seen yet the copy's stored language is used unchanged.
  */
-export function effectiveLang(S, config, navLangs = browserLangs()) {
+export function effectiveLang(S, config, navLangs = browserLangs(), options) {
   const own = (S && typeof S.lang === 'string' && S.lang) || 'en'
+  if (releasePolicy(config, options)) {
+    // Legacy, unverified locales are not rewritten locally or on the server. The
+    // first supported instance or browser locale is a temporary display fallback.
+    const allowed = tag => {
+      const key = matchLocale(tag)
+      return VANT_RELEASE_LANGS.includes(key) ? key : null
+    }
+    if (S?.langAuto !== true && allowed(own)) return allowed(own)
+    const defaultTag = config ? config.default_lang : cachedDefaultLang()
+    return allowed(defaultTag) || (navLangs || []).map(allowed).find(Boolean) || 'en'
+  }
   if (!S || S.langAuto !== true) return own
   let cfg = config
   if (!cfg) {

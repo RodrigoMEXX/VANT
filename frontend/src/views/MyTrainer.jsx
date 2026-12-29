@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { t, baseLang } from '../lib/i18n.js'
+import { t } from '../lib/i18n.js'
+import { effectiveLang } from '../lib/default-lang.js'
 import { fmtDate } from '../lib/format.js'
 import { MOBILE, shareExport } from '../lib/mobile.js'
 import { CATEGORY_IDS, TRAINER_DEFAULTS, leadScopes, sharesNothing } from '../lib/sharing-scopes.js'
@@ -219,7 +220,8 @@ export default function MyTrainerPage() {
     useStore.getState().updateManagedUser(user)
     await useStore.getState().refreshConfig()
   }
-  const lang = S.lang || baseLang(navigator.language || 'en')
+  const config = useStore(s => s.config)
+  const lang = effectiveLang(S, config, undefined, { mobile: MOBILE })
   const toast = useUI(s => s.toast)
   const openSheet = useUI(s => s.openSheet)
   const loc = useLocation()

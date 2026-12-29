@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "test:fatigue-probe": "node scripts/fatigue-monotonic-probe.mjs",
     "pdf:check": "node scripts/pdf/render-samples.mjs --out pdf-samples --langs en,de,ar --paper A4,Letter --check",
+    "check:locales:release": "node scripts/check-release-locales.mjs",
     "check:native-localizations": "node scripts/check-native-localizations.mjs"
   },
   "license": "AGPL-3.0-or-later",

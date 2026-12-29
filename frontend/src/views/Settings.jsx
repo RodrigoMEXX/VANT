@@ -55,7 +55,7 @@ import { pushSupported, enablePush, disablePush, sendTestPush, syncPushSubscript
 import { wakeLockSupported } from '../lib/wakelock.js'
 import { t, tn, LANGS, INSTR_LANGS, EXERCISE_NAME_LANGS, baseLang, dateLocale } from '../lib/i18n.js'
 import { nameIn, said } from '../lib/a11y-name.js'
-import { effectiveLang } from '../lib/default-lang.js'
+import { availableLanguages, effectiveLang, selectLanguage } from '../lib/default-lang.js'
 import { DEMO, REPO } from '../lib/demo.js'
 import { buildSourceInfo } from '../lib/source-info.js'
 import { MOBILE, isAndroid, shareExport, shareExportBlob, syncReminder } from '../lib/mobile.js'
@@ -213,7 +213,9 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const pwOn = passwordOn(config)
   // What the app is showing, which for a profile that never picked a language is worked out on
   // this device rather than stored (#303).
-  const lang = effectiveLang(S, config)
+  const lang = effectiveLang(S, config, undefined, { mobile: MOBILE })
+  const languageOptions = availableLanguages(config, { mobile: MOBILE })
+  const retainedLanguage = S.langAuto !== true && Object.hasOwn(LANGS, S.lang) && !Object.hasOwn(languageOptions, S.lang)
   // This profile's passkeys and the code for another device (#95). A change to them is read back
   // here and by the password row, whose "Remove" depends on there being a passkey.
   // On a paired phone only the code for another device uses it (#551).
@@ -999,11 +1001,11 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     </>,
 
     units: () => <>
-      <Section>
+      <Section footer={retainedLanguage ? t('VANT currently supports English and Spanish. Your previous language preference is kept until you choose a new one.') : null}>
         <SelectRow
           icon="globe" iconTint="var(--blue)" title={t('Language')}
-          value={lang} onChange={v => update(s => { s.lang = v; s.langAuto = false })}
-          options={Object.entries(LANGS).map(([k, name]) => ({
+          value={lang} onChange={v => update(s => { selectLanguage(s, v, config, { mobile: MOBILE }) })}
+          options={Object.entries(languageOptions).map(([k, name]) => ({
             value: k, label: name,
             subtitle: INSTR_LANGS.includes(k) ? null : t("Exercise instructions aren't translated into this language yet, so they stay in English."),
           }))}

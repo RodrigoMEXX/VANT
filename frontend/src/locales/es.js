@@ -6737,4 +6737,5 @@ export default {
   "{0} — {1}": "{0} — {1}",
   "{0}h": "{0} h",
   "Couldn’t delete the account. Nothing was removed.": "No se pudo eliminar la cuenta. No se borró ningún dato.",
+  'VANT currently supports English and Spanish. Your previous language preference is kept until you choose a new one.': 'VANT admite actualmente inglés y español. Conservamos tu idioma anterior hasta que elijas otro.',
 }

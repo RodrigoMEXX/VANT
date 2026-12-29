@@ -49,6 +49,17 @@
     var s = JSON.parse(localStorage.getItem('gym_state_v1') || '{}');
     var browserLang = (navigator.language || '').slice(0, 2).toLowerCase();
     var l = s.lang || (browserLang === 'ar' || browserLang === 'fa' ? browserLang : 'en');
+    // Keep the managed-web release boot in the same languages as effectiveLang()
+    // while /api/config is still loading. Do not change the stored preference.
+    if (localStorage.getItem('vant_managed_access') === '1') {
+      var releaseLocale = function(tag) {
+        var base = String(tag || '').trim().toLowerCase().replace(/_/g, '-').split('-')[0];
+        return base === 'en' || base === 'es' ? base : null;
+      };
+      l = (s.langAuto !== true && releaseLocale(s.lang || 'en')) ||
+        releaseLocale(localStorage.getItem('gym_default_lang')) ||
+        Array.prototype.map.call(navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language], releaseLocale).filter(Boolean)[0] || 'en';
+    }
     document.documentElement.lang = l;
     document.documentElement.dir = l === 'ar' || l === 'fa' ? 'rtl' : 'ltr';
   } catch (e) {}
