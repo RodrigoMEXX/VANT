@@ -44,6 +44,18 @@ describe('Brazilian Portuguese locale', () => {
     expect(fingerprint, 'pt-PT inheritance changed; review the inherited pt-BR wording').toBe('5268d3a4b81d4296f467918e24899038aee7b81a024949535f9ecdbcd3d68202')
   })
 
+  test('translates all Trainer workspace strings in both Portuguese locales and explicitly reviews Brazilian wording', () => {
+    const keys = ["Athletes", "Programs", "Calendar", "Library", "Workspace", "Trainer workspace", "Athlete workspace", "Trainer shortcuts", "Your athletes, programs, and schedule in one place.", "Review your athletes and the work that needs attention.", "Build and organize training plans.", "See upcoming sessions and important dates.", "Create and manage training plans.", "Manage exercises for your programs.", "Plan your athletes’ upcoming work."]
+    for (const key of keys) {
+      expect(pt[key], key).not.toBe(key)
+      expect(ptBR[key], key).not.toBe(key)
+      expect(key in PT_BR_OVERRIDES, key).toBe(true)
+    }
+    expect(pt['Create and manage training plans.']).toBe('Cria e gere planos de treino.')
+    expect(ptBR['Create and manage training plans.']).toBe('Crie e gerencie planos de treino.')
+    expect(ptBR['Plan your athletes’ upcoming work.']).toBe('Planeje as próximas sessões dos seus atletas.')
+  })
+
   // pt-PT labelled Unpair 'Desfazer': Undo, in Portuguese (it is pt-BR's Undo), on the button that
   // takes an exercise out of a superset. Neither pack may give Unpair a word either of them uses for Undo.
   test('does not label Unpair with an Undo word in either Portuguese pack', () => {

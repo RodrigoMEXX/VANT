@@ -2,8 +2,9 @@
 // Plan → Schedule → This week (v1.3.11): one row per weekday, whatever is on it. #276 had moved
 // "add a second routine" into a small ＋ in a planned day's header; the day's own picker now does
 // all of it (one routine, several for a combined day, or a rest day), so every day is one
-// tappable row that opens it, planned or not. The Coach, once a banner over the week, is the
-// last entry of the Plan menu.
+// tappable row that opens it, planned or not. The public-launch cleanup hides VANT AI
+// from the header and menu even for accounts that had it configured; human trainer plans
+// and the existing plan actions remain independent from those hidden AI entry points.
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -95,13 +96,26 @@ describe('Plan — the menu', () => {
 
   const coachButton = () => [...host.querySelectorAll('.hdr button')].find(b => b.textContent === 'Coach')
 
-  it('has its own Coach button in the header when the Coach is available, not a menu entry', () => {
+  it('hides the AI Coach entry points even when configured for an existing profile, without erasing its preferences or normal plan actions', () => {
     mocks.coach = true
+    mocks.S.modules = { coach:true }
+    mocks.S.coach = { cadence:'weekly', consent:{ agreedAt:1 } }
+    const before = structuredClone(mocks.S)
     mount()
+    expect(coachButton()).toBeUndefined()
+    expect(host.querySelector('[href="/coach"]')).toBeNull()
     expect(host.textContent).not.toContain('Plan design and reviews')
-    expect(openMenu().items.filter(Boolean).map(i => i.label)).not.toContain('Coach')
-    act(() => coachButton().click())
-    expect(mocks.nav).toHaveBeenCalledWith('/coach')
+    const menu = openMenu()
+    expect(menu.items.filter(Boolean).map(i => i.label)).toEqual([
+      'Export plan file', 'Print / Save as PDF', 'Import a plan file', 'Scan a QR code',
+      'Load starter plan', 'Routine from a past workout', 'Programmes',
+    ])
+    expect(mocks.nav).not.toHaveBeenCalled()
+    act(() => menu.items.find(i=>i.label==='Programmes').onClick())
+    expect(mocks.nav).toHaveBeenCalledWith('/plan/programmes')
+    expect(mocks.S).toEqual(before)
+    act(() => day('Monday').click())
+    expect(dayAssignSheet).toHaveBeenCalledWith(1)
   })
 
   it('leaves the Coach out where it is not available', () => {

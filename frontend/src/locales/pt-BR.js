@@ -4328,6 +4328,22 @@ export const PT_BR_OVERRIDES = {
   "iOS ends it after 8 hours, and a swipe removes it. It comes back with your next set.": "O iOS encerra depois de 8 horas, e um deslize remove. Volta com sua próxima série.",
   "Android Settings, Apps, openGym, Notifications.": "Configurações do Android, Apps, openGym, Notificações.",
   "Follows the main page. Switch this on to pick the details and buttons for this type yourself.": "Segue a página principal. Ative isto para escolher você mesmo os detalhes e os botões deste tipo.",
+  // --- Trainer workspace: explicit Brazilian Portuguese wording ---
+  "Athletes": "Atletas",
+  "Programs": "Programas",
+  "Calendar": "Calendário",
+  "Library": "Biblioteca",
+  "Workspace": "Área de trabalho",
+  "Trainer workspace": "Área do treinador",
+  "Athlete workspace": "Área do atleta",
+  "Trainer shortcuts": "Atalhos do treinador",
+  "Your athletes, programs, and schedule in one place.": "Seus atletas, programas e agenda em um só lugar.",
+  "Review your athletes and the work that needs attention.": "Acompanhe seus atletas e as tarefas que precisam de atenção.",
+  "Build and organize training plans.": "Crie e organize planos de treino.",
+  "See upcoming sessions and important dates.": "Veja as próximas sessões e as datas importantes.",
+  "Create and manage training plans.": "Crie e gerencie planos de treino.",
+  "Manage exercises for your programs.": "Gerencie os exercícios dos seus programas.",
+  "Plan your athletes’ upcoming work.": "Planeje as próximas sessões dos seus atletas.",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }

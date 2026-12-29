@@ -57,3 +57,28 @@
 .smart-sync-choices .btn { justify-content: center; min-height: 44px; text-decoration: none; }
 
 .smart-sync-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* iOS 15.5 / Safari without color-mix: retain the same translucent status colors.
+   Separate fallback rules survive CSS minification and never replace the modern paint. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .smart-sync-dialog {
+    --sync-tone-glow: rgba(133, 174, 251, .13);
+    --sync-tone-fill: rgba(133, 174, 251, .14);
+    --sync-tone-border: rgba(133, 174, 251, .30);
+    background: radial-gradient(ellipse at top left, var(--sync-tone-glow), transparent 68%), var(--surface-raised);
+  }
+  .smart-sync-dialog[data-kind="recovery"] {
+    --sync-tone-glow: rgba(126, 209, 187, .13);
+    --sync-tone-fill: rgba(126, 209, 187, .14);
+    --sync-tone-border: rgba(126, 209, 187, .30);
+  }
+  .smart-sync-dialog[data-kind="workout"] {
+    --sync-tone-glow: rgba(178, 160, 239, .13);
+    --sync-tone-fill: rgba(178, 160, 239, .14);
+    --sync-tone-border: rgba(178, 160, 239, .30);
+  }
+  .smart-sync-symbol {
+    background: var(--sync-tone-fill);
+    border: 1px solid var(--sync-tone-border);
+  }
+}
