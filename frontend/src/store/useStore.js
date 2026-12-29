@@ -36,6 +36,12 @@ import { WC_DEFAULT } from '../lib/workout-controls.js'
 import { sanitizeAccent, NEW_ACCENT } from '../lib/accent.js'
 import { registerExerciseAliases } from '../lib/exercise-aliases.js'
 
+// Workout recovery compares content rather than sync metadata, so importing a file twice
+// after the first successful save is harmless. The existing fingerprint is device-local.
+const recoveryWorkoutHash = workout => {
+  const { _ts, _f, _u, ...content } = workout
+  return syncFingerprint({ workouts: [content] }).w[workoutKey(content)]
+}
 const KEY = 'gym_state_v1'
 // Where the saved copy stands with the server: the revision it descends from, and its own `_ts`
 // at that moment. `rev` goes back to the server as `baseRev` on every push, so a write over a
@@ -1703,18 +1709,79 @@ export const useStore = create((set, get) => {
       return persist({ ...get().S }, true, false)
     },
     exportWorkoutRecovery(index = 0) {
-      const source = get().workoutRecoveryCopies[index] ?? get().S
-      return { format: 'vant-workout-draft-v1', owner: Object.hasOwn(source, 'owner') ? source.owner : readOwner(), active: source.active, unit: source.unit }
+      const conflict = get().workoutRecoveryCopies[index]
+      const source = conflict ?? get().S
+      const owner = Object.hasOwn(source, 'owner') ? source.owner : seenOwner
+      const file = { format: 'vant-workout-draft-v1', owner, active: source.active, unit: source.unit }
+      // A refused history import or edit can leave completed workouts in memory. Export only
+      // records absent from/different to this account's committed copy, never the whole history.
+      // A conflicting draft is a separate earlier snapshot and must not include current history.
+      if (!conflict && get().workoutStorage && savedIsMine()) {
+        const saved = readSaved()
+        const before = new Map((saved?.workouts || []).map(w => [workoutKey(w), w]))
+        const changed = (source.workouts || []).filter(w => JSON.stringify(before.get(workoutKey(w))) !== JSON.stringify(w))
+        if (changed.length) {
+          file.workouts = changed.map(workout => ({
+            workout, base: before.has(workoutKey(workout)) ? recoveryWorkoutHash(before.get(workoutKey(workout))) : null,
+          }))
+          const used = new Set(changed.flatMap(w => (w.entries || []).map(e => e.id)))
+          const known = new Set((saved?.customEx || []).map(c => c.id))
+          const definitions = (source.customEx || []).filter(c => used.has(c.id) && !known.has(c.id))
+          if (definitions.length) file.customEx = definitions
+        }
+      }
+      return file
     },
     restoreWorkoutRecovery(file) {
-      const { active, unit, owner } = file
+      const { active, unit, owner, workouts, customEx } = file
       const S = get().S
-      if (owner !== readOwner() || S.active || !active || typeof active.id !== 'string' ||
-        active.editingWorkoutId || !Number.isFinite(active.start) || !['kg', 'lb'].includes(unit) ||
-        !Array.isArray(active.entries) || active.entries.some(entry =>
-          !entry || !Array.isArray(entry.sets) || entry.sets.some(set => !set || typeof set !== 'object')) ||
-        S.workouts.some(workout => workout.id === active.id)) return false
-      return get().update(s => { s.active = carryActive(file, s) }, false, true)
+      if (owner !== readOwner() || (owner != null && get().user?.id !== owner) || !savedIsMine() ||
+        !['kg', 'lb'].includes(unit) || (!active && !workouts?.length)) return false
+      const validEntries = entries => Array.isArray(entries) && entries.every(entry =>
+        !!entry && Array.isArray(entry.sets) && entry.sets.every(set => set && typeof set === 'object'))
+      if (active && (S.active || typeof active.id !== 'string' || active.editingWorkoutId ||
+        !Number.isFinite(active.start) || !validEntries(active.entries) ||
+        S.workouts.some(workout => workout.id === active.id))) return false
+      if (workouts != null && (!Array.isArray(workouts) || !workouts.every(row =>
+        row && row.workout && (typeof row.workout.id === 'string' || Number.isFinite(row.workout.id)) &&
+        /^\d{4}-\d{2}-\d{2}$/.test(row.workout.d) && validEntries(row.workout.entries) &&
+        (row.base === null || typeof row.base === 'string')))) return false
+      const known = new Map((S.workouts || []).map(w => [workoutKey(w), w]))
+      const recovered = new Map()
+      const seenRecoveryIds = new Set()
+      for (const row of workouts || []) {
+        const id = workoutKey(row.workout)
+        if (seenRecoveryIds.has(id) || S.active?.id === id || active?.id === id) return false
+        seenRecoveryIds.add(id)
+        const current = known.get(id)
+        const converted = unit === S.unit ? row.workout : inUnitOf({unit, workouts:[row.workout]}, S).workouts[0]
+        // A previously imported entry is already safe. For an edited entry, only replace the
+        // exact version the failed edit descended from; never undo a newer edit or deletion.
+        if (current && recoveryWorkoutHash(current) === recoveryWorkoutHash(converted)) continue
+        if (current ? unit !== S.unit || row.base !== recoveryWorkoutHash(current) :
+          row.base !== null || Object.hasOwn(S.deleted?.workouts || {}, id)) return false
+        recovered.set(id, converted)
+      }
+      const used = new Set([...recovered.values()].flatMap(w => w.entries.map(e => e.id)))
+      const knownCustom = new Map((S.customEx || []).map(c => [c.id, c]))
+      const definitions = []
+      if (customEx != null && !Array.isArray(customEx)) return false
+      for (const rule of customEx || []) {
+        if (!rule || typeof rule.id !== 'string' || typeof rule.n !== 'string') return false
+        if (!used.has(rule.id)) continue
+        const current = knownCustom.get(rule.id)
+        if (current && current.n !== rule.n) return false
+        if (!current) { definitions.push(rule); knownCustom.set(rule.id, rule) }
+      }
+      if (!active && !recovered.size) return true
+      return get().update(s => {
+        if (active) s.active = carryActive(file, s)
+        if (recovered.size) {
+          s.workouts = [...s.workouts.filter(w => !recovered.has(workoutKey(w))), ...recovered.values()]
+            .sort((a,b) => a.d === b.d ? (a.start || 0) - (b.start || 0) : a.d < b.d ? -1 : 1)
+          if (definitions.length) s.customEx = [...s.customEx, ...definitions]
+        }
+      }, !!recovered.size, true)
     },
     user: user0,
     ready: false,

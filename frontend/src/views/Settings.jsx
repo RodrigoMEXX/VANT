@@ -446,10 +446,10 @@ export default function Settings({ page = null, find = null, via = null, entryKe
       const draft = await f.text().then(JSON.parse).catch(() => null)
       if (draft?.format === 'vant-workout-draft-v1') {
         confirmSheet({
-          title: t('Restore workout draft?'), confirmText: t('Restore'),
+          title: t(draft.workouts?.length ? 'Restore workout recovery?' : 'Restore workout draft?'), confirmText: t('Restore'),
           onConfirm: () => {
-            if (useStore.getState().restoreWorkoutRecovery(draft)) nav('/workout')
-            else toast(t('The draft could not be restored. Check the account, current workout and device storage.'))
+            if (useStore.getState().restoreWorkoutRecovery(draft)) nav(draft.active ? '/workout' : '/history')
+            else toast(t(draft.workouts?.length ? 'The workout recovery could not be restored safely. Check the account, existing workouts and device storage.' : 'The draft could not be restored. Check the account, current workout and device storage.'))
           },
         })
         return

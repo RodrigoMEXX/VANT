@@ -1389,6 +1389,8 @@ export default {
   'Have you exported the recovery copies you want to keep?': '¿Has exportado las copias de recuperación que quieres conservar?',
   'Clear recovery warning': 'Quitar aviso de recuperación',
   'Export recovery copy {0}': 'Exportar copia de recuperación {0}',
+  'Restore workout recovery?': '¿Restaurar entrenamientos recuperados?',
+  'The workout recovery could not be restored safely. Check the account, existing workouts and device storage.': 'No se pudieron restaurar los entrenamientos de forma segura. Comprueba la cuenta, los entrenamientos guardados y el almacenamiento.',
   'Restore workout draft?': '¿Restaurar el borrador del entrenamiento?',
   'The draft could not be restored. Check the account, current workout and device storage.': 'No se pudo restaurar el borrador. Comprueba la cuenta, el entrenamiento activo y el almacenamiento.',
   'This workout is already in your history. Export your draft before discarding it.': 'Este entrenamiento ya está en tu historial. Exporta el borrador antes de descartarlo.',

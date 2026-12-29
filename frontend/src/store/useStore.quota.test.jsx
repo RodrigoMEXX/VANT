@@ -160,3 +160,74 @@ it('keeps a watch set queued until a recovery conflict has been cleared', async 
     _resetWatchSync()
   }
 })
+
+describe('completed workout recovery export', () => {
+  it('exports only unsaved imported workouts and restores them to their original account after a restart', async () => {
+    let m = await openApp()
+    const saved = { ...w('existing'), entries: [{id:'squat',sets:[{w:10,r:7,done:true}]}] }
+    const imported = { ...w('imported','2026-09-02'), entries: [{id:'squat',sets:[{w:42,r:8,done:true}]}] }
+    server({ ...clone(m.DEF), _ts:100, workouts:[saved], _rev:1 })
+    await m.useStore.getState().pullState()
+    // The same merger called by the History import sheet.
+    const { mergeImport } = await import('../lib/import-csv.js')
+    full = true
+    m.useStore.getState().update(s => mergeImport(s,{workouts:[imported],customEx:[]}), false)
+    expect(ids(m.useStore.getState().S)).toEqual(['existing','imported'])
+    expect(m.useStore.getState().workoutStorage).toBe('failed')
+    const file = clone(m.useStore.getState().exportWorkoutRecovery())
+    expect(file.active).toBeNull()
+    expect(file.workouts.map(row=>row.workout.id)).toEqual(['imported'])
+    expect(file.owner).toBe('u1')
+    full = false
+    m = await openApp()
+    expect(ids(m.useStore.getState().S)).toEqual(['existing'])
+    expect(m.useStore.getState().restoreWorkoutRecovery(file)).toBe(true)
+    expect(ids(JSON.parse(localStorage.getItem('gym_state_v1')))).toEqual(['existing','imported'])
+    expect(m.useStore.getState().restoreWorkoutRecovery(file)).toBe(true) // idempotent
+    expect(ids(m.useStore.getState().S)).toEqual(['existing','imported'])
+    m.useStore.getState().setUser({id:'u2'})
+    expect(m.useStore.getState().restoreWorkoutRecovery(file)).toBe(false)
+  })
+
+  it('excludes unrelated records and refuses partial recovery, deletions and foreign ownership', async () => {
+    let m=await openApp()
+    const newWorkout={...w('unsaved'), entries:[{id:'custom-a',sets:[{w:20,r:6,done:true}]}]}
+    server({...clone(m.DEF),_ts:100,workouts:[w('old')],_rev:1})
+    await m.useStore.getState().pullState()
+    full=true
+    m.useStore.getState().update(s=>{
+      s.workouts.push(newWorkout)
+      s.customEx.push({id:'custom-a',n:'Synthetic lift A'},{id:'unrelated',n:'Not needed'})
+    },false)
+    const file=clone(m.useStore.getState().exportWorkoutRecovery())
+    expect(file.workouts.map(row=>row.workout.id)).toEqual(['unsaved'])
+    expect(file.customEx.map(c=>c.id)).toEqual(['custom-a'])
+    m=await openApp()
+    expect(m.useStore.getState().restoreWorkoutRecovery(file)).toBe(false)
+    expect(ids(m.useStore.getState().S)).toEqual(['old'])
+    full=false
+    expect(m.useStore.getState().restoreWorkoutRecovery({...file,owner:'u2'})).toBe(false)
+    m.useStore.getState().update(s=>{s.deleted={...s.deleted,workouts:{unsaved:Date.now()}}},false)
+    expect(m.useStore.getState().restoreWorkoutRecovery(file)).toBe(false)
+    expect(ids(m.useStore.getState().S)).toEqual(['old'])
+    expect(m.useStore.getState().S.customEx).toEqual([])
+  })
+
+  it('preserves the changed version of a completed workout but refuses to overwrite a newer copy', async () => {
+    let m = await openApp()
+    const saved = {...w('edit'), entries:[{id:'squat',sets:[{w:20,r:6,done:true}]}]}
+    server({...clone(m.DEF),_ts:100,workouts:[saved],_rev:1})
+    await m.useStore.getState().pullState()
+    full=true
+    m.useStore.getState().update(s=>{s.workouts[0].entries[0].sets[0].w=30},false)
+    const file=clone(m.useStore.getState().exportWorkoutRecovery())
+    expect(file.workouts[0].workout.entries[0].sets[0].w).toBe(30)
+    full=false
+    m=await openApp()
+    expect(m.useStore.getState().restoreWorkoutRecovery(file)).toBe(true)
+    expect(m.useStore.getState().S.workouts[0].entries[0].sets[0].w).toBe(30)
+    m.useStore.getState().update(s=>{s.workouts[0].entries[0].sets[0].w=40},false)
+    expect(m.useStore.getState().restoreWorkoutRecovery(file)).toBe(false)
+    expect(m.useStore.getState().S.workouts[0].entries[0].sets[0].w).toBe(40)
+  })
+})
