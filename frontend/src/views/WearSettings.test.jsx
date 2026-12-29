@@ -1,20 +1,24 @@
 // @vitest-environment happy-dom
 // Settings → Wear OS watch (Android app): whatever the link's state, the page says what is the
 // case and what to do next, lists the watches, and shows when the watch last checked in.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import WearSettingsPage from './WearSettings.jsx'
 import { readWatchPrefs, writeWatchStatus } from '../lib/watch-settings.js'
 import { PAGES, ROOT_GROUPS, WATCH_PAGES, pageVisible } from './settings-pages.js'
+import { WEAR_DOCS } from '../lib/wear-view.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
+let root
 async function mount (wear, channel = 'sideload') {
+  if (root) await act(async()=>root.unmount())
   const el = document.createElement('div')
   document.body.replaceChildren(el)
   const api = { status: async () => wear, channel: async () => channel }
-  await act(async () => { createRoot(el).render(<WearSettingsPage api={api} />) })
+  root = createRoot(el)
+  await act(async () => { root.render(<WearSettingsPage api={api} />) })
   await act(async () => {})
   return el
 }
@@ -23,13 +27,14 @@ const watch = (over = {}) => ({ id: 'n1', name: 'Galaxy Watch4 (ABCD)', connecte
 const none = { supported: true, paired: false, installed: false, reachable: false, watches: [] }
 
 beforeEach(() => { localStorage.clear() })
+afterEach(async()=>{ if(root) await act(async()=>root.unmount()); root=null; document.body.replaceChildren(); vi.restoreAllMocks() })
 
 describe('Settings → Wear OS watch', () => {
   it('no watch: says to pair one in its own app, offers nothing that leads nowhere', async () => {
     const el = await mount(none)
     expect(el.textContent).toContain('No Wear OS watch is connected to this phone.')
     expect(el.textContent).toContain('Galaxy Wearable')
-    expect(row(el, 'Get openGym for Wear OS')).toBeUndefined()
+    expect(row(el, 'Get VANT for Wear OS')).toBeUndefined()
     expect(el.textContent).not.toContain('Last heard from the watch')
   })
 
@@ -37,22 +42,28 @@ describe('Settings → Wear OS watch', () => {
     const el = await mount({ ...none, paired: true, watches: [watch()] }, 'sideload')
     expect(el.textContent).toContain('the watch needs the Wear OS APK of the same release')
     expect(el.textContent).toContain('One from Google Play won’t pair with it.')
-    expect(row(el, 'Galaxy Watch4 (ABCD)').textContent).toContain('openGym isn’t on it yet')
-    expect(row(el, 'Get openGym for Wear OS')).toBeTruthy()
+    expect(row(el, 'Galaxy Watch4 (ABCD)').textContent).toContain('VANT isn’t on it yet')
+    const guide = row(el, 'Get VANT for Wear OS')
+    expect(guide).toBeTruthy()
+    const open = vi.spyOn(window,'open').mockImplementation(()=>null)
+    await act(async()=>guide.click())
+    expect(open).toHaveBeenCalledExactlyOnceWith(WEAR_DOCS,'_blank','noopener,noreferrer')
+    expect(el.textContent).not.toContain('openGym isn’t on it yet')
   })
 
   it('a watch without the app, next to the Play app: the Play Store on the watch, no APK talk', async () => {
     const el = await mount({ ...none, paired: true, watches: [watch()] }, 'play')
-    expect(el.textContent).toContain('open the Play Store and install openGym from “Apps on your phone”')
+    expect(el.textContent).toContain('open the Play Store and install VANT from “Apps on your phone”')
     expect(el.textContent).not.toContain('APK')
-    expect(row(el, 'Get openGym for Wear OS')).toBeUndefined()
+    expect(el.textContent).not.toContain('install openGym')
+    expect(row(el, 'Get VANT for Wear OS')).toBeUndefined()
   })
 
   it('the app on the watch and in reach: connected, and whether the watch has checked in', async () => {
     const wear = { supported: true, paired: true, installed: true, reachable: true, watches: [watch({ installed: true, reachable: true })] }
     let el = await mount(wear)
-    expect(el.textContent).toContain('openGym is on your watch and in reach.')
-    expect(el.textContent).toContain('The watch hasn’t checked in yet. Open openGym on it once.')
+    expect(el.textContent).toContain('VANT is on your watch and in reach.')
+    expect(el.textContent).toContain('The watch hasn’t checked in yet. Open VANT on it once.')
     expect(row(el, 'Galaxy Watch4 (ABCD)').textContent).toContain('Connected')
     writeWatchStatus({ version: '1.4.5', at: Date.now() - 5 * 60e3 })
     el = await mount(wear)

@@ -76,10 +76,12 @@ afterEach(() => {
   delete globalThis.Capacitor
 })
 
+let openSerial = 0
 const open = async path => {
   await act(async () => {
-    root.render(<MemoryRouter initialEntries={[path]}><Routes>
+    root.render(<MemoryRouter key={++openSerial} initialEntries={[path]}><Routes>
       <Route path="/settings" element={<div id="root-page">root</div>} />
+      <Route path="/account" element={<div id="account-page">account</div>} />
       <Route path="/settings/:page" element={<SettingsRoute />} />
     </Routes></MemoryRouter>)
   })
@@ -92,6 +94,7 @@ describe('Settings → Apple Watch', () => {
     await open('/settings/watch')
     expect(host.querySelector('#watch-page')).toBeTruthy()
     expect(host.querySelector('#root-page')).toBeNull()
+    expect(host.querySelector('#account-page')).toBeNull()
   })
 
   it('opens too when the platform is not known yet inside the app (the page then says what it finds)', async () => {
@@ -99,15 +102,27 @@ describe('Settings → Apple Watch', () => {
     expect(host.querySelector('#watch-page')).toBeTruthy()
   })
 
-  it('goes back to the root on Android and on the web', async () => {
+  it('redirects an unavailable Apple Watch route to Account on Android and on the web', async () => {
     globalThis.Capacitor = { getPlatform: () => 'android' }
     mocks.android = true
     await open('/settings/watch')
-    expect(host.querySelector('#root-page')).toBeTruthy()
+    expect(host.querySelector('#account-page')).toBeTruthy()
+    expect(host.querySelector('#watch-page')).toBeNull()
+    expect(host.querySelector('#root-page')).toBeNull()
     delete globalThis.Capacitor
     mocks.MOBILE = false
     await open('/settings/watch')
-    expect(host.querySelector('#root-page')).toBeTruthy()
+    expect(host.querySelector('#account-page')).toBeTruthy()
+    expect(host.querySelector('#watch-page')).toBeNull()
+    expect(host.querySelector('#root-page')).toBeNull()
+  })
+
+  it('redirects to Account even on an iPhone when the Watch module is off', async () => {
+    globalThis.Capacitor = { getPlatform: () => 'ios' }
+    mocks.S.modules = { watch:false }
+    await open('/settings/watch')
+    expect(host.querySelector('#account-page')).toBeTruthy()
+    expect(host.querySelector('#watch-page')).toBeNull()
   })
 
   // #1105: the root has one Watches row on the phones; Apple Watch is the first row on its page.
