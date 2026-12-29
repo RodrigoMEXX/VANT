@@ -79,6 +79,21 @@ describe('Reduce Transparency (#708)', () => {
   })
 })
 
+describe('Reduce transparency overrides late-declared surfaces', () => {
+  it('keeps accessibility fills and blur off even where normal styles occur later', () => {
+    const css = read('index.css')
+    const reduce = block(css, /@media\s*\(prefers-reduced-transparency:\s*reduce\)/)
+    const rules = [...reduce.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    const declarationsFor = selector => rules.filter(m => m[1].split(',').map(s => s.trim()).includes(selector)).map(m => m[2]).join(';')
+    const late = ['.vant-account-sticky>span', '#timer', '#toast', '.whdr.stick', '.stats-index', '.tr-bulk', '.gl-sticky', '.pp-pill', '.exmedia .gifhint', '.exmedia .giftoggle']
+    for (const selector of late) {
+      const declarations = declarationsFor(selector)
+      expect(declarations, selector).toMatch(/(?:^|;)\s*backdrop-filter:\s*none\s*!important/)
+      expect(declarations, selector).toMatch(/(?:^|;)\s*background:\s*(?:#[0-9a-f]{6}|var\(--[\w-]+\))\s*!important/)
+    }
+  })
+})
+
 describe('Text that was under 4.5:1 (Liquid Glass pass)', () => {
   const css = read('index.css')
   const dark = rule(css, ':root'), light = rule(css, ':root[data-theme="light"]')
