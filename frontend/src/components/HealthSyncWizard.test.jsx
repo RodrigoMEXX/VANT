@@ -249,13 +249,54 @@ it('keeps individual Health Data selection when VANT consent is more limited',as
   expect(host.textContent).not.toContain('Elige Fitness (43 tipos)')
   expect(request).not.toHaveBeenCalled()
 })
-it('illustrates the real first-sync button without implying the records arrived',async()=>{
+it('prioritizes the real last-24-hours button without implying records arrived or recommending historical import',async()=>{
   mocks.data={connected:true,scopes:['workouts','recovery']}
   saveGuide(localStorage,'a',{step:'sync',baseline:null,pasted:true})
   await render()
-  expect(host.querySelector('img[alt="Keep Screen On & Sync"]')).not.toBeNull()
+  const crop=host.querySelector('img[alt="Sync Last 24 Hours"]')
+  expect(crop).not.toBeNull()
+  expect(crop.closest('details')).toBeNull()
+  expect(crop.getAttribute('src')).toContain('sync-last-24h.jpg')
+  expect(host.querySelector('img[alt="Keep Screen On & Sync"]')).toBeNull()
   expect(host.textContent).not.toContain('Todo listo')
+  expect(host.querySelector('img[alt="Ejemplo de conexión verificada"]')).toBeNull()
   expect(request).not.toHaveBeenCalled()
+  await click('Comprobar en VANT')
+  expect(host.querySelector('img[alt="Ejemplo de conexión verificada"]')).toBeNull()
+  mocks.data={...mocks.data,lastSync:11,lastData:10,verifiedAt:11}
+  await render()
+  const example=host.querySelector('img[alt="Ejemplo de conexión verificada"]')
+  expect(example).not.toBeNull()
+  expect(example.getAttribute('src')).toContain('verified-connection.jpg')
+  expect(example.closest('figure').textContent).toContain('Ejemplo')
+  expect(host.textContent).toContain('Importar historial (opcional)')
+  expect(request).not.toHaveBeenCalled()
+})
+
+it('lets a user explicitly leave a saved welcome step for the existing verified connection, without code rotation', async()=>{
+  mocks.data={connected:true,scopes:['workouts','recovery'],lastSync:11,lastData:10,verifiedAt:11}
+  saveGuide(localStorage,'a',{step:'open',baseline:null,pasted:false})
+  await render()
+  expect(host.querySelector('h3').textContent).toBe('Abre HealthySync')
+  await click('Administrar conexión existente')
+  expect(host.querySelector('h3').textContent).toBe('Conexión con Apple Salud')
+  expect(readGuide(localStorage,'a')).toBeNull()
+  expect(mocks.copy).not.toHaveBeenCalled()
+  expect(request).not.toHaveBeenCalled()
+  await click('Reconfigurar conexión')
+  await click('Comenzar');await click('Continuar');await click('Ya instalé HealthySync');await click('Continuar');await click('Ya lo seleccioné')
+  expect(request).not.toHaveBeenCalled()
+  expect(find('Aceptar y continuar')).toBeTruthy()
+})
+
+it('does not offer the verified alternative to an unverified, inactive or unavailable account',async()=>{
+  saveGuide(localStorage,'a',{step:'open',baseline:null,pasted:false})
+  for(const status of [{connected:true,scopes:['workouts'],lastSync:11,lastData:10,verifiedAt:null},{connected:false,scopes:['workouts'],lastSync:11,lastData:10,verifiedAt:11},undefined]){
+    mocks.data=status
+    await render()
+    expect(find('Administrar conexión existente')).toBeUndefined()
+    expect(request).not.toHaveBeenCalled()
+  }
 })
 
 it('reports unusable authenticated receipts without verifying or creating a new connection', async () => {

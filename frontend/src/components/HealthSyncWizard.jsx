@@ -22,7 +22,8 @@ import destinationForm from '../assets/healthsync-guide/destination-form.jpg'
 import connectionSuccess from '../assets/healthsync-guide/connection-success.jpg'
 import accessConfirm from '../assets/healthsync-guide/health-access-confirm.jpg'
 import routes from '../assets/healthsync-guide/gps-routes.jpg'
-import initialSync from '../assets/healthsync-guide/initial-sync.jpg'
+import syncLast24h from '../assets/healthsync-guide/sync-last-24h.jpg'
+import verifiedConnection from '../assets/healthsync-guide/verified-connection.jpg'
 import syncProgress from '../assets/healthsync-guide/sync-progress.jpg'
 import './HealthSyncWizard.css'
 
@@ -61,9 +62,7 @@ const crops = {
   accessConfirm: physical(accessConfirm, 579, 722, 42, 594, 290, 53),
   historyPermission: physical(historyPermission, 440, 722, 23, 455, 329, 101),
   routes: physical(routes, 565, 726, 284, 577, 63, 27),
-  initialSync: physical(initialSync, 307, 472, 32, 399, 311, 50),
   progress: physical(syncProgress, 652, 781, 20, 670, 335, 33),
-  sync: [dashboard,415,900,.58,.25,.08,.657,.84,.063],
   history: [dashboard,415,900,.58,.25,.08,.75,.84,.075],
   dates: [historical,508,1100,.18,.36,.06,.40,.88,.13],
   historical: [historical,508,1100,.56,.30,.08,.755,.84,.07],
@@ -94,6 +93,14 @@ function Crop({ name, label }) {
     </div> : <img className="vhs-full" src={src} alt={label} />}
     <figcaption>{label}</figcaption>
     <details className="vhs-original"><summary tabIndex={0}>{L('See full screen','Ver pantalla completa')}</summary><img className="vhs-full" src={src} alt={label} loading="lazy" /></details>
+  </figure>
+}
+// These are already anonymized excerpts, not full-screen captures. Do not
+// offer a full-screen expansion or present the example as account status.
+function GuideReference({ src, label, caption = label }) {
+  return <figure className="vhs-figure">
+    <img className="vhs-full vhs-reference" src={src} alt={label} />
+    <figcaption>{caption}</figcaption>
   </figure>
 }
 function StatusRows({ data, scopes }) {
@@ -235,6 +242,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
     catch{if(valid())setCopyResult('failed')}
   }
   const start=()=>{setEditedScopes(null);setCredential(null);update({step:'intro',baseline:data?.lastSync??null,pasted:false})}
+  const manageExisting=()=>{setEditedScopes(null);setCredential(null);setCopyResult('');setError('');update(null)}
   const finish=()=>{setCredential(null);update(null);close()}
   const openHistory=()=>{update(null);setCredential(null);setHistory(true)}
   if(history)return <History close={close} back={()=>setHistory(false)}/>
@@ -440,12 +448,12 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
       break
     case 'sync':
       content = <>
-        <p>{L('Tap Keep Screen On & Sync. The first sync can take a while; keep HealthySync open until it finishes.', 'Pulsa Keep Screen On & Sync. La primera sincronización puede tardar; deja HealthySync abierta hasta que termine.')}</p>
-        <Crop name="initialSync" label="Keep Screen On & Sync" />
+        <p>{L('In HealthySync, open Dashboard and tap Sync Last 24 Hours. Keep the app open until the sync finishes.', 'En HealthySync, abre Dashboard y pulsa Sync Last 24 Hours. Mantén la app abierta hasta que termine.')}</p>
+        <GuideReference src={syncLast24h} label="Sync Last 24 Hours" />
+        <p>{L('Return to VANT when the sync finishes. You can import earlier records after verifying the connection.', 'Regresa a VANT cuando termine. Puedes importar registros anteriores después de verificar la conexión.')}</p>
         <Help>
           <Crop name="progress" label={L('Sync in progress', 'Sincronización en curso')} />
-          <p>{L('If the initial card is gone, use Sync Last 24 Hours in Dashboard.', 'Si no aparece la tarjeta inicial, usa Sync Last 24 Hours en Dashboard.')}</p>
-          <Crop name="sync" label="Sync Last 24 Hours" />
+          <p>{L('You do not need a large historical import to verify your connection. Start with the last 24 hours.', 'No necesitas importar un historial amplio para verificar tu conexión. Empieza con las últimas 24 horas.')}</p>
         </Help>
       </>
       action = L('Check in VANT', 'Comprobar en VANT')
@@ -494,6 +502,9 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
       icon = 'check'
       content = <>
         <p role="status">{L('Your VANT account received usable Apple Health data.', 'Tu cuenta de VANT recibió datos utilizables de Apple Salud.')}</p>
+        {received(data,draft?.baseline) && <GuideReference src={verifiedConnection}
+          label={L('Example of a verified connection', 'Ejemplo de conexión verificada')}
+          caption={L('Example of the confirmation, not your account data.', 'Ejemplo de confirmación, no son datos de tu cuenta.')} />}
         <StatusRows data={data} scopes={authorizedScopes} />
         <Button onClick={openHistory}>{L('Import history (optional)','Importar historial (opcional)')}</Button>
         {autoSync && <AutoSyncSettings />}
@@ -532,8 +543,9 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
         </header>
         <div className="vhs-content">{content}</div>
         {error && <p role="alert" className="vhs-warning">{error}</p>}
-        {step==='intro' && (data?.connected || data?.disconnected || data?.lastSync!=null) &&
-          <Button variant="ghost" onClick={()=>update(null)}>{L('Manage existing connection','Administrar conexión existente')}</Button>}
+        {((step==='intro' && (data?.connected || data?.disconnected || data?.lastSync!=null)) ||
+          (step==='open' && authorizedScopes && received(data,null))) &&
+          <Button variant="ghost" disabled={busy} onClick={manageExisting}>{L('Manage existing connection','Administrar conexión existente')}</Button>}
         {step === 'consent' && action &&
           <Primary className="vhs-consent-action" disabled={disabled} onClick={onAction}>{busy?L('Please wait…','Procesando…'):action}</Primary>}
       </div>

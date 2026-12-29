@@ -97,3 +97,6 @@
   .vhs-screen { animation: none; }
   .vhs-progress span { transition: none; }
 }
+
+/* Anonymized real excerpts are wider than the full phone examples. */
+.vhs-reference{max-width:345px}
