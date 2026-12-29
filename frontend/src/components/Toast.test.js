@@ -31,4 +31,12 @@ describe('the toast', () => {
     expect(rule).toMatch(/left:50%/)
     expect(rule).toMatch(/width:max-content;max-width:88vw/)
   })
+
+  it('lifts Freestyle feedback above the active action rail without changing normal toasts', () => {
+    const rail = css.match(/body:has\(#modal-root\.open > div:last-child \.freestyle-add-action\) #toast\{([^}]*)\}/)?.[1]
+    expect(rail).toContain('5.75rem + var(--sab)')
+    expect(rail).toContain('max(var(--native-kb,0px),var(--freestyle-toast-kb,0px))')
+    expect(css).toContain('body.no-tabbar #toast{bottom:calc(24px + var(--sab))}')
+    expect(css).toContain('#toast:not(.has-action){\n  max-width:min(88vw,calc(100vw - 7.5rem))')
+  })
 })

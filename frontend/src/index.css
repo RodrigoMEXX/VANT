@@ -3093,6 +3093,14 @@ button.mchip{border:none;font:inherit;font-size:var(--fs-caption);cursor:pointer
 #toast .toast-x .icn{font-size:var(--fs-subhead)}
 body.no-tabbar #toast{bottom:calc(24px + var(--sab))}
 body.no-tabbar.resting #toast{bottom:calc(100px + var(--sab))}
+/* Freestyle quick-add feedback must never paint over the visible Done/Add rail.
+   Keep the passive message clear of the row's trailing quick-add buttons as well. */
+body:has(#modal-root.open > div:last-child .freestyle-add-action) #toast{
+  bottom:calc(5.75rem + var(--sab) + max(var(--native-kb,0px),var(--freestyle-toast-kb,0px)))
+}
+body:has(#modal-root.open > div:last-child .freestyle-add-action) #toast:not(.has-action){
+  max-width:min(88vw,calc(100vw - 7.5rem))
+}
 
 /* --- back to top (components/ScrollTopButton.jsx) --- */
 /* Above the tab bar, at the end of the 560px column on a computer, and up over the rest bar while
