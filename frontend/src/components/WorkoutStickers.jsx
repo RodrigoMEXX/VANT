@@ -328,6 +328,27 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
   const name = s(family.name)
   const designs = studioDesigns(family.id)
   const activeDesign = studioDesign(family.id, options.design)
+  // Keep a separate, display-only reference to the outgoing PNG until the
+  // exact incoming image is ready. Never expose it to copy/save/share.
+  const [slide, setSlide] = useState(null)
+  const outgoingUrl = slide?.url
+  useEffect(() => () => { if (outgoingUrl) URL.revokeObjectURL(outgoingUrl) }, [outgoingUrl])
+  useEffect(() => {
+    if (!slide) return
+    if (reason || result?.error) { setSlide(null); return }
+    if (!image) return
+    // animationend handles the normal path. A timeout also handles hidden tabs
+    // and media-query changes that suppress the animation event.
+    const timer = setTimeout(() => setSlide(current => current === slide ? null : current), 400)
+    return () => clearTimeout(timer)
+  }, [slide, image, reason, result?.error])
+  const switchDesign = (design, direction = designs.indexOf(design) > designs.indexOf(activeDesign) ? 'forward' : 'backward') => {
+    if (design === activeDesign) return
+    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) setSlide(null)
+    else if (image) setSlide({ url: URL.createObjectURL(image.blob), width: image.width, height: image.height, direction })
+    else if (slide) setSlide({ ...slide, direction })
+    update({ design })
+  }
   const swipe = useRef(null)
   const suppressCopy = useRef(false)
   const pointerDown = event => {
@@ -342,11 +363,11 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
     if (Math.abs(dx) < 35 || Math.abs(dx) < 1.4 * Math.abs(dy)) return
     suppressCopy.current = true
     const next = (designs.indexOf(activeDesign) + (dx < 0 ? 1 : -1) + designs.length) % designs.length
-    update({ design: designs[next] })
+    switchDesign(designs[next], dx < 0 ? 'forward' : 'backward')
   }
   const previewClick = event => {
     if (event.detail !== 0 && suppressCopy.current) { suppressCopy.current = false; return }
-    perform('copy')
+    if (!slide) perform('copy')
   }
 
   const activeFeedback = image && feedback?.token === image.token ? feedback : null
@@ -360,12 +381,15 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
     : model.selected.map(metric => metric.label + ' ' + metric.value).join(' · ')
   return <article ref={ref} className="vant-sticker" data-sticker={family.id} aria-label={name}>
     <button type="button" className={'vant-sticker-preview' + (options.ink === 'black' && options.variant !== 'solid' ? ' is-light' : '')}
-      aria-label={s('copy') + ' · ' + name + (designs.length > 1 ? ' · ' + s(activeDesign) : '')} aria-busy={!reason && !result}
+      aria-label={s('copy') + ' · ' + name + (designs.length > 1 ? ' · ' + s(activeDesign) : '')} aria-busy={!reason && (!result || !!slide)} data-slide-direction={slide?.direction}
       aria-describedby={image ? undefined : guidanceId} aria-description={image ? description : undefined} aria-disabled={busy || undefined}
-      disabled={!image} onClick={previewClick} onPointerDown={pointerDown} onPointerUp={pointerUp}
+      disabled={!image || !!slide} onClick={previewClick} onPointerDown={pointerDown} onPointerUp={pointerUp}
       onPointerCancel={() => { swipe.current = null }} style={designs.length > 1 ? { touchAction: 'pan-y' } : undefined}>
-      {image ? <img src={image.url} alt="" width={image.width} height={image.height} draggable="false" decoding="async" />
-        : example?.blob ? <img src={example.url} alt="" width={example.width} height={example.height} draggable="false" decoding="async" />
+      {slide && <img data-slide-outgoing className={image ? 'vant-slide-out' : undefined} src={slide.url} alt="" aria-hidden="true" width={slide.width} height={slide.height} draggable="false" />}
+      {image ? <img key={image.url} data-slide-incoming={slide ? '' : undefined} className={slide ? 'vant-slide-in' : undefined}
+          onAnimationEnd={() => setSlide(current => current === slide ? null : current)}
+          src={image.url} alt="" width={image.width} height={image.height} draggable="false" decoding="async" />
+        : slide ? null : example?.blob ? <img src={example.url} alt="" width={example.width} height={example.height} draggable="false" decoding="async" />
           : <span>{unavailable || s(result?.error ? 'renderError' : 'preparing')}</span>}
       {example?.blob && !image && <span className="vant-sticker-example-label" aria-hidden="true">{s('examplePhoto')}</span>}
       {!image && <span id={guidanceId} className="vant-sticker-guidance">
@@ -375,7 +399,7 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
     {designs.length > 1 && !reason && <div className="vant-design-rail" role="group" aria-label={s('designChoice') + ' · ' + name}>
       {designs.map((design, i) => <button type="button" key={design} data-design={design}
         aria-label={s(design) + ' · ' + (i + 1) + '/' + designs.length}
-        aria-pressed={activeDesign === design} onClick={() => update({ design })}><span aria-hidden="true" /></button>)}
+        aria-pressed={activeDesign === design} onClick={() => switchDesign(design)}><span aria-hidden="true" /></button>)}
     </div>}
     {family.photo && <input type="file" accept="image/*" ref={fileRef} onChange={choosePhoto} hidden />}
     <div className="vant-sticker-caption">
