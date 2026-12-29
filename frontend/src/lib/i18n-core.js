@@ -220,6 +220,15 @@ export function _setDetails(newEnInstr, newEnDescs, newDescs, forLang = lang) {
   return current
 }
 
+// Web may show the visible locale before its larger technique pack finishes. The pack is
+// language-specific, so a late response cannot overwrite another language.
+export function _setLanguageInstructions(pack, forLang) {
+  if (!pack || forLang !== lang || lang === 'en' || !INSTR_LANGS.includes(baseLang(lang)) || pack === instr) return false
+  instr = pack
+  version++
+  return true
+}
+
 // Built-in catalogue names are bilingual when a translated name pack is active. A pack need not
 // be complete: German covers the equipment exercises and not the body-weight ones, and an
 // exercise the pack has no entry for keeps its English title, one exercise at a time.

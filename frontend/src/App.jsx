@@ -289,7 +289,7 @@ function Shell() {
   const ownsCopy = useStore(s => !!s.user?.id && !!s.ownsDeviceCopy?.(s.user.id))
   const trainerHome = trainerLandingPath(config, S.workspaceMode, hasOfflineTrainerDrafts(config, user, sync, S.trainerPrograms))
   const lang = effectiveLang(S, config)
-  useEffect(() => { setLang(lang, S.enParens?.[baseLang(lang)] ?? true, S.enOnly?.[baseLang(lang)] === true) }, [lang, S.enParens, S.enOnly])
+  useEffect(() => { setLang(lang, S.enParens?.[baseLang(lang)] ?? true, S.enOnly?.[baseLang(lang)] === true, { prioritizeUi: !MOBILE }) }, [lang, S.enParens, S.enOnly])
   // Same shape as the language: a module-level display setting, pushed when it changes (#139).
   // The profile's weight step (Settings → Weight step, lib/weight-step.js) stands in for each lift's
   // default step. Set while the shell renders, before the screens under it work out a step, and

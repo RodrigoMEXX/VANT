@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react'
 import {
   LANGS, INSTR_LANGS, EXERCISE_NAME_LANGS, DATE_LOCALES, DERIVED_LOCALES, RTL_LANGS,
   getLang, dateLocale, t, tn, instrFor, exerciseNameFor, exerciseNameSearchText, getVersion,
-  baseLang, derivePack, _setLangState, exerciseNameClass, exerciseOwnName, exerciseOwnNameClass, exerciseAsTypedClass, descFor, instrTranslated, _setDetailsLoader, _setDetails, _detailsFailed
+  baseLang, derivePack, _setLangState, exerciseNameClass, exerciseOwnName, exerciseOwnNameClass, exerciseAsTypedClass, descFor, instrTranslated, _setDetailsLoader, _setDetails, _setLanguageInstructions, _detailsFailed
 } from './i18n-core.js'
 
 export {
@@ -51,8 +51,10 @@ const subs = new Set()
 const notify = () => { subs.forEach(f => f()) }
 let lastShowEn = undefined
 let lastEnOnly = undefined
+let langRequest = 0
 
-export async function setLang(l, showEn, enOnly) {
+export async function setLang(l, showEn, enOnly, { prioritizeUi = false } = {}) {
+  const request = ++langRequest
   if (!LANGS[l]) l = 'en'
   const show = showEn !== false
   const only = enOnly === true
@@ -62,22 +64,35 @@ export async function setLang(l, showEn, enOnly) {
   // A derived locale (de-CH) ships no packs of its own: it loads its base language's and
   // transforms the strings on the way through. `l` stays the selected language throughout, so
   // dateLocale() still reports de-CH and formats numbers Swiss-style.
-  lastShowEn = show
-  lastEnOnly = only
   const base = baseLang(l)
   // The three packs are fetched side by side: one after the other, a start in any language but
   // English waited three round trips before Home could draw.
   const pack = async (packs, key, fallback) => { try { return (await packs[key]()).default } catch (e) { return fallback } }
-  const [dict, instr, exerciseNames] = await Promise.all([
+  let instr = null
+  let instructionsDone = base === 'en' || !INSTR_LANGS.includes(base)
+  // Always request the technique pack immediately as before: the service worker keeps the
+  // requested language offline. Only the UI's wait for it is removed on the web.
+  const instructionPack = instructionsDone ? Promise.resolve() : pack(instrPacks, '../instr/' + base + '.js', null)
+    .then(value => { instr = value; instructionsDone = true })
+  const [dict, exerciseNames] = await Promise.all([
     base === 'en' ? {} : pack(localePacks, '../locales/' + base + '.js', {}),
-    base === 'en' || !INSTR_LANGS.includes(base) ? null : pack(instrPacks, '../instr/' + base + '.js', null),
     base === 'en' || !EXERCISE_NAME_LANGS.includes(base) ? null : pack(exerciseNamePacks, '../exercise-names/' + base + '.js', null),
+    prioritizeUi ? undefined : instructionPack,
   ])
+  // A slower prior selection must never replace a newer one.
+  if (request !== langRequest) return
+  lastShowEn = show
+  lastEnOnly = only
+  const awaitingInstructions = !instructionsDone
   _setLangState(l, derivePack(l, dict), derivePack(l, instr), derivePack(l, exerciseNames), show, only)
   if (detailsLoaded) loadDetails()
   document.documentElement.lang = l
   document.documentElement.dir = RTL_LANGS.has(l) ? 'rtl' : 'ltr'
   notify()
+  if (awaitingInstructions) {
+    await instructionPack
+    if (_setLanguageInstructions(derivePack(l, instr), l)) notify()
+  }
 }
 
 /** Called after every language change (the Apple Watch link sends the watch its new words). */
