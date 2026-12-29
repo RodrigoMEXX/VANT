@@ -5903,6 +5903,13 @@ export default {
   "Preview on": "Предпросмотр на",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "чуть покороче",
+  // --- Assigned session and circuit summary counts (tn) ---
+  "{0} strength exercise": "{0} силовое упражнение",
+  "{0} strength exercises": {"one": "{0} силовое упражнение", "few": "{0} силовых упражнения", "many": "{0} силовых упражнений"},
+  "{0} timed or distance exercise": "{0} упражнение на время или дистанцию",
+  "{0} timed or distance exercises": {"one": "{0} упражнение на время или дистанцию", "few": "{0} упражнения на время или дистанцию", "many": "{0} упражнений на время или дистанцию"},
+  "{0} station advanced without confirmation": "Переход без подтверждения: {0} станция",
+  "{0} stations advanced without confirmation": {"one": "Переход без подтверждения: {0} станция", "few": "Переход без подтверждения: {0} станции", "many": "Переход без подтверждения: {0} станций"},
   // --- Trainer workspace (English fallback until the locale is translated) ---
   "Athletes": "Athletes",
   "Programs": "Programs",
