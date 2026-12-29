@@ -14,7 +14,7 @@ import { renderWorkoutPng } from '../lib/workout-sharing/render.js'
 import { sharingText as s } from '../lib/workout-sharing/strings.js'
 import { TYPEFACES, STUDIO_PALETTE, supportsCreativeColor, creativeColor, normalizeCreativeColor, previewInk, studioDesigns, studioDesign } from '../lib/workout-sharing/creative.js'
 import '../lib/workout-sharing/creative-fonts.css'
-import { MESSAGE_PRESETS, messageContent } from '../lib/workout-sharing/message.js'
+import { MESSAGE_PRESETS, messageContent, MESSAGE_TAIL_PATH } from '../lib/workout-sharing/message.js'
 import { Button, Slider } from './ui.jsx'
 import Icon from './Icon.jsx'
 import ShareWorkout from './ShareWorkout.jsx'
@@ -160,28 +160,34 @@ function PhotoEditor({ family, model, options, update, fileRef, photoBusy, perfo
   </>
 }
 
+function MessageBubble({ family, children }) {
+  return <span className="vant-message-bubble">{children}
+    {family.id === '01' && <svg aria-hidden="true" className="vant-message-tail" viewBox="0 0 30 19"><path d={MESSAGE_TAIL_PATH} /></svg>}
+  </span>
+}
+
 function StickerEditor({ family, model, options, inkOverride, slots, update, fileRef, photoBusy, perform, onDone }) {
   const textInput = useRef(null)
   const onFocus = useSheetKeyboard(textInput, ['06', '10', '01', '17'].includes(family.id), { reveal: true })
   return <div className="vant-sticker-editor kb-lift">
+    {['01', '17'].includes(family.id) && options.messagePrompt === 'custom' && <label className="vant-sticker-field vant-message-input"><span>{s('yourMessage')}</span>
+      <input ref={textInput} onFocus={onFocus} className="input" aria-label={s('yourMessage')} value={options.messageText || ''} maxLength={80}
+        placeholder={s('writeMessage')} onChange={e => update({ messageText: e.target.value })} />
+    </label>}
     <div className="vant-editor-heading"><strong>{s('customize')}</strong><button type="button" className="vant-editor-done" aria-label={s('finishEdit')} onClick={onDone}>{s('finishEdit')} <Icon name="check" /></button></div>
     {['01', '17'].includes(family.id) && <div className={'vant-message-editor' + (family.id === '17' ? ' vant-message-editor--ig' : '')}>
       <span>{s('messagePrompts')}</span>
-      {options.messagePrompt === 'custom' && <label className="vant-sticker-field"><span>{s('yourMessage')}</span>
-        <input ref={textInput} onFocus={onFocus} className="input" aria-label={s('yourMessage')} value={options.messageText || ''} maxLength={80}
-          placeholder={s('writeMessage')} onChange={e => update({ messageText: e.target.value })} />
-      </label>}
       <div role="group" aria-label={s('messagePrompts')} className="vant-message-grid">
         <button type="button" data-message-prompt="custom" aria-pressed={options.messagePrompt === 'custom'} className="vant-message-choice"
           onClick={() => update({ messagePrompt: 'custom' })}>
-          <Icon name="pencil" /><span className="vant-message-bubble">{options.messageText || s('writeMessage')}</span>
+          <Icon name="pencil" /><MessageBubble family={family}>{options.messageText || s('writeMessage')}</MessageBubble>
           <small>{messageContent(model, { messagePrompt: 'balance' }).summary}</small>
         </button>
         {MESSAGE_PRESETS.map(preset => {
           const content = messageContent(model, { messagePrompt: preset.id })
           return <button key={preset.id} type="button" data-message-prompt={preset.id} className="vant-message-choice"
             aria-pressed={(options.messagePrompt || 'original') === preset.id} onClick={() => update({ messagePrompt: preset.id })}>
-            <span className="vant-message-bubble">{content.headline}</span><small>{content.summary}</small>
+            <MessageBubble family={family}>{content.headline}</MessageBubble><small>{content.summary}</small>
           </button>
         })}
       </div>

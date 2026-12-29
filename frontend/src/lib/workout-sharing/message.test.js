@@ -37,3 +37,16 @@ it('sizes both Instagram outgoing bubbles independently against the same right e
   expect(layout.headlineX).toBeGreaterThan(0)
   expect(layout.summaryX).toBe(0)
 })
+
+it('anchors iMessage body and metrics at the right even when the metrics are wider than the message', async () => {
+  const { iMessageLayout } = await import('./message.js')
+  const measure=(text,size)=>Array.from(text).length*size*.55
+  for (const content of [{headline:'Hola',summary:'15:00 · 480 kg · 2 sets'}, {headline:'A'.repeat(80),summary:'15:00'}, {headline:'Workout completed. 15:00',summary:'480 kg · 2 sets', original:true}]) {
+    const l = iMessageLayout(content,measure)
+    expect(l.headlineX+l.headlineWidth).toBe(l.w-8)
+    expect(l.textRight).toBe(l.w-24)
+    expect(l.summaryRight).toBe(l.textRight)
+    expect(l.lines.every(line=>measure(line,23)<=l.headlineWidth-32)).toBe(true)
+  }
+  expect(iMessageLayout({headline:'Hola',summary:'15:00 · 480 kg · 2 sets'},measure).headlineX).toBeGreaterThan(0)
+})

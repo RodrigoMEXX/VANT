@@ -272,14 +272,14 @@
 .vant-message-editor { display:grid; gap:8px; min-width:0; }
 .vant-message-editor > span { color:var(--label-2);font-size:13px;font-weight:600; }
 .vant-message-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px; }
-.vant-message-choice { position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:96px;min-width:0;padding:15px 7px 10px;border:1px solid var(--label-4);border-radius:12px;background:var(--surface-2);color:var(--label);font-family:-apple-system,system-ui,sans-serif;cursor:pointer; }
+.vant-message-choice { position:relative;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:5px;min-height:96px;min-width:0;padding:15px 12px 10px 7px;border:1px solid var(--label-4);border-radius:12px;background:var(--surface-2);color:var(--label);font-family:-apple-system,system-ui,sans-serif;cursor:pointer; }
 .vant-message-choice[aria-pressed=true] { border-color:var(--share-ink);box-shadow:inset 0 0 0 1px var(--share-ink); }
 .vant-message-choice:focus-visible { outline:2px solid var(--share-ink);outline-offset:2px; }
 .vant-message-choice > .icn { position:absolute;top:6px;right:6px;width:12px;height:12px; }
-.vant-message-bubble { position:relative;max-width:100%;padding:6px 9px;border-radius:15px;background:#007AFF;color:#fff;font-weight:400;font-size:12px;line-height:1.2;overflow-wrap:anywhere;text-align:center; }
-.vant-message-bubble::after { content:'';position:absolute;bottom:0;right:-4px;width:9px;height:9px;background:#007AFF;clip-path:polygon(0 0,40% 72%,100% 100%,0 100%); }
-.vant-message-choice small { color:var(--label-2);font-size:10px;font-weight:400;line-height:1.25;overflow-wrap:anywhere;text-align:right;max-width:100%; }
-.vant-message-editor input.input { font-family:-apple-system,system-ui,sans-serif;font-size:16px; }
+.vant-message-bubble { position:relative;max-width:100%;padding:6px 9px;border-radius:15px;background:#007AFF;color:#fff;font-weight:400;font-size:12px;line-height:1.2;overflow-wrap:anywhere;text-align:right; }
+.vant-message-tail { position:absolute;bottom:0;right:-4px;width:15px;height:9.5px;fill:#007AFF;overflow:visible;pointer-events:none; }
+.vant-message-choice small { color:var(--label-2);font-size:10px;font-weight:400;line-height:1.25;overflow-wrap:anywhere;text-align:right;max-width:100%;padding-inline-end:9px; }
+.vant-message-input input.input { font-family:-apple-system,system-ui,sans-serif;font-size:16px; }
 
 /* Variant motion affects only the art, not the card, page layout or PNG. */
 .vant-sticker-preview[data-slide-direction] { overflow:hidden; --vant-slide-sign:1; }
@@ -293,11 +293,7 @@
 @media (prefers-reduced-motion:reduce) { .vant-slide-in,.vant-slide-out { animation-duration:1ms; } .vant-design-rail button span { transition:none; } }
 /* Instagram DM has its own tail-free purple bubbles; keep its editing controls shared. */
 .vant-message-editor--ig .vant-message-bubble { background:linear-gradient(160deg,#a044e8,#6349eb); }
-.vant-message-editor--ig .vant-message-bubble::after { display:none; }
-.vant-message-editor--ig .vant-message-choice small:not(:empty) { display:block;max-width:100%;padding:4px 7px;border-radius:12px;background:linear-gradient(160deg,#6740e8,#435be6);color:#fff;text-align:center; }
-
-.vant-message-editor--ig .vant-message-choice { align-items:flex-end; }
-.vant-message-editor--ig .vant-message-bubble,.vant-message-editor--ig .vant-message-choice small:not(:empty) { text-align:left; }
+.vant-message-editor--ig .vant-message-choice small:not(:empty) { display:block;max-width:100%;padding:4px 9px;border-radius:12px;background:linear-gradient(160deg,#6740e8,#435be6);color:#fff;text-align:right; }
 
 /* Message options are discoverable on the preview itself, but the pencil
    remains a separate 44px button so tapping the artwork still copies it. */

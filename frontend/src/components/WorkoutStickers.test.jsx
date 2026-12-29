@@ -366,3 +366,19 @@ it('puts a separate pencil action on both editable message cards without copying
   await act(async () => host.querySelector('[data-sticker="01"] .vant-sticker-preview').click())
   expect(write).toHaveBeenCalledTimes(1)
 })
+
+it('places the selected custom input immediately before Customize and uses a curved tail only for iMessage previews', async () => {
+  act(() => root.render(<WorkoutStickers session={session} source="sport" />))
+  for (const id of ['01','17']) {
+    const card = host.querySelector('[data-sticker="' + id + '"]')
+    act(() => card.querySelector('.vant-message-edit').click())
+    act(() => card.querySelector('[data-message-prompt="custom"]').click())
+    const input = card.querySelector('input[aria-label="Your message"]')
+    const heading = card.querySelector('.vant-editor-heading')
+    expect(input.closest('label').nextElementSibling).toBe(heading)
+    const bubbles = [...card.querySelectorAll('.vant-message-bubble')]
+    expect(bubbles).toHaveLength(17)
+    expect(bubbles.every(b => !!b.querySelector('svg.vant-message-tail path') === (id === '01'))).toBe(true)
+    act(() => card.querySelector('[aria-label="Done"]').click())
+  }
+})

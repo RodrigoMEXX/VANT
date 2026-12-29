@@ -9,7 +9,7 @@ import { shareAvailability } from './model.js'
 import { sharingText as s, upper } from './strings.js'
 import { creativeColor, studioFace, studioFont, previewInk, studioDesign } from './creative.js'
 import './creative-fonts.css'
-import { MESSAGE_FONT, messageContent, messageLines, messageTypeface, instagramMessageLayout } from './message.js'
+import { MESSAGE_FONT, messageContent, messageTypeface, instagramMessageLayout, iMessageLayout, MESSAGE_TAIL_PATH } from './message.js'
 
 const SANS = 'system-ui, sans-serif'
 const SERIF = 'Georgia, serif'
@@ -120,44 +120,31 @@ function signature(d, m) {
 
 function message(d, m, options, size) {
   const { w, ctx } = d
-  const { headline, summary: secondary, original } = messageContent(m, options)
-  const type = { family: MESSAGE_FONT, weight: 400 }
-  if (!original) {
-    const { lines, bubbleHeight } = size
-    d.rect(0, 0, w - 8, bubbleHeight, 25, '#007AFF')
-    ctx.fillStyle = '#007AFF'
-    ctx.beginPath()
-    ctx.moveTo(w - 38, bubbleHeight - 13)
-    ctx.quadraticCurveTo(w - 30, bubbleHeight + 1, w, bubbleHeight)
-    ctx.quadraticCurveTo(w - 12, bubbleHeight - 4, w - 10, bubbleHeight - 19)
-    ctx.fill()
-    lines.forEach((line, i) => d.text(line, (w - 8) / 2, 30 + i * 28, w - 42, 23, { ...type, align: 'center', color: WHITE }))
-    d.text(secondary, w - 18, bubbleHeight + 24, w - 20, 17, { ...type, align: 'right' })
-    return
-  }
-  d.ctx.save()
-  d.ctx.translate(0, -22)
-  d.rect(0, 28, w - 8, 56, 28, d.grad(85, '#1599f9', '#0076df'))
-  ctx.fillStyle = '#0076df'
-  ctx.beginPath()
-  ctx.moveTo(w - 38, 71)
-  ctx.quadraticCurveTo(w - 30, 85, w, 84)
-  ctx.quadraticCurveTo(w - 12, 80, w - 10, 65)
-  ctx.fill()
-  d.text(headline, (w - 8) / 2, 63, w - 42, 23, { ...type, align: 'center', color: WHITE })
-  d.text(secondary, w - 23, 108, w - 24, 18, { ...type, align: 'right' })
-  d.ctx.restore()
+  const { summary, original } = messageContent(m, options)
+  const { headlineX, headlineWidth, textRight, summaryRight, lines, bubbleHeight } = size
+  const type = { family: MESSAGE_FONT, weight: 400, align: 'right' }
+  const fill = original ? d.grad(bubbleHeight, '#1599f9', '#0076df') : '#007AFF'
+  d.rect(headlineX, 0, headlineWidth, bubbleHeight, 25, fill)
+  // Use the identical curved tail as the prompt previews, painted as a single
+  // joined silhouette instead of a second, angular triangle.
+  ctx.save()
+  ctx.fillStyle = fill
+  ctx.translate(w - 30, bubbleHeight - 19)
+  ctx.fill(new Path2D(MESSAGE_TAIL_PATH))
+  ctx.restore()
+  lines.forEach((line, i) => d.text(line, textRight, (original ? 34 : 30) + i * 28, headlineWidth - 32, 23, { ...type, color: WHITE }))
+  d.text(summary, summaryRight, bubbleHeight + 24, w - 40, 17, type)
 }
 
 function instagramDm(d, m, options, size) {
   const { summary } = messageContent(m, options)
   const { headlineX, headlineWidth, lines, bubbleHeight, summaryX, summaryWidth } = size
-  // Both tail-free outgoing bubbles share the right edge; text retains natural left padding.
+  // Both tail-free outgoing bubbles and their text share the right edge.
   d.rect(headlineX, 0, headlineWidth, bubbleHeight, 25, d.grad(bubbleHeight, '#a044e8', '#6349eb'))
-  lines.forEach((line, i) => d.text(line, headlineX + 16, 30 + 28 * i, headlineWidth - 32, 23, { color: WHITE, weight: 500 }))
+  lines.forEach((line, i) => d.text(line, headlineX + headlineWidth - 16, 30 + 28 * i, headlineWidth - 32, 23, { color: WHITE, weight: 500, align: 'right' }))
   if (summary) {
     d.rect(summaryX, bubbleHeight + 7, summaryWidth, 42, 21, d.grad(bubbleHeight + 49, '#6740e8', '#435be6'))
-    d.text(summary, summaryX + 16, bubbleHeight + 34, summaryWidth - 32, 19, { color: WHITE, weight: 500 })
+    d.text(summary, summaryX + summaryWidth - 16, bubbleHeight + 34, summaryWidth - 32, 19, { color: WHITE, weight: 500, align: 'right' })
   }
 }
 
@@ -781,15 +768,7 @@ function layout(id, model, options, measure) {
   const secondary = selected > 1
   const primary = m.selected[0]?.inline || m.selected[0]?.value || s('done')
   switch (id) {
-    case '01': {
-      const content = messageContent(m, options)
-      const nativeMeasure = text => measure(text, 23, { family: MESSAGE_FONT, weight: 400 })
-      if (content.original) return { w: Math.min(574, Math.max(260, nativeMeasure(content.headline) + 44)), h: secondary ? 92 : 66 }
-      const w = Math.min(420, Math.max(170, nativeMeasure(content.headline) + 50, measure(content.summary, 17, { family: MESSAGE_FONT, weight: 400 }) + 24))
-      const lines = messageLines(content.headline, nativeMeasure, w - 46)
-      const bubbleHeight = 48 + (lines.length - 1) * 28
-      return { w, h: bubbleHeight + (content.summary ? 30 : 0), lines, bubbleHeight }
-    }
+    case '01': return iMessageLayout(messageContent(m, options), (value, size) => measure(value, size, { family: MESSAGE_FONT, weight: 400 }))
     case '16': return { w: 440, h: 134 }
     case '18': return { w: Math.min(250, Math.max(160, measure(upper(m.weekday, m.locale), 72, CONDENSED) + 8, ...m.selected.map((metric, i) => measure(compactStat(metric, m.locale), i === 0 ? 52 : 42, CONDENSED) + 8))), h: selected ? 149 + (selected - 1) * 45 : 90 }
     case '19': return { w: Math.min(245, Math.max(140, ...m.selected.map(metric => measure(compactStat(metric, m.locale), 54, CONDENSED) + 8))), h: 30 + Math.max(1, selected) * 51 }
