@@ -6553,6 +6553,44 @@ paths:
         '200': { description: JSON attachment }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: Managed mode is disabled }
+  /api/managed/export/media:
+    get:
+      tags: [auth]
+      operationId: managedExportMedia
+      summary: Download a referenced attachment from your own managed profile export
+      description: |
+        Available to signed-in restricted sessions when managed mode is enabled.
+        The media hash must be referenced by the caller's current private state and the file
+        must exist in that caller's media folder. An invalid, unreferenced, absent or other
+        profile's hash returns 404. The response contains only the file bytes, with a sniffed
+        media type, private no-store cache policy and the same restrictive file response
+        headers as the media download endpoint. The export JSON contains attachment metadata
+        only; download available attachments separately with this endpoint.
+      parameters:
+        - name: hash
+          in: query
+          required: true
+          description: SHA-256 of the referenced file (64 lowercase hexadecimal characters).
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+      responses:
+        '200':
+          description: The caller's referenced media file.
+          headers:
+            Content-Length: { schema: { type: integer } }
+            Cache-Control: { schema: { type: string }, example: 'private, no-store' }
+            Content-Disposition: { schema: { type: string }, example: 'inline; filename="<hash>.webp"' }
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+            video/mp4: { schema: { type: string, format: binary } }
+            video/quicktime: { schema: { type: string, format: binary } }
+            video/webm: { schema: { type: string, format: binary } }
+            audio/wav: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Managed mode is disabled, or the media hash is invalid, unreferenced or absent from the caller's profile. }
+        '503': { description: The caller's stored state cannot be read. }
   /api/managed/independent:
     post:
       tags: [trainers]
