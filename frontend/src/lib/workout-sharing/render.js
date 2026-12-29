@@ -9,7 +9,7 @@ import { shareAvailability } from './model.js'
 import { sharingText as s, upper } from './strings.js'
 import { creativeColor, studioFace, studioFont, previewInk, studioDesign } from './creative.js'
 import './creative-fonts.css'
-import { MESSAGE_FONT, messageContent, messageTypeface, instagramMessageLayout, iMessageLayout, MESSAGE_TAIL_PATH } from './message.js'
+import { MESSAGE_FONT, messageContent, messageTypeface, instagramMessageLayout, iMessageLayout, iMessageBubblePath } from './message.js'
 
 const SANS = 'system-ui, sans-serif'
 const SERIF = 'Georgia, serif'
@@ -124,14 +124,9 @@ function message(d, m, options, size) {
   const { headlineX, headlineWidth, textRight, summaryRight, lines, bubbleHeight } = size
   const type = { family: MESSAGE_FONT, weight: 400, align: 'right' }
   const fill = original ? d.grad(bubbleHeight, '#1599f9', '#0076df') : '#007AFF'
-  d.rect(headlineX, 0, headlineWidth, bubbleHeight, 25, fill)
-  // Use the identical curved tail as the prompt previews, painted as a single
-  // joined silhouette instead of a second, angular triangle.
-  ctx.save()
+  // Keep the body and tail in the same coordinate space and gradient fill.
   ctx.fillStyle = fill
-  ctx.translate(w - 30, bubbleHeight - 19)
-  ctx.fill(new Path2D(MESSAGE_TAIL_PATH))
-  ctx.restore()
+  ctx.fill(new Path2D(iMessageBubblePath(headlineX, 0, headlineWidth, bubbleHeight)))
   lines.forEach((line, i) => d.text(line, textRight, (original ? 34 : 30) + i * 28, headlineWidth - 32, 23, { ...type, color: WHITE }))
   d.text(summary, summaryRight, bubbleHeight + 24, w - 40, 17, type)
 }

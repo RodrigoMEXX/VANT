@@ -73,3 +73,15 @@ it('sets the same left text inset on every wrapped Instagram message line while 
   expect(l.textLeft).toBe(l.headlineX + 16)
   expect(l.summaryLeft).toBe(l.summaryX + 16)
 })
+
+it('uses one closed outgoing message outline with the bounded tail in the same contour', async () => {
+  const { iMessageBubblePath } = await import('./message.js')
+  expect(iMessageBubblePath).toBeTypeOf('function')
+  for (const [x,w,h,scale] of [[24,120,48,1],[0,412,132,1],[0,42,26.4,.5]]) {
+    const outline = iMessageBubblePath(x, 0, w, h, scale)
+    expect(outline.match(/\bM\b/g)).toHaveLength(1)
+    expect(outline.match(/\bZ\b/g)).toHaveLength(1)
+    expect(outline).toContain(`${x+w+8*scale} ${h}`)
+    expect(outline).not.toMatch(/NaN|Infinity/)
+  }
+})

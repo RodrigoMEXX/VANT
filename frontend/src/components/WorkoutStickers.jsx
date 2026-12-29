@@ -14,7 +14,7 @@ import { renderWorkoutPng, paintMessagePreview } from '../lib/workout-sharing/re
 import { sharingText as s } from '../lib/workout-sharing/strings.js'
 import { TYPEFACES, STUDIO_PALETTE, supportsCreativeColor, creativeColor, normalizeCreativeColor, previewInk, studioDesigns, studioDesign, studioFace, studioFont } from '../lib/workout-sharing/creative.js'
 import '../lib/workout-sharing/creative-fonts.css'
-import { MESSAGE_PRESETS, messageContent, MESSAGE_TAIL_PATH, fitWrappedMessage } from '../lib/workout-sharing/message.js'
+import { MESSAGE_PRESETS, messageContent, iMessageBubblePath, fitWrappedMessage } from '../lib/workout-sharing/message.js'
 import { Button, Slider } from './ui.jsx'
 import Icon from './Icon.jsx'
 import ShareWorkout from './ShareWorkout.jsx'
@@ -204,8 +204,13 @@ function MessageBubble({ family, children, geometry }) {
     ctx.font = font
     return fitWrappedMessage(children, line => ctx.measureText(line).width, max, padding + 2)
   }, [children, geometry])
-  return <span className="vant-message-bubble" style={{ textAlign: family.id === '17' ? 'left' : 'right', ...(fit ? { width: fit.width, whiteSpace: 'pre' } : {}) }}>{fit ? fit.lines.join('\n') : children}
-    {family.id === '01' && <svg aria-hidden="true" className="vant-message-tail" viewBox="0 0 30 19"><path d={MESSAGE_TAIL_PATH} /></svg>}
+  const imessage = family.id === '01'
+  // Same contour as the PNG, at miniature scale. The existing grid
+  // measurement supplies exact body width and wrapped line count.
+  const width = fit?.width || 100
+  const height = 12 + 14.4 * Math.max(1, fit?.lines.length || 1)
+  return <span className={'vant-message-bubble' + (imessage ? ' vant-message-bubble--imessage' : '')} style={{ textAlign: family.id === '17' ? 'left' : 'right', ...(fit ? { width: fit.width, whiteSpace: 'pre' } : {}) }}>{fit ? fit.lines.join('\n') : children}
+    {imessage && <svg aria-hidden="true" className="vant-message-tail" viewBox={`0 0 ${width + 4} ${height}`} preserveAspectRatio="none"><path d={iMessageBubblePath(0, 0, width, height, .5)} /></svg>}
   </span>
 }
 

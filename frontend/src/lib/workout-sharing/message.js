@@ -65,8 +65,24 @@ export function instagramMessageLayout(content, measure) {
     textLeft: w - headlineWidth + 16, summaryLeft: w - summaryWidth + 16 }
 }
 
-// Smooth outgoing tail, shared by the miniatures and the full PNG.
-export const MESSAGE_TAIL_PATH = 'M0 6 Q8 20 30 19 C21 16 18 10 18 0 Z'
+// One closed silhouette at both sizes: a short outgoing curve replaces only
+// the bottom-right corner. Fill the whole path once, including the tail, so
+// even the gradient of the original PNG cannot form a visible join.
+export function iMessageBubblePath(x, y, width, height, scale = 1) {
+  const r = Math.min(25 * scale, width / 2, height / 2)
+  const neck = Math.min(20 * scale, r)
+  const right = x + width, bottom = y + height
+  return [
+    `M ${x + r} ${y}`,
+    `H ${right - r} A ${r} ${r} 0 0 1 ${right} ${y + r}`,
+    `V ${bottom - neck}`,
+    `C ${right} ${bottom - 7 * scale} ${right + 2 * scale} ${bottom - 2 * scale} ${right + 8 * scale} ${bottom}`,
+    `Q ${right - 3 * scale} ${bottom} ${right - 9 * scale} ${bottom - 4 * scale}`,
+    `Q ${right - 15 * scale} ${bottom} ${right - neck} ${bottom}`,
+    `H ${x + r} A ${r} ${r} 0 0 1 ${x} ${bottom - r}`,
+    `V ${y + r} A ${r} ${r} 0 0 1 ${x + r} ${y} Z`,
+  ].join(' ')
+}
 export function iMessageLayout(content, measure) {
   const bodyMax = content.original ? 566 : 412
   const { lines, width: headlineWidth } = fitWrappedMessage(content.headline, text => measure(text, 23), bodyMax - 32, 32)

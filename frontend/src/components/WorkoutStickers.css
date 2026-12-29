@@ -277,7 +277,8 @@
 .vant-message-choice:focus-visible { outline:2px solid var(--share-ink);outline-offset:2px; }
 .vant-message-choice > .icn { position:absolute;top:6px;right:6px;width:12px;height:12px; }
 .vant-message-bubble { position:relative;box-sizing:border-box;max-width:100%;white-space:pre-line;letter-spacing:normal;padding:6px 9px;border-radius:15px;background:#007AFF;color:#fff;font-weight:400;font-size:12px;line-height:1.2;overflow-wrap:anywhere;text-align:right; }
-.vant-message-tail { position:absolute;bottom:0;right:-4px;width:15px;height:9.5px;fill:#007AFF;overflow:visible;pointer-events:none; }
+.vant-message-bubble--imessage { background:transparent;isolation:isolate; }
+.vant-message-tail { position:absolute;inset:0 -4px 0 0;width:calc(100% + 4px);height:100%;fill:#007AFF;z-index:-1;overflow:visible;pointer-events:none; }
 .vant-message-choice small { color:var(--label-2);font-size:10px;font-weight:400;line-height:1.25;overflow-wrap:anywhere;text-align:right;max-width:100%;padding-inline-end:9px; }
 .vant-message-input input.input { font-family:-apple-system,system-ui,sans-serif;font-size:16px; }
 
