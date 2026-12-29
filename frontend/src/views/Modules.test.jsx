@@ -53,13 +53,16 @@ describe('the Modules page', () => {
     mocks.user = { id: 'u1', name: 'Anna' }
     mocks.config = { shared: { types: ['sound'] } }
     mount()
-    expect([...host.querySelectorAll('.sect-t')].map(h => h.textContent)).toEqual(expect.arrayContaining(['Training', 'Body and health', 'Extras']))
+    expect([...host.querySelectorAll('.sect-t')].map(h => h.textContent)).toEqual(['Training', 'Body and health', 'Extras'])
+    expect([...host.querySelectorAll('[data-tour^="module-"]')].map(row=>row.dataset.tour.slice(7))).toEqual(['effort','plates','strength','videos','watch','checkin','body','health','motivation','integrations','seasonal'])
     for (const m of MODULES.filter(m => m.id !== 'coach' && m.id !== 'community')) {
       expect(row(m.title), m.id).toBeTruthy()
-      expect(row(m.title).querySelector('.lrow-s').textContent).toBe(m.desc)
+      expect(row(m.title).querySelector('.lrow-s').textContent).toBe(m.id === 'motivation' ? 'Streaks, challenges, badges, recaps and your year in VANT.' : m.desc)
       expect(sw(m.title).getAttribute('aria-checked')).toBe('true')
     }
     expect(row('Community')).toBeUndefined()
+    expect(row('AI Coach')).toBeUndefined()
+    expect(mocks.S.modules).toBeUndefined()
     expect(row('Start from').querySelector('.lrow-v').textContent).toBe('Everything')
   })
 
@@ -117,7 +120,11 @@ describe('Settings follows the modules', () => {
 
   it('a module that is off takes its pages away', () => {
     const phone = { ...web, user: { id: 'u' }, mobile: true, ios: true }
-    for (const [page, mod] of [['coach', 'coach'], ['watch', 'watch'], ['zepp', 'watch'], ['apple-health', 'health'], ['themes', 'seasonal']]) {
+    expect(pageVisible('zepp', phone)).toBe(false)
+    expect(pageVisible('zepp', { ...phone, zeppPaired: true })).toBe(true)
+    expect(pageVisible('zepp', { ...phone, zeppPaired: true, mod:id=>id!=='watch' })).toBe(false)
+    expect(pageVisible('zepp', { ...phone, user:null, zeppPaired:true })).toBe(false)
+    for (const [page, mod] of [['coach', 'coach'], ['watch', 'watch'], ['apple-health', 'health'], ['themes', 'seasonal']]) {
       expect(pageVisible(page, phone), page).toBe(true)
       expect(pageVisible(page, { ...phone, mod: id => id !== mod }), page).toBe(false)
     }

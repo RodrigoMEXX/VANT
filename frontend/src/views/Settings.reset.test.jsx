@@ -6,12 +6,11 @@ import Settings from './Settings.jsx'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-// "Reset everything" is one dialog with two truths. A guest's data lives in this browser only.
-// A signed-in profile pushes the empty state to the server like any other change, so the wipe
-// reaches every device that syncs with it — and the Coach's own files have to go too: the
-// per-profile one on the server, and the device one when the Coach runs with the phone's own key.
+// The launch privacy contract exposes this destructive action only for genuinely local,
+// unowned copies. Account deletion has its own verified path; a stale sign-in state or
+// confirmation opened before an account change must never wipe an account or its Coach.
 const mocks = vi.hoisted(() => {
-  const state = { S: null, user: null, coachLocal: null }
+  const state = { S: null, user: null, coachLocal: null, config: null }
   state.replaceState = vi.fn()
   state.resetEverything = vi.fn()
   state.confirmSheet = vi.fn()
@@ -22,6 +21,7 @@ const mocks = vi.hoisted(() => {
     S: state.S,
     user: state.user,
     coachLocal: state.coachLocal,
+    config: state.config,
     update: mut => {
       const next = structuredClone(state.S)
       mut(next)
@@ -65,8 +65,10 @@ beforeEach(() => {
     unit: 'kg', restSec: 90, restPauseSec: 15, sound: false, effort: 'none',
     gifSize: 'full', workouts: [], routines: [], exWeights: {},
   }
+  localStorage.clear()
   mocks.user = null
   mocks.coachLocal = null
+  mocks.config = null
   mocks.replaceState.mockClear()
   mocks.resetEverything.mockClear()
   mocks.confirmSheet.mockClear()
@@ -105,41 +107,54 @@ describe('Settings — reset everything', () => {
     expect(mocks.toast).toHaveBeenCalledWith('All data reset')
   })
 
-  it('signed in: says the wipe reaches the server and every device, and forgets the Coach on the server too', () => {
-    mocks.user = { uid: 'u1', name: 'Ana' }
+  it.each([
+    { id: 'u1', name: 'Ana' },
+    { id: 'owner', name: 'Owner', managedAccess: { role: 'owner' } },
+    { id: 'athlete', name: 'Athlete', managedAccess: { role: 'athlete', required: false } },
+  ])('signed-in profile $id has no local reset, and never invokes server or device Coach deletion', user => {
+    mocks.user = user
     mount()
-    const dialog = openDialog()
-    expect(dialog.message).toBe('Deletes your plan, workouts, body weight, photos and videos from your profile on this server and on every signed-in device. This cannot be undone.')
-    act(() => { dialog.onConfirm() })
-    expect(serverForgetCalls()).toHaveLength(1)
-    expect(serverForgetCalls()[0][1]).toEqual({ method: 'POST', body: '{}' })
-    expect(mocks.forgetCoach).not.toHaveBeenCalled()   // no device Coach here
-    expect(mocks.resetEverything).toHaveBeenCalledTimes(1)
-    expect(mocks.toast).toHaveBeenCalledWith('All data reset')
+    expect(resetRow()).toBeUndefined()
+    expect(mocks.confirmSheet).not.toHaveBeenCalled()
+    expect(serverForgetCalls()).toHaveLength(0)
+    expect(mocks.forgetCoach).not.toHaveBeenCalled()
+    expect(mocks.resetEverything).not.toHaveBeenCalled()
+    expect(mocks.toast).not.toHaveBeenCalledWith('All data reset')
   })
 
-  it('signed in: a failing Coach call does not block the reset', async () => {
-    mocks.user = { uid: 'u1', name: 'Ana' }
-    mocks.api.mockRejectedValueOnce(new Error('offline'))
+  it('expired or cached account remains protected even when no user is signed in', () => {
+    localStorage.setItem('gym_owner','u1')
     mount()
-    const dialog = openDialog()
-    await act(async () => { dialog.onConfirm(); await Promise.resolve() })
-    expect(serverForgetCalls()).toHaveLength(1)
-    expect(mocks.resetEverything).toHaveBeenCalledTimes(1)
-    expect(mocks.toast).toHaveBeenCalledWith('All data reset')
+    expect(resetRow()).toBeUndefined()
+    expect(mocks.confirmSheet).not.toHaveBeenCalled()
+    localStorage.removeItem('gym_owner')
+    localStorage.setItem('gym_user',JSON.stringify({id:'u1'}))
+    mount()
+    expect(resetRow()).toBeUndefined()
+    expect(serverForgetCalls()).toHaveLength(0)
+    expect(mocks.resetEverything).not.toHaveBeenCalled()
   })
 
-  // A paired phone running the Coach with its own key has Coach data in both homes.
-  it('paired phone with its own key: clears the Coach on the server and on the device', () => {
-    mocks.user = { uid: 'u1', name: 'Ana' }
-    mocks.coachLocal = { mode: 'byok', provider: 'anthropic' }
+  it('paired account with its own key cannot erase the Coach through local reset', () => {
+    mocks.user = { id:'u1', name:'Ana' }
+    mocks.coachLocal = { mode:'byok', provider:'anthropic' }
+    mount()
+    expect(resetRow()).toBeUndefined()
+    expect(mocks.resetEverything).not.toHaveBeenCalled()
+    expect(serverForgetCalls()).toHaveLength(0)
+    expect(mocks.forgetCoach).not.toHaveBeenCalled()
+  })
+
+  it('confirming after a previously unowned device signs in does nothing', () => {
+    mocks.coachLocal = { mode:'byok', provider:'anthropic' }
     mount()
     const dialog = openDialog()
+    mocks.user = { id:'u1', name:'Ana' }
     act(() => { dialog.onConfirm() })
-    expect(serverForgetCalls()).toHaveLength(1)
-    expect(mocks.forgetCoach).toHaveBeenCalledTimes(1)
-    expect(mocks.resetEverything).toHaveBeenCalledTimes(1)
-    expect(mocks.toast).toHaveBeenCalledWith('All data reset')
+    expect(mocks.resetEverything).not.toHaveBeenCalled()
+    expect(serverForgetCalls()).toHaveLength(0)
+    expect(mocks.forgetCoach).not.toHaveBeenCalled()
+    expect(mocks.toast).not.toHaveBeenCalledWith('All data reset')
   })
 
   it('own key, no server: clears the device Coach without touching the server', () => {
@@ -154,9 +169,28 @@ describe('Settings — reset everything', () => {
 })
 
 describe('Settings — footer', () => {
-  it('links the source code to its home on GitHub, on About & updates', () => {
+  it('links the exact running VANT source commit, retaining separate upstream attribution', () => {
+    const apiSha = '0123456789abcdef0123456789abcdef01234567'
+    mocks.config = { source_commit: apiSha }
     act(() => root.render(<Settings page="about" />))
-    const link = [...host.querySelectorAll('a')].find(a => a.textContent === 'Source code')
-    expect(link.getAttribute('href')).toBe('https://github.com/DuarteSantos8/openGym')
+    const links = [...host.querySelectorAll('a')]
+    const code = links.filter(a=>a.textContent.startsWith('Source code ('))
+    const webSha = typeof __SOURCE_COMMIT__ === 'string' ? __SOURCE_COMMIT__ : ''
+    const expected = webSha === apiSha
+      ? [[`Source code (web & API · ${apiSha.slice(0,7)})`, `https://github.com/RodrigoMEXX/VANT/tree/${apiSha}`]]
+      : [...(webSha ? [[`Source code (web · ${webSha.slice(0,7)})`, `https://github.com/RodrigoMEXX/VANT/tree/${webSha}`]] : []),
+        [`Source code (API · ${apiSha.slice(0,7)})`, `https://github.com/RodrigoMEXX/VANT/tree/${apiSha}`]]
+    expect(code.map(a=>[a.textContent,a.getAttribute('href')])).toEqual(expected)
+    expect(links.find(a=>a.textContent==='openGym')?.getAttribute('href')).toBe('https://github.com/DuarteSantos8/openGym')
+    expect(links.find(a=>a.textContent==='NOTICE.md')?.getAttribute('href')).toBe(`https://github.com/RodrigoMEXX/VANT/blob/${webSha || apiSha}/NOTICE.md`)
+  })
+
+  it('does not substitute upstream or a moving branch when an API source SHA is invalid', () => {
+    mocks.config = { source_commit: 'main' }
+    act(() => root.render(<Settings page="about" />))
+    const code = [...host.querySelectorAll('a')].filter(a=>a.textContent.startsWith('Source code ('))
+    const webSha = typeof __SOURCE_COMMIT__ === 'string' ? __SOURCE_COMMIT__ : ''
+    expect(code.map(a=>a.getAttribute('href'))).toEqual(webSha ? [`https://github.com/RodrigoMEXX/VANT/tree/${webSha}`] : [])
+    expect(host.textContent).toContain(webSha ? 'API source commit unavailable.' : 'Source code commit unavailable in this build.')
   })
 })
