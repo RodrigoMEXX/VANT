@@ -178,6 +178,10 @@ describe('a failed proof of ownership', () => {
     expect(ACTS.length).toBeGreaterThanOrEqual(7)
     for (const act of ACTS) expect(auditAct(act), act).not.toBe(act)
   })
+  it('names a failed independent access proof without implying the switch happened', () => {
+    expect(auditLine({ ev: 'auth.proof.fail', ok: false, name: 'QA', act: 'independent-access', msg: 'bad-current' }))
+      .toEqual({ title: 'Confirming a change failed', sub: 'QA · switching to independent access · wrong current password' })
+  })
   it('reads as the change, not as a sign-in', () => {
     expect(auditLine({ ev: 'auth.proof.fail', ok: false, name: 'Ana', act: 'email', msg: 'bad-current' }))
       .toEqual({ title: 'Confirming a change failed', sub: 'Ana · changing the sign-in e-mail · wrong current password' })
