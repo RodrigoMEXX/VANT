@@ -1,5 +1,5 @@
 import HealthSyncWizard from './HealthSyncWizard.jsx'
-import { readGuide } from '../lib/healthsync-guide-state.js'
+import { readGuide, isAndroidHealthWeb } from '../lib/healthsync-guide-state.js'
 import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { advancedOf } from '../lib/supervised.js'
@@ -8,7 +8,7 @@ import { useUI } from '../store/useUI.js'
 import { api } from '../lib/api.js'
 import { dayOffset, HEALTHSYNC_UPDATED, refreshHealthWorkouts, useHealthWorkouts } from '../lib/use-healthsync-workouts.js'
 import { healthActivitySources, matchStrengthWorkouts } from '../lib/healthsync-workouts.js'
-import { t } from '../lib/i18n.js'
+import { getLang, t } from '../lib/i18n.js'
 import { todayISO, fmtDate, fmtNum, fmtDur, fmtDaysAgo } from '../lib/format.js'
 import { watchVitals } from '../lib/share-card.js'
 import { effectiveRoutines, fmtSec } from '../lib/history.js'
@@ -21,6 +21,8 @@ import LineChart from './LineChart.jsx'
 import WorkoutStickers from './WorkoutStickers.jsx'
 
 const ROOT = '/api/healthsync'
+const androidWeb = () => isAndroidHealthWeb(MOBILE)
+const L = (en, es) => /^es(?:-|$)/i.test(getLang()) ? es : en
 const localProfileOwner = () => {
   try {
     const owner = localStorage.getItem('gym_owner')
@@ -144,7 +146,58 @@ function connectionState(data, error) {
   return t('Sync received')
 }
 
+// The PWA cannot call Android Health Connect. Apple Health account data remains readable and
+// revocable on Android, but only an iPhone can carry out the HealthySync onboarding.
+function AndroidHealthConnection({ close }) {
+  const owner = useStore(s => s.user?.id)
+  const [refresh, setRefresh] = useState(0)
+  const state = useHealthSync(true, 7, 1, refresh, true)
+  const data = state?.data
+  const ready = !!data && !state?.pending && !state?.error
+  const [busy, setBusy] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [error, setError] = useState(false)
+  const lock = useRef(false)
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const isCurrent = () => alive.current && !!owner && useStore.getState().user?.id === owner
+  const reload = () => setRefresh(n => n + 1)
+  const mutate = async (path, method) => {
+    if (!ready || lock.current || !isCurrent()) return
+    lock.current = true; setBusy(true); setError(false)
+    try {
+      await request(path, method)
+      if (!isCurrent()) return
+      setConfirmDelete(false); refreshHealthWorkouts(); reload()
+    } catch {
+      if (isCurrent()) setError(true)
+    } finally {
+      lock.current = false
+      if (isCurrent()) setBusy(false)
+    }
+  }
+  return <section className="vhs">
+    <header>
+      <p className="vhs-eyebrow">VANT CONNECT</p>
+      <h3>{L('Apple Health account', 'Cuenta de Apple Salud')}</h3>
+      <p>{L('Setup requires an iPhone with HealthySync. Automatic Android sync is not available in VANT web.', 'La configuración requiere un iPhone con HealthySync. La sincronización automática de Android no está disponible en VANT web.')}</p>
+      <p role="status">{state?.pending ? t('Loading…') : connectionState(data, state?.error)}</p>
+    </header>
+    {ready && data.lastSync != null && <p className="vhs-muted">{L('Last records received:', 'Última recepción de registros:')} {when(data.lastSync)}</p>}
+    <Button disabled={busy || state?.pending} onClick={() => { reload(); refreshHealthWorkouts() }}>{t('Refresh received data')}</Button>
+    {ready && data.connected && <Button disabled={busy} onClick={() => mutate('/disconnect', 'POST')}>{t('Disconnect')}</Button>}
+    {ready && (data.connected || data.disconnected || data.lastSync) && <Button variant="ghost" disabled={busy} onClick={() => setConfirmDelete(v => !v)}>{t('Delete imported health data')}</Button>}
+    {ready && confirmDelete && <div className="vhs-panel" role="group" aria-label={t('Delete imported health data')}>
+      <p>{t('This removes the Apple Health data in VANT and revokes the token.')}</p>
+      <Button disabled={busy} onClick={() => mutate('', 'DELETE')}>{t('Delete')}</Button>
+      <Button variant="ghost" disabled={busy} onClick={() => setConfirmDelete(false)}>{t('Cancel')}</Button>
+    </div>}
+    {error && <p role="alert">{L('Could not complete the request. Try again.', 'No se pudo completar la solicitud. Intenta nuevamente.')}</p>}
+    <Button variant="ghost" disabled={busy} onClick={close}>{t('Close')}</Button>
+  </section>
+}
 function Connection({ close, onConnect, showHistory }) {
+  if (androidWeb()) return <AndroidHealthConnection close={close} />
   return <HealthSyncWizard close={close} onConnect={onConnect} showHistory={showHistory} useHealthSync={useHealthSync} request={request} />
 }
 
@@ -159,7 +212,7 @@ export function usePendingHealthGuide() {
     document.addEventListener('visibilitychange', check)
     return () => { window.removeEventListener('focus', check); window.removeEventListener('vant-health-guide-change', check); document.removeEventListener('visibilitychange', check) }
   }, [owner])
-  return pending
+  return !androidWeb() && pending
 }
 
 export const openHealthHistory = () => launch(close => <Connection close={close} showHistory />)
@@ -200,7 +253,7 @@ export function HealthSyncIntegration() {
   const on = useHealthSyncEnabled()
   if (!on) return null
   return <Section title="VANT Connect">
-    <Row icon="heart" title={t('Apple Health')} subtitle="HealthySync" accessory="chevron"
+    <Row icon="heart" title={t('Apple Health')} subtitle={androidWeb() ? L('Automatic Android sync is not available · manage existing iPhone connection', 'Sincronización automática de Android no disponible · gestionar conexión de iPhone') : 'HealthySync'} accessory="chevron"
       onClick={() => openConnection()} />
   </Section>
 }

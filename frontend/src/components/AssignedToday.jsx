@@ -13,7 +13,9 @@ import { assignedToday } from '../lib/assigned-today.js'
 import { modeOf } from '../lib/history.js'
 import { dayOffset } from '../lib/use-healthsync-workouts.js'
 import { fmtDate, fmtDur, fmtNum, todayISO } from '../lib/format.js'
-import { t, tn } from '../lib/i18n.js'
+import { t, tn, getLang } from '../lib/i18n.js'
+import { MOBILE } from '../lib/mobile.js'
+import { isAndroidHealthWeb } from '../lib/healthsync-guide-state.js'
 import { exitWorkoutEdit, startFlow, workoutDetailSheet } from '../sheets.jsx'
 import { Button } from './ui.jsx'
 import VantStatus from './VantStatus.jsx'
@@ -90,6 +92,7 @@ function Recovery({ state, today }) {
   const smartSync = useStore(s => s.config?.smartSync)
   const contextualSync = useStore(s => s.config?.contextualSmartSync === true)
   const pending = usePendingHealthGuide()
+  const androidWeb = isAndroidHealthWeb(MOBILE)
   const health = useHealthSync(enabled, 7, 1, today)
   const daily = health?.data?.daily || []
   const sleep = daily.findLast(row => Number.isFinite(row.sleep))
@@ -105,9 +108,9 @@ function Recovery({ state, today }) {
       <h3>{t('Daily assessment')}</h3>
       <p role="status">{readinessSummary(state, today, health, enabled)}</p>
     </div>
-    {enabled && (pending || !health?.data?.connected) && <Button variant="tinted" onClick={() => openConnection()}>{pending ? "Continuar con la conexión" : "Conecta tu reloj o dispositivo"}</Button>}
+    {enabled && (pending || !health?.data?.connected) && <Button variant="tinted" onClick={() => openConnection()}>{androidWeb ? (/^es(?:-|$)/i.test(getLang()) ? "Disponibilidad de sincronización" : "Device sync availability") : pending ? "Continuar con la conexión" : "Conecta tu reloj o dispositivo"}</Button>}
     {smartSync ? (contextualSync ? <SmartSyncNow /> : <LegacySyncNow />) : <HealthSyncFreshnessNotice health={health} />}
-    <SleepHistory daily={daily} today={today} canImport={health?.data?.connected && health.data.scopes?.includes('recovery')} />
+    <SleepHistory daily={daily} today={today} canImport={!androidWeb && health?.data?.connected && health.data.scopes?.includes('recovery')} />
     <dl>{values.map(([key, icon, label, value, note]) => <div key={key} className={'assigned-metric assigned-metric-' + key}>
       <dt><Icon name={icon} />{t(label)}</dt><dd>{value}<small>{note}</small></dd>
     </div>)}</dl>

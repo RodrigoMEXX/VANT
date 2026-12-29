@@ -1,4 +1,5 @@
 // Only navigation metadata is persisted. Never persist a token, URL, samples or payloads.
+export const isAndroidHealthWeb = (mobile, nav = globalThis.navigator) => !mobile && /Android/i.test(nav?.userAgent || '')
 export const GUIDE_VERSION = 1
 export const STEPS = ['intro','device','install','open','destination','consent','url','token','test','accepted','fitness','access','permissions','access-history','routes','sync','verify','success']
 export const DEFAULT_SCOPES = ['workouts','recovery']
