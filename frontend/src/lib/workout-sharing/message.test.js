@@ -64,3 +64,12 @@ it('shrink-wraps the widest actual line instead of keeping the maximum available
     expect(layout.headlineWidth).toBeLessThan(412)
   }
 })
+
+it('sets the same left text inset on every wrapped Instagram message line while anchoring the bubble on the right', async () => {
+  const { instagramMessageLayout } = await import('./message.js')
+  const l = instagramMessageLayout({headline:'Mensaje de prueba vamos a probar como a espacia', summary:'15:00 · 480 kg · 2 sets'}, (text,size) => text.length * size * .55)
+  expect(l.lines.length).toBeGreaterThan(1)
+  expect(l.headlineX + l.headlineWidth).toBe(l.w)
+  expect(l.textLeft).toBe(l.headlineX + 16)
+  expect(l.summaryLeft).toBe(l.summaryX + 16)
+})

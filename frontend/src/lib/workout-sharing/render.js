@@ -138,13 +138,13 @@ function message(d, m, options, size) {
 
 function instagramDm(d, m, options, size) {
   const { summary } = messageContent(m, options)
-  const { headlineX, headlineWidth, lines, bubbleHeight, summaryX, summaryWidth } = size
-  // Both tail-free outgoing bubbles and their text share the right edge.
+  const { headlineX, headlineWidth, lines, bubbleHeight, summaryX, summaryWidth, textLeft, summaryLeft } = size
+  // Outgoing bubbles stay right-aligned, but wrapped text starts at the left inset.
   d.rect(headlineX, 0, headlineWidth, bubbleHeight, 25, d.grad(bubbleHeight, '#a044e8', '#6349eb'))
-  lines.forEach((line, i) => d.text(line, headlineX + headlineWidth - 16, 30 + 28 * i, headlineWidth - 32, 23, { color: WHITE, weight: 500, align: 'right' }))
+  lines.forEach((line, i) => d.text(line, textLeft, 30 + 28 * i, headlineWidth - 32, 23, { color: WHITE, weight: 500, align: 'left' }))
   if (summary) {
     d.rect(summaryX, bubbleHeight + 7, summaryWidth, 42, 21, d.grad(bubbleHeight + 49, '#6740e8', '#435be6'))
-    d.text(summary, summaryX + summaryWidth - 16, bubbleHeight + 34, summaryWidth - 32, 19, { color: WHITE, weight: 500, align: 'right' })
+    d.text(summary, summaryLeft, bubbleHeight + 34, summaryWidth - 32, 19, { color: WHITE, weight: 500, align: 'left' })
   }
 }
 

@@ -293,7 +293,7 @@
 @media (prefers-reduced-motion:reduce) { .vant-slide-in,.vant-slide-out { animation-duration:1ms; } .vant-design-rail button span { transition:none; } }
 /* Instagram DM has its own tail-free purple bubbles; keep its editing controls shared. */
 .vant-message-editor--ig .vant-message-bubble { background:linear-gradient(160deg,#a044e8,#6349eb); }
-.vant-message-editor--ig .vant-message-choice small:not(:empty) { display:block;max-width:100%;padding:4px 9px;border-radius:12px;background:linear-gradient(160deg,#6740e8,#435be6);color:#fff;text-align:right; }
+.vant-message-editor--ig .vant-message-choice small:not(:empty) { display:block;max-width:100%;padding:4px 9px;border-radius:12px;background:linear-gradient(160deg,#6740e8,#435be6);color:#fff;text-align:left; }
 
 /* Message options are discoverable on the preview itself, but the pencil
    remains a separate 44px button so tapping the artwork still copies it. */

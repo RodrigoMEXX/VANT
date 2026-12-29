@@ -404,3 +404,15 @@ it('confirms copying inside the tapped card only, then restores it without addin
   expect(preview.querySelector('img')).toBeTruthy()
   expect(card.querySelector('[role="status"]').textContent).toBe('')
 })
+
+it('keeps outgoing IG bubbles on the right but starts their wrapped text on the left', async () => {
+  act(() => root.render(<WorkoutStickers session={session} source="sport" />))
+  for (const [id, align] of [['17', 'left'], ['01', 'right']]) {
+    const card = host.querySelector('[data-sticker="' + id + '"]')
+    act(() => card.querySelector('.vant-message-edit').click())
+    const bubbles = [...card.querySelectorAll('.vant-message-bubble')]
+    expect(bubbles.length).toBeGreaterThan(0)
+    expect(bubbles.every(b => b.style.textAlign === align)).toBe(true)
+    act(() => card.querySelector('[aria-label="Done"]').click())
+  }
+})

@@ -56,12 +56,13 @@ export function fitWrappedMessage(text, measure, maxTextWidth, padding = 0) {
 
 // Each outgoing bubble hugs its own content, anchored to the same right edge.
 export function instagramMessageLayout(content, measure) {
-  const { lines, width: headlineWidth } = fitWrappedMessage(content.headline, text => measure(text, 23), 388, 32)
+  const { lines, width: headlineWidth } = fitWrappedMessage(content.headline, text => measure(text, 23), 310, 32)
   const summaryWidth = content.summary ? Math.min(420, Math.ceil(measure(content.summary, 19) + 32)) : 0
   const w = Math.max(headlineWidth, summaryWidth)
   const bubbleHeight = 48 + (Math.max(1, lines.length) - 1) * 28
   return { w, h: bubbleHeight + (summaryWidth ? 49 : 0), lines, bubbleHeight,
-    headlineWidth, headlineX: w - headlineWidth, summaryWidth, summaryX: w - summaryWidth }
+    headlineWidth, headlineX: w - headlineWidth, summaryWidth, summaryX: w - summaryWidth,
+    textLeft: w - headlineWidth + 16, summaryLeft: w - summaryWidth + 16 }
 }
 
 // Smooth outgoing tail, shared by the miniatures and the full PNG.

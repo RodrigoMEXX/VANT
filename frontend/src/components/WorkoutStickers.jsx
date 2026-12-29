@@ -200,7 +200,7 @@ function MessageBubble({ family, children, geometry }) {
     ctx.font = font
     return fitWrappedMessage(children, line => ctx.measureText(line).width, max, padding + 2)
   }, [children, geometry])
-  return <span className="vant-message-bubble" style={fit ? { width: fit.width, whiteSpace: 'pre' } : undefined}>{fit ? fit.lines.join('\n') : children}
+  return <span className="vant-message-bubble" style={{ textAlign: family.id === '17' ? 'left' : 'right', ...(fit ? { width: fit.width, whiteSpace: 'pre' } : {}) }}>{fit ? fit.lines.join('\n') : children}
     {family.id === '01' && <svg aria-hidden="true" className="vant-message-tail" viewBox="0 0 30 19"><path d={MESSAGE_TAIL_PATH} /></svg>}
   </span>
 }
