@@ -48,10 +48,18 @@ describe('a scanned code goes to its handler', () => {
     expect(m.tags).toEqual(['https://opengym.ch/nfc?do=start'])
   })
 
-  it('anything else is shown back, not acted on', async () => {
-    await handleScannedText('WIFI:S:gym;T:WPA;P:hunter2;;', { indexAddress: null })
-    expect(m.toasts).toEqual(['That’s not an openGym code: WIFI:S:gym;T:WPA;P:hunter2;;'])
-    expect(m.routine.length + m.tags.length + m.imports.length).toBe(0)
+  it.each(['WIFI:S:gym;T:WPA;P:qa-example;;', 'javascript:alert(1)', 'https://example.invalid/openGym'])('anything else is shown back, not acted on: %s', async payload => {
+    const fetchImpl = vi.fn()
+    vi.stubGlobal('fetch', fetchImpl)
+    const route = await handleScannedText(payload, { indexAddress: null })
+    expect(route).toEqual({ kind: 'unknown', text: payload })
+    // The product name in the translated template is VANT; the user's payload
+    // itself remains verbatim and is never treated as an actionable URL/code.
+    expect(m.toasts).toHaveLength(1)
+    expect(m.toasts[0]).toMatch(/^That’s not an? VANT code: /)
+    expect(m.toasts[0]).toBe(m.toasts[0].match(/^That’s not an? VANT code: /)[0] + payload)
+    expect(m.routine.length + m.tags.length + m.imports.length + m.opened.length + m.sheets.length + m.confirms.length).toBe(0)
+    expect(fetchImpl).not.toHaveBeenCalled()
   })
 
   it('a library page fetches the routine into the import sheet', async () => {

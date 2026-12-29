@@ -126,7 +126,11 @@ describe('Settings → Account ID', () => {
     expect(row.textContent).toContain('Roy')
     act(() => row.click())
     const editor = mount(mocks.openSheet.mock.calls[0][0](() => {}))
-    expect(editor.querySelector('input').value).toBe('Roy')
+    const nickname = editor.querySelector('input[aria-label="Preferred name"][autocomplete="nickname"]')
+    expect(nickname).toBeTruthy()
+    expect(nickname.value).toBe('Roy')
+    expect(editor.querySelector('input[data-avatar-input][type="file"]').hidden).toBe(true)
+    expect(editor.querySelector('button[type="submit"]').disabled).toBe(false)
   })
 
   it('a guest has no account and no id', () => {
