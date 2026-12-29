@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useStore } from '../store/useStore.js'
-import { renderWorkoutPng } from '../lib/workout-sharing/render.js'
+import { renderWorkoutPng, paintMessagePreview } from '../lib/workout-sharing/render.js'
 import WorkoutStickers from './WorkoutStickers.jsx'
 
-vi.mock('../lib/workout-sharing/render.js', () => ({ renderWorkoutPng: vi.fn() }))
+vi.mock('../lib/workout-sharing/render.js', () => ({ renderWorkoutPng: vi.fn(), paintMessagePreview: vi.fn(() => true) }))
 vi.mock('../lib/share-photo.js', () => ({
   decodePhoto: () => Promise.resolve({ image: {}, width: 800, height: 600 }),
 }))
@@ -415,4 +415,33 @@ it('keeps outgoing IG bubbles on the right but starts their wrapped text on the 
     expect(bubbles.every(b => b.style.textAlign === align)).toBe(true)
     act(() => card.querySelector('[aria-label="Done"]').click())
   }
+})
+
+it('paints each custom message edit immediately in the large primary preview without exposing stale PNGs', async () => {
+  act(() => root.render(<WorkoutStickers session={session} source="sport" />))
+  for (const id of ['01','17']) {
+    const card = host.querySelector('[data-sticker="' + id + '"]')
+    const preview = card.querySelector('.vant-sticker-preview')
+    await ready(() => !preview.disabled)
+    act(() => card.querySelector('.vant-message-edit').click())
+    act(() => card.querySelector('[data-message-prompt="custom"]').click())
+    const input = card.querySelector('.vant-message-input input')
+    const canvas = preview.querySelector('canvas.vant-message-live')
+    expect(canvas).toBeTruthy()
+    expect(card.parentElement.classList.contains('vant-sticker-expanded')).toBe(true)
+    for (const text of ['M', 'Mensaje de prueba', 'Mensaje de prueba final']) {
+      act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,text); input.dispatchEvent(new Event('input',{bubbles:true})) })
+      expect(preview.querySelector('canvas.vant-message-live')).toBe(canvas)
+      expect(paintMessagePreview).toHaveBeenCalledWith(canvas, id, expect.anything(), expect.objectContaining({ messageText:text }))
+      expect(preview.disabled).toBe(true)
+    }
+    await ready(() => !preview.disabled)
+    act(() => card.querySelector('[aria-label="Done"]').click())
+    expect(preview.querySelector('img')).toBeTruthy()
+    expect(preview.querySelector('canvas.vant-message-live')).toBeNull()
+  }
+})
+it('excludes the copy confirmation from the narrow generic placeholder style', () => {
+  const css = readFileSync('src/components/WorkoutStickers.css', 'utf8')
+  expect(css).toContain('span:not(.vant-sticker-guidance):not(.vant-sticker-example-label):not(.vant-copy-confirmation)')
 })

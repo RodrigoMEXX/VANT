@@ -825,6 +825,27 @@ function layout(id, model, options, measure) {
 }
 
 /** Paints a single composition. The returned canvas includes a clear border in sticker mode. */
+// Messages have no artwork dependency. Paint the same layout directly into
+// an on-screen canvas on each keystroke or into a high-resolution export.
+export function paintMessagePreview(canvas, id, model, options = {}, maxEdge = 720) {
+  if (!['01', '17'].includes(id) || !canvas) return false
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return false
+  const face = studioFace(messageTypeface(id, options.typeface))
+  const color = creativeColor(id, options)
+  const { measure } = drawing(ctx, 1, 1, WHITE, model.locale, null, face, color)
+  const size = layout(id, model, options, measure)
+  const { w, h } = size
+  const scale = Math.min(4, maxEdge / (Math.max(w, h) + 2 * PAD))
+  canvas.width = Math.ceil((w + 2 * PAD) * scale)
+  canvas.height = Math.ceil((h + 2 * PAD) * scale)
+  ctx.scale(scale, scale)
+  ctx.translate(PAD, PAD)
+  const ink = previewInk(color, options.ink) === 'black' ? '#000' : WHITE
+  paint[id](drawing(ctx, w, h, ink, model.locale, null, face, color), model, options, size)
+  return true
+}
+
 export async function renderWorkoutCanvas(id, model, options = {}) {
   if (id === '07') return renderReceipt({ title: model.title, date: [model.date, model.time].filter(Boolean).join(' · '), metrics: model.selected, items: model.rows.filter(row => row.type !== 'lap').map(row => ({ name: row.label, value: row.value })) }, options.receiptVariant || 'classic')
   if (shareAvailability(id, model, options)) return null
@@ -839,6 +860,10 @@ export async function renderWorkoutCanvas(id, model, options = {}) {
   if (!face && document.fonts?.load) {
     const defaultFace = id === '16' ? studioFace('hind') : ['05', '18', '19'].includes(id) ? studioFace('condensed') : ['21', '22'].includes(id) ? studioFace('mono') : null
     if (defaultFace) await document.fonts.load(studioFont(defaultFace, 32), 'VANT ÁÉÍÓÚÑ 0123456789')
+  }
+  if (['01', '17'].includes(id)) {
+    const canvas = document.createElement('canvas')
+    return paintMessagePreview(canvas, id, model, options, 1200) ? canvas : null
   }
   const artwork = await loadVantArtwork()
   // A small separate context keeps measurements independent of export scale and canvas resizing.

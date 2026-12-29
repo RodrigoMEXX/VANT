@@ -134,7 +134,7 @@
   .vant-sticker-grid > .vant-sticker-wide .vant-sticker-preview { block-size: 245px; }
 }
 .vant-sticker-preview:disabled { cursor: default; opacity: 1; }
-.vant-sticker-preview > span:not(.vant-sticker-guidance):not(.vant-sticker-example-label) {
+.vant-sticker-preview > span:not(.vant-sticker-guidance):not(.vant-sticker-example-label):not(.vant-copy-confirmation) {
   font-size: 12px;
   line-height: 1.35;
   max-width: 22ch;
@@ -157,7 +157,7 @@
   color: #fff;
   font-size: 11px;
 }
-.vant-sticker-preview img {
+.vant-sticker-preview img, .vant-sticker-preview > canvas.vant-message-live {
   position: absolute;
   inset: 10px;
   display: block;
@@ -215,7 +215,7 @@
 .vant-sticker-grid { gap: 10px 12px; }
 .vant-sticker-caption { min-height: 44px; padding-inline: 2px 0; }
 .vant-sticker-preview { border-radius: 16px; block-size: clamp(122px, 38cqw, 188px); }
-.vant-sticker-preview img { inset: 7px; width: calc(100% - 14px); height: calc(100% - 14px); }
+.vant-sticker-preview img, .vant-sticker-preview > canvas.vant-message-live { inset: 7px; width: calc(100% - 14px); height: calc(100% - 14px); }
 .vant-sticker-expanded .vant-sticker { scroll-margin-block-start: 120px; }
 .vant-sticker-editor { gap: 14px; padding-block: 12px 4px; }
 .vant-editor-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -317,11 +317,11 @@
 
 /* Copy confirmation stays inside the artwork, with no reflow or toast.
    The same motion is used on receipt slides and all standard stickers. */
-.vant-sticker-preview[data-copy-confirmed] > img,
+.vant-sticker-preview[data-copy-confirmed] > img, .vant-sticker-preview[data-copy-confirmed] > canvas.vant-message-live,
 .vr-slide[data-copy-confirmed] > canvas { animation: vant-copy-art 1320ms ease both; }
 .vant-sticker-preview[data-copy-confirmed] > .vant-copy-confirmation, .vr-slide > .vant-copy-confirmation {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  gap: 8px; padding: 12px; max-width: none; pointer-events: none; z-index: 1;
+  gap: 8px; padding: 12px; width: 100%; box-sizing: border-box; max-width: none; pointer-events: none; z-index: 1;
   color: inherit; font-size: 16px; font-weight: 650; line-height: 1.2; text-align: start;
   animation: vant-copy-confirm 1320ms cubic-bezier(.22,.8,.2,1) both;
 }
@@ -333,6 +333,6 @@
 @keyframes vant-copy-art { 0%,100% { opacity: 1; } 15%,76% { opacity: .16; } }
 @keyframes vant-copy-confirm { 0%,100% { opacity: 0; transform: scale(.96); } 15%,76% { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) {
-  .vant-sticker-preview[data-copy-confirmed] > img, .vr-slide[data-copy-confirmed] > canvas { animation: none; opacity: .16; }
+  .vant-sticker-preview[data-copy-confirmed] > img, .vant-sticker-preview[data-copy-confirmed] > canvas.vant-message-live, .vr-slide[data-copy-confirmed] > canvas { animation: none; opacity: .16; }
   .vant-sticker-preview[data-copy-confirmed] > .vant-copy-confirmation, .vr-slide > .vant-copy-confirmation { animation: none; }
 }

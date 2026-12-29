@@ -10,9 +10,9 @@ import { useSheetKeyboard } from '../lib/use-sheet-keyboard.js'
 import { activityShareData, buildShareModel, STUDIO_FAMILIES, shareAvailability, stickerMetricIds } from '../lib/workout-sharing/model.js'
 import { copyWorkoutPng, canShareWorkoutPng, shareWorkoutPng, WORKOUT_PNG_NAME, workoutShareFile } from '../lib/workout-sharing/output.js'
 import { loadExamplePhoto } from '../lib/workout-sharing/example-photo.js'
-import { renderWorkoutPng } from '../lib/workout-sharing/render.js'
+import { renderWorkoutPng, paintMessagePreview } from '../lib/workout-sharing/render.js'
 import { sharingText as s } from '../lib/workout-sharing/strings.js'
-import { TYPEFACES, STUDIO_PALETTE, supportsCreativeColor, creativeColor, normalizeCreativeColor, previewInk, studioDesigns, studioDesign } from '../lib/workout-sharing/creative.js'
+import { TYPEFACES, STUDIO_PALETTE, supportsCreativeColor, creativeColor, normalizeCreativeColor, previewInk, studioDesigns, studioDesign, studioFace, studioFont } from '../lib/workout-sharing/creative.js'
 import '../lib/workout-sharing/creative-fonts.css'
 import { MESSAGE_PRESETS, messageContent, MESSAGE_TAIL_PATH, fitWrappedMessage } from '../lib/workout-sharing/message.js'
 import { Button, Slider } from './ui.jsx'
@@ -42,7 +42,7 @@ function usePreparedImage(id, model, options, enabled) {
     if (!enabled) return
     let alive = true
     let url
-    const frame = requestAnimationFrame(() => {
+    const launch = () => requestAnimationFrame(() => {
       renderQueue = renderQueue.then(async () => {
         if (!alive) return
         try {
@@ -64,9 +64,13 @@ function usePreparedImage(id, model, options, enabled) {
         }
       })
     })
+    let frame
+    const delay = ['01', '17'].includes(id) && options.messagePrompt === 'custom' ? 120 : 0
+    const timeout = delay ? setTimeout(() => { frame = launch() }, delay) : (frame = launch(), null)
     return () => {
       alive = false
-      cancelAnimationFrame(frame)
+      if (timeout !== null) clearTimeout(timeout)
+      if (frame != null) cancelAnimationFrame(frame)
       if (url) URL.revokeObjectURL(url)
     }
   }, [request, enabled, attempt])
@@ -291,6 +295,25 @@ function StickerEditor({ family, model, options, inkOverride, slots, update, fil
   </div>
 }
 
+// Draw synchronously in the existing large preview. PNG encoding remains
+// separate, so the copy button can never export an earlier draft.
+function LiveMessagePreview({ id, model, options }) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    const canvas = ref.current
+    if (!canvas) return
+    let active = true
+    const draw = () => { if (active) paintMessagePreview(canvas, id, model, options) }
+    draw()
+    const face = id === '17' ? studioFace(options.typeface) : null
+    if (face && document.fonts?.load && !document.fonts.check(studioFont(face, 32))) {
+      document.fonts.load(studioFont(face, 32), 'VANT ÁÉÍÓÚÑ Ü 0123456789').then(draw).catch(() => {})
+    }
+    return () => { active = false }
+  }, [id, model, options])
+  return <canvas ref={ref} className="vant-message-live" aria-hidden="true" />
+}
+
 function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
   const [picks, setOptions] = useState(defaults)
   const ink = family.ink && picks.variant !== 'solid' ? previewInk(creativeColor(family.id, picks), picks.ink || galleryInk) : 'white'
@@ -374,6 +397,7 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
 
   const name = s(family.name)
   const messageEditable = family.id === '01' || family.id === '17'
+  const liveMessage = messageEditable && options.messagePrompt === 'custom' && !reason && (editor || !image)
   const designs = studioDesigns(family.id)
   const activeDesign = studioDesign(family.id, options.design)
   // Keep a separate, display-only reference to the outgoing PNG until the
@@ -441,7 +465,7 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
       disabled={!image || !!slide} onClick={previewClick} onPointerDown={pointerDown} onPointerUp={pointerUp}
       onPointerCancel={() => { swipe.current = null }} style={designs.length > 1 ? { touchAction: 'pan-y' } : undefined}>
       {slide && <img data-slide-outgoing className={image ? 'vant-slide-out' : undefined} src={slide.url} alt="" aria-hidden="true" width={slide.width} height={slide.height} draggable="false" />}
-      {image ? <img key={image.url} data-slide-incoming={slide ? '' : undefined} className={slide ? 'vant-slide-in' : undefined}
+      {liveMessage ? <LiveMessagePreview id={family.id} model={model} options={options} /> : image ? <img key={image.url} data-slide-incoming={slide ? '' : undefined} className={slide ? 'vant-slide-in' : undefined}
           onAnimationEnd={() => setSlide(current => current === slide ? null : current)}
           src={image.url} alt="" width={image.width} height={image.height} draggable="false" decoding="async" />
         : slide ? null : example?.blob ? <img src={example.url} alt="" width={example.width} height={example.height} draggable="false" decoding="async" />
