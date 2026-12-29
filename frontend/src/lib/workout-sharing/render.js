@@ -7,6 +7,8 @@ import { t } from '../i18n-core.js'
 import { drawVantWordmark, loadVantArtwork } from './brand.js'
 import { shareAvailability } from './model.js'
 import { sharingText as s, upper } from './strings.js'
+import { creativeColor, studioFace, studioFont, previewInk } from './creative.js'
+import './creative-fonts.css'
 
 const SANS = 'system-ui, sans-serif'
 const SERIF = 'Georgia, serif'
@@ -28,9 +30,10 @@ function font(size, { family = SANS, weight = 500, italic = false } = {}) {
   return `${italic ? 'italic ' : ''}${weight} ${size}px ${family}`
 }
 
-function drawing(ctx, w, h, ink, locale, artwork) {
+function drawing(ctx, w, h, ink, locale, artwork, face = null, color = '') {
+  const fittedFont = (size, style) => face && size >= 16 ? studioFont(face, size) : font(size, style)
   const measure = (value, size, style) => {
-    ctx.font = font(size, style)
+    ctx.font = fittedFont(size, style)
     return ctx.measureText(value).width
   }
   const text = (value, x, y, width, size, style = {}) => {
@@ -40,7 +43,7 @@ function drawing(ctx, w, h, ink, locale, artwork) {
     const available = Math.max(1, width - (style.italic ? size * 0.12 : 0))
     const minimum = Math.min(size, size >= 50 ? 24 : 11)
     const fitted = Math.min(size, size * available / (measured || 1))
-    ctx.font = font(Math.max(minimum, fitted), style)
+    ctx.font = face && size >= 16 ? studioFont(face, Math.max(minimum, fitted)) : font(Math.max(minimum, fitted), style)
     if (fitted < minimum) {
       const chars = Array.from(value)
       let low = 0
@@ -52,7 +55,7 @@ function drawing(ctx, w, h, ink, locale, artwork) {
       }
       value = chars.slice(0, low).join('').trimEnd() + '…'
     }
-    ctx.fillStyle = style.color || ink
+    ctx.fillStyle = style.color || color || ink
     ctx.textAlign = style.align || 'left'
     ctx.textBaseline = 'alphabetic'
     ctx.fillText(value, x, y)
@@ -72,7 +75,7 @@ function drawing(ctx, w, h, ink, locale, artwork) {
   const line = (x, y, end, to = y, dash = false) => {
     ctx.save()
     ctx.globalAlpha *= 0.4
-    ctx.strokeStyle = ink
+    ctx.strokeStyle = color || ink
     ctx.lineWidth = 1
     ctx.setLineDash(dash ? [3, 3] : [])
     ctx.beginPath()
@@ -88,9 +91,11 @@ function drawing(ctx, w, h, ink, locale, artwork) {
     return g
   }
   const icon = (paths, x, y, size, fill = false, color = ink) => drawIcon(ctx, paths, { x, y, size, color, fill })
-  return { ctx, w, h, ink, text, label, line, rect, brand, grad, measure, icon, artwork }
+  return { ctx, w, h, ink, text, label, line, rect, brand, grad, measure, icon, artwork, face, color }
 }
 
+const shortLabel = (metric, locale) => metric.id === 'pace' && metric.label === s('elapsedPace')
+  ? (locale.startsWith('es') ? 'Ritmo total' : 'Elapsed pace') : metric.label
 const values = metrics => metrics.map(m => m.inline || m.value).join(' · ')
 const heading = model => model.title || s('hybrid')
 
@@ -104,13 +109,22 @@ function statColumns(d, metrics, x, y, w, style = {}) {
   })
 }
 
+function signature(d, m) {
+  const { w } = d
+  const primary = m.selected[0]
+  const center = w / 2
+  d.text(primary?.value || s('done'), center, 96, w - 12, 106, { family: '"VANT Hind", sans-serif', weight: 700, align: 'center' })
+  d.label(primary?.label || heading(m), center, 124, w - 16, { align: 'center' })
+}
+
 function message(d, m) {
   const { w, ctx } = d
   const primary = m.selected[0]
   const message = s('completed')
   const headline = primary ? message + ' ' + (primary.inline || primary.value) : message
   const secondary = values(m.selected.slice(1, 3))
-  d.brand(w - 26, 17, 'right')
+  d.ctx.save()
+  d.ctx.translate(0, -22)
   d.rect(0, 28, w - 8, 56, 28, d.grad(85, '#1599f9', '#0076df'))
   ctx.fillStyle = '#0076df'
   ctx.beginPath()
@@ -120,6 +134,25 @@ function message(d, m) {
   ctx.fill()
   d.text(headline, (w - 8) / 2, 63, w - 42, 23, { align: 'center', color: WHITE })
   d.text(secondary, w - 23, 108, w - 24, 18, { align: 'right' })
+  d.ctx.restore()
+}
+
+function instagramDm(d, m) {
+  const { w } = d
+  const [primary, ...rest] = m.selected
+  const headline = primary ? s('completed') + ' ' + (primary.inline || primary.value) : s('completed')
+  const secondary = values(rest)
+  // Tail-free, grouped outgoing chat bubbles. No external icon, art or network asset.
+  d.ctx.save()
+  d.ctx.translate(0, -22)
+  d.rect(0, 28, w, 57, 28, d.grad(88, '#a044e8', '#6349eb'))
+  d.text(headline, w / 2, 64, w - 38, 23, { align: 'center', color: WHITE, weight: 500 })
+  if (secondary) {
+    const bubbleWidth = Math.min(w, Math.max(100, d.measure(secondary, 22, { weight: 500 }) + 42))
+    d.rect(w - bubbleWidth, 91, bubbleWidth, 46, 23, d.grad(137, '#6740e8', '#435be6'))
+    d.text(secondary, w - bubbleWidth / 2, 121, bubbleWidth - 34, 22, { align: 'center', color: WHITE, weight: 500 })
+  }
+  d.ctx.restore()
 }
 
 function notification(d, m) {
@@ -138,7 +171,8 @@ function like(d, m) {
   const { w, ctx } = d
   const primary = m.selected[0]?.inline || m.selected[0]?.value || s('done')
   const width = d.measure(primary, 39, LIKE_FACE)
-  d.brand(w / 2, 17, 'center')
+  d.ctx.save()
+  d.ctx.translate(0, -22)
   d.rect(0, 29, w, 67, 33, '#fa003f')
   ctx.fillStyle = '#fa003f'
   ctx.beginPath()
@@ -151,6 +185,7 @@ function like(d, m) {
   d.icon(HEART, left, 44, 38, true, WHITE)
   d.text(primary, left + 49, 75, w - left - 65, 39, { ...LIKE_FACE, color: WHITE })
   d.text(values(m.selected.slice(1, 3)), w / 2, 137, w - 10, 19, { align: 'center' })
+  d.ctx.restore()
 }
 
 function live(d, m) {
@@ -171,14 +206,21 @@ function live(d, m) {
 
 function sport(d, m) {
   const { w } = d
-  const labelWidth = Math.min(w * .47, d.measure(upper(heading(m), m.locale), 13, { weight: 750 }))
-  d.label(heading(m), 5, 26, w * .47)
-  d.line(20 + labelWidth, 21, w - 70)
-  d.brand(w - 4, 26, 'right')
   const [primary, ...rest] = m.selected
-  const style = { family: SPORT, italic: true, weight: 950 }
-  d.text(primary?.value || s('done'), 2, 139, w - 8, 115, style)
-  if (rest.length) statColumns(d, rest.slice(0, 3), 5, 175, w, style)
+  const athletic = { family: '"VANT Studio condensed", sans-serif', weight: 700 }
+  d.label(heading(m), 4, 19, w - 82)
+  d.brand(w - 4, 18, 'right')
+  d.text(upper(primary?.value || s('done'), m.locale), 3, 139, w - 10, 125, athletic)
+  d.label(primary?.label || '', 5, 161, w - 10)
+  if (rest.length) {
+    d.line(5, 183, w - 5)
+    const col = w / rest.length
+    rest.forEach((metric, i) => {
+      const x = i * col + 5
+      d.text(metric.value, x, 227, col - 24, 38, athletic)
+      d.label(shortLabel(metric, m.locale), x, 247, col - 24)
+    })
+  }
 }
 
 function editorial(d, m, o, { headline, headlineSize, ruleY: y }) {
@@ -194,8 +236,12 @@ function editorial(d, m, o, { headline, headlineSize, ruleY: y }) {
     d.text(primary.value, 0, y + 78, w - 4, 54, serif)
   }
   if (rest.length) {
-    d.line(0, y + 91, w)
-    statColumns(d, rest.slice(0, 3), 0, y + 114, w + 2, serif)
+    const col = w / rest.length
+    rest.forEach((metric, i) => {
+      const x = i * col
+      d.label(shortLabel(metric, m.locale), x, y + 108, col - 17)
+      d.text(metric.value, x, y + 139, col - 17, 30, serif)
+    })
   }
 }
 
@@ -348,7 +394,7 @@ function polaroid(d, m, o) {
   ctx.translate(w / 2, h / 2)
   ctx.rotate(-.045)
   ctx.translate(-frameW / 2, -frameH / 2 + 5)
-  const frame = drawing(ctx, frameW, frameH, DARK, m.locale, d.artwork)
+  const frame = drawing(ctx, frameW, frameH, DARK, m.locale, d.artwork, d.face)
   const edge = new Path2D()
   edge.rect(0, 0, frameW, frameH)
   paper(frame, edge)
@@ -381,13 +427,15 @@ const highlightValue = model => model.selected.map(metric => metric.compact || m
 function highlight(d, m) {
   const { w } = d
   const yellow = '#ffbc00'
-  d.brand(w / 2, 15, 'center')
+  d.ctx.save()
+  d.ctx.translate(0, -23)
   d.rect(18, 44, w - 36, 50, 2, d.ink === WHITE ? '#ffbd0042' : '#ffbd006b')
   for (const [x, y] of [[18, 34], [w - 18, 104]]) {
     d.rect(x - 2, 44, 4, 50, 2, yellow)
     d.rect(x - 11, y - 11, 22, 22, 11, yellow)
   }
   d.text(highlightValue(m), w / 2, 79, w - 52, 33, { ...HIGHLIGHT_FACE, align: 'center' })
+  d.ctx.restore()
 }
 
 function badge(d, m) {
@@ -426,9 +474,8 @@ function badge(d, m) {
 
 function lapList(d, m, o, { laps, remaining, fastest }) {
   const { w } = d
-  d.brand(4, 17)
   laps.forEach((row, index) => {
-    const y = 65 + index * 48
+    const y = 36 + index * 48
     d.text(upper(s('lap'), m.locale) + ' ' + row.label, 4, y, w * .48, 25, { family: MONO, weight: 650 })
     d.text(row.compact, w - 3, y + 1, w * .46, 33, {
       family: MONO, weight: 750, align: 'right', color: row === fastest ? d.ink === WHITE ? '#ff4566' : '#c10030' : d.ink,
@@ -439,9 +486,8 @@ function lapList(d, m, o, { laps, remaining, fastest }) {
 
 function distancePace(d, m) {
   const { w } = d
-  d.brand(w - 3, 15, 'right')
-  d.text(upper(m.selected[0]?.value || '', m.locale), 4, 101, w - 10, 86, SPRINT_FACE)
-  d.text(upper(m.selected[1]?.value || '', m.locale), 4, 167, w - 10, 66, SPRINT_FACE)
+  d.text(upper(m.selected[0]?.value || '', m.locale), 4, 81, w - 10, 86, SPRINT_FACE)
+  d.text(upper(m.selected[1]?.value || '', m.locale), 4, 147, w - 10, 66, SPRINT_FACE)
 }
 
 function compactSport(d, m) {
@@ -456,8 +502,111 @@ function compactSport(d, m) {
   })
 }
 
+const CONDENSED = { family: '"VANT Studio condensed", sans-serif', weight: 700 }
+const DIGITAL = { family: '"VANT Studio mono", monospace', weight: 600 }
+
+// Free-floating stickers: use a tight typographic column rather than
+// dashboard-style labels anchored at the opposite edge.
+function compactStat(metric, locale) {
+  const type = metric.id.split(':')[0]
+  const contextual = metric.id.includes(':') || ['maxHr', 'minHr', 'rpe', 'volume'].includes(type)
+  const label = type === 'volume' ? 'Vol.' : metric.label
+  return upper(contextual ? label + ' ' + metric.value : metric.inline || metric.value, locale)
+}
+
+function trainingDay(d, m) {
+  const { w } = d
+  d.label(m.date, 3, 18, w - 6)
+  d.text(upper(m.weekday, m.locale), 2, 82, w - 4, 72, CONDENSED)
+  m.selected.forEach((metric, i) => {
+    d.text(compactStat(metric, m.locale), 3, 140 + i * 45, w - 6, i === 0 ? 52 : 42, CONDENSED)
+  })
+}
+
+function stack(d, m) {
+  const { w } = d
+  d.label(heading(m), 3, 18, w - 6)
+  m.selected.forEach((metric, i) => {
+    d.text(compactStat(metric, m.locale), 2, 72 + i * 51, w - 4, 54, CONDENSED)
+  })
+}
+
+function tally(d, m) {
+  const { w, ctx, ink } = d
+  const metric = m.metrics.find(x => x.id === 'distance')
+  const magnitude = m.distanceMagnitude
+  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(step => magnitude / step <= 20) || Math.ceil(magnitude / 20)
+  const amount = magnitude / step
+  const count = Math.floor(amount)
+  const rem = amount - count
+  const groups = Math.ceil((count + (rem > .001 ? 1 : 0)) / 5)
+  const width = Math.min(w - 30, groups * 98)
+  const left = (w - width) / 2
+  const groupW = width / Math.max(1, groups)
+  ctx.save()
+  ctx.strokeStyle = d.color || ink
+  ctx.lineWidth = 6
+  ctx.lineCap = 'round'
+  for(let i = 0; i < count + (rem > .001 ? 1 : 0); i++) {
+    const group = Math.floor(i / 5), index = i % 5
+    const x = left + group * groupW + 12
+    const ratio = i < count ? 1 : rem
+    const gap = (groupW - 28) / 4
+    ctx.beginPath()
+    if (index === 4) {
+      ctx.moveTo(x - 5, 82); ctx.lineTo(x - 5 + (gap * 3 + 10) * ratio, 82 - 43 * ratio)
+    } else {
+      ctx.moveTo(x + gap * index, 85); ctx.lineTo(x + gap * index + 3 * ratio, 85 - 60 * ratio)
+    }
+    ctx.stroke()
+  }
+  ctx.restore()
+  d.text(metric?.value, w / 2, 145, w - 12, 54, { weight: 750, align: 'center' })
+  d.label('1 ' + s('mark') + ' = ' + m.number(step) + ' ' + m.distanceUnit, w / 2, 166, w - 14, { align: 'center' })
+}
+
+function profileChart(d, m) {
+  const { w, ctx, ink } = d
+  const series = m.series.find(x => x.values.length > 1 && x.values.every(Number.isFinite))
+  if (!series) return
+  const v = series.values
+  const min = Math.min(...v), max = Math.max(...v)
+  const span = max - min || Math.max(1, max * .08)
+  const low = min - span * .1, high = max + span * .1
+  const x0 = 7, x1 = w - 7, yTop = 92, yBottom = 230
+  const point = (value, i) => [x0 + (x1 - x0) * i / (v.length - 1), yBottom - (value - low) / (high - low || 1) * (yBottom - yTop)]
+  const color = d.color || (ink === WHITE ? '#c4f061' : '#4c711a')
+  d.label((series.id === 'laps' ? s('laps') : series.name || s('load')) + ' · ' + series.unit, x0, 20, w - 14)
+  const primary = m.selected[0]
+  if (primary) {
+    d.text(compactStat(primary, m.locale), x0, 68, w - 14, 48, { weight: 750 })
+  }
+  ctx.save()
+  const area = ctx.createLinearGradient(0, yTop, 0, yBottom)
+  area.addColorStop(0, color + '80');area.addColorStop(1, color + '00')
+  ctx.beginPath()
+  v.forEach((value,i) => { const [x,y]=point(value,i);i?ctx.lineTo(x,y):ctx.moveTo(x,y) })
+  ctx.lineTo(x1,yBottom);ctx.lineTo(x0,yBottom);ctx.closePath();ctx.fillStyle=area;ctx.fill()
+  ctx.beginPath()
+  v.forEach((value,i) => { const [x,y]=point(value,i);i?ctx.lineTo(x,y):ctx.moveTo(x,y) })
+  ctx.strokeStyle=color;ctx.lineWidth=4;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke()
+  ctx.restore()
+  const lapTime = n => m.rows.find(row => row.type === 'lap' && row.seconds === n)?.compact || series.format(n) + ' s'
+  const range = series.id === 'laps' ? lapTime(min) + '–' + lapTime(max) : series.format(min) + '–' + series.format(max) + ' ' + series.unit
+  d.text(range + ' · ' + m.number(v.length) + ' ' + s(series.id === 'laps' ? 'lapsCount' : 'setsCount'), x0, 252, w - 14, 17, DIGITAL)
+}
+
+function startClock(d, m) {
+  const { w } = d
+  d.label(s('startTime'), 4, 18, w - 8)
+  d.text(m.time, 2, 98, w - 4, 88, DIGITAL)
+  d.label(m.date || heading(m), 4, 125, w - 8)
+  const primary = m.selected[0]
+  if (primary) d.text(compactStat(primary, m.locale), 3, 163, w - 6, 31, DIGITAL)
+}
+
 const paint = { '01': message, '02': notification, '03': like, '04': live, '05': sport, '06': editorial,
-  '08': performance, '09': personalBest, '10': polaroid, '11': highlight, '12': badge, '13': lapList, '14': distancePace, '15': compactSport }
+  '08': performance, '09': personalBest, '10': polaroid, '11': highlight, '12': badge, '13': lapList, '14': distancePace, '15': compactSport, '16': signature, '17': instagramDm, '18': trainingDay, '19': stack, '20': tally, '21': profileChart, '22': startClock }
 
 function layout(id, model, options, measure) {
   const m = model
@@ -470,12 +619,22 @@ function layout(id, model, options, measure) {
   switch (id) {
     case '01': {
       const headline = measure(s('completed') + (selected ? ' ' + primary : ''), 23)
-      return { w: Math.min(574, Math.max(260, headline + 44)), h: secondary ? 114 : 88 }
+      return { w: Math.min(574, Math.max(260, headline + 44)), h: secondary ? 92 : 66 }
+    }
+    case '16': return { w: 440, h: 134 }
+    case '18': return { w: Math.min(250, Math.max(160, measure(upper(m.weekday, m.locale), 72, CONDENSED) + 8, ...m.selected.map((metric, i) => measure(compactStat(metric, m.locale), i === 0 ? 52 : 42, CONDENSED) + 8))), h: selected ? 149 + (selected - 1) * 45 : 90 }
+    case '19': return { w: Math.min(245, Math.max(140, ...m.selected.map(metric => measure(compactStat(metric, m.locale), 54, CONDENSED) + 8))), h: 30 + Math.max(1, selected) * 51 }
+    case '20': return { w: 400, h: 177 }
+    case '21': return { w: 350, h: 263 }
+    case '22': return { w: Math.min(240, Math.max(150, measure(m.time, 88, DIGITAL) + 8, selected ? measure(compactStat(m.selected[0], m.locale), 31, DIGITAL) + 8 : 0)), h: selected ? 174 : 135 }
+    case '17': {
+      const headline = measure(s('completed') + (selected ? ' ' + primary : ''), 23)
+      return { w: Math.min(574, Math.max(260, headline + 44)), h: secondary ? 118 : 66 }
     }
     case '02': return { w: 428, h: selected ? 94 : 70 }
-    case '03': return { w: Math.min(440, Math.max(128, measure(primary, 39, LIKE_FACE) + 78)), h: secondary ? 143 : 114 }
+    case '03': return { w: Math.min(440, Math.max(128, measure(primary, 39, LIKE_FACE) + 78)), h: secondary ? 121 : 92 }
     case '04': return { w: 455, h: secondary ? 192 : 133 }
-    case '05': return { w: 480, h: secondary ? 216 : 150 }
+    case '05': return { w: 480, h: secondary ? 258 : 174 }
     case '06': {
       const title = upper(options.headline?.trim() || s(options.variant === 'stronger' ? 'stronger' : 'purpose'), m.locale).replace(/\s+/g, ' ')
       const words = title.split(' ')
@@ -505,16 +664,16 @@ function layout(id, model, options, measure) {
       + (rows.length ? 49 + rows.length * 21 : 0), rows, remaining, series }
     case '09': return { w: 450, h: 402 }
     case '10': return { w: 424, h: 564 - (!selected ? 43 : 0) - (!options.note?.trim() && !m.record ? 23 : 0) }
-    case '11': return { w: Math.min(550, Math.max(175, measure(highlightValue(m), 33, HIGHLIGHT_FACE) + 58)), h: 117 }
+    case '11': return { w: Math.min(550, Math.max(175, measure(highlightValue(m), 33, HIGHLIGHT_FACE) + 58)), h: 94 }
     case '12': return { w: Math.min(550, Math.ceil(measure(badgeText(m), BADGE_SIZE, BADGE_FACE) + 76)), h: 69 }
     case '13': {
       const available = m.rows.filter(row => row.type === 'lap')
       const laps = available.slice(0, 10)
       const remaining = available.length - laps.length
       const fastest = available.reduce((best, row) => row.seconds < best.seconds ? row : best)
-      return { w: 290, h: 36 + laps.length * 48 + (remaining ? 24 : 0), laps, remaining, fastest }
+      return { w: 290, h: 7 + laps.length * 48 + (remaining ? 24 : 0), laps, remaining, fastest }
     }
-    case '14': return { w: 460, h: secondary ? 181 : 112 }
+    case '14': return { w: 460, h: secondary ? 161 : 92 }
     case '15': return { w: 460, h: secondary ? 160 : 112 }
     default: throw new Error('template')
   }
@@ -524,11 +683,23 @@ function layout(id, model, options, measure) {
 export async function renderWorkoutCanvas(id, model, options = {}) {
   if (id === '07') return renderReceipt({ title: model.title, date: [model.date, model.time].filter(Boolean).join(' · '), metrics: model.selected, items: model.rows.filter(row => row.type !== 'lap').map(row => ({ name: row.label, value: row.value })) }, options.receiptVariant || 'classic')
   if (shareAvailability(id, model, options)) return null
+  const face = studioFace(options.typeface)
+  const color = creativeColor(id, options)
+  // Explicitly load the local typeface before measuring or painting so the
+  // clipboard/export is the same artifact the user previewed.
+  if (face && document.fonts?.load) {
+    const loaded = await document.fonts.load(studioFont(face, 32), 'VANT ÁÉÍÓÚÑ Ü 0123456789')
+    if (!loaded.length) throw new Error('sticker font unavailable')
+  }
+  if (!face && document.fonts?.load) {
+    const defaultFace = id === '16' ? studioFace('hind') : ['05', '18', '19'].includes(id) ? studioFace('condensed') : ['21', '22'].includes(id) ? studioFace('mono') : null
+    if (defaultFace) await document.fonts.load(studioFont(defaultFace, 32), 'VANT ÁÉÍÓÚÑ 0123456789')
+  }
   const artwork = await loadVantArtwork()
   // A small separate context keeps measurements independent of export scale and canvas resizing.
   const probe = makeCanvas(1, 1, SANS)
   if (!probe) return null
-  const { measure } = drawing(probe.ctx, 1, 1)
+  const { measure } = drawing(probe.ctx, 1, 1, WHITE, model.locale, artwork, face, color)
   const size = layout(id, model, options, measure)
   const { w, h } = size
   const composition = id === '06' && options.composition && options.photo
@@ -538,7 +709,7 @@ export async function renderWorkoutCanvas(id, model, options = {}) {
   if (!surface) return null
   const { ctx, canvas } = surface
   const paper = ['07', '09', '10'].includes(id)
-  const black = options.ink === 'black' && !(id === '08' && options.variant === 'solid')
+  const black = previewInk(color, options.ink) === 'black' && !(id === '08' && options.variant === 'solid')
   const ink = paper ? DARK : black ? '#000' : WHITE
   if (composition) {
     ctx.fillStyle = '#eae1d4'
@@ -552,7 +723,7 @@ export async function renderWorkoutCanvas(id, model, options = {}) {
     ctx.scale(scale, scale)
     ctx.translate(PAD, PAD)
   }
-  paint[id](drawing(ctx, w, h, ink, model.locale, artwork), model, options, size)
+  paint[id](drawing(ctx, w, h, ink, model.locale, artwork, face, color), model, options, size)
   return canvas
 }
 

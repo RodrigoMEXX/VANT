@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import React, { act } from 'react'
+import { readFileSync } from 'node:fs'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useStore } from '../store/useStore.js'
@@ -67,7 +68,13 @@ it('disables gated templates and preserves the PNG download after a clipboard de
   const write = vi.fn().mockRejectedValue(new DOMException('Blocked', 'NotAllowedError'))
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } })
   act(() => root.render(<WorkoutStickers session={session} source="sport" />))
-  expect(host.querySelectorAll('[data-sticker]')).toHaveLength(15)
+  expect(Array.from(host.querySelectorAll('[data-sticker]'), node => node.dataset.sticker)).toEqual(['01','17','02','03','04','05','06','07','08','09','10','11','12','13','14','16','18','19','20','21','22'])
+  expect(host.querySelector('[data-sticker="01"]').getAttribute('aria-label')).toBe('Message')
+  expect(host.querySelector('[data-sticker="02"]').getAttribute('aria-label')).toBe('Lock Screen')
+  expect(host.querySelector('[data-sticker="04"]').getAttribute('aria-label')).toBe('Live Activity')
+  expect(host.querySelector('[data-sticker="11"]').getAttribute('aria-label')).toBe('Highlighted stats')
+  expect(host.querySelector('[data-sticker="16"]').getAttribute('aria-label')).toBe('Signature')
+  expect(host.querySelector('[data-sticker="17"]').getAttribute('aria-label')).toBe('Instagram DM')
   expect(host.querySelector('[data-sticker="09"]').textContent).toContain('Requires a verified personal best.')
   expect(host.querySelector('[data-sticker="10"]').textContent).toContain('Choose a photo')
   const card = host.querySelector('[data-sticker="01"]')
@@ -111,7 +118,7 @@ it('changes the prepared sticker when the gallery text switches to dark', async 
   const preview = host.querySelector('[data-sticker="05"] .vant-sticker-preview')
   await ready(() => preview.querySelector('img'))
   const before = preview.querySelector('img').src
-  const dark = byText(host, 'Dark text')
+  const dark = host.querySelector('button[aria-label="Dark text"]')
   expect(dark.getAttribute('aria-pressed')).toBe('false')
   act(() => dark.click())
   expect(dark.getAttribute('aria-pressed')).toBe('true')
@@ -165,4 +172,70 @@ it('replaces the example with the chosen photo before enabling copy', async () =
   }))
   await act(async () => preview.click())
   expect(write).toHaveBeenCalledTimes(1)
+})
+
+it('uses one copy target per gallery card and reveals alternate exports in Edit', async () => {
+  const write = vi.fn().mockResolvedValue()
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } })
+  act(() => root.render(<WorkoutStickers session={session} source="sport" />))
+  const card = host.querySelector('[data-sticker="01"]')
+  await ready(() => card.querySelector('img'))
+  expect(byText(card, 'Copy PNG')).toBeUndefined()
+  expect(card.querySelectorAll('button[aria-label^="Copy PNG"]')).toHaveLength(1)
+  expect(card.querySelector('a[download]')).toBeNull()
+  act(() => byText(card, 'Edit').click())
+  expect(card.querySelector('a[download]')?.download).toBe('vant-workout.png')
+  await act(async () => card.querySelector('.vant-sticker-preview').click())
+  expect(write).toHaveBeenCalledTimes(1)
+})
+
+it('uses a quiet preview surface rather than a checkerboard in all card families', async () => {
+  const css = readFileSync('src/components/WorkoutStickers.css', 'utf8')
+  expect(css).not.toMatch(/repeating-conic-gradient/)
+  expect(css).toMatch(/\.vant-sharing\s+\.vr-stage\s*\{/)
+})
+
+it('introduces the current session with only recorded summary metrics', async () => {
+  act(() => root.render(<WorkoutStickers session={session} source="sport" />))
+  await ready(() => host.querySelector('[data-sticker="01"] img'))
+  const summary = host.querySelector('.vant-sharing-session')
+  expect(summary?.textContent).toContain('5 km')
+  expect(summary?.textContent).toContain('24:00')
+  expect(summary?.textContent).not.toContain('bpm')
+})
+
+it('offers visual color swatches and a clear way to finish editing without losing selections', async () => {
+  act(() => root.render(<WorkoutStickers session={session} source="sport" />))
+  const card = host.querySelector('[data-sticker="05"]')
+  await ready(() => card.querySelector('img'))
+  act(() => byText(card, 'Edit').click())
+  const editor = card.querySelector('.vant-sticker-editor')
+  const swatches = editor.querySelector('[role="group"][aria-label="Text color"]')
+  expect(swatches).toBeTruthy()
+  const dark = swatches.querySelector('button[aria-label="Dark text"]')
+  act(() => dark.click())
+  expect(dark.getAttribute('aria-pressed')).toBe('true')
+  act(() => editor.querySelector('button[aria-label="Done"]').click())
+  expect(card.querySelector('.vant-sticker-editor')).toBeNull()
+  await ready(() => card.querySelector('.vant-sticker-preview.is-light img'))
+  act(() => byText(card, 'Edit').click())
+  expect(card.querySelector('.vant-sticker-editor button[aria-label="Dark text"]').getAttribute('aria-pressed')).toBe('true')
+})
+
+it('applies a chosen typeface and palette to the actual prepared PNG, retaining the choice after closing', async () => {
+  act(() => root.render(<WorkoutStickers session={session} source="sport" />))
+  const card = host.querySelector('[data-sticker="05"]')
+  await ready(() => card.querySelector('img'))
+  act(() => byText(card, 'Edit').click())
+  const editor = card.querySelector('.vant-sticker-editor')
+  const fonts = editor.querySelector('[role="group"][aria-label="Typeface"]')
+  expect(fonts).toBeTruthy()
+  act(() => fonts.querySelector('[aria-label="Condensed"]').click())
+  act(() => editor.querySelector('[aria-label="Citrus"]').click())
+  await ready(() => !card.querySelector('.vant-sticker-preview').disabled)
+  expect(renderWorkoutPng).toHaveBeenCalledWith('05', expect.anything(), expect.objectContaining({ typeface: 'condensed', color: '#D9F45C' }))
+  act(() => editor.querySelector('button[aria-label="Done"]').click())
+  act(() => byText(card, 'Edit').click())
+  expect(card.querySelector('[aria-label="Condensed"]').getAttribute('aria-pressed')).toBe('true')
+  expect(card.querySelector('[aria-label="Citrus"]').getAttribute('aria-pressed')).toBe('true')
 })

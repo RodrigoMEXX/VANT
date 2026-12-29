@@ -1,8 +1,9 @@
 import {VARIANTS,renderReceipt,canvasPNG} from './receipt.mjs';
 // One instance per existing Training Receipt card. No global event handlers or dependencies.
-export function mountReceiptCarousel(root,data,{onExport,onError=console.error,brandImage=null}={}){
+export function mountReceiptCarousel(root,data,{onExport,onError=console.error,brandImage=null,heading='Training Receipt',instruction='Swipe to change · Tap receipt to copy'}={}){
  let destroyed=false,active=0,raf=0,busy=false,generation=0,down=null,suppressClick=false;const canvases=[];
  root.classList.add('vant-receipt');root.innerHTML=`<div class="vr-heading"><h3>Training Receipt</h3><span class="vr-count" aria-live="polite">1 / 3</span></div><div class="vr-stage" role="region" aria-label="Training Receipt variants" aria-roledescription="carousel" tabindex="0"><div class="vr-track"></div></div><div class="vr-controls"><button type="button" class="vr-prev" aria-label="Previous receipt">‹</button><div class="vr-dots"></div><button type="button" class="vr-next" aria-label="Next receipt">›</button></div><p class="vr-hint" aria-live="polite">Swipe to change · Tap receipt to copy</p>`;
+ root.querySelector('.vr-heading h3').textContent=heading;root.querySelector('.vr-hint').textContent=instruction;
  const stage=root.querySelector('.vr-stage'),track=root.querySelector('.vr-track'),dots=root.querySelector('.vr-dots'),hint=root.querySelector('.vr-hint'),prev=root.querySelector('.vr-prev'),next=root.querySelector('.vr-next');
  const slides=VARIANTS.map((v,i)=>{const b=document.createElement('button');b.type='button';b.className='vr-slide';b.setAttribute('aria-label',`Copy ${v.name} receipt`);b.dataset.index=i;b.textContent='Loading…';track.append(b);const dot=document.createElement('button');dot.type='button';dot.setAttribute('aria-label',`${v.name}, ${i+1} of 3`);dot.addEventListener('click',()=>go(i));dots.append(dot);return b;});
  function mark(i){active=i;root.querySelector('.vr-count').textContent=`${i+1} / 3`;[...dots.children].forEach((d,j)=>{d.setAttribute('aria-current',i===j?'true':'false');});prev.disabled=i===0;next.disabled=i===2;slides.forEach((s,j)=>s.tabIndex=i===j?0:-1);}

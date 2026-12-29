@@ -1,158 +1,189 @@
 .vant-sharing {
-  --acc-ink: #32d4c7;
-  --acc-soft: rgba(31, 209, 194, .14);
+  --share-ink: #32d4c7;
+  --share-stage: #242528;
+  --share-stage-light: #f1f0ed;
+  --share-edge: #ffffff12;
+  container-type: inline-size;
 }
 :root[data-theme="light"] .vant-sharing {
-  --acc-ink: #006f66;
-  --acc-soft: rgba(0, 133, 122, .12);
+  --share-ink: #006f66;
+  --share-stage: #242528;
+  --share-edge: #00000012;
 }
-.vant-sticker-heading,
-.vant-sticker-actions,
-.vant-sticker-units {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-}
-.vant-sticker-heading { justify-content: space-between; }
 .vant-sticker-heading {
-  align-items: flex-start;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   padding: 4px 0 12px;
 }
-.vant-sticker-heading h3 { margin: 0; font-size: clamp(23px, 6vw, 30px); letter-spacing: -.04em; }
-.vant-sticker-heading p { color: var(--label-2); font-size: 14px; margin: 4px 0 0; }
+.vant-sticker-heading h3 { margin: 0; font-size: clamp(22px, 5vw, 30px); letter-spacing: -.025em; }
+.vant-sharing-title { min-width: 0; }
+.vant-sharing-session { margin: 5px 0 0; font-size: 13px; color: var(--label-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.vant-sticker-heading .btn { width: auto; flex: none; padding-inline: 7px; font-size: 12px; }
 .vant-sticker-toolbar {
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
-  margin-inline: -4px;
-  padding: 8px 4px;
+  padding-block: 6px 14px;
   background: var(--bg-el);
 }
 :root[data-theme="light"] .vant-sticker-toolbar { background: var(--bg); }
 .vant-sticker-filters {
   display: flex;
-  gap: 7px;
+  gap: clamp(8px, 2.3cqw, 18px);
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 0 1px 8px;
+  border-block-end: 1px solid var(--label-4);
 }
 .vant-sticker-filters::-webkit-scrollbar { display: none; }
 .vant-sticker-filter {
   flex: none;
-  border: 1px solid var(--label-4);
-  border-radius: 999px;
-  background: var(--surface-2);
+  border: 0;
+  border-block-end: 2px solid transparent;
+  background: transparent;
   color: var(--label-2);
-  min-height: 40px;
-  padding: 0 14px;
+  min-height: 44px;
+  padding: 0 2px;
   font-size: 13px;
   font-weight: 600;
 }
-.vant-sticker-filter.is-selected {
-  background: #00857a;
-  border-color: #00857a;
-  color: white;
+.vant-sticker-filter.is-selected { color: var(--label); border-block-end-color: var(--label); }
+.vant-sticker-filter:focus-visible { outline: 2px solid var(--share-ink); outline-offset: -2px; }
+.vant-sticker-quick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block-start: 13px;
 }
-.vant-sticker-filter:focus-visible { outline: 2px solid var(--acc-ink); outline-offset: 2px; }
-.vant-sticker-heading .btn { width: auto; }
-.vant-sticker-hint { margin-block: 6px 16px; }
+.vant-sticker-hint { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.vant-sticker-hint > .icn { flex: none; margin-block-start: 2px; width: 19px; height: 19px; color: var(--label); }
+.vant-sticker-hint strong, .vant-sticker-hint span { display: block; }
+.vant-sticker-hint strong { font-size: 14px; line-height: 1.3; font-weight: 650; }
+.vant-sticker-hint span { color: var(--label-2); font-size: 11px; line-height: 1.3; margin-block-start: 2px; }
+.vant-sticker-ink {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  border: 1px solid var(--label-4);
+  border-radius: 100px;
+  padding: 2px;
+}
+.vant-sticker-ink .btn {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+.vant-sticker-ink .btn[aria-pressed="true"] { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--share-ink); }
+.vant-ink-sample { font-size: 15px; font-weight: 700; padding: 5px; border-radius: 50%; }
+.vant-ink-sample.white { color: #fff; background: #242528; }
+.vant-ink-sample.black { color: #171719; background: #f1f0ed; }
 .vant-sticker-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 12px;
 }
 .vant-sticker-grid > [hidden] { display: none; }
-.vant-sticker {
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--label-4);
-  border-radius: 18px;
-  background: var(--surface-1, var(--surface-2));
-  overflow: hidden;
+.vant-sticker-grid > .vant-sticker-wide, .vant-sticker-grid > .vant-sticker-expanded { grid-column: 1 / -1; }
+@container (min-width: 680px) {
+  .vant-sticker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .vant-sticker-grid > .vant-sticker-wide { grid-column: auto; }
+  .vant-sticker-grid > .vant-sticker-expanded { grid-column: 1 / -1; }
 }
-.vant-sticker h4 { margin: 2px 2px 10px; font-size: 15px; letter-spacing: -.01em; }
+@container (max-width: 270px) {
+  .vant-sticker-grid { grid-template-columns: minmax(0, 1fr); }
+  .vant-sticker-heading { flex-wrap: wrap; }
+}
+.vant-sticker { min-width: 0; overflow: hidden; }
+.vant-sticker-caption { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 44px; padding-inline-start: 3px; }
+.vant-sticker h4 { margin: 0; font-size: 12px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.vant-sticker-edit {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--label-2);
+  border-radius: 12px;
+}
+.vant-sticker-edit .icn { width: 17px; height: 17px; }
 .vant-sticker-preview {
   position: relative;
   display: grid;
   place-items: center;
   width: 100%;
-  block-size: clamp(140px, 45vw, 188px);
-  padding: 6px;
-  background: repeating-conic-gradient(#252629 0% 25%, #323337 0% 50%) 0 / 18px 18px;
-  border: 1px solid #81848c55;
-  border-radius: 9px;
-  color: white;
+  block-size: clamp(108px, 33cqw, 174px);
+  padding: 12px;
+  background: var(--share-stage);
+  border: 1px solid var(--share-edge);
+  border-radius: 14px;
+  color: #fff;
   cursor: copy;
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
-.vant-sticker-preview.is-light {
-  background: repeating-conic-gradient(#ecebee 0% 25%, #d4d1d8 0% 50%) 0 / 18px 18px;
-  color: #171519;
-}
-/* Reserve the same space for a placeholder and its finished image, even outside the viewport. */
-.vant-sticker[data-sticker="06"] .vant-sticker-preview,
-.vant-sticker[data-sticker="07"] .vant-sticker-preview,
-.vant-sticker[data-sticker="08"] .vant-sticker-preview,
-.vant-sticker[data-sticker="09"] .vant-sticker-preview,
-.vant-sticker[data-sticker="10"] .vant-sticker-preview,
-.vant-sticker[data-sticker="13"] .vant-sticker-preview {
-  block-size: clamp(210px, 68vw, 275px);
+.vant-sticker-preview.is-light { background: var(--share-stage-light); color: #171719; }
+.vant-sticker-grid > .vant-sticker-wide .vant-sticker-preview, .vant-sticker-grid > .vant-sticker-expanded .vant-sticker-preview { block-size: clamp(205px, 54cqw, 300px); }
+@container (min-width: 680px) {
+  .vant-sticker-grid > .vant-sticker-wide .vant-sticker-preview { block-size: 245px; }
 }
 .vant-sticker-preview:disabled { cursor: default; opacity: 1; }
-.vant-sticker-guidance { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.vant-sticker-preview > span:not(.vant-sticker-guidance):not(.vant-sticker-example-label) {
+  font-size: 12px;
+  line-height: 1.35;
+  max-width: 22ch;
+  text-align: center;
+  color: inherit;
+}
+@media (hover:hover) {
+  .vant-sticker-preview:not(:disabled):hover { border-color: var(--share-ink); }
+  .vant-sticker-edit:hover { background: var(--surface-2); color: var(--label); }
+}
+@media (prefers-reduced-motion: reduce) { .vant-sticker-preview { transition: none; } }
+.vant-sticker-guidance { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .vant-sticker-example-label {
   position: absolute;
   z-index: 1;
-  inset: 10px auto auto 10px;
-  padding: 5px 9px;
-  border-radius: 8px;
-  background: rgba(15, 16, 19, .86);
+  inset: 8px auto auto 8px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #171719d9;
   color: #fff;
-  font-size: 12px;
-  line-height: 1.3;
+  font-size: 11px;
 }
 .vant-sticker-preview img {
   position: absolute;
-  inset: 6px;
+  inset: 10px;
   display: block;
-  width: calc(100% - 12px);
-  height: calc(100% - 12px);
+  width: calc(100% - 20px);
+  height: calc(100% - 20px);
   object-fit: contain;
 }
-.vant-sticker-actions .vant-reserved-action { visibility: hidden; }
-.vant-sticker-actions { margin-block-start: 6px; }
-.vant-sticker-actions .btn,
-.vant-png-download {
+.vant-sticker-actions, .vant-sticker-units { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.vant-sticker-actions .btn, .vant-png-download {
   width: auto;
   min-height: 44px;
   padding: 0 8px;
   font-size: 13px;
 }
 .vant-sticker-actions .btn .icn { font-size: 16px; }
-.vant-png-download {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-}
-.vant-sticker-preview:focus-visible,
-.vant-png-download:focus-visible { outline: 2px solid var(--acc-ink); outline-offset: 3px; }
-.vant-sticker-status:not(:empty) { margin: 7px 3px 0; }
+.vant-png-download { display: inline-flex; align-items: center; text-decoration: none; }
+.vant-sticker-preview:focus-visible, .vant-sticker-edit:focus-visible, .vant-png-download:focus-visible { outline: 2px solid var(--share-ink); outline-offset: 2px; }
+.vant-sticker-status:not(:empty) { margin: 4px 3px 8px; color: var(--label-2); font-size: 12px; }
 .vant-sticker-editor {
   display: grid;
   gap: 10px;
   border-top: 1px solid var(--label-4);
-  margin-block-start: 8px;
+  margin-block-start: 4px;
   padding-block-start: 10px;
 }
-.vant-sticker-metrics {
-  display: grid;
-  gap: 8px;
-  border: 0;
-  min-width: 0;
-  padding: 0;
-  margin: 0;
-}
+.vant-sticker-metrics { display: grid; gap: 8px; border: 0; min-width: 0; padding: 0; margin: 0; }
 .vant-sticker-metrics legend { margin-block-end: 6px; }
 .vant-sticker-field { display: grid; gap: 4px; min-width: 0; }
 .vant-sticker-field > .input { min-width: 0; width: 100%; }
@@ -160,33 +191,73 @@
 .vant-sticker-crop { display: grid; gap: 6px; }
 .vant-sticker-composition { display: grid; justify-items: start; }
 .vant-sticker-composition img { display: block; max-height: 300px; max-width: 100%; }
+.vant-sticker-outputs { border-top: 1px solid var(--label-4); margin-block-start: 10px; padding-block-start: 6px; }
+/* The receipt has its own legacy standalone carousel; the gallery uses the same quiet mat. */
+.vant-sharing .vant-receipt { background: transparent; border: 0; border-radius: 0; padding: 0; color: var(--label); --vr-height: clamp(230px, 70cqw, 330px); }
+.vant-sharing .vr-heading { margin-block-end: 6px; }
+.vant-sharing .vr-heading h3 { font-size: 12px; font-weight: 650; }
+.vant-sharing .vr-count, .vant-sharing .vr-hint, .vant-sharing .vr-controls button { color: var(--label-2); }
+.vant-sharing .vr-stage {
+  border: 1px solid var(--share-edge);
+  border-radius: 14px;
+  background: var(--share-stage);
+}
+.vant-sharing .vr-dots button[aria-current=true]::after { background: var(--label); }
 
-.vant-sticker-ink {
-  display: flex;
-  gap: 6px;
-  padding-block: 0;
+/* Studio polish: the artwork is the focus; editing is a compact inspector. */
+.vant-sticker-heading { padding-block: 8px 12px; }
+.vant-sticker-toolbar { padding-block: 2px 12px; background: var(--bg); }
+.vant-sticker-filters { gap: clamp(6px, 2cqw, 14px); border-block-end: 0; }
+.vant-sticker-filter { border: 1px solid transparent; border-radius: 100px; padding: 0 10px; min-height: 40px; }
+.vant-sticker-filter.is-selected { background: var(--surface-2); border-color: var(--label-4); }
+.vant-sticker-quick { padding-block-start: 9px; }
+.vant-sticker-hint span { font-size: 11px; }
+.vant-sticker-grid { gap: 10px 12px; }
+.vant-sticker-caption { min-height: 44px; padding-inline: 2px 0; }
+.vant-sticker-preview { border-radius: 16px; block-size: clamp(122px, 38cqw, 188px); }
+.vant-sticker-preview img { inset: 7px; width: calc(100% - 14px); height: calc(100% - 14px); }
+.vant-sticker-expanded .vant-sticker { scroll-margin-block-start: 120px; }
+.vant-sticker-editor { gap: 14px; padding-block: 12px 4px; }
+.vant-editor-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.vant-editor-heading strong { font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
+.vant-editor-done { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 100px; color: var(--label); background: var(--surface-2); font-size: 13px; font-weight: 650; }
+.vant-editor-done .icn { width: 16px; height: 16px; }
+.vant-sticker-metrics { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+.vant-sticker-metrics > legend { color: var(--label-2); font-size: 13px; font-weight: 600; }
+.vant-sticker-metrics > .vant-sticker-units { grid-column: 1/-1; }
+.vant-sticker-field > span, .vant-editor-color > span { color: var(--label-2); font-size: 12px; font-weight: 600; }
+.vant-sticker-field > .input { min-height: 44px; font-size: 14px; padding-inline: 10px; }
+.vant-editor-color { display: grid; gap: 7px; }
+.vant-editor-swatches { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+.vant-editor-swatch { min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 5px; border-radius: 12px; border: 1px solid var(--label-4); background: var(--surface-2); color: var(--label); font: inherit; font-size: 12px; font-weight: 600; padding: 4px; }
+.vant-editor-swatch[aria-pressed="true"] { border-color: var(--share-ink); }
+.vant-editor-swatch .icn { width: 18px; height: 18px; }
+.vant-editor-done:focus-visible,.vant-editor-swatch:focus-visible { outline: 2px solid var(--share-ink); outline-offset: 2px; }
+.vant-sticker-outputs .vant-png-download { border: 1px solid var(--label-4); border-radius: 12px; color: var(--label); background: var(--surface-2); padding-inline: 14px; }
+@container (max-width: 270px) { .vant-sticker-metrics { grid-template-columns: minmax(0,1fr); } }
+/* Keep the entire filter rail readable on iPhone; the inspector must not
+   sit underneath a persistent toolbar during an edit. */
+@container (max-width: 420px) {
+  .vant-sticker-filters { gap: 3px; }
+  .vant-sticker-filter { padding-inline: 6px; font-size: 12px; }
 }
-.vant-sticker-ink .btn {
-  width: auto;
-  min-height: 38px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  font-size: 13px;
-}
-
-.vant-sticker[data-sticker="12"] .vant-sticker-preview {
-  block-size: 128px;
-  padding: 16px 23px;
-  background: linear-gradient(145deg, #202125, #141518);
-  border-color: #ffffff29;
-  border-radius: 19px;
-}
-.vant-sticker[data-sticker="12"] .vant-sticker-preview img {
-  inset: 16px 23px;
-  width: calc(100% - 46px);
-  height: calc(100% - 32px);
-}
-.vant-sticker[data-sticker="12"] .vant-sticker-preview.is-light {
-  background: linear-gradient(145deg, #f3f3f5, #dbdce1);
-  border-color: #00000026;
-}
+.vant-sharing:has(.vant-sticker-expanded:not([hidden])) .vant-sticker-toolbar { position: relative; }
+.vant-sticker-expanded .vant-sticker { scroll-margin-block-start: 12px; }
+/* Local typeface specimens have the same font families as the canvas. */
+.vant-editor-typeface { display: grid; gap: 8px; min-width: 0; }
+.vant-editor-typeface > span { color: var(--label-2); font-size: 12px; font-weight: 600; }
+.vant-font-rail { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+.vant-font-option { border: 1px solid var(--label-4); border-radius: 12px; background: var(--surface-2); color: var(--label); min-height: 71px; padding: 5px 3px 6px; display: grid; place-items: center; gap: 1px; }
+.vant-font-option[aria-pressed=true] { border-color: var(--share-ink); box-shadow: inset 0 0 0 1px var(--share-ink); }
+.vant-font-option > span { font-size: 27px; line-height: 1.17; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vant-font-option > small { font-family: inherit; font-size: 10px; line-height: 1.25; color: var(--label-2); }
+.vant-palette { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.vant-palette-button,.vant-color-custom { position: relative; display: grid; place-items: center; flex: 0 0 43px; height: 44px; border: 0; background: transparent; border-radius: 50%; padding: 4px; }
+.vant-palette-dot { display: block; width: 30px; height: 30px; border: 1px solid #8884; border-radius: 50%; }
+.vant-palette-button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--share-ink); }
+.vant-color-custom { cursor: pointer; }
+.vant-color-custom input { width: 35px; height: 35px; padding: 0; border: 0; opacity: 0; position: absolute; inset: 4px; cursor: pointer; }
+.vant-color-custom > span { pointer-events: none; display: grid; place-items: center; width: 31px; height: 31px; border: 1px solid var(--label-3); border-radius: 50%; font-size: 23px; line-height: 1; color: var(--label); }
+.vant-color-code { font-size: 12px; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.vant-font-option:focus-visible,.vant-palette-button:focus-visible,.vant-color-custom:focus-within { outline: 2px solid var(--share-ink); outline-offset: 1px; }
+@container (min-width: 680px) { .vant-font-rail { grid-template-columns: repeat(6,minmax(0,1fr)); } }

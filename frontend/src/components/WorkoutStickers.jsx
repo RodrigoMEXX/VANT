@@ -7,21 +7,24 @@ import { MOBILE, saveImageToPhotos } from '../lib/mobile.js'
 import { decodePhoto } from '../lib/share-photo.js'
 import { useWorkoutWatch } from '../lib/use-healthsync-workouts.js'
 import { useSheetKeyboard } from '../lib/use-sheet-keyboard.js'
-import { activityShareData, buildShareModel, SHARE_FAMILIES, shareAvailability, stickerMetricIds } from '../lib/workout-sharing/model.js'
+import { activityShareData, buildShareModel, STUDIO_FAMILIES, shareAvailability, stickerMetricIds } from '../lib/workout-sharing/model.js'
 import { copyWorkoutPng, canShareWorkoutPng, shareWorkoutPng, WORKOUT_PNG_NAME, workoutShareFile } from '../lib/workout-sharing/output.js'
 import { loadExamplePhoto } from '../lib/workout-sharing/example-photo.js'
 import { renderWorkoutPng } from '../lib/workout-sharing/render.js'
 import { sharingText as s } from '../lib/workout-sharing/strings.js'
+import { TYPEFACES, STUDIO_PALETTE, supportsCreativeColor, creativeColor, normalizeCreativeColor, previewInk } from '../lib/workout-sharing/creative.js'
+import '../lib/workout-sharing/creative-fonts.css'
 import { Button, Slider } from './ui.jsx'
+import Icon from './Icon.jsx'
 import ShareWorkout from './ShareWorkout.jsx'
 import './WorkoutStickers.css'
 
 const defaults = {}
 const basePan = { x: 0, y: 0, zoom: 1 }
 const groups = {
-  social: ['01', '02', '03', '04', '11', '12'],
-  typography: ['05', '06', '14', '15'],
-  performanceFilter: ['07', '08', '13'],
+  social: ['01', '17', '02', '03', '04', '11', '12'],
+  typography: ['05', '06', '14', '16', '18', '19', '20', '22'],
+  performanceFilter: ['07', '08', '13', '21'],
   moments: ['09', '10'],
 }
 
@@ -46,6 +49,14 @@ function usePreparedImage(id, model, options, enabled) {
           if (!alive) return
           if (!image) throw new Error('canvas')
           url = URL.createObjectURL(image.blob)
+          // Warm the actual PNG before displaying it. Keep the copy action
+          // disabled until this exact configuration is ready.
+          if (typeof globalThis.createImageBitmap === 'function' && typeof Image.prototype.decode === 'function') {
+            const preview = new Image()
+            preview.src = url
+            try { await preview.decode() } catch { /* older engines decode on display */ }
+          }
+          if (!alive) return
           setResult({ ...image, request, token: Symbol(), url, file: workoutShareFile(image.blob) })
         } catch {
           if (alive) setResult({ request, error: true })
@@ -148,10 +159,45 @@ function PhotoEditor({ family, model, options, update, fileRef, photoBusy, perfo
   </>
 }
 
-function StickerEditor({ family, model, options, inkOverride, slots, update, fileRef, photoBusy, perform }) {
+function StickerEditor({ family, model, options, inkOverride, slots, update, fileRef, photoBusy, perform, onDone }) {
   const textInput = useRef(null)
   const onFocus = useSheetKeyboard(textInput, family.id === '06' || family.id === '10', { reveal: true })
   return <div className="vant-sticker-editor kb-lift">
+    <div className="vant-editor-heading"><strong>{s('customize')}</strong><button type="button" className="vant-editor-done" aria-label={s('finishEdit')} onClick={onDone}>{s('finishEdit')} <Icon name="check" /></button></div>
+    <div className="vant-editor-typeface">
+      <span>{s('typeface')}</span>
+      <div role="group" aria-label={s('typeface')} className="vant-font-rail">
+        {TYPEFACES.map(face => <button type="button" key={face.id} className="vant-font-option"
+          aria-label={s(face.id)} aria-pressed={(options.typeface || 'original') === face.id}
+          onClick={() => update({ typeface: face.id })}>
+          <span aria-hidden="true" style={{ fontFamily: face.family || undefined, fontWeight: face.weight, fontStyle: face.italic ? 'italic' : 'normal' }}>12,5</span>
+          <small>{s(face.id)}</small>
+        </button>)}
+      </div>
+    </div>
+    {family.ink && options.variant !== 'solid' && <div className="vant-editor-color">
+      <span>{s('textColor')}</span>
+      <div className="vant-editor-swatches" role="group" aria-label={s('textColor')}>
+        {[['', 'galleryInk'], ['white', 'lightText'], ['black', 'darkText']].map(([ink, label]) =>
+          <button key={label} type="button" className="vant-editor-swatch" aria-label={s(label)}
+            aria-pressed={!options.color && (inkOverride || '') === ink} onClick={() => update({ ink, color: '' })}>
+            {ink ? <span className={'vant-ink-sample ' + ink} aria-hidden="true">Aa</span> : <Icon name="slider" />}
+            <span>{s(ink ? (ink === 'white' ? 'whiteInk' : 'blackInk') : 'autoInk')}</span>
+          </button>)}
+      </div>
+      {supportsCreativeColor(family.id, options.variant) && <div className="vant-palette" role="group" aria-label={s('palette')}>
+        {STUDIO_PALETTE.map(({ id, value }) => <button type="button" key={id} className="vant-palette-button"
+          aria-label={s(id)} aria-pressed={options.color === value} onClick={() => update({ color: value })}>
+          <span className="vant-palette-dot" style={{ backgroundColor: value }} aria-hidden="true" />
+        </button>)}
+        <label className="vant-color-custom" title={s('customColor')}>
+          <input aria-label={s('customColor')} type="color" value={creativeColor(family.id, options) || (options.ink === 'black' ? '#000000' : '#FFFFFF')}
+            onChange={e => update({ color: normalizeCreativeColor(e.target.value) })} />
+          <span aria-hidden="true">+</span>
+        </label>
+        {options.color && <output className="vant-color-code">{options.color}</output>}
+      </div>}
+    </div>}
     {!family.fixedMetrics && family.slots > 0 && slots.length > 0 && <Metrics family={family} model={model} slots={slots} update={update} />}
     {family.id === '09' && model.records.length > 1 && <Choice label={s('personalBest')} value={options.recordIndex || 0}
       options={model.records.map((record, i) => [i, record.name])} onChange={value => update({ recordIndex: Number(value) })} />}
@@ -167,8 +213,6 @@ function StickerEditor({ family, model, options, inkOverride, slots, update, fil
     </>}
     {family.id === '08' && <Choice label={s('style')} value={options.variant || 'overlay'}
       options={[[ 'overlay', s('overlay') ], [ 'solid', s('report') ]]} onChange={variant => update({ variant })} />}
-    {family.ink && options.variant !== 'solid' && <Choice label={s('textColor')} value={inkOverride || ''}
-      options={[[ '', s('galleryInk') ], [ 'white', s('lightText') ], [ 'black', s('darkText') ]]} onChange={ink => update({ ink })} />}
     {family.details && model.rows.length > (family.id === '08' ? 6 : 9) && <Button variant="plain"
       aria-pressed={!!options.details} onClick={() => update({ details: !options.details })}>{s(options.details ? 'hideDetails' : 'showDetails')}</Button>}
     {family.photo && <PhotoEditor {...{ family, model, options, update, fileRef, photoBusy, perform }} />}
@@ -180,7 +224,7 @@ function StickerEditor({ family, model, options, inkOverride, slots, update, fil
 
 function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
   const [picks, setOptions] = useState(defaults)
-  const ink = family.ink && picks.variant !== 'solid' ? picks.ink || galleryInk : 'white'
+  const ink = family.ink && picks.variant !== 'solid' ? previewInk(creativeColor(family.id, picks), picks.ink || galleryInk) : 'white'
   const options = useMemo(() => ({ ...picks, ink }), [picks, ink])
   const update = patch => setOptions(current => ({ ...current, ...patch }))
   const slots = useMemo(() => {
@@ -265,11 +309,11 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
   const status = activeFeedback || compositionFeedback
   const unavailable = reason ? s(reason === 'photo' ? 'needPhoto' : reason === 'record' ? 'noRecord' : reason) : ''
   const busy = activeFeedback?.key === 'copying'
+  const showOutputs = editor || status?.key === 'copyError'
   const description = family.record && model.record
     ? model.record.name + ' · ' + model.record.value
     : model.selected.map(metric => metric.label + ' ' + metric.value).join(' · ')
   return <article ref={ref} className="vant-sticker" data-sticker={family.id} aria-label={name}>
-    <h4>{name}</h4>
     <button type="button" className={'vant-sticker-preview' + (options.ink === 'black' && options.variant !== 'solid' ? ' is-light' : '')}
       aria-label={s('copy') + ' · ' + name} aria-busy={!reason && !result}
       aria-describedby={image ? undefined : guidanceId} aria-description={image ? description : undefined} aria-disabled={busy || undefined}
@@ -283,21 +327,23 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
       </span>}
     </button>
     {family.photo && <input type="file" accept="image/*" ref={fileRef} onChange={choosePhoto} hidden />}
-    <div className="vant-sticker-actions">
-      {!reason && <Button variant="tinted" icon="copy" disabled={!image && !result?.error}
-        aria-disabled={busy || undefined} onClick={result?.error ? retry : () => perform('copy')}>
-        {result?.error ? t('Retry') : s('copy')}
-      </Button>}
-      {!reason && <Button variant="plain" icon="edit" aria-expanded={editor} onClick={onEdit}>{t('Edit')}</Button>}
-      {reason === 'photo' && <Button variant="tinted" icon="image" disabled={photoBusy} onClick={() => fileRef.current?.click()}>{t('Choose photo')}</Button>}
-      {!reason && <PngSave image={image} label={s('save')} perform={perform} reserve />}
-      {!reason && canOfferShare && <Button variant="plain" icon="share" className={shareable ? '' : 'vant-reserved-action'}
-        disabled={!shareable} onClick={() => perform('share')}>{t('Share')}</Button>}
+    <div className="vant-sticker-caption">
+      <h4>{name}</h4>
+      {!reason && !result?.error && <button type="button" className="vant-sticker-edit"
+        aria-label={t('Edit') + ' · ' + name} aria-expanded={editor} onClick={onEdit}
+        title={t('Edit')}><Icon name="slider" /><span className="vant-sticker-guidance">{t('Edit')}</span></button>}
+      {!reason && result?.error && <Button variant="plain" onClick={retry}>{t('Retry')}</Button>}
     </div>
+    {reason === 'photo' && <div className="vant-sticker-actions"><Button variant="plain" icon="image"
+      disabled={photoBusy} onClick={() => fileRef.current?.click()}>{t('Choose photo')}</Button></div>}
     <div className="vant-sticker-status small" role="status" aria-live="polite">
       {photoError ? t('Could not open that photo.') : status?.label || (status?.key ? s(status.key) : '')}
     </div>
-    {editor && <StickerEditor {...{ family, model, options, slots, update, fileRef, photoBusy, perform }} inkOverride={picks.ink} />}
+    {editor && <StickerEditor {...{ family, model, options, slots, update, fileRef, photoBusy, perform }} inkOverride={picks.ink} onDone={onEdit} />}
+    {!reason && showOutputs && <div className="vant-sticker-actions vant-sticker-outputs">
+      <PngSave image={image} label={s('save')} perform={perform} reserve />
+      {canOfferShare && <Button variant="plain" icon="share" disabled={!shareable} onClick={() => perform('share')}>{t('Share')}</Button>}
+    </div>}
   </article>
 }
 
@@ -312,6 +358,8 @@ function ReceiptTile({ model }) {
       items: model.rows.filter(row => row.type !== 'lap').map(({ label, value }) => ({ name: label, value })),
     }
     const carousel = mountReceiptCarousel(ref.current, data, {
+      heading: s('receipt'),
+      instruction: s('receiptSwipe'),
       onExport: ({ blobPromise }) => {
         if (!globalThis.isSecureContext || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw new Error('clipboard')
         return navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]).then(() => setStatus(s('copied')))
@@ -334,6 +382,10 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
   const watch = useWorkoutWatch(source === 'workout' ? session : null, state, source === 'workout')
   const data = useMemo(() => activityShareData(session, state, source, watch), [session, state, source, watch, lang])
   const model = useMemo(() => buildShareModel(data), [data])
+  const summaryIds = model.type === 'running' ? ['distance', 'pace', 'duration']
+    : model.type === 'strength' || model.type === 'hybrid' ? ['duration', 'volume', 'sets']
+      : ['distance', 'duration', 'speed']
+  const summary = summaryIds.map(id => model.metrics.find(metric => metric.id === id)).filter(Boolean)
   return <div className="vant-sharing">
     {legacy
       ? <>
@@ -342,7 +394,13 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
       </>
       : <>
         <div className="vant-sticker-heading">
-          <div><h3>{s('galleryTitle')}</h3><p>{s('gallerySubtitle')}</p></div>
+          <div className="vant-sharing-title">
+            <h3>{s('galleryTitle')}</h3>
+            {summary.length > 0 && <p className="vant-sharing-session"
+              aria-label={summary.map(metric => metric.label + ' ' + metric.value).join(' · ')}>
+              {summary.map(metric => metric.inline || metric.value).join(' · ')}
+            </p>}
+          </div>
           {(source === 'workout' || importedModel) && <Button variant="plain" onClick={() => setLegacy(true)}>{s('legacy')}</Button>}
         </div>
         <div className="vant-sticker-toolbar">
@@ -351,16 +409,18 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
               className={'vant-sticker-filter' + (group === id ? ' is-selected' : '')}
               aria-pressed={group === id} onClick={() => setGroup(id)}>{s(id)}</button>)}
           </div>
+        <div className="vant-sticker-quick">
+        <div className="vant-sticker-hint"><Icon name="copy" /><div><strong>{s('copyHint')}</strong><span>{s('transparentHint')}</span></div></div>
         <div className="vant-sticker-ink" role="group" aria-label={s('textColor')}>
           {['white', 'black'].map(ink => <Button key={ink} variant={galleryInk === ink ? 'tinted' : 'plain'}
-            aria-pressed={galleryInk === ink} onClick={() => setGalleryInk(ink)}>
-            {s(ink === 'white' ? 'lightText' : 'darkText')}
+            aria-label={s(ink === 'white' ? 'lightText' : 'darkText')} aria-pressed={galleryInk === ink} onClick={() => setGalleryInk(ink)}>
+            <span className={'vant-ink-sample ' + ink} aria-hidden="true">Aa</span><span className="vant-sticker-guidance">{s(ink === 'white' ? 'lightText' : 'darkText')}</span>
           </Button>)}
         </div>
         </div>
-        <p className="small muted vant-sticker-hint">{s('copyHint')}</p>
+        </div>
         <div className="vant-sticker-grid">
-          {SHARE_FAMILIES.map(family => <div key={family.id} hidden={group !== 'all' && !groups[group].includes(family.id)}>
+          {STUDIO_FAMILIES.map(family => <div key={family.id} className={(editor === family.id ? 'vant-sticker-expanded ' : '') + (['07', '08', '09', '10', '13'].includes(family.id) ? 'vant-sticker-wide' : '')} hidden={group !== 'all' && !groups[group].includes(family.id)}>
             {family.id === '07' ? <ReceiptTile model={model} /> : <StickerTile family={family} data={data} base={model} galleryInk={galleryInk}
               editor={editor === family.id} onEdit={() => setEditor(editor === family.id ? null : family.id)} lock={lock} />}
           </div>)}

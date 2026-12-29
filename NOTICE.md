@@ -186,3 +186,7 @@ store requires for a feature (such as Google Play services' Wearable Data Layer 
 system frameworks), without the Corresponding Source of those libraries. Everything else stays
 under the AGPL: openGym's own source, including the code that talks to these libraries, must
 remain available as the license requires.
+
+## VANT Workout Sharing typefaces
+
+Oswald, Playfair Display, IBM Plex Mono and Caveat are distributed under the SIL Open Font License 1.1. Unmodified Latin and Latin Extended WOFF2 assets are supplied locally; their copyright and license texts accompany the web build at `/licenses/workout-sharing/` (source: `frontend/public/licenses/workout-sharing/`). Source: [Google Fonts](https://github.com/google/fonts/tree/main/ofl). These typefaces are separate from the application code's AGPL license.

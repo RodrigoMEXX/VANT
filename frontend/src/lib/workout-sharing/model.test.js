@@ -119,3 +119,15 @@ it('uses the matched watch energy and pulse on a logged strength workout', () =>
   expect(metric(model, 'sets')).toBe('1')
   expect(shareAvailability('12', model, {})).toBeNull()
 })
+
+it('only offers date, distance tallies, charts and clock when their recorded data exists', () => {
+  const model = buildShareModel(activityShareData({ d: '2026-12-28', at: Date.parse('2026-12-28T10:00:00Z'), sport: 'run', min: 40.26, km: 7.1, laps: [340,342,339] }, state, 'sport'))
+  for (const id of ['18','19','20','21','22']) expect(shareAvailability(id, model, {})).toBeNull()
+  expect(model.distanceMagnitude).toBeCloseTo(7.1)
+  expect(model.weekday).toBe('Monday')
+  const missing = buildShareModel(activityShareData({ sport: 'other', min: 10 }, state, 'sport'))
+  expect(shareAvailability('18', missing, {})).toBe('noDate')
+  expect(shareAvailability('20', missing, {})).toBe('noDistance')
+  expect(shareAvailability('21', missing, {})).toBe('noSeries')
+  expect(shareAvailability('22', missing, {})).toBe('noTime')
+})

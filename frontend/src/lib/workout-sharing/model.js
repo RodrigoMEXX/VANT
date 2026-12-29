@@ -16,6 +16,7 @@ import { sharingText } from './strings.js'
 
 export const SHARE_FAMILIES = [
   { id: '01', name: 'message', slots: 3, ink: true },
+  { id: '17', name: 'instagramDm', slots: 3, ink: true },
   { id: '02', name: 'notification', slots: 3, ink: true },
   { id: '03', name: 'like', slots: 3, ink: true },
   { id: '04', name: 'live', slots: 4, ink: true },
@@ -30,7 +31,16 @@ export const SHARE_FAMILIES = [
   { id: '13', name: 'lapList', slots: 0, ink: true, laps: true },
   { id: '14', name: 'distancePace', slots: 2, ink: true, metricOrder: ['distance', 'pace'], required: ['distance', 'pace'], missing: 'noPace' },
   { id: '15', name: 'compactSport', slots: 4, ink: true, metricOrder: ['distance', 'pace', 'duration', 'elevation', 'energy', 'hr'], required: ['distance'], missing: 'noDistance' },
+  { id: '16', name: 'signature', slots: 1, ink: true },
+  { id: '18', name: 'trainingDay', slots: 2, ink: true, date: true },
+  { id: '19', name: 'stack', slots: 4, ink: true, metricOrder: [] },
+  { id: '20', name: 'tally', slots: 1, ink: true, metricOrder: ['distance'], fixedMetrics: true, required: ['distance'], missing: 'noDistance' },
+  { id: '21', name: 'profileChart', slots: 1, ink: true, series: true },
+  { id: '22', name: 'startClock', slots: 1, ink: true, time: true },
 ]
+
+// Preserve the original social artwork; replace only the redundant compact summary in the gallery.
+export const STUDIO_FAMILIES = SHARE_FAMILIES.filter(family => family.id !== '15')
 
 const positive = v => Number.isFinite(Number(v)) && Number(v) > 0
 const nonnegative = v => v != null && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0
@@ -204,6 +214,9 @@ export function activityShareData(session, state = {}, source = 'workout', watch
 
 export function shareAvailability(id, model, options) {
   const family = SHARE_FAMILIES.find(f => f.id === id)
+  if (family?.date && !model.weekday) return 'noDate'
+  if (family?.time && !model.time) return 'noTime'
+  if (family?.series && !model.series.some(series => series.values.length > 1 && series.values.every(Number.isFinite))) return 'noSeries'
   if (family?.record && !model.record) return 'record'
   if (family?.photo === 'required' && !options.photo) return 'photo'
   if (family?.laps && !model.rows.some(row => row.type === 'lap')) return 'noLaps'
@@ -238,6 +251,7 @@ export function buildShareModel(data, options = {}) {
       (rest || !total) && clockNumber.format(rest) + 's'].filter(Boolean).join(' ')
   }
   const date = data.day ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(data.day + 'T12:00:00')) : ''
+  const weekday = data.day ? new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(new Date(data.day + 'T12:00:00')) : ''
   const time = data.at != null && Math.abs(data.at) <= 8.64e15
     ? new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(data.at)
     : ''
@@ -300,7 +314,7 @@ export function buildShareModel(data, options = {}) {
     name: row.name, value: values.volume(row.value), previous: values.volume(row.previous),
     improvement: (row.assisted ? '−' : '+') + values.volume(Math.abs(row.value - row.previous)),
   }))
-  return { type: data.type, icon: data.icon, title: data.title, date, time, metrics, selected, rows, series,
+  return { type: data.type, icon: data.icon, title: data.title, date, weekday, time, distanceMagnitude: positive(runDistance) ? toDist(runDistance, distanceUnit) : null, distanceUnit, metrics, selected, rows, series,
     record: records[options.recordIndex] || records[0], records, locale, number: n => number.format(n) }
 }
 
@@ -311,7 +325,7 @@ export function stickerMetricIds(family, model) {
   const primary = running ? 'distance' : strength && ['03', '04', '08'].includes(family.id) ? 'volume' : 'duration'
   const distances = model.metrics.filter(metric => metric.id.startsWith('distance:')).map(metric => metric.id)
   const preferred = running
-    ? ['duration', ...(['01', '02', '03', '04'].includes(family.id) ? ['energy', 'hr', 'pace'] : ['pace', 'hr', 'energy'])]
+    ? ['duration', ...(['01', '02', '03', '04', '17'].includes(family.id) ? ['energy', 'hr', 'pace'] : ['pace', 'hr', 'energy'])]
     : ['duration', 'distance', 'volume', ...distances, 'sets', 'exercises', 'reps', 'hr', 'energy']
   const ordered = [...new Set([...(family.metricOrder || []), primary, ...preferred, ...model.metrics.map(m => m.id)])]
   return ordered.filter(id => model.metrics.some(m => m.id === id)).slice(0, family.slots)
