@@ -18,6 +18,12 @@ import access from '../assets/healthsync-guide/health-access.jpg'
 import historyPermission from '../assets/healthsync-guide/history-permission.jpg'
 import dashboard from '../assets/healthsync-guide/dashboard.jpg'
 import historical from '../assets/healthsync-guide/historical.jpg'
+import destinationForm from '../assets/healthsync-guide/destination-form.jpg'
+import connectionSuccess from '../assets/healthsync-guide/connection-success.jpg'
+import accessConfirm from '../assets/healthsync-guide/health-access-confirm.jpg'
+import routes from '../assets/healthsync-guide/gps-routes.jpg'
+import initialSync from '../assets/healthsync-guide/initial-sync.jpg'
+import syncProgress from '../assets/healthsync-guide/sync-progress.jpg'
 import './HealthSyncWizard.css'
 
 // New microcopy is bilingual; other locales use English, matching the actual HealthySync UI.
@@ -39,12 +45,24 @@ function AutoSyncSettings() {
   </details>
 }
 // Crop coordinates refer to the original image, not the rendered phone. Keep the original accessible.
+const physical = (src, top, bottom, x, y, width, height) => [
+  src,375,812,top/812,(bottom-top)/812,x/375,y/812,width/375,height/812,
+]
 const crops = {
-  welcome: [welcome,508,1100, .86,.14,.06,.91,.88,.065],
-  destination: [destination,508,1100,.31,.34,.06,.355,.88,.125],
-  accessButton: [fitness,508,1100,.85,.15,.05,.89,.90,.06],
-  access: [access,508,1100,.14,.72,.105,.73,.79,.068],
-  historyPermission: [historyPermission,null,null,0,1,.05,.55,.90,.32],
+  welcome: physical(welcome, 729, 800, 24, 743, 327, 49),
+  destination: physical(destination, 274, 399, 24, 290, 327, 97),
+  url: physical(destinationForm, 403, 493, 40, 446, 295, 33),
+  token: physical(destinationForm, 486, 556, 40, 518, 295, 34),
+  test: physical(destinationForm, 547, 628, 40, 564, 295, 48),
+  accepted: physical(connectionSuccess, 562, 782, 24, 725, 327, 48),
+  fitness: physical(fitness, 423, 520, 20, 436, 335, 75),
+  accessButton: physical(fitness, 690, 785, 20, 725, 335, 48),
+  access: physical(access, 401, 483, 22, 417, 331, 51),
+  accessConfirm: physical(accessConfirm, 579, 722, 42, 594, 290, 53),
+  historyPermission: physical(historyPermission, 440, 722, 23, 455, 329, 101),
+  routes: physical(routes, 565, 726, 284, 577, 63, 27),
+  initialSync: physical(initialSync, 307, 472, 32, 399, 311, 50),
+  progress: physical(syncProgress, 652, 781, 20, 670, 335, 33),
   sync: [dashboard,415,900,.58,.25,.08,.657,.84,.063],
   history: [dashboard,415,900,.58,.25,.08,.75,.84,.075],
   dates: [historical,508,1100,.18,.36,.06,.40,.88,.13],
@@ -341,6 +359,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
         <p>{isUrl
           ? L('In HealthySync, paste the VANT address into the Backend URL field.', 'En HealthySync, pega la dirección de VANT en el campo Backend URL.')
           : L('In HealthySync, paste your code into the Auth token field.', 'En HealthySync, pega tu código en el campo Auth token.')}</p>
+        <Crop name={field} label={isUrl ? 'Backend URL' : 'Auth token'} />
         {canCopy ? <>
           <Button onClick={()=>copy(field)}>{isUrl ? L('Copy VANT address','Copiar dirección de VANT') : L('Copy private code','Copiar código privado')}</Button>
           {copyResult==='ok' && <p role="status">{L('Copied to clipboard.', 'Copiado al portapapeles.')}</p>}
@@ -359,6 +378,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
     case 'test':
       content = <>
         <p>{L('Tap Save and Test in HealthySync.', 'Pulsa Save and Test en HealthySync.')}</p>
+        <Crop name="test" label="Save and Test" />
         <Help>
           <p>{L('If HealthySync shows an error, check your internet connection, Backend URL and Auth token, then try again.', 'Si HealthySync muestra un error, revisa tu conexión a internet, Backend URL y Auth token, y vuelve a intentar.')}</p>
           {credential && <Button onClick={()=>go('url')}>{L('Review the address', 'Revisar la dirección')}</Button>}
@@ -372,18 +392,26 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
     case 'accepted':
       icon = 'check'
       content = <>
-        <p>{L('Tap Continue in HealthySync if it appears.', 'Pulsa Continue en HealthySync si aparece.')}</p>
+        <p>{L('When the green test confirmation appears, tap Continue.', 'Cuando aparezca la confirmación verde, pulsa Continue.')}</p>
+        <Crop name="accepted" label="Continue" />
         <div className="vhs-panel">{L('HealthySync accepted the configuration. VANT checks for health records after the first sync.', 'HealthySync aceptó la configuración. VANT comprueba la recepción de registros después del primer envío.')}</div>
       </>
       break
-    case 'fitness':
+    case 'fitness': {
+      const fullFitness = Object.keys(scopeLabels()).every(id => authorizedScopes.includes(id))
       content = <>
-        <p>{L('In Health Data, select the individual types you agreed to share in VANT.', 'En Health Data, elige los tipos individuales que aceptaste compartir en VANT.')}</p>
-        <div className="vhs-panel">{authorizedScopes.map(id=>scopeLabels()[id]).filter(Boolean).map(([label,description])=><div key={label}><strong>{label}</strong><br/><span>{description}</span></div>)}</div>
+        {fullFitness ? <>
+          <p>{L('Choose Fitness (43 types) for the complete fitness connection.', 'Elige Fitness (43 tipos) para la conexión deportiva completa.')}</p>
+          <Crop name="fitness" label="Fitness · 43 types" />
+        </> : <>
+          <p>{L('Manually select only the Health Data categories you authorized in VANT.', 'Selecciona manualmente solo los datos que autorizaste en VANT.')}</p>
+          <div className="vhs-panel">{authorizedScopes.map(id=>scopeLabels()[id]).filter(Boolean).map(([label,description])=><div key={label}><strong>{label}</strong><br/><span>{description}</span></div>)}</div>
+        </>}
         <Help>{L('On an existing setup, open Settings → Health Data to edit your selections.', 'Si ya configuraste la app, abre Settings → Health Data para editar tu selección.')}</Help>
       </>
       action = L('I selected the data', 'Ya seleccioné los datos')
       break
+    }
     case 'access':
       content = <>
         <p>{L('Tap Allow Health Access in HealthySync to open Apple Health permissions.', 'Pulsa Allow Health Access en HealthySync para abrir los permisos de Apple Salud.')}</p>
@@ -392,8 +420,9 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
       break
     case 'permissions':
       content = <>
-        <p>{L('Allow read access for the types you selected and confirm in Apple Health.', 'Activa la lectura de los tipos seleccionados y confirma en Apple Salud.')}</p>
+        <p>{L('Enable the types you selected, then scroll down and tap Continue or Allow. The number of topics varies.', 'Activa los tipos seleccionados, baja y pulsa Continue o Allow. El número de permisos puede variar.')}</p>
         <Crop name="access" label={L('Apple Health read permissions', 'Permisos de lectura de Apple Salud')} />
+        <Crop name="accessConfirm" label="Continue" />
         <Help>{L('Review your access in Apple Health → profile → Apps → HealthySync.', 'Puedes revisar el acceso desde tu perfil en Apple Salud, en Apps → HealthySync.')}</Help>
       </>
       action = L('I allowed access', 'Ya concedí los permisos')
@@ -406,12 +435,15 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
       </>
       break
     case 'routes':
-      content = <p>{L('In HealthySync, go to Settings → Health Data, turn off Include workout GPS routes and tap Save selection.', 'En HealthySync, abre Settings → Health Data, desactiva Include workout GPS routes y pulsa Save selection.')}</p>
+      content = <><p>{L('In HealthySync, go to Settings → Health Data. Keep Include workout GPS routes off, then tap Save selection if you made changes.', 'En HealthySync, abre Settings → Health Data. Mantén desactivado Include workout GPS routes y pulsa Save selection si hiciste cambios.')}</p>
+        <Crop name="routes" label="Include workout GPS routes · Off" /></>
       break
     case 'sync':
       content = <>
-        <p>{L('Tap Keep Screen On & Sync if it appears. Leave HealthySync open while it sends.', 'Pulsa Keep Screen On & Sync si aparece. Deja HealthySync abierto mientras envía.')}</p>
+        <p>{L('Tap Keep Screen On & Sync. The first sync can take a while; keep HealthySync open until it finishes.', 'Pulsa Keep Screen On & Sync. La primera sincronización puede tardar; deja HealthySync abierta hasta que termine.')}</p>
+        <Crop name="initialSync" label="Keep Screen On & Sync" />
         <Help>
+          <Crop name="progress" label={L('Sync in progress', 'Sincronización en curso')} />
           <p>{L('If the initial card is gone, use Sync Last 24 Hours in Dashboard.', 'Si no aparece la tarjeta inicial, usa Sync Last 24 Hours en Dashboard.')}</p>
           <Crop name="sync" label="Sync Last 24 Hours" />
         </Help>

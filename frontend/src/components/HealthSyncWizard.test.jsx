@@ -232,3 +232,28 @@ it('hides live copy actions while a refresh is pending or failed and restores th
   expect(mocks.copy).toHaveBeenCalledWith('https://vant.example')
   expect(request).toHaveBeenCalledTimes(1)
 })
+
+it('shows the Fitness preset only for complete consent, with an actual visual reference',async()=>{
+  mocks.data={connected:true,scopes:['workouts','recovery','activity','body','advanced']}
+  saveGuide(localStorage,'a',{step:'fitness',baseline:null,pasted:true})
+  await render()
+  expect(host.textContent).toContain('Elige Fitness (43 tipos)')
+  expect(host.querySelector('img[alt="Fitness · 43 types"]')).not.toBeNull()
+  expect(request).not.toHaveBeenCalled()
+})
+it('keeps individual Health Data selection when VANT consent is more limited',async()=>{
+  mocks.data={connected:true,scopes:['workouts','recovery']}
+  saveGuide(localStorage,'a',{step:'fitness',baseline:null,pasted:true})
+  await render()
+  expect(host.textContent).toContain('Selecciona manualmente')
+  expect(host.textContent).not.toContain('Elige Fitness (43 tipos)')
+  expect(request).not.toHaveBeenCalled()
+})
+it('illustrates the real first-sync button without implying the records arrived',async()=>{
+  mocks.data={connected:true,scopes:['workouts','recovery']}
+  saveGuide(localStorage,'a',{step:'sync',baseline:null,pasted:true})
+  await render()
+  expect(host.querySelector('img[alt="Keep Screen On & Sync"]')).not.toBeNull()
+  expect(host.textContent).not.toContain('Todo listo')
+  expect(request).not.toHaveBeenCalled()
+})
