@@ -7,7 +7,9 @@
  * Date.now() moves: timers keep real time, so nothing fires early or late because of it.
  */
 const realNow = Date.now;
-let fixed = null;
+// An opted-in initial timestamp makes a test deterministic even before the first IPC message.
+const initial = process.env.TEST_CLOCK_INITIAL_MS;
+let fixed = initial && Number.isFinite(Number(initial)) ? Number(initial) : null;
 Date.now = () => (fixed === null ? realNow() : fixed);
 process.on('message', m => {
   if (!m || typeof m.now !== 'number') return;

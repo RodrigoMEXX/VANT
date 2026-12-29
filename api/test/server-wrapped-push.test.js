@@ -46,7 +46,7 @@ function seed() {
 async function start(t, dataDir) {
   const child = spawn(process.execPath, ['--import', './test/fake-clock.mjs', 'server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-    env: { ...process.env, TZ: 'UTC', PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', REMINDER_TICK_MS: '100' },
+    env: { ...process.env, TZ: 'UTC', PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', REMINDER_TICK_MS: '100', TEST_CLOCK_INITIAL_MS: String(at('2026-12-01T17:58:00Z')) },
   });
   const h = { child, log: '' };
   child.stdout.on('data', d => h.log += d);
@@ -91,8 +91,10 @@ test('Dec 1 from 18:00: one push per user and year, only to whoever is owed one,
   assert.equal(firings(h.log, 'u_owed'), 0, h.log);
 
   // Switching it back on is not a second push this year either way, and the next day is quiet.
-  fs.writeFileSync(path.join(dataDir, 'state-u_off.json'), JSON.stringify({ workouts: workouts('2026-03-04') }));
+  // Advance first: a timer tick between the file write and the IPC clock update
+  // could otherwise see a valid opt-in while it is still Dec 1.
   await h.at(at('2026-12-02T18:30:00Z'));
+  fs.writeFileSync(path.join(dataDir, 'state-u_off.json'), JSON.stringify({ workouts: workouts('2026-03-04') }));
   await wait(800);
   assert.doesNotMatch(h.log, /wrapped push firing/, h.log);
   assert.equal(h.child.exitCode, null, h.log);
