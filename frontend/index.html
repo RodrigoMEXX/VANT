@@ -1,14 +1,22 @@
 <!DOCTYPE html>
-<html lang="es-MX">
+<html lang="es-MX" data-theme="dark" data-booting="1">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#0c0e12">
+<meta name="theme-color" content="#000000">
 <!-- Paint the document canvas and splash together, before the app bundle loads. -->
 <style>
-  html{background:var(--bg,#0c0e12)}
-  #boot{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:var(--boot-bg,#0c0e12);overflow:hidden}
+  html[data-booting]{--boot-bg:#000000;--boot-ink:#fff;--boot-teal:#1fd1c2;--boot-status:#c4c7cc;color-scheme:dark}
+  html[data-booting][data-theme="light"]{--boot-bg:#f2f2f7;--boot-ink:#0e0f12;--boot-teal:#00857a;--boot-status:#555960;color-scheme:light}
+  /* A single opaque canvas for the page and the PWA safe areas, even as CSS and React arrive. */
+  html[data-booting],html[data-booting] body{margin:0;background:var(--boot-bg)!important;min-height:100vh;min-height:100dvh}
+  html[data-booting] body::before,html[data-booting] body::after{display:none!important}
+  html[data-booting] #root{visibility:hidden}
+  #boot{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:var(--boot-bg,#000000);overflow:hidden}
+  @media (display-mode:standalone){
+    html[data-booting],html[data-booting] body,#boot{min-height:100lvh}
+  }
   #boot svg{width:clamp(243.75px,78vw,357.5px);height:auto;animation:vant-boot-in .6s cubic-bezier(.22,.61,.36,1) both}
   #boot.out svg{animation:vant-boot-out .36s ease-in-out both}
   @keyframes vant-boot-out{from{opacity:1}to{opacity:0}}
@@ -19,14 +27,21 @@
   #boot.fail .h{font-size:19px;font-weight:600;margin:0 0 8px}
   #boot.fail code{display:block;margin:14px 0 18px;padding:10px;border-radius:10px;background:#1a1d24;color:#a9b0bc;font-size:12px;text-align:left;word-break:break-word;-webkit-user-select:text;user-select:text}
   #boot.fail button{font:inherit;font-weight:600;color:#0c0e12;background:#1fd1c2;border:0;border-radius:12px;min-height:44px;padding:0 28px}
-  @media (prefers-color-scheme:light){
-    html{background:var(--bg,#f8f8f8)}
-    #boot{--boot-bg:#f8f8f8;--boot-ink:#0e0f12;--boot-teal:#00857a;--boot-status:#555960}
-    #boot.fail div{color:#0e0f12}
-  }
+  html[data-theme="light"] #boot.fail div{color:#0e0f12}
   @media (prefers-reduced-motion:reduce){#boot svg,#boot.out svg{animation:none}}
 </style>
 <script>
+  // Resolve the locally saved account theme before the first splash paint. Match
+  // App.applyPrefs and the design-system surfaces, rather than a dark meta tag
+  // behind a light splash (iOS standalone can briefly tint both safe areas).
+  try {
+    var preferred = JSON.parse(localStorage.getItem('gym_state_v1') || '{}').theme;
+    var theme = preferred === 'light' || preferred === 'dark' ? preferred
+      : preferred === 'system' && window.matchMedia && !window.matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark';
+    document.documentElement.dataset.theme = theme;
+    var themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.content = theme === 'light' ? '#f2f2f7' : '#000000';
+  } catch (e) {}
   // Set direction before first paint so an RTL profile never flashes as LTR.
   // The app re-applies this on every language change (lib/i18n.js setLang).
   // i18n-core RTL_LANGS is the runtime source of truth — keep this list in sync.

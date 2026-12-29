@@ -37,9 +37,10 @@ const syntaxError = () => new ErrorEvent('error', {
 it('declares the color scheme and paints the canvas before startup scripts', () => {
   const prefix = html.slice(0, html.indexOf('<script>'))
   expect(prefix).toContain('<meta name="color-scheme" content="light dark">')
-  expect(prefix).toContain('<meta name="theme-color" content="#0c0e12">')
-  expect(prefix).toMatch(/html\{background:var\(--bg,#0c0e12\)\}/)
-  expect(prefix).toMatch(/html\{background:var\(--bg,#f8f8f8\)\}/)
+  expect(prefix).toContain('<meta name="theme-color" content="#000000">')
+  expect(prefix).toContain('html[data-booting],html[data-booting] body{margin:0;background:var(--boot-bg)')
+  expect(prefix).toContain('html[data-booting][data-theme="light"]{--boot-bg:#f2f2f7')
+  expect(prefix).toContain('html[data-booting],html[data-booting] body,#boot{min-height:100lvh}')
 })
 
 describe('boot watchdog', () => {

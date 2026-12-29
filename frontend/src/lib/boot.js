@@ -15,6 +15,7 @@ export function hideBoot() {
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
   const remove = () => {
     boot.remove()
+    document.documentElement.removeAttribute('data-booting')
     document.getElementById('root')?.removeAttribute('inert')
   }
   const logo = boot.querySelector('svg')
