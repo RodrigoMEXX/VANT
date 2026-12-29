@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 export function moveOrderedKey(order, source, target) {
   const from = order.indexOf(source), to = order.indexOf(target)
@@ -148,7 +148,7 @@ export function useDirectSessionOrder(order, onChange, disabled = false, { empty
     const next = moveOrderedKey(order,from,to)
     if (next === order) return
     if (root.current?.contains(document.activeElement)) focus.current = from
-    onChange(next)
+    onChange(next,from)
   }
   useLayoutEffect(() => {
     if (!focus.current) return
@@ -167,6 +167,7 @@ export function useDirectSessionOrder(order, onChange, disabled = false, { empty
           aria-description="Usa las flechas arriba y abajo para reordenar. Para cambiar a un día vacío, arrastra o edita la fecha de la sesión."
           title="Arrastrar sesión" style={{touchAction:'none',cursor:'grab',minWidth:44,minHeight:44}}
           onKeyDown={event=>{
+            if(event.key==='Escape' && drag.current) {event.preventDefault();clear();return}
             if(event.key!=='ArrowUp'&&event.key!=='ArrowDown') return
             event.preventDefault(); step(event.key==='ArrowUp'?-1:1)
           }}
@@ -182,7 +183,7 @@ export function useDirectSessionOrder(order, onChange, disabled = false, { empty
             const target=hit(event),source=drag.current.key; clear()
             if(target?.startsWith('empty:')) {
               const empty=target.slice(6)
-              if (!disabled && emptyKeys.includes(empty)) onEmptyDrop?.(source,empty)
+              if (!disabled && emptyKeys.includes(empty)) { focus.current=source; onEmptyDrop?.(source,empty) }
             } else if(target!==null) move(source,target)
           }}
           onPointerCancel={clear} onLostPointerCapture={clear}>
@@ -197,21 +198,34 @@ export function useDirectSessionOrder(order, onChange, disabled = false, { empty
     'data-session-empty-key':key,
     'data-session-empty-hover':hover === 'empty:'+key ? 'true' : undefined,
   } : {}
-  return {root,controls,emptyProps}
+  return {root,controls,emptyProps,restoreFocus:key=>{focus.current=key}}
 }
 
 
-// Moving to an empty date remounts the card under a different day. While its
-// draft is locked, focus its disclosure; on cancellation focus its grip again.
-export function useMovedSessionFocus(root, move) {
-  const last = useRef(null)
-  useLayoutEffect(() => {
-    if (last.current === move) return
-    const id = move?.id || last.current?.id
-    last.current = move
-    if (!id) return
-    const row = [...(root.current?.querySelectorAll('[data-session-id]') || [])].find(el=>el.dataset.sessionId===id)
-    const control = row?.querySelector(move ? '.tr-session-toggle' : '[data-action="session-order-handle"]')
-    control?.focus({preventScroll:!!move})
-  },[root,move])
+// Protect pending arrangements when leaving by link or reload/close.
+export function useUnsavedScheduleWarning(dirty, onDiscard) {
+  const discard=useRef(onDiscard)
+  discard.current=onDiscard
+  useEffect(()=>{
+    if (!dirty) return
+    const unload=event=>{event.preventDefault();event.returnValue=''}
+    const link=event=>{
+      const anchor=event.target?.closest?.('a[href]')
+      if (!anchor || event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || anchor.hasAttribute('download') || (anchor.target && anchor.target!=='_self') || anchor.href===window.location.href) return
+      if (!window.confirm('¿Descartar los cambios de sesiones sin guardar?')) {
+        event.preventDefault();event.stopPropagation()
+      } else discard.current?.()
+    }
+    window.addEventListener('beforeunload',unload)
+    document.addEventListener('click',link,true)
+    return ()=>{window.removeEventListener('beforeunload',unload);document.removeEventListener('click',link,true)}
+  },[dirty])
+}
+
+export function ScheduleDraftActions({busy=false,onUndo,onSave}) {
+  return <div className="tr-schedule-draft-bar">
+    <span role="status">Cambios sin guardar</span>
+    <button type="button" className="tr-draft-undo" disabled={busy} onClick={onUndo}>Deshacer</button>
+    <button type="button" className="primary" disabled={busy} onClick={onSave}>{busy?'Guardando…':'Guardar cambios'}</button>
+  </div>
 }

@@ -134,7 +134,7 @@ function writeScheduleDates(S, dates, stamp) {
   }
 }
 
-function reorderAssignedPlan(S, trainer, current, { weekStart, originalKeys, orderedKeys }, stamp) {
+function reorderAssignedPlan(S, trainer, current, { weekStart, originalKeys, orderedKeys, days }, stamp) {
   const { programme } = current.plan;
   const startsOn = programme.startsOn || programme.startedOn;
   if (!validDate(weekStart) || programme.pausedOn)
@@ -158,19 +158,60 @@ function reorderAssignedPlan(S, trainer, current, { weekStart, originalKeys, ord
   }
   const keys = slots.map(slot => slot.key);
   if (allIds.length > MAX_WEEK_SESSIONS || new Set(allIds).size !== allIds.length ||
-      keys.length < 2 || !isDeepStrictEqual(originalKeys, keys) ||
+      keys.length < (days === undefined ? 2 : 1) || !isDeepStrictEqual(originalKeys, keys) ||
       !Array.isArray(orderedKeys) || orderedKeys.length !== keys.length ||
       new Set(orderedKeys).size !== keys.length || !orderedKeys.every(key => keys.includes(key)))
     fail(409, 'stale-plan', 'Reload the plan or choose a valid order of pending sessions.');
-  if (isDeepStrictEqual(keys, orderedKeys)) return current;
   const byKey = new Map(slots.map(slot => [slot.key, slot]));
-  const moves = [];
-  orderedKeys.forEach((key, index) => {
-    const source = byKey.get(key), destination = slots[index];
-    dates.get(destination.date)[destination.index] = source.id;
-    if (source.date !== destination.date) moves.push({ id: source.id, date: source.date, target: destination.date });
-  });
-  const reorderedDates = new Set(slots.filter((slot, i) => slot.key !== orderedKeys[i]).map(slot => slot.date));
+  const byId = new Map(slots.map(slot => [slot.id, slot]));
+  const moves = [], reorderedDates = new Set();
+  if (days === undefined) {
+    if (isDeepStrictEqual(keys, orderedKeys)) return current;
+    orderedKeys.forEach((key, index) => {
+      const source = byKey.get(key), destination = slots[index];
+      dates.get(destination.date)[destination.index] = source.id;
+      if (source.date !== destination.date) moves.push({ id: source.id, date: source.date, target: destination.date });
+      if (source.key !== destination.key) reorderedDates.add(destination.date);
+    });
+  } else {
+    // New clients submit the final snapshot of this week, not intermediate gestures.
+    // The original token and eligible keys are still the concurrency boundary.
+    const reject = () => fail(409, 'stale-plan', 'Reload the plan or choose valid pending session dates.');
+    if (!days || typeof days !== 'object' || Array.isArray(days) || Object.keys(days).length !== dates.size ||
+        !Object.keys(days).every(date => dates.has(date))) reject();
+    const finalKeys = [], finalIds = [];
+    const segments = ids => {
+      const locks = [], counts = [0];
+      for (const id of ids) {
+        if (byId.has(id)) counts[counts.length - 1]++;
+        else { locks.push(id); counts.push(0); }
+      }
+      return { locks, counts };
+    };
+    for (const [date, before] of dates) {
+      const after = days[date];
+      if (!Array.isArray(after) || after.length > Math.max(1,before.length) ||
+          after.some(id => typeof id !== 'string' || !allIds.includes(id))) reject();
+      if ((date < current.today || date < startsOn) && !isDeepStrictEqual(before,after)) reject();
+      // Only pending slots may be removed or permuted. No extra slots are
+      // introduced on occupied days; a genuinely free day receives one.
+      const old = segments(before), next = segments(after);
+      if (!isDeepStrictEqual(old.locks,next.locks) ||
+          (before.length && next.counts.some((n,i) => n > old.counts[i]))) reject();
+      if (!isDeepStrictEqual(before,after)) reorderedDates.add(date);
+      for (const id of after) {
+        finalIds.push(id);
+        const source = byId.get(id);
+        if (!source) continue;
+        finalKeys.push(source.key);
+        if (source.date !== date) moves.push({id,date:source.date,target:date});
+      }
+    }
+    if (finalIds.length !== allIds.length || new Set(finalIds).size !== allIds.length ||
+        !isDeepStrictEqual(finalKeys,orderedKeys)) reject();
+    if (!reorderedDates.size) return current;
+    for (const date of dates.keys()) dates.set(date,[...days[date]]);
+  }
   const moveTracked = prepareOccurrenceMoves(S, moves, reorderedDates);
   if (!moveTracked) fail(409, 'stale-plan', 'Reload the plan before moving tracked sessions.');
   const routineById = new Map(current.plan.routines.map(routine => [routine.id, routine]));

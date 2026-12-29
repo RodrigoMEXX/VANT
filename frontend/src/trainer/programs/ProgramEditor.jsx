@@ -8,8 +8,9 @@ import { customExSheet, exerciseDetailSheet } from '../../sheets.jsx'
 import { trainerProgrammeRow } from '../library/model.js'
 import { createBlankTrainerWeek, duplicateTrainerWeek, MAX_PROGRAM_WEEKS } from './model.js'
 import { saveTrainerProgram } from './store.js'
+import { readScheduleDraft, writeScheduleDraft, discardScheduleDraft } from './schedule-drafts.js'
 import WeekTabs from './WeekTabs.jsx'
-import { useDirectSessionOrder, useMovedSessionFocus, applyTemplateOrder, templateSlotLabel, templateSlots } from './SessionOrderList.jsx'
+import { useDirectSessionOrder, useUnsavedScheduleWarning, ScheduleDraftActions, applyTemplateOrder, templateSlotLabel, templateSlots } from './SessionOrderList.jsx'
 import SessionCard from './SessionCard.jsx'
 import AssignProgramSheet from './AssignProgramSheet.jsx'
 import PublishUpdateSheet from './PublishUpdateSheet.jsx'
@@ -19,42 +20,84 @@ import DraftLabel from './DraftLabel.jsx'
 
 const clone = value => JSON.parse(JSON.stringify(value))
 
-export default function ProgramEditor({ programId, athleteId }) {
+// Store only destination-slot metadata, not exercise details. Rehydrate from
+// the authenticated program currently in the store after returning to the route.
+const slotSnapshot = sessions => sessions.map(({id,weekday,slot,slotLabel})=>({id,weekday,slot,slotLabel}))
+const templateBaseline = (program,week)=>JSON.stringify([program.updatedAt,program.version,week.id,slotSnapshot(templateSlots(week.sessions))])
+function recoverTemplate(program,cached){
+  const week=program?.weeks?.find(item=>item.id===cached?.draft?.weekId)
+  if(!week || program.status==='archived' || templateBaseline(program,week)!==cached?.baseline) return null
+  const byId=new Map(week.sessions.map(session=>[session.id,session]))
+  const restore=sessions=>sessions.map(({id,weekday,slot,slotLabel})=>{
+    const row={...byId.get(id),weekday,slot}
+    if(slotLabel===undefined)delete row.slotLabel
+    else row.slotLabel=slotLabel
+    return row
+  })
+  return {...cached.draft,sessions:restore(cached.draft.sessions),
+    previous:cached.draft.previous.map(item=>({...item,sessions:restore(item.sessions)}))}
+}
+
+export default function ProgramEditor(props) {
+  const ownerId=useStore(state=>state.user?.id ?? null)
+  return <ProgramEditorInstance key={JSON.stringify([ownerId,props.programId])} {...props} ownerId={ownerId} />
+}
+function ProgramEditorInstance({ programId, athleteId, ownerId }) {
   const program = useStore(state => state.S.trainerPrograms?.[programId] || null)
   const customEx = useStore(state => state.S.customEx)
   const exMerged = useStore(state => state.S.exMerged)
   const sync = useStore(state => state.sync)
   const catalogue = useMemo(() => allExercises({ customEx, exMerged }), [customEx, exMerged])
-  const [selectedWeekId, setSelectedWeekId] = useState(program?.weeks?.[0]?.id || '')
+  const [recovered] = useState(()=>recoverTemplate(program,readScheduleDraft(ownerId,'template',programId)))
+  const discardCached=()=>discardScheduleDraft(ownerId,'template',programId)
+  const [selectedWeekId, setSelectedWeekId] = useState(recovered?.weekId || program?.weeks?.[0]?.id || '')
   const selectedWeek = program?.weeks?.find(week => week.id === selectedWeekId) || program?.weeks?.[0]
   const [expandedSessionId, setExpandedSessionId] = useState(selectedWeek?.sessions?.[0]?.id || '')
   const previewSession = selectedWeek?.sessions?.find(session => session.id === expandedSessionId) || selectedWeek?.sessions?.[0] || null
   const [previewOpen, setPreviewOpen] = useState(false)
   const [assignBusy, setAssignBusy] = useState(false)
-  const [orderDraft, setOrderDraft] = useState(null)
+  const [orderDraft, setOrderDraft] = useState(recovered)
+  const [orderSaveFailed, setOrderSaveFailed] = useState(false)
   const orderedSlots = templateSlots(selectedWeek?.sessions || [])
   const keys = orderedSlots.map(session=>session.id)
   const weekdays = [1,2,3,4,5,6,0]
   const dayNames = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado']
-  const emptyKeys = weekdays.filter(day=>!orderedSlots.some(session=>session.weekday===day)).map(String)
-  const templateDraft = orderDraft?.move ? orderedSlots.map(session=>session.id===orderDraft.move.id ? {...session,weekday:orderDraft.move.weekday} : session)
-    : orderDraft ? applyTemplateOrder(orderedSlots,orderDraft.order) : orderedSlots
-  const direct = useDirectSessionOrder(orderDraft?.order || keys, order=>{
-    setOrderDraft(keys.every((key,index)=>key===order[index]) ? null :
-      {weekId:selectedWeek.id,originalKeys:keys,order,
-        slots:orderedSlots.map(session=>({key:session.id,name:session.name,label:templateSlotLabel(session)}))})
-  }, assignBusy || previewOpen || !!orderDraft?.move, {
-    emptyKeys:orderDraft ? [] : emptyKeys,
-    onEmptyDrop:(id,target)=>{
-      if (orderDraft || !keys.includes(id) || !emptyKeys.includes(target)) return
-      setOrderDraft({weekId:selectedWeek.id,originalKeys:keys,order:keys,
-        slots:orderedSlots.map(session=>({key:session.id,name:session.name,label:templateSlotLabel(session)})),
-        move:{id,weekday:Number(target)}})
-    },
+  const templateDraft = orderDraft?.sessions || orderedSlots
+  const emptyKeys = weekdays.filter(day=>!templateDraft.some(session=>session.weekday===day)).map(String)
+  const sameSlots = next=>JSON.stringify(next.map(s=>[s.id,s.weekday,s.slot,s.slotLabel]))===JSON.stringify(orderedSlots.map(s=>[s.id,s.weekday,s.slot,s.slotLabel]))
+  const keepDraft = next=>{
+    setOrderDraft(next)
+    if(next && program && selectedWeek){
+      const draft={...next,sessions:slotSnapshot(next.sessions),
+        previous:next.previous.map(item=>({...item,sessions:slotSnapshot(item.sessions)}))}
+      writeScheduleDraft(ownerId,'template',programId,{baseline:templateBaseline(program,selectedWeek),draft})
+    }else discardCached()
+  }
+  const stage = (next,focusKey)=>{
+    if (!orderDraft || sameSlots(next)) setOrderSaveFailed(false)
+    keepDraft(sameSlots(next)?null:{weekId:selectedWeek.id,originalKeys:keys,
+      slots:orderedSlots.map(session=>({key:session.id,label:templateSlotLabel(session)})),sessions:next,
+      previous:[...(orderDraft?.previous||[]),{sessions:templateDraft,focusKey}]})
+  }
+  const undo = ()=>{
+    if (!orderDraft) return
+    const previous=orderDraft.previous.at(-1)
+    direct.restoreFocus(previous?.focusKey)
+    if (!previous || sameSlots(previous.sessions)) setOrderSaveFailed(false)
+    keepDraft(!previous || sameSlots(previous.sessions)?null:{...orderDraft,sessions:previous.sessions,previous:orderDraft.previous.slice(0,-1)})
+  }
+  const direct = useDirectSessionOrder(templateDraft.map(session=>session.id), (order,source)=>stage(applyTemplateOrder(templateDraft,order),source),
+    assignBusy || previewOpen, {
+      emptyKeys,
+      onEmptyDrop:(id,target)=>{
+        if (!keys.includes(id) || !emptyKeys.includes(target)) return
+        stage(templateSlots(templateDraft.map(session=>session.id===id?{...session,weekday:Number(target)}:session)),id)
+      },
   })
-
-
-  useMovedSessionFocus(direct.root,orderDraft?.move || null)
+  useUnsavedScheduleWarning(!!orderDraft,discardCached)
+  useEffect(()=>{
+    if(!recovered && readScheduleDraft(ownerId,'template',programId)) discardCached()
+  },[ownerId,programId])
   useEffect(() => {
     if (!program?.weeks?.some(week => week.id === selectedWeekId)) setSelectedWeekId(program?.weeks?.[0]?.id || '')
   }, [program, selectedWeekId])
@@ -64,11 +107,11 @@ export default function ProgramEditor({ programId, athleteId }) {
 
   if (!program || program.status === 'archived') return <main className="tr-program-editor"><p>Programa no encontrado.</p></main>
 
-  const persist = mutator => {
+  const persist = (mutator, options) => {
     const next = clone(program)
     mutator(next)
     next.updatedAt = Date.now()
-    saveTrainerProgram(next)
+    return saveTrainerProgram(next, options)
   }
   const moveWeek = offset => persist(next => {
     const at = next.weeks.findIndex(week => week.id === selectedWeek.id)
@@ -165,7 +208,8 @@ export default function ProgramEditor({ programId, athleteId }) {
 
   const weekIndex = program.weeks.findIndex(week => week.id === selectedWeek?.id)
   const changed = program.published && (program.published.name !== program.name || JSON.stringify(program.published.weeks) !== JSON.stringify(program.weeks))
-  const saveState = sync?.offline ? 'Sin conexión · guardado aquí'
+  const saveState = orderDraft ? (orderSaveFailed ? 'No se guardaron los cambios · vuelve a intentar' : 'Cambios sin guardar')
+    : sync?.offline ? 'Sin conexión · guardado aquí'
     : sync?.lastError || sync?.auth || sync?.held ? 'Guardado aquí · sincronización pendiente'
     : sync?.pending ? 'Guardando…' : 'Guardado'
   const applyOrder = () => {
@@ -173,15 +217,26 @@ export default function ProgramEditor({ programId, athleteId }) {
         orderDraft.originalKeys.some((id,index)=>orderedSlots[index]?.id !== id) ||
         orderDraft.originalKeys.length !== orderedSlots.length ||
         orderDraft.slots.some((slot,index)=>slot.label !== templateSlotLabel(orderedSlots[index]))) {
-      setOrderDraft(null); useUI.getState().toast('La semana cambió. Vuelve a abrir el orden de sesiones.'); return
+      useUI.getState().toast('La semana cambió. Deshaz el borrador o vuelve a abrirlo.'); return
     }
-    if (!orderDraft.move && orderDraft.originalKeys.every((id,index)=>id === orderDraft.order[index])) { setOrderDraft(null); return }
-    persist(next => {
-      const week = next.weeks.find(item => item.id === selectedWeek.id)
-      week.sessions = orderDraft.move ? templateSlots(week.sessions.map(session=>session.id===orderDraft.move.id
-        ? {...session,weekday:orderDraft.move.weekday} : session)) : applyTemplateOrder(week.sessions, orderDraft.order)
-    })
-    setOrderDraft(null)
+    let saved
+    const failed = () => {
+      setOrderSaveFailed(true)
+      useUI.getState().toast('No se pudieron guardar los cambios. Tu borrador se conserva.');
+    }
+    try { saved=persist(next => {
+      const week=next.weeks.find(item=>item.id===selectedWeek.id)
+      const byId=new Map(week.sessions.map(session=>[session.id,session]))
+      week.sessions=orderDraft.sessions.map(({id,weekday,slot,slotLabel})=>{
+        const row={...byId.get(id),weekday,slot}
+        if (slotLabel===undefined) delete row.slotLabel
+        else row.slotLabel=slotLabel
+        return row
+      })
+    }, { requirePrimary: true }) } catch { failed(); return }
+    if (!saved) { failed(); return }
+    setOrderSaveFailed(false)
+    keepDraft(null)
   }
   const versionState = !program.published ? 'Borrador' : changed ? 'Cambios sin publicar' : `Publicado · versión ${program.version}`
   return (
@@ -210,10 +265,6 @@ export default function ProgramEditor({ programId, athleteId }) {
       />}
       <div className="tr-program-workspace">
         <section ref={direct.root} className="tr-session-stack" aria-label="Sesiones de la semana">
-          {orderDraft && <>
-            <button type="button" onClick={applyOrder}>Aplicar al borrador</button>
-            <button type="button" onClick={()=>setOrderDraft(null)}>Cancelar orden</button>
-          </>}
           {weekdays.flatMap(day=>{
             const sessions = templateDraft.filter(session=>session.weekday===day)
             if (!sessions.length) return [<div key={'empty:'+day} className="tr-template-empty-day" {...direct.emptyProps(String(day))}>
@@ -234,6 +285,7 @@ export default function ProgramEditor({ programId, athleteId }) {
               onOpenExercise={exerciseDetailSheet}
             />
           ))})}
+          {orderDraft && <ScheduleDraftActions onUndo={undo} onSave={applyOrder} />}
           <button type="button" className="tr-add-session" onClick={addSession} disabled={!!orderDraft || (selectedWeek?.sessions.length || 0) >= 40}>+ Añadir sesión</button>
         </section>
       </div>

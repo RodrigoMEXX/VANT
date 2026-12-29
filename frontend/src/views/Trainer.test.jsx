@@ -126,6 +126,33 @@ describe('the trainer list', () => {
     await click(byText(host, 'Confirm'))
     expect(mocks.posts).toContainEqual(['/api/trainer/requests/answer', { id: 'gr9', accept: true }])
   })
+  it('silently updates the directory after a schedule decision without reopening requests', async () => {
+    const request = { id: 'qa', routineName: 'QA Strength', member: { id: 'u_lea', name: 'Lea Sommer' },
+      sourceDate: '2026-12-01', targetDate: '2026-12-02', status: 'pending', sameWeek: true, canApply: true }
+    mocks.answers['/api/trainer/schedule-requests'] = { requests: [request] }
+    const host = render(<TrainerPage />)
+    await settle()
+    const row = host.querySelector('[data-member-id="u_lea"]')
+    const details = host.querySelector('.tr-schedule-requests')
+    const input = host.querySelector('[aria-label="Search members"]')
+    const roster = mocks.answers['/api/trainer/members']
+    const pending = Promise.withResolvers()
+    mocks.answers['/api/trainer/members'] = () => pending.promise
+    await act(async () => byText(host, 'Reject').click())
+    expect(host.querySelector('[data-member-id="u_lea"]')).toBe(row)
+    expect(host.querySelector('.tr-schedule-requests')).toBe(details)
+    expect(host.querySelector('[aria-label="Search members"]')).toBe(input)
+    expect(details.open).toBe(true)
+    expect(details.textContent).toContain('No pending requests.')
+    expect(host.textContent).not.toContain('Loading…')
+    expect(mocks.calls.filter(path => path === '/api/trainer')).toHaveLength(1)
+    await act(async () => pending.resolve({ ...roster, members: [...roster.members].reverse() }))
+    expect(host.querySelector('.tr-schedule-requests')).toBe(details)
+    expect(details.textContent).toContain('No pending requests.')
+    expect(details.open).toBe(true)
+    expect(mocks.calls.filter(path => path === '/api/trainer/schedule-requests')).toHaveLength(1)
+  })
+
   it('searches and filters', async () => {
     const host = render(<TrainerPage />)
     await settle()

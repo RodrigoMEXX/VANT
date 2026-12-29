@@ -13,8 +13,9 @@ const state = vi.hoisted(() => ({
   updates: [],
 }))
 
-vi.mock('../store/useStore.js', () => ({
-  useStore: selector => selector({
+vi.mock('../store/useStore.js', () => {
+  const snapshot = () => ({
+    user: { id: 'qa-coach' },
     config: state.config,
     S: state.S,
     update: mut => {
@@ -23,8 +24,14 @@ vi.mock('../store/useStore.js', () => ({
       state.S = next
       state.updates.push(next)
     },
-  }),
-}))
+  })
+  const useStore = selector => selector(snapshot())
+  // schedule-drafts subscribes directly to the real Zustand store; make this
+  // narrow navigation test's mock match that surface without changing product.
+  useStore.getState = snapshot
+  useStore.subscribe = () => () => {}
+  return { useStore }
+})
 
 const mounted = []
 function Location() {

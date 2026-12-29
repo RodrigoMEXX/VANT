@@ -26,10 +26,12 @@ export function putTrainerProgram(state, program) {
   return clean
 }
 
-export function saveTrainerProgram(program) {
+export function saveTrainerProgram(program, { requirePrimary = false } = {}) {
   let saved = null
-  useStore.getState().update(state => { saved = putTrainerProgram(state, program) })
-  return saved
+  const persisted = useStore.getState().update(state => { saved = putTrainerProgram(state, program) }, true, requirePrimary)
+  // Batch editors keep their own draft until the primary device copy is durable.
+  // Preserve the legacy best-effort behavior for ordinary autosave callers.
+  return requirePrimary && !persisted ? null : saved
 }
 
 // Assignment and updates read the immutable published copy from the server.

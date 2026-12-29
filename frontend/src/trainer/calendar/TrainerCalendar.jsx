@@ -15,7 +15,7 @@ export default function TrainerCalendar() {
   const anchor = search.get('week')
   const currentWeek = agendaMonday(validAgendaDate(anchor) ? anchor : todayISO())
   const dates = weekDates(currentWeek)
-  const { view, retry } = useTrainerMembers(ownerId, currentWeek, dates.at(-1))
+  const { view, retry, refreshSilently } = useTrainerMembers(ownerId, currentWeek, dates.at(-1))
   const people = new Map(view.members.filter(item => !item.paused && item.levels?.plans && item.levels.plans !== 'off')
     .map(item => [item.member.id, item]))
   const programmes = new Map(view.agenda.map(item => [item.programId, item.programName]))
@@ -43,7 +43,7 @@ export default function TrainerCalendar() {
     <TrainerPageHeader title={t('Calendar')} status={<p aria-live="polite">{fmtDate(currentWeek, true)} – {fmtDate(dates.at(-1), true)}</p>}
       actions={<Button size="sm" variant={showRequests ? 'tinted' : 'ghost'} aria-pressed={showRequests}
         onClick={() => update({ panel: showRequests ? '' : 'requests' })}>{t('Session change requests')}</Button>} />
-    {showRequests && view.status === 'ready' && <CoachScheduleRequests members={view.members} onChanged={retry} />}
+    {showRequests && view.status === 'ready' && <CoachScheduleRequests members={view.members} onChanged={refreshSilently} />}
     <div className="trainer-calendar-controls">
       <div className="trainer-week-nav" aria-label={t('Calendar dates')}>
         <Button size="sm" variant="ghost" icon="chevronLeft" aria-label={t('Previous week')} onClick={() => update({ week: shiftAgendaDate(currentWeek, -7) })} />

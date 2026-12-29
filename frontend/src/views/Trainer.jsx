@@ -166,7 +166,7 @@ function Requests({ overview, reload }) {
   </Section>
 }
 
-function MemberList({ list, overview, reload, selected, setSelected, openMember, filters, setFilters, status, agendaFrom }) {
+function MemberList({ list, overview, reload, onScheduleChanged, selected, setSelected, openMember, filters, setFilters, status, agendaFrom }) {
   const openSheet = useUI(s => s.openSheet)
   const { query, sort, filter } = filters
   const setQuery = query => setFilters({ query })
@@ -223,7 +223,7 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
       <Button variant="primary" size="sm" icon="dumbbell" disabled={!chosen.length} onClick={assign}>{t('Assign a routine')}</Button>
     </div>}
     {status === 'ready' && <Requests overview={overview} reload={reload} />}
-    {status === 'ready' && <CoachScheduleRequests members={list?.members || []} compact onChanged={reload} />}
+    {status === 'ready' && <CoachScheduleRequests members={list?.members || []} compact onChanged={onScheduleChanged} />}
   </div>
 }
 
@@ -456,7 +456,7 @@ function Dashboard({ config, ownerId }) {
   const rosterFrom = roles.trainer && (id || !gymParam) ? agendaFrom : null
   // The lead-only default gym mounts from the roster. Allow for a gym remount after a roster expiry.
   const intervalMs = !roles.trainer && !id && !gymParam ? 180_000 : undefined
-  const { view: roster, retry: loadRoster } = useTrainerMembers(ownerId, rosterFrom, rosterFrom && shiftAgendaDate(rosterFrom, 6), {
+  const { view: roster, retry: loadRoster, refreshSilently: refreshRoster } = useTrainerMembers(ownerId, rosterFrom, rosterFrom && shiftAgendaDate(rosterFrom, 6), {
     intervalMs,
     onInvalidate: () => { if (!id) clearTrainerSheets() },
     onReplace: (previous, fresh) => {
@@ -514,7 +514,7 @@ function Dashboard({ config, ownerId }) {
     options={[...(roles.trainer ? [{ value: 'mine', label: t('My members') }] : []), ...gyms.map(g => ({ value: g.id, label: g.name }))]} />
   let left
   if (view !== 'mine') left = <GymView key={view} gymId={view} openMember={open} ownerId={ownerId} intervalMs={intervalMs} />
-  else if (roles.trainer) left = <MemberList list={list} overview={overview?.data} reload={load} selected={selected} setSelected={setSelected}
+  else if (roles.trainer) left = <MemberList list={list} overview={overview?.data} reload={load} onScheduleChanged={refreshRoster} selected={selected} setSelected={setSelected}
     openMember={open} filters={filters} setFilters={setFilters} status={rosterStatus} agendaFrom={agendaFrom} />
   else left = <div className="tr-pad">
     <h1>{t('Athletes')}</h1>

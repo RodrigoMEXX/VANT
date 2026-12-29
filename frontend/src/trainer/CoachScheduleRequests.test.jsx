@@ -59,3 +59,26 @@ it('shows terminal reason, closes stale requests without offering approval, and 
     expect(host.textContent).not.toContain('Approve')
   } finally { act(() => root.unmount()) }
 })
+
+it('accepts only one decision even if activated twice before React commits the disabled buttons', async () => {
+  await setLang('en')
+  const answer = Promise.withResolvers()
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const onChanged = vi.fn()
+  const request = { id: 'one', sourceDate: '2026-12-01', targetDate: '2026-12-03', routineId: 'r',
+    routineName: 'QA Strength', member: { id: 'a', name: 'QA Athlete' }, status: 'pending', sameWeek: true, canApply: true }
+  api.mockReset().mockResolvedValueOnce({ requests: [request] }).mockReturnValue(answer.promise)
+  try {
+    await act(async () => root.render(<CoachScheduleRequests onChanged={onChanged} compact />))
+    const approve = [...host.querySelectorAll('button')].find(button => button.textContent === 'Approve')
+    await act(async () => { approve.click(); approve.click() })
+    expect(api.mock.calls.filter(([path]) => path.endsWith('/answer'))).toHaveLength(1)
+    await act(async () => answer.resolve({ request: { ...request, status: 'accepted' } }))
+    expect(onChanged).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('details').open).toBe(true)
+    expect(host.textContent).toContain('No pending requests.')
+  } finally {
+    act(() => root.unmount())
+  }
+})

@@ -241,3 +241,34 @@ test('accepts a full 40-slot reorder without truncation', () => {
   editAssignedPlan(S, coach, permutation(S, keys, [...keys].reverse()), now);
   assert.deepEqual([...assignedDay(S,'2026-12-10').ids,...assignedDay(S,'2026-12-11').ids], [...split].reverse());
 });
+
+test('commits a composed week arrangement with empty-day moves in one transaction, preserving locked cards', () => {
+  const S=makePlan();
+  for(const id of ['locked','second']) S.routines.push({...S.routines[1],id,name:id});
+  S.programmes.p.weeks[0].days[4]=['thursday','locked','second'];
+  S.workouts.push({d:'2026-12-10',routineId:'locked',entries:[]});
+  const keys=[key('2026-12-10','thursday'),key('2026-12-10','second'),key('2026-12-13','sunday')];
+  const days={'2026-12-07':['monday'],'2026-12-08':[],'2026-12-09':[],'2026-12-10':['sunday','locked'],'2026-12-11':['thursday'],'2026-12-12':[],'2026-12-13':['second']};
+  const payload=permutation(S,keys,[keys[2],keys[0],keys[1]]);
+  payload.reorder.days=days;
+  const before=structuredClone(S);
+  for(const [bad,live] of [
+    [{...payload,token:'stale'}],
+    [payload,true],
+    [{...payload,reorder:{...payload.reorder,days:{...days,'2026-12-08':['thursday'],'2026-12-11':[]}}}],
+    [{...payload,reorder:{...payload.reorder,days:{...days,'2026-12-10':['sunday'],'2026-12-12':['locked']}}}],
+    [{...payload,reorder:{...payload.reorder,days:{...days,'2026-12-11':['thursday','second'],'2026-12-13':[]}}}],
+    [{...payload,reorder:{...payload.reorder,days:{...days,'2026-12-13':['thursday']}}}],
+    [{...payload,reorder:{...payload.reorder,orderedKeys:keys}}],
+  ]) {
+    assert.throws(()=>editAssignedPlan(S,coach,bad,now,live));
+    assert.deepEqual(S,before);
+  }
+  const preview=structuredClone(S);
+  editAssignedPlan(preview,coach,payload,now);
+  assert.deepEqual(S,before);
+  editAssignedPlan(S,coach,payload,now);
+  for(const [date,ids] of Object.entries(days)) assert.deepEqual(assignedDay(S,date).ids,ids);
+  assert.deepEqual(S.routines,before.routines);assert.deepEqual(S.workouts,before.workouts);
+  assert.throws(()=>editAssignedPlan(S,coach,payload,now),{code:'stale-plan'});
+});

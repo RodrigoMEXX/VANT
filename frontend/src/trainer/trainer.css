@@ -1178,14 +1178,17 @@
 .coach-metric-line input[type="range"]:focus-visible { outline:2px solid var(--acc-ink); outline-offset:3px; }
 .coach-metric-line p { margin-top:2px; }
 
-/* Coach mosaics use independent stacks, so a tall plot never stretches the
-   neighbouring cards or creates an artificial empty row. DOM order follows
-   the visual column order; no dense placement or JS measurement. */
+/* Coach mosaics tessellate the available rectangle: unequal-width columns
+   share an outer row boundary, then each column distributes the remaining
+   height among its intrinsic-size tiles. Auto rows preserve different card
+   heights; no fixed chart heights, reordered focus, synthetic cards or JS
+   measurement are needed for a flush lower edge. */
 .trainer-content :is(.coach-visual-team, .trainer-profile-context, .coach-profile-overview, .coach-performance-mosaic) {
-  display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:12px;
+  display:grid; grid-template-columns:minmax(0,1fr); align-items:stretch; gap:12px;
 }
 .trainer-content .coach-mosaic-stack {
-  display:grid; grid-template-columns:minmax(0,1fr); align-content:start; align-items:start;
+  display:grid; grid-template-columns:minmax(0,1fr); grid-auto-rows:auto;
+  align-content:stretch; align-items:stretch;
   gap:12px; min-width:0;
 }
 .trainer-content .coach-mosaic-stack:empty { display:none; }
@@ -1351,7 +1354,7 @@
 .trainer-content [data-mosaic-card="activity"] h4 { margin:0 0 6px; font-size:var(--fs-subhead); }
 
 .trainer-content .coach-period-groups {
-  display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:12px;
+  display:grid; grid-template-columns:minmax(0,1fr); align-items:stretch; gap:12px;
 }
 .trainer-content .coach-period-card { min-width:0; padding:15px; }
 .trainer-content .coach-period-card h4 { font-size:var(--fs-title3); margin:0 0 10px; }
@@ -1374,6 +1377,27 @@
 .trainer-content .coach-group-comparison dd { margin:3px 0 0; }
 .trainer-content .coach-group-comparison .coach-comparison-bars { margin:4px 0; }
 .trainer-content .coach-weekly-details { margin-top:10px; }
+/* On wide mosaics a chart uses the extra tile height instead of leaving an
+   empty surface below it. The minimum plot height and compact mobile layout
+   stay intact; the data, axis semantics and interaction never change. */
+@media (min-width:1100px) {
+  .trainer-content .coach-profile-overview [data-mosaic-card]:has(.coach-series,.coach-metric-line) {
+    display:flex; flex-direction:column;
+  }
+  .trainer-content .coach-profile-overview [data-mosaic-card] .coach-series {
+    display:flex; flex-direction:column; flex:1 1 auto;
+  }
+  .trainer-content .coach-profile-overview [data-mosaic-card] .coach-series-bars { flex:1 1 auto; }
+  .trainer-content .coach-profile-overview [data-mosaic-card] .coach-series-bars button { grid-template-rows:minmax(74px,1fr) auto; }
+  .trainer-content .coach-profile-overview [data-mosaic-card="weight"] .tr-weight:has(.coach-metric-line) {
+    flex:1 1 auto; align-items:stretch;
+  }
+  .trainer-content .coach-profile-overview [data-mosaic-card="weight"] .tr-weight > :first-child { align-self:flex-end; }
+  .trainer-content .coach-profile-overview [data-mosaic-card="weight"] .coach-metric-line { display:flex; flex-direction:column; }
+  .trainer-content .coach-profile-overview [data-mosaic-card="weight"] .coach-metric-line svg {
+    flex:1 1 80px; height:auto; min-height:80px;
+  }
+}
 @media (min-width:1100px) {
   .trainer-content .coach-period-groups { grid-template-columns:minmax(0,4fr) minmax(0,3fr) minmax(0,5fr); }
   .trainer-content .coach-activity-stats { grid-template-columns:repeat(4,minmax(0,1fr)); }
@@ -1482,3 +1506,12 @@
 .tr-session-grip:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
 .tr-template-empty-day { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); }
 [data-session-empty-hover="true"] { outline: 2px solid var(--acc); outline-offset: -2px; background: var(--acc-soft); }
+
+
+.tr-schedule-draft-bar { position: sticky; bottom: 12px; z-index: 15; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: 0 8px 24px #0002; }
+.tr-schedule-draft-bar span { margin-inline-end: auto; color: var(--muted); font-size: 12px; }
+.tr-schedule-draft-bar button { min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; }
+.tr-schedule-draft-bar .tr-draft-undo { background: transparent; border-color: transparent; color: var(--muted); }
+.tr-schedule-draft-bar .primary { background: var(--acc); border-color: var(--acc); color: var(--acc-text,#fff); }
+.tr-schedule-draft-bar button:disabled { opacity: .55; }
+@media(max-width:899px) { .tr-schedule-draft-bar { bottom: calc(72px + var(--sab,0px)); } }

@@ -738,3 +738,41 @@ test('L2 HTTP legacy account never acknowledges an unsaved post-move offline occ
   assert.equal((await upload(early)).status, 200);
   assert.equal(h.state('u_lea').trainingOccurrences.items[first.id].workoutId, 'legacy-log');
 });
+
+test('schedule batch publishes exact final week with one notification, stable tracked IDs and permission/stale rejection', async t => {
+  const h=await start(t,{}, {workouts:[]}), {call}=h;
+  await connected(h,{metrics:'view',workouts:'view',plans:'apply'});
+  const state=h.state('u_marco');
+  const program={id:'batch',version:1,status:'published',published:{name:'Synthetic batch',version:1,
+    weeks:[{id:'w',sessions:[1,3].map(weekday=>({weekday,id:'s'+weekday,name:'S'+weekday,slot:'AM',
+      exercises:[{id:'lift'+weekday,exerciseId:'0025',kind:'strength',sets:1,reps:5,load:40}]}))}]}};
+  state.trainerPrograms={batch:program};
+  fs.writeFileSync(path.join(h.dataDir,'state-u_marco.json'),JSON.stringify(state));
+  const startDate=daysAgo(-((8-new Date().getUTCDay())%7));
+  assert.equal((await call('u_marco','POST','/api/trainer/program/assign',{programId:'batch',version:1,startDate,memberIds:['u_lea']})).body.applied,1);
+  const initial=h.state('u_lea'),items=Object.values(initial.trainingOccurrences.items).sort((a,b)=>a.date.localeCompare(b.date));
+  assert.equal(items.length,2);
+  const dates=Array.from({length:7},(_,i)=>new Date(Date.parse(startDate)+i*86400000).toISOString().slice(0,10));
+  const keys=items.map(item=>JSON.stringify([item.date,item.routineId]));
+  const days=Object.fromEntries(dates.map((date,i)=>[date,i===0?[items[1].routineId]:i===1?[items[0].routineId]:[]]));
+  const endpoint='/api/trainer/assigned-plan';
+  const {token}=(await call('u_marco','GET',endpoint+'?id=u_lea')).body;
+  const payload={memberId:'u_lea',token,reorder:{weekStart:startDate,originalKeys:keys,orderedKeys:[...keys].reverse(),days},preview:false};
+  const count=async()=> (await call('u_lea','GET','/api/sharing/inbox')).body.items.filter(item=>item.kind==='comment' && item.text==='Tu programa de entrenamiento fue actualizado.').length;
+  const beforeCount=await count();
+  assert.notEqual((await call('u_tim','POST',endpoint,payload)).status,200);
+  assert.equal((await call('u_marco','POST',endpoint,{...payload,preview:true})).status,200);
+  assert.deepEqual(h.state('u_lea'),initial);assert.equal(await count(),beforeCount);
+  assert.equal((await call('u_marco','POST',endpoint,payload)).status,200);
+  const read=(await call('u_marco','GET',endpoint+'?id=u_lea')).body;
+  assert.deepEqual(read.plan.supervisedSchedule[dates[0]],days[dates[0]]);
+  assert.deepEqual(read.plan.supervisedSchedule[dates[1]],days[dates[1]]);
+  assert.deepEqual(read.plan.supervisedSchedule[dates[2]],[]);
+  const after=h.state('u_lea');
+  assert.equal(after.trainingOccurrences.items[items[0].id].date,dates[1]);
+  assert.equal(after.trainingOccurrences.items[items[1].id].date,dates[0]);
+  assert.deepEqual(after.workouts,initial.workouts);
+  assert.equal(await count(),beforeCount+1);
+  assert.equal((await call('u_marco','POST',endpoint,payload)).status,409);
+  assert.deepEqual(h.state('u_lea'),after);assert.equal(await count(),beforeCount+1);
+});

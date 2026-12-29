@@ -859,7 +859,7 @@ it('moves template session content into occupied weekday and turn slots only on 
   const handles=()=>[...host.querySelectorAll('[data-action="session-order-handle"]')]
   key(handles()[2],'ArrowUp'); key(handles()[1],'ArrowUp')
   expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions.map(s=>s.id)).toEqual(['am','pm','fri'])
-  click(button('Aplicar al borrador'))
+  click(button('Guardar cambios'))
   const rows=useStore.getState().S.trainerPrograms.p1.weeks[0].sessions
   expect(rows.map(s=>[s.id,s.weekday,s.slot,s.slotLabel])).toEqual([['fri',1,'AM',undefined],['am',1,'PM',undefined],['pm',5,'custom','Noche']])
   expect(rows[1].exercises).toEqual(base.weeks[0].sessions[0].exercises.map(row=>row.pending ? {...row,exerciseId:''} : row))
@@ -872,9 +872,10 @@ it('moves a single template card to an empty weekday only after applying the dra
   const host=mount()
   const handle=()=>host.querySelector('[data-action="session-order-handle"]')
   const button=label=>[...host.querySelectorAll('button')].find(node=>node.textContent===label)
-  const zone=()=>host.querySelector('[data-session-empty-key="3"]')
+  const zone=(day=3)=>host.querySelector('[data-session-empty-key="'+day+'"]')
   const hit=vi.spyOn(document,'elementFromPoint').mockImplementation(()=>zone())
-  const drop=async()=>{
+  const drop=async(day=3)=>{
+    hit.mockImplementation(()=>zone(day))
     const source=handle()
     const emit=type=>source.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'touch',button:0,clientX:20,clientY:20}))
     await act(()=>emit('pointerdown'));await act(()=>emit('pointerup'))
@@ -885,14 +886,91 @@ it('moves a single template card to an empty weekday only after applying the dra
     expect(zone()).toBeTruthy()
     await drop()
     expect(host.querySelector('[data-field="weekday"]').value).toBe('3')
-    expect(document.activeElement).toBe(host.querySelector('[data-session-id="am"] .tr-session-toggle'))
+    expect(document.activeElement).toBe(handle())
     expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0].weekday).toBe(1)
-    click(button('Cancelar orden'))
+    await drop(5)
+    expect(host.querySelector('[data-field="weekday"]').value).toBe('5')
+    click(button('Deshacer'))
+    expect(host.querySelector('[data-field="weekday"]').value).toBe('3')
+    click(button('Deshacer'))
     expect(host.querySelector('[data-field="weekday"]').value).toBe('1')
     expect(document.activeElement).toBe(handle())
     await drop()
-    click(button('Aplicar al borrador'))
+    click(button('Guardar cambios'))
     const row=useStore.getState().S.trainerPrograms.p1.weeks[0].sessions[0]
     expect([row.id,row.weekday,row.slot]).toEqual(['am',3,'AM'])
   } finally {hit.mockRestore()}
+})
+
+it.each([true,false])('keeps the whole template order draft and undo after quota failure (offline=%s)', offline => {
+  const base=initialProgram()
+  base.weeks[0].sessions.push({id:'fri',weekday:5,slot:'AM',name:'Viernes',exercises:[]})
+  useStore.setState(state=>({S:{...state.S,trainerPrograms:{p1:base}},sync:{...state.sync,offline,pending:false,auth:false,held:false,lastError:null},workoutStorage:null}))
+  localStorage.setItem('gym_state_v1',JSON.stringify(useStore.getState().S))
+  const before=localStorage.getItem('gym_state_v1')
+  const host=mount()
+  const button=label=>[...host.querySelectorAll('button')].find(node=>node.textContent===label)
+  const handles=()=>[...host.querySelectorAll('[data-action="session-order-handle"]')]
+  const visible=()=>[...host.querySelectorAll('[data-session-id]')].map(node=>node.dataset.sessionId)
+  key(handles()[2],'ArrowUp'); key(handles()[1],'ArrowUp')
+  expect(visible()).toEqual(['fri','am','pm'])
+  const realSet=localStorage.setItem.bind(localStorage)
+  const fail=vi.spyOn(localStorage,'setItem').mockImplementation(function(k,v){
+    if(k==='gym_state_v1') throw new DOMException('quota','QuotaExceededError')
+    return realSet(k,v)
+  })
+  try {
+    click(button('Guardar cambios'))
+    expect(fail).toHaveBeenCalledWith('gym_state_v1',expect.any(String))
+    expect(localStorage.getItem('gym_state_v1')).toBe(before)
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions.map(s=>s.id)).toEqual(['am','pm','fri'])
+    expect(visible()).toEqual(['fri','am','pm'])
+    expect(button('Guardar cambios')).toBeTruthy()
+    expect(button('Deshacer')).toBeTruthy()
+    expect(host.querySelector('.tr-save-state').textContent).toContain('No se guardaron los cambios')
+    expect(host.querySelector('.tr-save-state').textContent).not.toContain('guardado aquí')
+    click(button('Deshacer'))
+    expect(visible()).toEqual(['am','fri','pm'])
+    key(handles()[1],'ArrowUp')
+    expect(visible()).toEqual(['fri','am','pm'])
+  } finally {fail.mockRestore()}
+  click(button('Guardar cambios'))
+  expect(button('Guardar cambios')).toBeUndefined()
+  expect(button('Deshacer')).toBeUndefined()
+  expect(JSON.parse(localStorage.getItem('gym_state_v1')).trainerPrograms.p1.weeks[0].sessions.map(s=>s.id)).toEqual(['fri','am','pm'])
+  expect(host.querySelector('.tr-save-state').textContent).toContain(offline?'Sin conexión · guardado aquí':'Guardado')
+})
+
+it.each(['same','changed','other-account','discarded'])('recovers an uncommitted template move on reopening (%s)', scenario=>{
+  const coach={id:'qa-template-back'}
+  const base=initialProgram()
+  base.weeks[0].sessions.push({id:'fri',weekday:5,slot:'AM',name:'Viernes',exercises:[]})
+  useStore.setState(state=>({S:{...state.S,trainerPrograms:{p1:base}},user:coach}))
+  const host=mount()
+  const move=()=>key(host.querySelector('[data-session-id="fri"] [data-action="session-order-handle"]'),'ArrowUp')
+  move();move()
+  const visible=node=>[...node.querySelectorAll('[data-session-id]')].map(row=>row.dataset.sessionId)
+  expect(visible(host)).toEqual(['fri','am','pm'])
+  expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions.map(s=>s.id)).toEqual(['am','pm','fri'])
+  if(scenario==='discarded'){
+    const link=document.createElement('a');link.href='#/trainer/home';host.append(link)
+    act(()=>link.dispatchEvent(new MouseEvent('click',{button:0,bubbles:true,cancelable:true})))
+  }
+  act(()=>mounted.pop().unmount());host.remove()
+  if(scenario==='changed')useStore.setState(state=>({S:{...state.S,trainerPrograms:{p1:{...base,updatedAt:99}}}}))
+  if(scenario==='other-account')useStore.setState({user:{id:'new-template-coach'}})
+  const reopened=mount()
+  const button=label=>[...reopened.querySelectorAll('button')].find(btn=>btn.textContent===label)
+  if(scenario==='same'){
+    expect(visible(reopened)).toEqual(['fri','am','pm'])
+    expect(button('Guardar cambios')).toBeTruthy()
+    click(button('Deshacer'))
+    expect(visible(reopened)).toEqual(['am','fri','pm'])
+    click(button('Guardar cambios'))
+    expect(button('Guardar cambios')).toBeUndefined()
+    expect(useStore.getState().S.trainerPrograms.p1.weeks[0].sessions.map(s=>s.id)).toEqual(['am','fri','pm'])
+  }else{
+    expect(visible(reopened)).toEqual(['am','pm','fri'])
+    expect(button('Guardar cambios')).toBeUndefined()
+  }
 })

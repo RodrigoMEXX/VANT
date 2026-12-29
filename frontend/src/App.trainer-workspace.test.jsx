@@ -13,9 +13,13 @@ const state = vi.hoisted(() => ({
   user: null,
   sync: {},
 }))
-vi.mock('./store/useStore.js', () => ({
-  useStore: selector => selector({ ...state, refreshConfig: async () => {}, update: mut => mut(state.S) }),
-}))
+vi.mock('./store/useStore.js', () => {
+  const snapshot = () => ({ ...state, refreshConfig: async () => {}, update: mut => mut(state.S) })
+  const useStore = selector => selector(snapshot())
+  useStore.getState = snapshot
+  useStore.subscribe = () => () => {}
+  return { useStore }
+})
 vi.mock('./lib/trainer-api.js', async importOriginal => ({
   ...await importOriginal(),
   getMembers: async () => ({ members: [], agenda: [] }),

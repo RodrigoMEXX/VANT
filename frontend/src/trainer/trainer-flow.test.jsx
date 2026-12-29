@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Link, Routes, Route } from 'react-router-dom'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ assignProgram: vi.fn(), putData: vi.fn() }))
@@ -24,6 +24,7 @@ import Workout from '../views/Workout.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import AssignProgramSheet from './programs/AssignProgramSheet.jsx'
 import ProgramEditor from './programs/ProgramEditor.jsx'
+import { TrainerWorkspaceRoutes } from './TrainerShell.jsx'
 import { createTrainerProgram, publishTrainerProgram } from './programs/model.js'
 import { saveTrainerProgram } from './programs/store.js'
 import { trainerSummary } from './dashboard/selectors.js'
@@ -131,4 +132,28 @@ describe('complete trainer programme flow', () => {
     expect(row.summary.week.done).toBe(1)
     expect(trainerSummary([row])).toMatchObject({ active: 1, recorded: 1, plannedDays: 1 })
   })
+})
+
+it('does not carry a discarded scheduling draft into another template route',()=>{
+  const make=(id,name)=>({id,schema:1,name,version:0,status:'draft',createdAt:1,updatedAt:1,weeks:[{id:'same-week',sessions:[1,3].map(day=>({id:id+day,weekday:day,slot:'AM',name:name+day,exercises:[]}))}]})
+  const S=clone(DEF);S.trainerPrograms={A:make('A','Template A '),B:make('B','Template B ')}
+  useStore.setState({S,ready:true,user:{id:'trainer'},config:{trainers:{on:true,roles:{trainer:true,lead:false}}}})
+  const host=document.createElement('div');document.body.appendChild(host)
+  const root=createRoot(host);roots.push(root)
+  const priorConfirm=window.confirm
+  const confirm=window.confirm=vi.fn(()=>true)
+  try {
+    act(()=>root.render(<MemoryRouter initialEntries={['/trainer/programs/A']}>
+      <Link to="/trainer/programs/B">Open other template</Link>
+      <Routes><Route path="/trainer/*" element={<TrainerWorkspaceRoutes/>}/></Routes>
+    </MemoryRouter>))
+    const handle=host.querySelector('[data-action="session-order-handle"]')
+    act(()=>handle.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true})))
+    expect(host.textContent).toContain('Cambios sin guardar')
+    click([...host.querySelectorAll('a')].find(a=>a.textContent==='Open other template'))
+    expect(confirm).toHaveBeenCalled()
+    expect(host.textContent).not.toContain('Cambios sin guardar')
+    expect(host.querySelector('[data-session-id="B1"]')).not.toBeNull()
+    expect(host.querySelector('[data-session-id="A1"]')).toBeNull()
+  } finally {window.confirm=priorConfirm}
 })

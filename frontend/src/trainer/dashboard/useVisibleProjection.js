@@ -126,10 +126,13 @@ export function useVisibleProjection(key, read, {
       }
     }
 
-    function restart() {
+    function restart(keepCurrent = false) {
       if (document.visibilityState === 'hidden') return
       hidden = false
-      invalidate()
+      // Only a confirmed mutation in the same visible scope may keep its prior
+      // projection while the server reconciles it. Keep the original expiry
+      // deadline; denial, errors, hiding and scope changes still fail closed.
+      if (!keepCurrent || current === undefined) invalidate()
       cancelFlight()
       if (queued) stopPolling()
       void refresh(true)
@@ -182,5 +185,6 @@ export function useVisibleProjection(key, read, {
   }, [scope, budget, ownerId, poll, intervalMs])
 
   const retry = useCallback(() => reload.current?.(), [])
-  return { result: scope && result?.scope === scope ? result : null, retry }
+  const refreshSilently = useCallback(() => reload.current?.(true), [])
+  return { result: scope && result?.scope === scope ? result : null, retry, refreshSilently }
 }

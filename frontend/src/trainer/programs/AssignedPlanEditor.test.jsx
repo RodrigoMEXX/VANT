@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { editAssignedPlan, getAssignedPlan } from '../../lib/trainer-api.js'
 import AssignedPlanEditor from './AssignedPlanEditor.jsx'
+import { useStore } from '../../store/useStore.js'
 
 vi.mock('../../lib/trainer-api.js', async importOriginal => ({
   ...await importOriginal(),
@@ -170,7 +171,7 @@ it('opens a draft on the clicked empty day, focuses exercise entry and publishes
   }
 }, 15000)
 
-it('reorders pending sessions in calendar slots only after preview and save', async () => {
+it('reorders pending sessions in calendar slots with a single save', async () => {
   editAssignedPlan.mockReset()
   const src = { kind:'trainer-program', trainerId:'coach', programId:'plan', version:1 }
   const plan = {
@@ -193,16 +194,16 @@ it('reorders pending sessions in calendar slots only after preview and save', as
     await act(async()=>up())
     await act(async()=>handles()[1].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true})))
     expect(editAssignedPlan).not.toHaveBeenCalled()
-    await act(async()=>button('Revisar cambios').click())
+    expect(button('Revisar cambios')).toBeUndefined()
     const keys=[['2026-12-08','one'],['2026-12-10','two'],['2026-12-12','three']].map(row=>JSON.stringify(row))
-    expect(editAssignedPlan.mock.lastCall[0]).toEqual({memberId:'qa',token:'initial',preview:true,reorder:{weekStart:'2026-12-07',originalKeys:keys,orderedKeys:[keys[2],keys[0],keys[1]]}})
     await act(async()=>button('Guardar cambios').click())
-    expect(editAssignedPlan.mock.lastCall[0]).toMatchObject({preview:false,reorder:{orderedKeys:[keys[2],keys[0],keys[1]]}})
+    expect(editAssignedPlan).toHaveBeenCalledTimes(1)
+    expect(editAssignedPlan.mock.lastCall[0]).toMatchObject({preview:false,reorder:{orderedKeys:[keys[2],keys[0],keys[1]],days:{'2026-12-08':['three'],'2026-12-10':['one'],'2026-12-12':['two']}}})
     expect(host.textContent).toContain('Cambios publicados')
   } finally { await act(()=>root.unmount()) }
 })
 
-it.each([401, 403, 404, 409])('L2 invalidates the old preview on a %i save response', async status => {
+it.each([401, 403, 404, 409])('L2 preserves a draft unless authorization fails on a %i save response', async status => {
   const src = { kind: 'trainer-program', trainerId: 'coach', programId: 'plan', version: 1 }
   const plan = {
     programme: { id: 'plan', startedOn: '2026-12-07', startsOn: '2026-12-07', startMode: 'calendar' },
@@ -212,8 +213,7 @@ it.each([401, 403, 404, 409])('L2 invalidates the old preview on a %i save respo
   }
   const initial = { plan, token: 'initial', today: '2026-12-07', editable: true }
   getAssignedPlan.mockResolvedValue(initial)
-  editAssignedPlan.mockReset().mockResolvedValueOnce(initial)
-    .mockRejectedValueOnce({ status, data: { code: status === 409 ? 'stale-plan' : 'not-shared' } })
+  editAssignedPlan.mockReset().mockRejectedValueOnce({ status, data: { code: status === 409 ? 'stale-plan' : 'not-shared' } })
   const host = document.createElement('div'), root = createRoot(host)
   const button = label => [...host.querySelectorAll('button')].find(node => node.textContent === label)
   try {
@@ -221,11 +221,9 @@ it.each([401, 403, 404, 409])('L2 invalidates the old preview on a %i save respo
     expect(button('Reordenar sesiones')).toBeUndefined()
     await act(async () => host.querySelector('[data-action="session-order-handle"]').dispatchEvent(
       new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })))
-    await act(async () => button('Revisar cambios').click())
-    expect(host.textContent).toContain('Vista previa')
-    await act(async () => button('Guardar cambios').click())
+        await act(async () => button('Guardar cambios').click())
     expect(host.querySelector('[role=alert]')).toBeTruthy()
-    expect(host.textContent).not.toContain('Guardar cambios')
+    expect(button('Guardar cambios')!==undefined).toBe(status===409)
     expect(host.textContent).not.toContain('Vista previa')
     if (status !== 409) expect(host.textContent).not.toContain('Private')
   } finally { await act(() => root.unmount()) }
@@ -267,7 +265,7 @@ it('direct touch handle reorders original cards, preserves locked dates, restore
     expect(document.activeElement).toBe(handle('three'))
     expect(card('one').querySelector('[inert]')).not.toBeNull()
     expect(editAssignedPlan).not.toHaveBeenCalled()
-    await act(()=>button('Cancelar orden').click())
+    await act(()=>button('Deshacer').click())
     expect(order()).toEqual(['one','two','three'])
     expect(card('one').querySelector('[inert]')).toBeNull()
     expect(editAssignedPlan).not.toHaveBeenCalled()
@@ -278,7 +276,7 @@ it('direct touch handle reorders original cards, preserves locked dates, restore
   } finally {hit.mockRestore();await act(()=>root.unmount());host.remove()}
 })
 
-it('drags a lone pending session to an empty future date, cancels or reviews and saves without mixing order', async () => {
+it('drags a lone pending session to an empty future date, multiple times before a single save', async () => {
   const src={kind:'trainer-program',trainerId:'coach',programId:'plan',version:1}
   const plan={programme:{id:'plan',startedOn:'2026-12-07',startsOn:'2026-12-07',startMode:'calendar'},
     programmes:{plan:{id:'plan',src,weeks:[{id:'w1',days:{1:['old'],4:['one']}}]}},
@@ -291,10 +289,10 @@ it('drags a lone pending session to an empty future date, cancels or reviews and
   document.body.append(host)
   const button=label=>[...host.querySelectorAll('button')].find(node=>node.textContent===label)
   const handle=()=>host.querySelector('[data-action="session-order-handle"]')
-  const zone=()=>host.querySelector('[data-session-empty-key="2026-12-12"]')
+  const zone=date=>host.querySelector('[data-session-empty-key="'+date+'"]')
   const hit=vi.spyOn(document,'elementFromPoint')
-  const drop=async()=>{
-    hit.mockImplementation(()=>zone())
+  const drop=async(date='2026-12-12')=>{
+    hit.mockImplementation(()=>zone(date))
     const source=handle()
     const emit=type=>source.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'touch',button:0,clientX:20,clientY:20}))
     await act(()=>emit('pointerdown'))
@@ -306,20 +304,110 @@ it('drags a lone pending session to an empty future date, cancels or reviews and
     expect(host.querySelector('[aria-label="Subir one"]')).toBeNull()
     expect(host.querySelector('[aria-label="Bajar one"]')).toBeNull()
     expect(host.querySelector('[data-session-empty-key="2026-12-08"]')).toBeNull()
-    expect(zone()).toBeTruthy()
+    expect(zone('2026-12-12')).toBeTruthy()
     await drop()
     expect(host.querySelector('[data-session-id="one"]').closest('section').textContent).toContain('12')
-    expect(document.activeElement).toBe(host.querySelector('[data-session-id="one"] .tr-session-toggle'))
+    expect(document.activeElement).toBe(handle())
     expect(editAssignedPlan).not.toHaveBeenCalled()
     expect(host.querySelector('[data-session-id="one"] [inert]')).toBeTruthy()
-    await act(()=>button('Cancelar movimiento').click())
+    await drop('2026-12-11')
+    expect(host.querySelector('[data-session-id="one"]').closest('section').textContent).toContain('11')
+    await act(()=>button('Deshacer').click())
+    expect(host.querySelector('[data-session-id="one"]').closest('section').textContent).toContain('12')
+    await act(()=>button('Deshacer').click())
     expect(host.querySelector('[data-session-id="one"]').closest('section').textContent).toContain('10')
     expect(document.activeElement).toBe(handle())
     await drop()
-    await act(()=>button('Revisar cambios').click())
-    expect(editAssignedPlan.mock.lastCall[0]).toEqual({memberId:'qa',token:'initial',preview:true,changes:[{id:'one',date:'2026-12-10',target:'2026-12-12'}]})
+    expect(button('Revisar cambios')).toBeUndefined()
     await act(()=>button('Guardar cambios').click())
-    expect(editAssignedPlan.mock.lastCall[0]).toEqual({memberId:'qa',token:'initial',preview:false,changes:[{id:'one',date:'2026-12-10',target:'2026-12-12'}]})
+    expect(editAssignedPlan).toHaveBeenCalledTimes(1)
+    expect(editAssignedPlan.mock.lastCall[0]).toMatchObject({memberId:'qa',token:'initial',preview:false,reorder:{originalKeys:[JSON.stringify(['2026-12-10','one'])],days:{'2026-12-10':[],'2026-12-12':['one']}}})
     expect(host.querySelector('.tr-completed-prescription')).toBeTruthy()
   } finally {hit.mockRestore();await act(()=>root.unmount());host.remove()}
+})
+
+it('composes occupied and empty drops, including moving the same session twice, then saves the exact final week once', async()=>{
+  const src={kind:'trainer-program',trainerId:'coach',programId:'plan',version:1}
+  const plan={programme:{id:'plan',startedOn:'2026-12-07',startsOn:'2026-12-07',startMode:'calendar'},
+    programmes:{plan:{id:'plan',src,weeks:[{id:'w1',days:{1:['old'],2:['one'],4:['two'],6:['three']}}]}},
+    routines:['old','one','two','three'].map(id=>({id,name:id,origin:{...src,weekId:'w1'},ex:[{id:'0027',sets:2}]})),
+    workouts:[{d:'2026-12-07',routineId:'old'}],customEx:[]}
+  const initial={plan,token:'initial',today:'2026-12-08',editable:true}
+  const days={'2026-12-07':['old'],'2026-12-08':[],'2026-12-09':['one'],'2026-12-10':[],'2026-12-11':['three'],'2026-12-12':['two'],'2026-12-13':[]}
+  getAssignedPlan.mockResolvedValue(initial)
+  editAssignedPlan.mockReset().mockResolvedValue({...initial,token:'saved',changed:true,plan:{...plan,supervisedSchedule:days}})
+  const host=document.createElement('div'),root=createRoot(host);document.body.append(host)
+  const card=id=>host.querySelector('[data-session-id="'+id+'"]')
+  const empty=date=>host.querySelector('[data-session-empty-key="'+date+'"]')
+  const hit=vi.spyOn(document,'elementFromPoint')
+  const drop=async(id,target)=>{
+    hit.mockImplementation(()=>target)
+    const handle=card(id).querySelector('[data-action="session-order-handle"]')
+    const emit=type=>handle.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'touch',button:0,clientX:20,clientY:20}))
+    await act(()=>emit('pointerdown'));await act(()=>emit('pointerup'))
+  }
+  const button=text=>[...host.querySelectorAll('button')].find(e=>e.textContent===text)
+  try {
+    await act(()=>root.render(<AssignedPlanEditor athlete={{member:{id:'qa'}}}/>))
+    await drop('three',card('one')) // Tues three, Thurs one, Sat two
+    await drop('three',empty('2026-12-09'))
+    await drop('three',empty('2026-12-11'))
+    await drop('one',empty('2026-12-09'))
+    expect(button('Revisar cambios')).toBeUndefined()
+    expect(editAssignedPlan).not.toHaveBeenCalled()
+    const originalKeys=[['2026-12-08','one'],['2026-12-10','two'],['2026-12-12','three']].map(row=>JSON.stringify(row))
+    await act(()=>button('Guardar cambios').click())
+    expect(editAssignedPlan).toHaveBeenCalledTimes(1)
+    expect(editAssignedPlan.mock.lastCall[0]).toEqual({memberId:'qa',token:'initial',preview:false,reorder:{weekStart:'2026-12-07',originalKeys,orderedKeys:[originalKeys[0],originalKeys[2],originalKeys[1]],days}})
+  } finally {hit.mockRestore();await act(()=>root.unmount());host.remove()}
+})
+
+it.each(['same','stale','completed','revoked','other-account','signed-out'])('recovers a moved week after route remount only for the same authorized baseline (%s)', async scenario => {
+  const src={kind:'trainer-program',trainerId:'qa-coach-back',programId:'plan',version:1}
+  const plan={programme:{id:'plan',startedOn:'2026-12-07',startsOn:'2026-12-07',startMode:'calendar'},
+    programmes:{plan:{id:'plan',name:'QA programme',src,weeks:[{id:'w1',days:{1:['one'],3:['two'],5:['three']}}]}},
+    routines:['one','two','three'].map(id=>({id,name:id,origin:{...src,weekId:'w1'},ex:[{id:'0027',sets:2}]})),
+    workouts:[],customEx:[]}
+  const initial={plan,token:'baseline-hash',today:'2026-12-07',editable:true}
+  const oldUser=useStore.getState().user
+  useStore.setState({user:{id:'qa-coach-back'}})
+  getAssignedPlan.mockReset().mockResolvedValue(initial)
+  editAssignedPlan.mockReset().mockResolvedValue({...initial,token:'saved',changed:true})
+  const host=document.createElement('div');document.body.append(host)
+  let root=createRoot(host)
+  const mount=()=>act(async()=>root.render(<AssignedPlanEditor athlete={{member:{id:'qa-athlete-back'}}}/>))
+  const unmount=()=>act(()=>root.unmount())
+  const visible=()=>[...host.querySelectorAll('[data-session-id]')].map(row=>row.dataset.sessionId)
+  const btn=label=>[...host.querySelectorAll('button')].find(node=>node.textContent===label)
+  try {
+    await mount()
+    const handle=()=>host.querySelector('[data-session-id="three"] [data-action="session-order-handle"]')
+    const up=()=>act(async()=>handle().dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true})))
+    await up();await up()
+    expect(visible()).toEqual(['three','one','two'])
+    expect(editAssignedPlan).not.toHaveBeenCalled()
+    await unmount()
+    if(scenario==='stale') getAssignedPlan.mockResolvedValue({...initial,token:'new-hash'})
+    if(scenario==='completed') getAssignedPlan.mockResolvedValue({...initial,plan:{...plan,workouts:[{d:'2026-12-11',routineId:'three'}]}})
+    if(scenario==='revoked') getAssignedPlan.mockRejectedValue({status:403})
+    if(scenario==='other-account') useStore.setState({user:{id:'different-coach'}})
+    if(scenario==='signed-out'){useStore.setState({user:null});useStore.setState({user:{id:'qa-coach-back'}})}
+    root=createRoot(host);await mount()
+    expect(getAssignedPlan).toHaveBeenCalledTimes(2)
+    expect(editAssignedPlan).not.toHaveBeenCalled()
+    if(scenario==='same'){
+      expect(visible()).toEqual(['three','one','two'])
+      expect(btn('Guardar cambios')).toBeTruthy()
+      await act(async()=>btn('Deshacer').click())
+      expect(visible()).toEqual(['one','three','two'])
+      await act(async()=>btn('Guardar cambios').click())
+      expect(editAssignedPlan).toHaveBeenCalledTimes(1)
+      await unmount();root=createRoot(host);getAssignedPlan.mockResolvedValue(initial);await mount()
+      expect(btn('Guardar cambios')).toBeUndefined()
+    }else{
+      expect(btn('Guardar cambios')).toBeUndefined()
+      if(scenario==='revoked') expect(host.textContent).not.toContain('QA programme')
+      else expect(visible()).toEqual(scenario==='completed'?['one','two']:['one','two','three'])
+    }
+  }finally{await unmount();host.remove();useStore.setState({user:null});useStore.setState({user:oldUser})}
 })

@@ -17,6 +17,7 @@ export default function CoachScheduleRequests({ members, ...props }) {
   // Discard the entire view, including pending actions, when access changes.
   const grants = members?.filter(row => !row.paused && row.levels?.plans && row.levels.plans !== 'off')
     .map(row => [row.member.id, row.grantId, row.levels.plans])
+    .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
   const scope = JSON.stringify([ownerId, grants])
   return <RequestList key={scope} ownerId={ownerId} grants={grants} {...props} />
 }
@@ -26,6 +27,7 @@ function RequestList({ ownerId, grants, onChanged, compact = false }) {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState('')
   const mounted = useRef(false)
+  const pendingAnswer = useRef(false)
   useLayoutEffect(() => {
     mounted.current = true
     return () => { mounted.current = false }
@@ -40,6 +42,9 @@ function RequestList({ ownerId, grants, onChanged, compact = false }) {
   const refresh = () => { setMessage(''); retry() }
 
   const answer = async (id, accept) => {
+    // A second click can arrive before React commits the disabled buttons.
+    if (pendingAnswer.current) return
+    pendingAnswer.current = true
     setBusy(id)
     setMessage('')
     try {
@@ -53,6 +58,7 @@ function RequestList({ ownerId, grants, onChanged, compact = false }) {
       if ([401, 403, 404, 409].includes(e?.status) || refreshOnError.has(code)) retry()
       setMessage(scheduleRequestReason(code) || t('Could not resolve the request. Refresh the list and try again.'))
     } finally {
+      pendingAnswer.current = false
       if (mounted.current) setBusy('')
     }
   }
@@ -81,7 +87,7 @@ function RequestList({ ownerId, grants, onChanged, compact = false }) {
   </Section>
   if (!compact) return content
   const count = pending.length + expired.length
-  return <details className="tr-schedule-requests" open={count > 0 || !!error}>
+  return <details className="tr-schedule-requests" open={count > 0 || !!error || dismissed.length > 0}>
     <summary>{t('Session change requests')}{count > 0 && ` (${count})`}</summary>
     {content}
   </details>

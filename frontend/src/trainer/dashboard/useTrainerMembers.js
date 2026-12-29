@@ -4,7 +4,7 @@ import { useVisibleProjection } from './useVisibleProjection.js'
 
 export function useTrainerMembers(ownerId, agendaFrom, agendaTo, callbacks) {
   const key = ownerId ? JSON.stringify([ownerId, agendaFrom, agendaTo]) : null
-  const { result, retry } = useVisibleProjection(key, async signal => {
+  const { result, retry, refreshSilently } = useVisibleProjection(key, async signal => {
     const data = await getMembers(agendaFrom ? { from: agendaFrom, to: agendaTo } : undefined, signal)
     if (!Array.isArray(data?.members) || data.members.some(row => !row?.member?.id || !row.levels ||
       typeof row.levels !== 'object' || Array.isArray(row.levels))) {
@@ -22,5 +22,5 @@ export function useTrainerMembers(ownerId, agendaFrom, agendaTo, callbacks) {
     today: data?.today || todayISO(),
     data,
   }
-  return { view, retry }
+  return { view, retry, refreshSilently }
 }

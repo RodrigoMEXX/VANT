@@ -19,17 +19,17 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function Projection({ name, read, options = list }) {
-  const { result, retry } = useVisibleProjection(name, read, options)
-  return <button onClick={retry}>{result?.data ?? result?.status}</button>
+function Projection({ name, read, options = list, silent = false }) {
+  const { result, retry, refreshSilently } = useVisibleProjection(name, read, options)
+  return <button onClick={silent ? refreshSilently : retry}>{result?.data ?? result?.status}</button>
 }
 const render = ui => act(async () => root.render(ui))
 const advance = ms => act(async () => vi.advanceTimersByTimeAsync(ms))
 const focus = () => act(async () => window.dispatchEvent(new Event('focus')))
 function deferred() {
-  let resolve
-  const promise = new Promise(done => { resolve = done })
-  return { promise, resolve }
+  let resolve, reject
+  const promise = new Promise((done, fail) => { resolve = done; reject = fail })
+  return { promise, resolve, reject }
 }
 
 it('budgets gym plus roster to 60 periodic list requests in one hour, with one batch per endpoint each cycle', async () => {
@@ -108,4 +108,33 @@ it('revalidates immediately on persisted pageshow and ignores both crossed and o
   await render(<Projection name="second" options={{ ...list, ownerId: 'other' }} read={next} />)
   await act(async () => oldAccount.resolve('old account private'))
   expect(host.textContent).toBe('other account')
+})
+
+it('keeps an authorized snapshot during a silent mutation refresh but clears it on denial', async () => {
+  const response = deferred()
+  const onInvalidate = vi.fn()
+  const read = vi.fn().mockResolvedValueOnce('private').mockReturnValueOnce(response.promise)
+  await render(<Projection name="silent-denial" silent read={read} options={{ ...list, onInvalidate }} />)
+  await act(async () => host.firstChild.click())
+  expect(host.textContent).toBe('private')
+  expect(onInvalidate).not.toHaveBeenCalled()
+  await act(async () => response.reject({ status: 403 }))
+  expect(host.textContent).toBe('unauthorized')
+  expect(onInvalidate).toHaveBeenCalledTimes(1)
+})
+
+it('cancels older silent reads and does not extend the authorization expiry deadline', async () => {
+  const crossing = deferred(), latest = deferred()
+  const read = vi.fn().mockResolvedValueOnce('old').mockReturnValueOnce(crossing.promise).mockReturnValueOnce(latest.promise)
+  await render(<Projection name="silent-expiry" silent read={read} />)
+  await advance(124_000)
+  await act(async () => host.firstChild.click())
+  expect(read.mock.calls[1][0].aborted).toBe(true)
+  expect(host.textContent).toBe('old')
+  await act(async () => crossing.resolve('crossed'))
+  expect(host.textContent).toBe('old')
+  await advance(1_000)
+  expect(host.textContent).toBe('loading')
+  await act(async () => latest.resolve('fresh'))
+  expect(host.textContent).toBe('fresh')
 })

@@ -4,8 +4,10 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ getMembers: vi.fn(), getAgendaSession: vi.fn() }))
+const mocks = vi.hoisted(() => ({ getMembers: vi.fn(), getAgendaSession: vi.fn(), api: vi.fn() }))
 vi.mock('../../lib/trainer-api.js', async importOriginal => ({ ...(await importOriginal()), getMembers: mocks.getMembers, getAgendaSession: mocks.getAgendaSession }))
+
+vi.mock('../../lib/api.js', async importOriginal => ({ ...(await importOriginal()), api: mocks.api }))
 
 import TrainerSession from './TrainerSession.jsx'
 import TrainerCalendar from './TrainerCalendar.jsx'
@@ -37,7 +39,7 @@ function mount(path = '/trainer/calendar?week=2026-11-23') {
 const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve() })
 
 beforeEach(() => {
-  document.body.innerHTML = ''; mocks.getMembers.mockReset(); mocks.getAgendaSession.mockReset()
+  document.body.innerHTML = ''; mocks.getMembers.mockReset(); mocks.getAgendaSession.mockReset(); mocks.api.mockReset()
   const S = clone(DEF)
   useStore.setState({ S, ready: true, user: { id: 'trainer' } })
 })
@@ -90,6 +92,53 @@ describe('TrainerCalendar', () => {
     expect(host.querySelector('[role=alert]')).toBeTruthy()
     expect(host.textContent).not.toContain('Prescription')
     expect(host.textContent).not.toContain('Edit prescription')
+  })
+
+
+  it.each([
+    ['Approve', true, 'pending'],
+    ['Reject', false, 'pending'],
+    ['Close request', false, 'expired'],
+  ])('keeps the calendar and request panel mounted while %s updates its agenda', async (label, accept, status) => {
+    const answer = Promise.withResolvers()
+    const refresh = Promise.withResolvers()
+    const existing = { id: 'request-1', member: members[0].member, routineName: 'QA Fuerza', routineId: 'one',
+      sourceDate: '2026-11-23', targetDate: '2026-11-24', sameWeek: true, status,
+      canApply: status === 'pending', needsClosure: status === 'expired', reason: status === 'expired' ? 'target-past' : null }
+    const other = { ...existing, id: 'request-2', routineName: 'QA Other', status: 'pending', canApply: true, needsClosure: false, reason: null }
+    const original = { today: '2026-11-23', members, agenda }
+    const updated = { ...original, agenda: accept ? agenda.map(row => row.id === 'am' ? { ...row, date: '2026-11-24' } : row) : agenda }
+    mocks.getMembers.mockResolvedValueOnce(original).mockReturnValueOnce(refresh.promise)
+    mocks.api.mockResolvedValueOnce({ requests: [existing, other] }).mockReturnValueOnce(answer.promise)
+    const host = mount('/trainer/calendar?week=2026-11-23&athlete=ana&program=p1&panel=requests'); await settle()
+    const main = host.querySelector('main')
+    const calendar = host.querySelector('.trainer-calendar-days')
+    const survivor = [...host.querySelectorAll('.tr-req')].find(row => row.textContent.includes('QA Other'))
+    const chosen = [...host.querySelectorAll('.tr-req')].find(row => row.textContent.includes('QA Fuerza'))
+    const button = [...chosen.querySelectorAll('button')].find(button => button.textContent === label)
+    calendar.scrollTop = 25
+    await act(async () => button.click())
+    expect(mocks.api.mock.calls.filter(([path]) => path.endsWith('/answer'))).toHaveLength(1)
+    expect(mocks.api).toHaveBeenLastCalledWith('/api/trainer/schedule-requests/answer', {
+      method: 'POST', body: JSON.stringify({ id: 'request-1', accept }),
+    })
+    expect(button.disabled).toBe(true)
+    await act(async () => answer.resolve({ request: { ...existing, status: accept ? 'accepted' : status === 'expired' ? 'expired' : 'rejected' } }))
+    expect(main.dataset.state).toBe('ready')
+    expect(main.getAttribute('aria-busy')).toBe('false')
+    expect(host.querySelector('.trainer-calendar-days')).toBe(calendar)
+    expect(calendar.scrollTop).toBe(25)
+    expect(host.textContent).not.toContain('Loading…')
+    expect(host.textContent).not.toContain('QA Fuerza')
+    expect([...host.querySelectorAll('.tr-req')].find(row => row.textContent.includes('QA Other'))).toBe(survivor)
+    expect(mocks.getMembers).toHaveBeenCalledTimes(2)
+    await act(async () => refresh.resolve(updated))
+    expect(host.querySelector('.trainer-calendar-days')).toBe(calendar)
+    expect([...host.querySelectorAll('.tr-req')].find(row => row.textContent.includes('QA Other'))).toBe(survivor)
+    expect([...host.querySelectorAll('select')].map(control => control.value)).toEqual(['ana', 'p1'])
+    expect(host.querySelector('input[type=date]').value).toBe('2026-11-23')
+    if (accept) expect(host.querySelector('article time[datetime="2026-11-24"]').closest('article').textContent).toContain('AM')
+    expect(mocks.api.mock.calls.filter(([path]) => path === '/api/trainer/schedule-requests')).toHaveLength(1)
   })
 
   it('shows loading, empty and error states', async () => {

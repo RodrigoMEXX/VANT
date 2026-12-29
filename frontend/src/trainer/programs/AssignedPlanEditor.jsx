@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useStore } from '../../store/useStore.js'
+import { readScheduleDraft, writeScheduleDraft, discardScheduleDraft } from './schedule-drafts.js'
 import { PreviewSession } from '../../components/StartSheets.jsx'
 import { allExercises } from '../../lib/exercises.js'
 import { fmtDate, uid, weekStartOf } from '../../lib/format.js'
@@ -9,7 +11,7 @@ import { trainerProgrammeRow } from '../library/model.js'
 import SessionCard from './SessionCard.jsx'
 import ProgramWorkspace from './ProgramWorkspace.jsx'
 import WeekTabs from './WeekTabs.jsx'
-import { useDirectSessionOrder, useMovedSessionFocus } from './SessionOrderList.jsx'
+import { useDirectSessionOrder, useUnsavedScheduleWarning, ScheduleDraftActions } from './SessionOrderList.jsx'
 import { assignedGridRows } from './assigned-grid.js'
 
 const shift = (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10)
@@ -32,6 +34,17 @@ const assignmentWeeks = plan => {
     id: shift(first, index * 7),
     number: firstIndex + index + 1,
   }))
+}
+// This signature includes completion state as well as the server's concurrency
+// hash: a legacy workout can lock a date without changing the plan hash.
+function scheduleBaseline(result, week) {
+  const {plan,today,token}=result || {}
+  if (!plan || !result.editable || result.active || plan.programme.pausedOn || !token ||
+      !assignmentWeeks(plan).some(item=>item.id===week)) return null
+  return JSON.stringify([token,today,week,Array.from({length:7},(_,i)=>{
+    const date=shift(week,i)
+    return [date,assignedSessionsOn(plan,date).map(session=>[session.ids[0],session.done])]
+  })])
 }
 const activeError = 'El atleta está entrenando. Puedes revisar el borrador y guardar cuando termine.'
 const errors = {
@@ -98,20 +111,25 @@ function SessionReadout({ ids, routine, date, completed, plan, expanded }) {
   </details>
 }
 
-export default function AssignedPlanEditor({ athlete, back, done, onAssign, initialDate, initialSession, restartOnOpen }) {
+export default function AssignedPlanEditor(props) {
+  const ownerId=useStore(state=>state.user?.id ?? null)
+  return <AssignedPlanEditorInstance key={JSON.stringify([ownerId,props.athlete.member.id])} {...props} ownerId={ownerId} />
+}
+function AssignedPlanEditorInstance({ athlete, back, done, onAssign, initialDate, initialSession, restartOnOpen, ownerId }) {
   const [clientView, setClientView] = useState(false)
   const [current, setCurrent] = useState(null)
   const [week, setWeek] = useState('')
   const [expanded, setExpanded] = useState(initialSession || '')
   const [changes, setChanges] = useState({})
-  const [reorderDraft, setReorderDraft] = useState(null)
-  const [moveDraft, setMoveDraft] = useState(null)
+  const [scheduleDraft, setScheduleDraft] = useState(null)
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
+  const submitLock = useRef(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
   const [reload, setReload] = useState(0)
   const id = athlete.member.id
+  const discardCached = baseline=>discardScheduleDraft(ownerId,'assigned',id,baseline)
   const catalogue = allExercises({ customEx: current?.plan?.customEx || [] })
   const createReusableExercise = (name, onCreated) => customExSheet(null, exercise => {
     onCreated(trainerProgrammeRow(exercise, uid()))
@@ -119,7 +137,7 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
   useEffect(() => {
     let cancelled = false
     getAssignedPlan(id).then(result => {
-      if (cancelled) return
+      if (cancelled || (useStore.getState().user?.id ?? null)!==ownerId) return
       setCurrent(result)
       if (result.plan) {
         const start = result.plan.programme.startsOn || result.plan.programme.startedOn
@@ -127,45 +145,65 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
         const end = shift(weeks.at(-1)?.id || start, 7)
         const requested = initialDate && initialDate >= firstOfWeek(start, result.plan) && initialDate < end
           && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) && Number.isFinite(Date.parse(initialDate))
-        const selected = firstOfWeek(requested ? initialDate : result.today < start || result.today >= end ? start : result.today, result.plan)
+        let selected = firstOfWeek(requested ? initialDate : result.today < start || result.today >= end ? start : result.today, result.plan)
+        const cached=readScheduleDraft(ownerId,'assigned',id)
+        let recovered=false
+        if(cached){
+          if(scheduleBaseline(result,cached.week)===cached.baseline){
+            recovered=true
+            selected=cached.week
+            setScheduleDraft(cached.draft)
+            setSaved('Borrador recuperado. Guarda o deshaz los cambios.')
+          }else{
+            discardCached()
+            setSaved('El plan cambió. No se recuperaron los movimientos anteriores.')
+          }
+        }
         setWeek(selected)
         if (!initialSession && result.editable) {
           const next = Array.from({ length: 7 }, (_, i) => shift(selected, i))
             .flatMap(date => assignedSessionsOn(result.plan, date)).find(session => !session.done)
           setExpanded(next?.ids[0] || '')
         }
-        if (restartOnOpen && requested && reload === 0 && result.editable &&
+        if (!recovered && restartOnOpen && requested && reload === 0 && result.editable &&
             assignedSessionsOn(result.plan, initialDate).some(session => session.done && session.ids[0] === initialSession)) {
           setChanges({ [initialSession]: { id: initialSession, date: initialDate, restart: true, target: result.today } })
         }
+      } else discardCached()
+    }).catch(e => {
+      if (!cancelled && (useStore.getState().user?.id ?? null)===ownerId) {
+        if ([401,403,404].includes(e?.status)) discardCached()
+        setError(trainerError(e))
       }
-    }).catch(e => { if (!cancelled) setError(trainerError(e)) })
+    })
     return () => { cancelled = true }
-  }, [id, reload, initialDate, initialSession, restartOnOpen])
+  }, [id, ownerId, reload, initialDate, initialSession, restartOnOpen])
 
   const draft = Object.values(changes)
   const original = current?.plan
   const plan = preview?.plan || original
   const dates = week ? Array.from({ length: 7 }, (_, i) => shift(week, i)) : []
-  const reorderChanged = !!reorderDraft && reorderDraft.originalKeys.some((key,i) => key !== reorderDraft.orderedKeys[i])
-  const dirty = !!draft.length || reorderChanged
-  const affected = preview ? reorderDraft ? dates : [...new Set(draft.flatMap(change => [change.date, change.target || change.date]))].sort() : []
+  const dirty = !!draft.length || !!scheduleDraft
+  useUnsavedScheduleWarning(!!scheduleDraft,()=>discardCached())
+  const affected = preview ? [...new Set(draft.flatMap(change => [change.date, change.target || change.date]))].sort() : []
   const submit = async isPreview => {
+    if (submitLock.current) return
     if (draft.some(change => change.add && !change.exercises.length)) {
       setError('Agrega al menos un ejercicio a cada sesión nueva antes de revisar los cambios.')
       return
     }
+    submitLock.current=true
     setBusy(true)
     setSaved('')
     setError('')
     try {
-      const result = await editAssignedPlan({ memberId: id, token: current.token, ...(reorderDraft ? { reorder: reorderDraft } : { changes: draft }), preview: isPreview })
+      const result = await editAssignedPlan({ memberId: id, token: current.token, ...(scheduleDraft ? { reorder: {weekStart:week,originalKeys:keys,orderedKeys:order,days:scheduleDraft.days} } : { changes: draft }), preview: isPreview })
       if (isPreview) setPreview(result)
       else {
         setCurrent(result)
-        setWeek(reorderDraft ? reorderDraft.weekStart : firstOfWeek(draft[0].target || draft[0].date, result.plan))
-        setReorderDraft(null)
-        setMoveDraft(null)
+        setWeek(scheduleDraft ? week : firstOfWeek(draft[0].target || draft[0].date, result.plan))
+        discardCached(scheduleBaseline(current,week))
+        setScheduleDraft(null)
         setChanges({})
         setPreview(null)
         setSaved(result.changed ? 'Cambios publicados. El atleta recibirá un aviso.' : 'El plan ya estaba al día.')
@@ -173,20 +211,21 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
       }
     } catch (e) {
       if ([401, 403, 404].includes(e?.status)) {
+        discardCached(scheduleBaseline(current,week))
         setCurrent(null)
         setChanges({})
-        setReorderDraft(null)
-        setMoveDraft(null)
+        setScheduleDraft(null)
         setPreview(null)
         setExpanded('')
       } else if (e?.data?.code === 'stale-plan') {
+        discardCached(scheduleBaseline(current,week))
         setPreview(null)
       }
       setError(errors[e?.data?.code] || trainerError(e))
-    } finally { setBusy(false) }
+    } finally { submitLock.current=false; setBusy(false) }
   }
   const setChange = (routine, date, fields) => {
-    if (reorderDraft || moveDraft) return
+    if (scheduleDraft) return
     setSaved('')
     setChanges(previous => ({ ...previous, [routine.id]: { id: routine.id, date, ...previous[routine.id], ...fields } }))
   }
@@ -210,33 +249,50 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
     key: JSON.stringify([date, session.ids[0]]), label: fmtDate(date, true) + ' · Sesión ' + (index + 1),
   }))) : []
   const orderSlots = allSlots.filter(slot => !slot.done && slot.date >= minimumDate)
-  const emptyKeys = original ? dates.filter(date=>date>=minimumDate && date<=lastDate && !allSlots.some(slot=>slot.date===date)) : []
+  const validDates = original ? dates.filter(date=>original.programme.startMode!=='exact' || date>=startsOn) : []
+  const baselineDays = Object.fromEntries(validDates.map(date=>[date,allSlots.filter(slot=>slot.date===date).map(slot=>slot.id)]))
+  const days = scheduleDraft?.days || baselineDays
+  const emptyKeys = validDates.filter(date=>date>=minimumDate && date<=lastDate && !days[date]?.length)
   const canReorder = current?.editable && !current.active && !preview && !clientView && !draft.length &&
     !original?.programme.pausedOn && orderSlots.length >= 1 && (orderSlots.length >= 2 || emptyKeys.length > 0) && allSlots.length <= 40 &&
-    new Set(allSlots.map(slot => slot.id)).size === allSlots.length
+    new Set(allSlots.map(slot=>slot.id)).size===allSlots.length
   const keys = orderSlots.map(slot=>slot.key)
-  const order = reorderDraft?.orderedKeys || keys
-  const direct = useDirectSessionOrder(order, orderedKeys=>{
-    const originalKeys=reorderDraft?.originalKeys || keys
-    setSaved(''); setError('')
-    setReorderDraft(originalKeys.every((key,index)=>key===orderedKeys[index]) ? null :
-      {weekStart:week,originalKeys,orderedKeys})
+  const sourceKey = new Map(orderSlots.map(slot=>[slot.id,slot.key]))
+  const sourceByKey = new Map(orderSlots.map(slot=>[slot.key,slot.id]))
+  const order = validDates.flatMap(date=>days[date].flatMap(id=>sourceKey.has(id)?[sourceKey.get(id)]:[]))
+  const sameDays = next=>validDates.every(date=>JSON.stringify(next[date])===JSON.stringify(baselineDays[date]))
+  const keepDraft = next=>{
+    setScheduleDraft(next)
+    const baseline=scheduleBaseline(current,week)
+    if(next && baseline) writeScheduleDraft(ownerId,'assigned',id,{baseline,week,draft:next})
+    else discardCached()
+  }
+  const stage = (next,focusKey)=>{
+    setSaved('');setError('')
+    keepDraft(sameDays(next)?null:{days:next,previous:[...(scheduleDraft?.previous||[]),{days,focusKey}]})
+  }
+  const undo = ()=>{
+    if (!scheduleDraft || busy) return
+    const previous=scheduleDraft.previous.at(-1)
+    direct.restoreFocus(previous?.focusKey)
+    keepDraft(!previous || sameDays(previous.days)?null:{days:previous.days,previous:scheduleDraft.previous.slice(0,-1)})
+    setError('')
+  }
+  const direct = useDirectSessionOrder(order, (orderedKeys,source)=>{
+    if (!canReorder || busy) return
+    let at=0
+    stage(Object.fromEntries(validDates.map(date=>[date,days[date].map(id=>sourceKey.has(id)?sourceByKey.get(orderedKeys[at++]):id)])),source)
   }, !canReorder || busy, {
-    emptyKeys:reorderDraft ? [] : emptyKeys,
+    emptyKeys,
     onEmptyDrop:(key,target)=>{
-      if (!canReorder || busy || reorderDraft || moveDraft || !emptyKeys.includes(target)) return
-      const source=orderSlots.find(slot=>slot.key===key)
-      if (!source) return
-      setSaved(''); setError('')
-      setMoveDraft({id:source.id,date:source.date,target})
-      setChanges({[source.id]:{id:source.id,date:source.date,target}})
+      if (!canReorder || busy || !emptyKeys.includes(target)) return
+      const id=sourceByKey.get(key)
+      if (!id) return
+      stage(Object.fromEntries(validDates.map(date=>[date,date===target?[id]:days[date].filter(item=>item!==id)])),key)
     },
   })
-  useMovedSessionFocus(direct.root,moveDraft)
-  const sourceByKey = new Map(orderSlots.map(slot=>[slot.key,slot]))
-  const draftSource = new Map(keys.map((key,i)=>[key,sourceByKey.get(order[i])]))
-  const sourceKey = new Map(orderSlots.map(slot=>[slot.id,slot.key]))
-  const canAddSessions = current?.editable && !preview && !clientView && !reorderDraft && !moveDraft &&
+  const sessionById = new Map(original ? validDates.flatMap(date=>assignedSessionsOn(original,date).map(session=>[session.ids[0],session])) : [])
+  const canAddSessions = current?.editable && !preview && !clientView && !scheduleDraft &&
     !!lastDate && minimumDate <= lastDate && !original.programme.pausedOn
   const canAddOn = date => canAddSessions && date >= minimumDate && date <= lastDate
   const addSession = date => {
@@ -247,7 +303,7 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
     setChange(routine, date, { add: true, name: 'Nueva sesión', exercises: [] })
   }
   const duplicateSession = (routine, date) => {
-    if (reorderDraft || moveDraft) return
+    if (scheduleDraft) return
     const target = date < minimumDate ? minimumDate : date
     const id = uid()
     const source = changes[routine.id]
@@ -260,7 +316,7 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
     })
   }
   const renderEditor = (routine, date, completed = false) => <SessionEditor
-    orderProps={{...direct.controls(sourceKey.get(routine.id),routine.name),orderLocked:!!reorderDraft || !!moveDraft}}
+    orderProps={{...direct.controls(sourceKey.get(routine.id),routine.name),orderLocked:!!scheduleDraft}}
     routine={routine} date={date} plan={original} catalogue={catalogue}
     expanded={expanded === routine.id} onToggle={() => setExpanded(value => value === routine.id ? '' : routine.id)}
     onCreateReusable={createReusableExercise}
@@ -274,18 +330,7 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
       else setChange(routine, date, { remove: true, target: date })
     } : undefined} />
   const renderDate = date => {
-    const baseSessions = assignedSessionsOn(plan, date)
-    const visibleSessions = moveDraft && !preview
-      ? date === moveDraft.date ? baseSessions.filter(session=>session.ids[0]!==moveDraft.id)
-        : date === moveDraft.target ? [...baseSessions,...assignedSessionsOn(original,moveDraft.date).filter(session=>session.ids[0]===moveDraft.id)]
-          : baseSessions : baseSessions
-    const sessions = visibleSessions.map(session=>{
-      if (!reorderDraft || preview) return session
-      const source=draftSource.get(JSON.stringify([date,session.ids[0]]))
-      if (!source) return session
-      const routine=original.routines.find(r=>r.id===source.id)
-      return routine ? {...session,ids:[routine.id],routines:[routine]} : session
-    })
+    const sessions = scheduleDraft && !preview ? (days[date] || []).map(id=>sessionById.get(id)).filter(Boolean) : assignedSessionsOn(plan,date)
     const newSessions = current.editable && !preview && !clientView
       ? draft.filter(change => change.add && change.date === date) : []
     const addHere = !sessions.length && !newSessions.length && canAddOn(date)
@@ -302,7 +347,7 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
         {(completed || preview || clientView || !current.editable) &&
           <SessionReadout key={preview ? 'draft' : 'published'} ids={ids} routine={routine} date={date} completed={completed}
             plan={plan} expanded={expanded === routine.id || !!preview && !!changes[routine.id]} />}
-        {completed && current.editable && !preview && !clientView && !reorderDraft && !moveDraft && !changes[routine.id]?.restart &&
+        {completed && current.editable && !preview && !clientView && !scheduleDraft && !changes[routine.id]?.restart &&
           <button type="button" onClick={() => restart(routine, date)}>Reiniciar sesión</button>}
         {completed && changes[routine.id]?.restart && !preview && <p className="muted small">Nueva sesión: el entrenamiento completado se conserva en el historial.</p>}
         {current.editable && !preview && !clientView && changes[routine.id]?.remove &&
@@ -317,19 +362,17 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
     </section>
   }
   const goBack = () => {
-    if (!dirty || window.confirm('¿Descartar el borrador y volver?')) back?.()
+    if (!dirty || window.confirm('¿Descartar el borrador y volver?')) { discardCached(); back?.() }
   }
   const title = plan?.programmes[plan.programme.id].name || 'Programa asignado'
   const actions = <>
     <button type="button" disabled={busy} onClick={goBack}>Volver</button>
-    {current?.editable && plan && !preview && !reorderDraft && !moveDraft && <button type="button" aria-pressed={clientView} onClick={() => setClientView(value => !value)}>Vista del cliente</button>}
-    {current && onAssign && !draft.length && !reorderDraft && assignOutcome(current.levels || athlete.levels) !== 'skipped' &&
+    {current?.editable && plan && !preview && !scheduleDraft && <button type="button" aria-pressed={clientView} onClick={() => setClientView(value => !value)}>Vista del cliente</button>}
+    {current && onAssign && !draft.length && !scheduleDraft && assignOutcome(current.levels || athlete.levels) !== 'skipped' &&
       <button type="button" onClick={() => onAssign({ member: current.member || athlete.member, levels: current.levels || athlete.levels })}>
         Asignar o crear programa
       </button>}
-    {moveDraft && !preview && <button type="button" disabled={busy} onClick={()=>{setMoveDraft(null);setChanges({})}}>Cancelar movimiento</button>}
-    {reorderDraft && !preview && <button type="button" disabled={busy} onClick={() => setReorderDraft(null)}>Cancelar orden</button>}
-    {!preview && dirty && <button type="button" className="primary" disabled={busy} onClick={() => submit(true)}>Revisar cambios</button>}
+    {!preview && !scheduleDraft && dirty && <button type="button" className="primary" disabled={busy} onClick={() => submit(true)}>Revisar cambios</button>}
     {preview && <>
       <button type="button" disabled={busy} onClick={() => { setPreview(null); setError('') }}>Volver a editar</button>
       <button type="button" className="primary" disabled={busy} onClick={() => submit(false)}>Guardar cambios</button>
@@ -339,7 +382,7 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
     {error && <p role="alert">{error}</p>}
     {error && <button type="button" disabled={busy} onClick={() => {
       if (dirty && !window.confirm('¿Descartar el borrador y recargar el plan?')) return
-      setChanges({}); setReorderDraft(null); setMoveDraft(null); setPreview(null); setCurrent(null); setError(''); setReload(n => n + 1)
+      discardCached(); setChanges({}); setScheduleDraft(null); setPreview(null); setCurrent(null); setError(''); setReload(n => n + 1)
     }}>Recargar plan</button>}
     {saved && <p role="status">{saved}</p>}
     {!current && !error && <p role="status">Cargando programa…</p>}
@@ -347,10 +390,11 @@ export default function AssignedPlanEditor({ athlete, back, done, onAssign, init
     {plan && <>
       {current.active && <p className="muted">{activeError}</p>}
       {draft.length > 0 && <p role="status">{draft.length} {draft.length === 1 ? 'sesión en el borrador' : 'sesiones en el borrador'}</p>}
-      {!preview && !reorderDraft && !moveDraft && <WeekTabs weeks={weeks} selectedId={week} onSelect={date => { setWeek(date); setExpanded('') }} />}
+      {!preview && !scheduleDraft && <WeekTabs weeks={weeks} selectedId={week} onSelect={date => { setWeek(date); setExpanded('') }} />}
       <div className="tr-program-workspace"><section ref={direct.root} className="tr-session-stack" aria-label="Sesiones de la semana">
         {(preview ? affected : dates).map(renderDate)}
-        {current.editable && !preview && !clientView && !reorderDraft && !moveDraft && <>
+        {scheduleDraft && <ScheduleDraftActions busy={busy} onUndo={undo} onSave={()=>submit(false)} />}
+        {current.editable && !preview && !clientView && !scheduleDraft && <>
           <button className="tr-add-session" type="button" onClick={() => addSession(dates.find(canAddOn) || minimumDate)}
             disabled={busy || !canAddSessions}
             title={original.programme.pausedOn ? 'El programa está pausado' : minimumDate > lastDate ? 'El programa ya terminó' : undefined}>Agregar sesión</button>

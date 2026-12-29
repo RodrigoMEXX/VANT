@@ -7,6 +7,7 @@ import Icon from '../components/Icon.jsx'
 import { DEFAULT_ACCENT, NEW_ACCENT } from '../lib/accent.js'
 import { t } from '../lib/i18n.js'
 import { useMemberAccess } from './use-member-access.js'
+import { discardScheduleDraft } from './programs/schedule-drafts.js'
 import { showsDashboard } from '../lib/trainer-api.js'
 import { useStore } from '../store/useStore.js'
 import TrainerPageHeader from './TrainerPageHeader.jsx'
@@ -177,16 +178,21 @@ function LegacyMemberRedirect() {
 function ProgramEditorRoute() {
   const { id } = useParams()
   const athleteId = new URLSearchParams(useLocation().search).get('athlete')
-  return <ProgramEditor programId={id} athleteId={athleteId} />
+  return <ProgramEditor key={id} programId={id} athleteId={athleteId} />
 }
 
-function AssignedProgramRoute() {
+function AssignedProgramRoute(){
+  const owner=useStore(state=>state.user?.id ?? null)
+  return <AssignedProgramRouteInstance key={owner || 'guest'} />
+}
+function AssignedProgramRouteInstance() {
   const { id } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
   const query = new URLSearchParams(location.search)
   const [revokedId, setRevokedId] = useState(null)
   useMemberAccess(id, () => {
+    discardScheduleDraft(useStore.getState().user?.id,'assigned',id)
     useUI.setState({ sheets: [] })
     setRevokedId(id)
   }, { category: 'plans', enabled: revokedId !== id })
