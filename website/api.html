@@ -328,7 +328,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <p class="api-facts">
     <span>OpenAPI 3.1.0</span>
     <span>openGym v1.4.5</span>
-    <span>214 endpoints</span>
+    <span>220 endpoints</span>
     <span>AGPL-3.0-or-later</span>
   </p>
 
@@ -426,7 +426,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <div class="ptab">
   <div class="prow rrow">
     <span class="r-code s2">200</span>
-    <span class="p-desc">Instance flags, plus the Coach block for a signed-in caller.<span class="r-sig">{ invite_only: boolean, allow_guest: boolean, managed_access: boolean, account_policy: boolean, registration_open: boolean, account_benefits: object, healthsync_history: boolean, managed_support: string <span class="p-hint">(email)</span>, signed_in: boolean, coach: object | null, password_login: always true, oidc: object, default_lang: string, media: <a href="#schema-MediaConfig">MediaConfig</a>, integrations: object }</span></span>
+    <span class="p-desc">Instance flags, plus the Coach block for a signed-in caller.<span class="r-sig">{ invite_only: boolean, allow_guest: boolean, managed_access: boolean, account_policy: boolean, registration_open: boolean, account_benefits: object, adaptive_status_v2: boolean, healthsync_history: boolean, managed_support: string <span class="p-hint">(email)</span>, signed_in: boolean, coach: object | null, password_login: always true, oidc: object, default_lang: string, media: <a href="#schema-MediaConfig">MediaConfig</a>, integrations: object }</span></span>
   </div>
     </div>
   </div>
@@ -704,6 +704,10 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-desc">The account and everything of theirs is gone.<span class="r-sig"><a href="#schema-Ok">Ok</a> &middot; sets <code>Set-Cookie</code></span></span>
   </div>
   <div class="prow rrow">
+    <span class="r-code s2">202</span>
+    <span class="p-desc">Cleanup pending. The server retries automatically. The response lists pending and completed stores.</span>
+  </div>
+  <div class="prow rrow">
     <span class="r-code s4">400</span>
     <span class="p-desc"><code>confirm-name</code>: the name is missing or is not this account's.<span class="r-sig"><code>{&quot;error&quot;:&quot;type the account name to confirm&quot;}</code></span></span>
   </div>
@@ -722,6 +726,10 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="prow rrow">
     <span class="r-code s4">429</span>
     <span class="p-desc">Paused by the sign-in throttle (see <i>Throttling</i> in the description). The request was not looked at; try again after <code>Retry-After</code> seconds.<span class="r-sig"><code>{&quot;error&quot;:&quot;too many attempts, try again later&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s5">503</span>
+    <span class="p-desc">The server could not confirm durable account revocation and will retry while the request remains queued.</span>
   </div>
     </div>
   </div>
@@ -752,6 +760,46 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="prow rrow">
     <span class="r-code s4">404</span>
     <span class="p-desc">Managed mode is disabled</span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-managedExportMedia">
+  <summary>
+    <span class="m get">GET</span>
+    <span class="ep-path"><code>/api/managed/export/media</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Download a referenced attachment from your own managed profile export</span>
+  </summary>
+  <div class="ep-body">
+<p>Available to signed-in restricted sessions when managed mode is enabled. The media hash must be referenced by the caller's current private state and the file must exist in that caller's media folder. An invalid, unreferenced, absent or other profile's hash returns 404. The response contains only the file bytes, with a sniffed media type, private no-store cache policy and the same restrictive file response headers as the media download endpoint. The export JSON contains attachment metadata only; download available attachments separately with this endpoint.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+<p class="ep-h">Query parameters</p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">hash<em class="p-req" title="required">required</em></span>
+    <span class="p-type">string</span>
+    <span class="p-desc">SHA-256 of the referenced file (64 lowercase hexadecimal characters).</span>
+  </div>
+</div>
+
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">The caller's referenced media file.<span class="r-sig">sets <code>Content-Length</code>, <code>Cache-Control</code>, <code>Content-Disposition</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">404</span>
+    <span class="p-desc">Managed mode is disabled</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s5">503</span>
+    <span class="p-desc">The caller's stored state cannot be read.</span>
   </div>
     </div>
   </div>
@@ -2142,7 +2190,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="ep-sum">Read today's adaptive Readiness</span>
   </summary>
   <div class="ep-body">
-<p>Returns the caller's morning snapshot, previous dated estimate if needed, presentation eligibility, and seven-day session load in arbitrary units. Before 06:00 the morning snapshot is from the prior date. Scores and load can be null.</p>
+<p>Returns the caller's morning snapshot, previous dated estimate, presentation eligibility, and legacy seven-day session load in AU. Before 06:00 the morning snapshot is from the prior date. When adaptive_status_v2 is enabled, demand_v2 is additive and provides a live residual load index (0–21), status ready/partial/missing, fatigue, frozen reference load/week, provenance confidence, calculated_at and known daily_au/weekly_au. Missing values are null; this index is not divided by ten. When enabled, morning_v2 includes current local date, input revision and manual sleep record, plus sleep score, source, duration, confidence, regularity and timestamp; null before the morning cutoff. Scores and load can be null.</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
 <p class="ep-h">Query parameters</p><div class="ptab">
   <div class="prow">
@@ -2253,6 +2301,127 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="prow rrow">
     <span class="r-code s4">401</span>
     <span class="p-desc">A profile session is required.</span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-readinessMorningClaim">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/readiness/morning/claim</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Claim the optional adaptive morning assessment once per local day</span>
+  </summary>
+  <div class="ep-body">
+<p>Shares the legacy daily claim; eligible from the local 06:00 cutoff until the end of the day without an active workout or completed assessment. The legacy claim remains 06:00–12:00.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+<p class="ep-h">Query parameters</p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">timezone</span>
+    <span class="p-type">string</span>
+    <span class="p-desc">IANA device zone.</span>
+  </div>
+</div>
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">date<em class="p-req" title="required">required</em></span>
+    <span class="p-type">string <span class="p-hint">(date)</span></span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Claimed and morning_v2 for the winning device; otherwise false.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">A profile session is required.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">404</span>
+    <span class="p-desc">Adaptive Status is disabled for the caller.</span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-readinessMorningInput">
+  <summary>
+    <span class="m put">PUT</span>
+    <span class="ep-path"><code>/api/readiness/morning</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Save an explicit morning assessment answer for the signed-in athlete</span>
+  </summary>
+  <div class="ep-body">
+
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+<p class="ep-h">Query parameters</p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">timezone</span>
+    <span class="p-type">string</span>
+    <span class="p-desc">IANA device zone.</span>
+  </div>
+</div>
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">date<em class="p-req" title="required">required</em></span>
+    <span class="p-type">string <span class="p-hint">(date)</span></span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">revision<em class="p-req" title="required">required</em></span>
+    <span class="p-type">integer <span class="p-hint">(0&ndash;)</span></span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">sleep_minutes</span>
+    <span class="p-type">integer <span class="p-hint">(0&ndash;720)</span></span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">recovery</span>
+    <span class="p-type">&quot;nothing&quot; | &quot;little&quot; | &quot;moderate&quot; | &quot;well&quot; | &quot;fully&quot;</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">relative_feedback</span>
+    <span class="p-type">&quot;better&quot; | &quot;same&quot; | &quot;worse&quot;</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">assessment_revision</span>
+    <span class="p-type">integer <span class="p-hint">(1&ndash;)</span></span>
+    <span class="p-desc">Required for relative feedback; current adaptive score revision.</span>
+  </div>
+</div>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Saved manual input and effective sleep score.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">400</span>
+    <span class="p-desc">Invalid date</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">A profile session is required.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">403</span>
+    <span class="p-desc">Profile or account selection is not permitted.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">404</span>
+    <span class="p-desc">Adaptive Status is disabled for the caller.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">409</span>
+    <span class="p-desc">Date or input revision changed. Reload current data.</span>
   </div>
     </div>
   </div>
@@ -2422,7 +2591,13 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="ep-body">
 
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
-
+<p class="ep-h">Query parameters</p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">v</span>
+    <span class="p-type">1 | 2</span>
+    <span class="p-desc">Greeting catalog version. History is independent for each version.</span>
+  </div>
+</div>
 
     <p class="ep-h">Responses</p>
     <div class="ptab">
@@ -2460,9 +2635,14 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-desc"></span>
   </div>
   <div class="prow">
+    <span class="p-name">version</span>
+    <span class="p-type">1 | 2</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
     <span class="p-name">id<em class="p-req" title="required">required</em></span>
     <span class="p-type">string</span>
-    <span class="p-desc"></span>
+    <span class="p-desc">Version 2 accepts WEL-001 through WEL-100.</span>
   </div>
 </div>
     <p class="ep-h">Responses</p>
@@ -6091,6 +6271,47 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
 </details>
 
+<details class="ep" id="op-trainerMemberAvatar">
+  <summary>
+    <span class="m get">GET</span>
+    <span class="ep-path"><code>/api/trainer/member/avatar</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Current avatar for a coach with an active and explicit profile-picture grant</span>
+  </summary>
+  <div class="ep-body">
+
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+<p class="ep-h">Query parameters</p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">id<em class="p-req" title="required">required</em></span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">X-OpenGym-Account <span class="p-hint">(header)</span><em class="p-req" title="required">required</em></span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Private noncached current avatar</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">404</span>
+    <span class="p-desc">No accessible current avatar</span>
+  </div>
+    </div>
+  </div>
+</details>
+
 <details class="ep" id="op-trainerMemberPhoto">
   <summary>
     <span class="m get">GET</span>
@@ -7822,6 +8043,10 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-desc">The account and everything of theirs is gone.<span class="r-sig">{ ok: always true, id: string }</span></span>
   </div>
   <div class="prow rrow">
+    <span class="r-code s2">202</span>
+    <span class="p-desc">Cleanup pending. The server retries automatically. The response lists pending and completed stores.</span>
+  </div>
+  <div class="prow rrow">
     <span class="r-code s4">400</span>
     <span class="p-desc">Your own account, the last admin, or the owner.<span class="r-sig"><code>{&quot;error&quot;:&quot;you cannot delete your own account&quot;}</code></span></span>
   </div>
@@ -7836,6 +8061,10 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="prow rrow">
     <span class="r-code s4">404</span>
     <span class="p-desc">No user with that id.<span class="r-sig"><code>{&quot;error&quot;:&quot;no such user&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s5">503</span>
+    <span class="p-desc">The server could not confirm durable account revocation and will retry while the request remains queued.</span>
   </div>
     </div>
   </div>
@@ -9694,6 +9923,21 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-name">name</span>
     <span class="p-type">string</span>
     <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">preferredName</span>
+    <span class="p-type">string <span class="p-hint">(&le; 10 chars)</span></span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">profileSetupRequired</span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">Present only for eligible athletes when Profile Setup is enabled.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">profileSetupPending</span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">A previously submitted photo choice needs explicit resumption or discard.</span>
   </div>
   <div class="prow">
     <span class="p-name">owner</span>
