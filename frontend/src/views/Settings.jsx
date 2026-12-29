@@ -51,7 +51,7 @@ import { sampleCue } from '../lib/spoken-cues.js'
 import { muscleTargetsSheet } from '../components/WeeklySets.jsx'
 import { aboutYouSheet } from '../components/StrengthLevel.jsx'
 import { api, webauthnOK, IS_ANDROID } from '../lib/api.js'
-import {installMode, requestInstallGuide} from '../lib/install-guide.js'
+import {installMode, installPlatform, requestInstallGuide} from '../lib/install-guide.js'
 import { pushSupported, enablePush, disablePush, sendTestPush, syncPushSubscription } from '../lib/push.js'
 import { wakeLockSupported } from '../lib/wakelock.js'
 import { t, tn, LANGS, INSTR_LANGS, EXERCISE_NAME_LANGS, baseLang, dateLocale } from '../lib/i18n.js'
@@ -1572,6 +1572,13 @@ function SettingsRoot({ ctx, preview, open, user, syncStatus, go, entryKey, rest
           </Fragment>)}
         </Section>
       ))}
+      {/* Supervised athletes cannot open About; keep manual installation help on Account
+          without exposing restricted pages or offering a desktop/installed-app reminder. */}
+      {restricted && !MOBILE && installPlatform() && !standalone() && <Section title={t('Tip')}>
+        <Row icon="share" iconTint="var(--blue)" accessory="chevron"
+          title={t('Install VANT')} subtitle={t('Installation guide for iPhone and Android')}
+          onClick={()=>useStore.getState().S.active?toast(t('Finish your workout first, then the tour is all yours.')):requestInstallGuide()} />
+      </Section>}
       <StagingAccountPerf user={user} />
       {signOut && <Section><Row icon="signOut" title={t('Sign out')} danger tour="settings-signout" accessory="chevron" onClick={signOut} /></Section>}
       <div className="dim small sp-version">VANT {__VANT_VERSION__}</div>

@@ -44,3 +44,53 @@ it('opens Account from the final tab, edits the current alias and reaches a sett
     useStore.setState(before)
   }
 })
+
+const installRow = host => [...host.querySelectorAll('button.lrow')].find(row => row.textContent.includes('Install VANT'))
+
+it.each([
+  ['supervised iPhone', true, 'iPhone', false, true, '/settings/about'],
+  ['supervised Android', true, 'Android', false, true, '/account'],
+  ['independent iPhone', false, 'iPhone', false, false, '/account'],
+  ['supervised desktop', true, 'Macintosh', false, false, '/account'],
+  ['supervised installed iPhone', true, 'iPhone', true, false, '/account'],
+])('offers restricted manual install help only in a mobile browser: %s', async (_, supervisedLive, ua, installed, expected, entry) => {
+  const before = useStore.getState()
+  const storageKey = 'vant.install-guide.never.v1'
+  const beforeOptOut = localStorage.getItem(storageKey)
+  localStorage.setItem(storageKey, '1')
+  const uaSpy = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua)
+  const modeSpy = vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+    matches: installed && query === '(display-mode: standalone)', addEventListener() {}, removeEventListener() {},
+  }))
+  const requested = vi.fn()
+  window.addEventListener('vant:install-guide:request', requested)
+  useStore.setState({ S: DEF, user: { id: 'synthetic-qa', preferredName: 'QA' }, supervisedLive })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/account" element={<SettingsRoute />} />
+        <Route path="/settings/:page" element={<SettingsRoute />} />
+      </Routes>
+    </MemoryRouter>))
+    expect(host.querySelector('h1').textContent).toBe('Account')
+    expect(!!installRow(host)).toBe(expected)
+    if (expected) {
+      expect(host.querySelector('[data-tour=settings-about]')).toBeNull()
+      await act(async () => installRow(host).click())
+      expect(requested).toHaveBeenCalledTimes(1)
+      expect(localStorage.getItem(storageKey)).toBe('1')
+    }
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+    useStore.setState(before)
+    window.removeEventListener('vant:install-guide:request', requested)
+    uaSpy.mockRestore()
+    modeSpy.mockRestore()
+    if (beforeOptOut === null) localStorage.removeItem(storageKey)
+    else localStorage.setItem(storageKey, beforeOptOut)
+  }
+})
