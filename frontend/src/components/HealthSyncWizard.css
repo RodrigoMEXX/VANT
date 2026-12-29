@@ -208,3 +208,29 @@
  .vhs-guided [data-step="intro"] .vhs-hero{padding:16px}
 }
 .vhs-guided [data-step="success"] .vhs-metrics li{min-height:42px;padding:4px 0}
+
+/* The actual VANT copy control is above the non-interactive example. */
+.vhs-copy-card{
+ display:grid;gap:9px;min-width:0;padding:13px;border-radius:20px;
+ background:var(--surface);border:1px solid var(--sep-op);
+}
+.vhs-copy-label{display:flex;align-items:center;gap:8px;font-weight:650;font-size:.86rem;color:var(--label)}
+.vhs-copy-label svg{color:var(--acc-ink);flex:none}
+.vhs-copy-field{display:grid;gap:8px;min-width:0}
+.vhs-copy-mask{
+ display:block;background:var(--surface-3);padding:12px;border-radius:12px;min-width:0;
+ color:var(--label);font:600 1.03rem/1.1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;
+ user-select:none;overflow-wrap:anywhere
+}
+.vhs-copy-card .vhs-copy-action{display:flex;justify-content:center;align-items:center;gap:8px;min-height:46px;line-height:1.1;font-size:.94rem;transition:background 220ms ease,transform 180ms ease}
+.vhs-copy-action svg{flex:none}
+.vhs-copy-card[data-copy-state="ok"]{border-color:var(--acc-ink)}
+.vhs-copy-card[data-copy-state="ok"] .vhs-copy-action{background:color-mix(in srgb,var(--acc-ink) 14%,var(--surface));color:var(--acc-ink)}
+.vhs-copy-card .vhs-copy-status,.vhs-copy-card .vhs-copy-hint,.vhs-copy-card .vhs-copy-error{font-size:.76rem;line-height:1.25}
+.vhs-copy-status{color:var(--acc-ink);font-weight:650}.vhs-copy-hint{color:var(--label-2)}.vhs-copy-error{color:var(--label);font-weight:650}
+.vhs-guided .vhs-footer-compact [data-await-copy="true"]{background:var(--surface);color:var(--label);border:1px solid var(--sep-op)}
+.vhs-guided [data-step="url"] .vhs-native-preview,.vhs-guided [data-step="token"] .vhs-native-preview{gap:6px;padding:10px 12px}
+.vhs-guided [data-step="url"] .vhs-native-field,.vhs-guided [data-step="token"] .vhs-native-field{padding:8px 10px}
+@media(max-height:740px){.vhs-copy-card{gap:6px;padding:10px}.vhs-copy-mask{padding:9px}.vhs-copy-field{gap:6px}}
+@media(prefers-reduced-motion:reduce){.vhs-copy-card .vhs-copy-action{transition:none}}
+.vhs-copy-card .vhs-copy-action>span{display:flex;align-items:center;justify-content:center;gap:8px}

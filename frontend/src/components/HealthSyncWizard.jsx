@@ -117,6 +117,24 @@ function StatusRows({ data, scopes }) {
 function Help({ children, detailsRef }) {return <details ref={detailsRef} className="vhs-help"><summary tabIndex={0}>{L('Need help?','¿Necesitas ayuda?')}</summary><div>{children}</div></details>}
 function Primary({ children, ...props }) { return <Button variant="primary" {...props}>{children}</Button> }
 function Footer({ back, close, busy, children }) { return <footer className="vhs-footer">{children}<div className="vhs-nav">{back&&<Button variant="ghost" disabled={busy} onClick={back}>{t('Back')}</Button>}<Button variant="ghost" disabled={busy} onClick={close}>{L('Save and exit','Guardar y salir')}</Button></div></footer> }
+// Only a literal visual mask enters the document. The actual value exists
+// exclusively in the existing in-memory credential and clipboard callback.
+function CredentialCopyCard({ field, result, onCopy }) {
+  const isUrl=field==='url', copied=result==='ok', pending=result==='pending'
+  const label=isUrl?L('Copy VANT address','Copiar dirección de VANT'):L('Copy private code','Copiar código privado')
+  return <div className="vhs-copy-card" data-vhs-secret={field} data-copy-state={result||'ready'}>
+    <div className="vhs-copy-label"><Icon name={isUrl?'link':'lock'} size={19}/><strong>{isUrl?L('Your VANT address','Tu dirección de VANT'):L('Your private code','Tu código privado')}</strong></div>
+    <div className="vhs-copy-field">
+      <span className="vhs-copy-mask" aria-hidden="true">{isUrl?'https://••••••••••':'••••••••••••••••'}</span>
+      <Button variant="primary" className="vhs-copy-action" aria-label={label} disabled={pending} onClick={onCopy}>
+        <Icon name={copied?'check':'copy'} size={19}/>{pending?L('Copying…','Copiando…'):copied?L('Copied','Copiado'):label}
+      </Button>
+    </div>
+    {copied?<p role="status" className="vhs-copy-status">{L('Copied to clipboard.','Copiado al portapapeles.')}</p>
+      : result==='failed'?<p role="alert" className="vhs-copy-error">{L('Copy failed. Try again.','No se pudo copiar. Intenta otra vez.')}</p>
+      : <p className="vhs-copy-hint">{L('Tap the button to copy the full value.','Pulsa el botón para copiar el valor completo.')}</p>}
+  </div>
+}
 function GuidedFooter({back,busy,children}) {
   return <footer className="vhs-footer vhs-footer-compact">
     {back&&<Button className="vhs-back" variant="ghost" disabled={busy} onClick={back} aria-label={L('Back','Atrás')}><Icon name="chevronLeft" size={24}/></Button>}
@@ -152,6 +170,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
   const [direction,setDirection]=useState('forward')
   const heading=useRef(null), scroll=useRef(null), lock=useRef(false), alive=useRef(true)
   const restoreVerifyFocus = useRef(false)
+  const copyEpoch=useRef(0)
   const verifyHelpRef = useCallback(node => {
     if (!node) return
     return () => { restoreVerifyFocus.current = node.contains(document.activeElement) }
@@ -178,6 +197,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
     if(inactive) setCredential(null)
   },[inactive])
   const go=(next,extra={})=>{
+    copyEpoch.current++
     setDirection(STEPS.indexOf(next)<index?'back':'forward')
     setError('')
     setCopyResult('')
@@ -242,8 +262,10 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
   const copy=async(field)=>{
     if(!credential||!authorizedScopes||!activeOwner())return
     // Keep credentials out of the DOM even if the clipboard refuses the write.
-    try{await navigator.clipboard.writeText(credential[field]);if(valid())setCopyResult('ok')}
-    catch{if(valid())setCopyResult('failed')}
+    const attempt=++copyEpoch.current
+    setCopyResult('pending')
+    try{await navigator.clipboard.writeText(credential[field]);if(valid()&&attempt===copyEpoch.current)setCopyResult('ok')}
+    catch{if(valid()&&attempt===copyEpoch.current)setCopyResult('failed')}
   }
   const start=()=>{setEditedScopes(null);setCredential(null);update({step:'intro',baseline:data?.lastSync??null,pasted:false})}
   const manageExisting=()=>{setEditedScopes(null);setCredential(null);setCopyResult('');setError('');update(null)}
@@ -299,6 +321,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
   let action = L('Continue', 'Continuar')
   let onAction = next
   let disabled = busy
+  let awaitingCopy = false
 
   if (!scopeGate && !needsReconnect) switch (step) {
     case 'intro':
@@ -365,16 +388,14 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
       const isUrl = step === 'url'
       const field = isUrl ? 'url' : 'token'
       const canCopy = !DEMO && !!credential
+      awaitingCopy = canCopy && copyResult!=='ok'
       content = <>
-        <p>{isUrl
+        {canCopy && <CredentialCopyCard field={field} result={copyResult} onCopy={()=>copy(field)}/>}
+        <p className="vhs-paste-instruction">{isUrl
           ? L('In HealthySync, paste the VANT address into the Backend URL field.', 'En HealthySync, pega la dirección de VANT en el campo Backend URL.')
           : L('In HealthySync, paste your code into the Auth token field.', 'En HealthySync, pega tu código en el campo Auth token.')}</p>
         <Crop name={field} label={isUrl ? 'Backend URL' : 'Auth token'} />
-        {canCopy ? <>
-          <Button onClick={()=>copy(field)}>{isUrl ? L('Copy VANT address','Copiar dirección de VANT') : L('Copy private code','Copiar código privado')}</Button>
-          {copyResult==='ok' && <p role="status">{L('Copied to clipboard.', 'Copiado al portapapeles.')}</p>}
-          {copyResult==='failed' && <p role="alert">{L('Copy failed. Try again.', 'No se pudo copiar. Intenta otra vez.')}</p>}
-        </> : <div className="vhs-panel">
+        {!canCopy && <div className="vhs-panel">
           <p>{L('VANT only shows the private code when created. If you need it again, generate a new code after confirming consent.', 'VANT solo muestra el código al crearlo. Si lo necesitas, genera otro tras confirmar el consentimiento.')}</p>
           <Button onClick={()=>go('consent')}>{L('Generate a new code','Generar un código nuevo')}</Button>
         </div>}
@@ -561,7 +582,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
       ? <GuidedFooter><Primary onClick={finish}>{action}</Primary></GuidedFooter>
       : <GuidedFooter back={index>0&&!needsReconnect?back:null} busy={busy}>
         {action &&
-          <Primary disabled={disabled} onClick={onAction}>{busy?L('Please wait…','Procesando…'):action}</Primary>}
+          <Primary disabled={disabled} data-await-copy={awaitingCopy||undefined} onClick={onAction}>{busy?L('Please wait…','Procesando…'):action}</Primary>}
       </GuidedFooter>}
   </section>
 }
