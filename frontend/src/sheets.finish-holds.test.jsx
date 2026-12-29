@@ -22,6 +22,7 @@ function topSheet() {
   const root = createRoot(host)
   mounted.push(root)
   act(() => root.render(sheet.render(() => useUI.getState().closeSheet(sheet.id))))
+  if (host.querySelector('[data-fin-summary]')) act(() => host.querySelector('[data-fin-summary]').click())
   return host
 }
 const hold = (sec, more = {}) => ({ sec, w: 0, done: true, ...more })

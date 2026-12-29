@@ -351,3 +351,35 @@
   height: min(var(--vant-live-height, 100%), calc(100% - 14px));
   object-fit: contain;
 }
+
+/* The post-save gallery only: the full Studio and exported artwork stay unchanged. */
+.fin-studio { display: flex; flex-direction: column; min-width: 0; }
+.center.wide:has(.fin-studio) { width: min(96vw, 520px); padding: 12px; }
+.fin-studio-celebration { display: flex; align-items: center; gap: 9px; padding: 2px 0 8px; }
+.fin-studio-celebration > .icn { color: var(--green); width: 24px; height: 24px; flex: none; }
+.fin-studio-celebration h3 { flex: 1; margin: 0; font-size: 21px; text-align: start; }
+.fin-studio-celebration .iconbtn { flex: none; }
+.fin-studio-actions { position: sticky; bottom: -12px; z-index: 3; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 0 12px; background: var(--surface-raised); }
+:root[data-theme="light"] .fin-studio-actions { background: #fff; }
+.fin-studio-actions .btn { min-width: 0; font-size: 13px; }
+.vant-sharing.is-compact .vant-sticker-heading { padding: 2px 0 4px; }
+.vant-sharing.is-compact .vant-sticker-heading h3 { font-size: 17px; }
+.vant-sharing.is-compact .vant-sharing-session { margin-top: 3px; font-size: 11px; }
+.vant-sharing.is-compact .vant-sticker-toolbar { padding: 0 0 6px; background: var(--surface-raised); }
+:root[data-theme="light"] .vant-sharing.is-compact .vant-sticker-toolbar { background: #fff; }
+.vant-sharing.is-compact .vant-sticker-filter { min-height: 36px; font-size: 12px; }
+.vant-sharing.is-compact .vant-sticker-quick { padding-block-start: 4px; }
+.vant-sharing.is-compact .vant-sticker-hint span { display: none; }
+.vant-sharing.is-compact .vant-sticker-hint strong { font-size: 11px; }
+.vant-sharing.is-compact .vant-sticker-ink .btn { height: 36px; min-height: 36px; }
+.vant-sharing.is-compact .vant-sticker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.vant-sharing.is-compact .vant-sticker-grid > :not(.vant-sticker-expanded) .vant-sticker { position: relative; }
+.vant-sharing.is-compact .vant-sticker-grid > :not(.vant-sticker-expanded) .vant-sticker-preview { aspect-ratio: 2; height: auto; block-size: auto; padding: 4px; border-radius: 10px; }
+.vant-sharing.is-compact .vant-sticker-grid > :not(.vant-sticker-expanded) .vant-sticker-preview img { inset: 6px 14px; width: calc(100% - 28px); height: calc(100% - 12px); }
+.vant-sharing.is-compact .vant-sticker-grid > :not(.vant-sticker-expanded) .vant-sticker-caption { min-height: 0; padding: 0; }
+.vant-sharing.is-compact .vant-sticker-grid > :not(.vant-sticker-expanded) .vant-sticker-caption h4,
+.vant-sharing.is-compact .vant-sticker-grid > :not(.vant-sticker-expanded) .vant-design-rail { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.vant-sharing.is-compact .vant-sticker-grid > :not(.vant-sticker-expanded) .vant-design-rail:focus-within { position: relative; width: auto; height: auto; clip-path: none; }
+.vant-sharing.is-compact .vant-sticker-grid > :not(.vant-sticker-expanded) .vant-sticker-edit { position: absolute; inset: 0 0 auto auto; color: #fff; background: #242528b0; width: 32px; height: 32px; border-radius: 0 10px 0 10px; }
+.vant-sharing.is-compact .vant-sticker-grid > :not(.vant-sticker-expanded) .vant-sticker-preview.is-light + .vant-sticker-caption .vant-sticker-edit { color: #fff; }
+@container (max-width: 270px) { .vant-sharing.is-compact .vant-sticker-grid { grid-template-columns: minmax(0,1fr); } }

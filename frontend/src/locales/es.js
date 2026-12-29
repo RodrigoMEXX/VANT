@@ -1010,6 +1010,7 @@ export default {
   'All exercises done. Nice work! Finish up, or add another one if you’ve got more in you.': 'Todos los ejercicios hechos. ¡Buen trabajo! Termina, o añade otro si aún te quedan fuerzas.',
   'Continue workout': 'Continuar entrenamiento',
   'Keep going: tap “+ Add exercise” below': 'Sigue así: toca «+ Añadir ejercicio» abajo',
+  'View workout summary': 'Ver resumen',
   'Workout complete!': '¡Entrenamiento completado!',
   'Duration': 'Duración',
   'Volume': 'Volumen',

@@ -27,11 +27,8 @@ export function submitWorkoutMetrics({ verify, rpe = '6', minutes = '20' } = {})
     const form = host.querySelector('form')
     if (!form) throw new Error('Expected the required workout metrics form')
     verify?.(form)
-    const effort = form.querySelector('select')
-    act(() => {
-      effort.value = rpe
-      effort.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    const effort = form.querySelector(`[name=finish-rpe][value='${rpe}']`)
+    act(() => effort.click())
     pickWorkoutMinutes(form, minutes)
     act(() => form.requestSubmit())
   } finally {

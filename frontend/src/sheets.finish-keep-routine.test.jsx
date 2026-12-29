@@ -54,6 +54,7 @@ describe('finish summary: keep an added exercise in the routine', () => {
     act(() => finishWorkoutNow())
     submitWorkoutMetrics()
     renderTopSheet()
+    if (host.querySelector('[data-fin-summary]')) act(() => host.querySelector('[data-fin-summary]').click())
     await settle()
     expect(host.querySelector('[data-keep-in-routine]')).toBeTruthy()
     // Nothing changed yet: the offer is only an offer.
@@ -71,6 +72,7 @@ describe('finish summary: keep an added exercise in the routine', () => {
     act(() => finishWorkoutNow())
     submitWorkoutMetrics()
     renderTopSheet()
+    if (host.querySelector('[data-fin-summary]')) act(() => host.querySelector('[data-fin-summary]').click())
     await settle()
     expect(host.querySelector('[data-keep-in-routine]')).toBeNull()
   })

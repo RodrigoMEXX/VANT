@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useStore } from '../store/useStore.js'
 import { renderWorkoutPng, paintMessagePreview } from '../lib/workout-sharing/render.js'
 import WorkoutStickers from './WorkoutStickers.jsx'
+import * as apiModule from '../lib/api.js'
+import { refreshHealthWorkouts } from '../lib/use-healthsync-workouts.js'
 
 vi.mock('../lib/workout-sharing/render.js', () => ({ renderWorkoutPng: vi.fn(), paintMessagePreview: vi.fn(() => ({ width: 240, height: 100 })) }))
 vi.mock('../lib/share-photo.js', () => ({
@@ -448,4 +450,33 @@ it('paints each custom message edit immediately in the large primary preview wit
 it('excludes the copy confirmation from the narrow generic placeholder style', () => {
   const css = readFileSync('src/components/WorkoutStickers.css', 'utf8')
   expect(css).toContain('span:not(.vant-sticker-guidance):not(.vant-sticker-example-label):not(.vant-copy-confirmation)')
+})
+
+it('updates the compact gallery on a matched watch receipt without inventing energy or resetting the chosen style', async () => {
+  const initial = useStore.getState()
+  const start = Date.parse('2026-12-29T11:00:00Z')
+  const workout = { id: 'finished', d: '2026-12-29', start, end: start + 45 * 60000,
+    entries: [{ id: '0025', sets: [{ done: true, w: 60, r: 5 }] }], reportedDurationMin: 45 }
+  let rows = []
+  const read = vi.spyOn(apiModule, 'api').mockImplementation(async path => {
+    if (path.startsWith('/api/healthsync/workouts?')) return { workouts: rows }
+    throw new Error('unexpected request')
+  })
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  try {
+    useStore.setState({ S: { unit: 'kg', workouts: [workout] }, user: { id: 'synthetic' }, config: { healthsync: true } })
+    await act(async () => root.render(<WorkoutStickers session={workout} compact />))
+    expect(host.querySelector('[data-sticker="12"]')).toBeNull()
+    const msg = host.querySelector('[data-sticker="01"]')
+    act(() => msg.querySelector('.vant-sticker-edit').click())
+    expect(msg.querySelector('.vant-sticker-edit').getAttribute('aria-expanded')).toBe('true')
+    rows = [{ id: 'watch-match', start, end: workout.end, sport: 'strength', seconds: 2700, kcal: 315, avgHr: 132 }]
+    await act(async () => refreshHealthWorkouts())
+    await ready(() => host.querySelector('[data-sticker="12"]'))
+    expect(host.querySelector('[data-sticker="01"] .vant-sticker-edit').getAttribute('aria-expanded')).toBe('true')
+    expect(read).toHaveBeenCalled()
+  } finally {
+    act(() => root.render(null))
+    useStore.setState({ S: initial.S, user: initial.user, config: initial.config })
+  }
 })

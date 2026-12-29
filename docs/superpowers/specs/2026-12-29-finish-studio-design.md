@@ -1,0 +1,2 @@
+# Finish Workout / VANT Studio
+Approved prototype v3: first log duration and effort, save first, then show a dense two-column gallery of real eligible stickers. Keep the existing summary and history accessible and preserve save, automatic finish, backfill, records, media and coaching rules. Reuse the real Studio renderer, live HealthSync match and current PNG actions; no fabricated metrics, no new backend or dependency. Compact gallery is scoped to fresh manual completion; regular Studio remains unchanged.

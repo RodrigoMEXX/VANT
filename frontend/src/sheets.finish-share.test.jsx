@@ -48,11 +48,40 @@ afterEach(() => {
 })
 
 describe('finish summary: Share', () => {
+  it('shows the dense real Studio only after the workout is saved, without fabricated metrics', async () => {
+    act(() => finishWorkoutNow())
+    expect(useStore.getState().S.workouts).toHaveLength(0)
+    submitWorkoutMetrics({ minutes: '45', rpe: '7', verify: form => {
+      expect(form.querySelectorAll('[name="finish-rpe"]')).toHaveLength(11)
+      expect(form.querySelector('.workout-minutes-wheel')).toBeTruthy()
+    } })
+    expect(useStore.getState().S.workouts).toHaveLength(1)
+    expect(useStore.getState().S.workouts[0]).toMatchObject({ reportedDurationMin: 45, sessionRpe: { value: 7 } })
+    renderTopSheet()
+    await settle()
+    const gallery = host.querySelector('.vant-sharing.is-compact')
+    expect(gallery).toBeTruthy()
+    expect(gallery.querySelectorAll('[data-sticker]').length).toBeGreaterThanOrEqual(10)
+    expect(gallery.querySelector('[data-sticker="12"]')).toBeNull()
+    expect(gallery.querySelector('[data-sticker="10"]')).toBeNull()
+    expect(host.querySelector('.tiles.fin')).toBeNull()
+    act(() => host.querySelector('[data-fin-summary]').click())
+    expect(host.querySelector('.tiles.fin')).toBeTruthy()
+    expect(useStore.getState().S.workouts).toHaveLength(1)
+  })
+
+  it('preserves the existing session note through the new form', async () => {
+    act(() => useStore.getState().update(state => { state.active.note = 'QA note' }))
+    act(() => finishWorkoutNow())
+    submitWorkoutMetrics({ verify: form => expect(form.querySelector('textarea').value).toBe('QA note') })
+    expect(useStore.getState().S.workouts[0].note).toBe('QA note')
+  })
   it('sits beside the way out, which still comes right after the numbers', async () => {
     act(() => finishWorkoutNow())
     submitWorkoutMetrics()
     renderTopSheet()
     await settle()
+    act(() => host.querySelector('[data-fin-summary]').click())
     const row = host.querySelector('.fin-actions')
     expect(row).toBeTruthy()
     const [done, share] = row.querySelectorAll('button')
@@ -69,6 +98,7 @@ describe('finish summary: Share', () => {
     submitWorkoutMetrics()
     renderTopSheet()
     await settle()
+    act(() => host.querySelector('[data-fin-summary]').click())
     const before = useUI.getState().sheets.length
     act(() => host.querySelector('[data-fin-share]').click())
     expect(useUI.getState().sheets.length).toBe(before + 1)

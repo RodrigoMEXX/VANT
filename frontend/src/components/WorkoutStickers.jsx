@@ -541,7 +541,7 @@ function ReceiptTile({ model }) {
   return <article className="vant-sticker" data-sticker="07" aria-label={s('receipt')}><div ref={ref} /><div className={'vant-sticker-status small' + (status === s('copied') ? ' vant-sticker-guidance' : '')} role="status">{status}</div></article>
 }
 
-export default function WorkoutStickers({ session, source = 'workout', importedModel, close }) {
+export default function WorkoutStickers({ session, source = 'workout', importedModel, close, compact = false }) {
   const state = useStore(store => store.S)
   const lang = useLang()
   const [editor, setEditor] = useState(null)
@@ -556,7 +556,12 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
     : model.type === 'strength' || model.type === 'hybrid' ? ['duration', 'volume', 'sets']
       : ['distance', 'duration', 'speed']
   const summary = summaryIds.map(id => model.metrics.find(metric => metric.id === id)).filter(Boolean)
-  return <div className="vant-sharing">
+  // Show only real, immediately useful designs in the completion gallery.
+  // The full Studio still offers all styles, including photo/receipt and unavailable examples.
+  const families = compact ? STUDIO_FAMILIES.filter(family => family.id !== '07' && !shareAvailability(family.id, model, defaults)) : STUDIO_FAMILIES
+  const visibleGroups = Object.keys(groups).filter(id => !compact || families.some(family => groups[id].includes(family.id)))
+  const activeGroup = visibleGroups.includes(group) ? group : 'all'
+  return <div className={'vant-sharing' + (compact ? ' is-compact' : '')}>
     {legacy
       ? <>
         <Button variant="tinted" icon="image" onClick={() => setLegacy(false)}>{s('gallery')}</Button>
@@ -571,13 +576,13 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
               {summary.map(metric => metric.inline || metric.value).join(' · ')}
             </p>}
           </div>
-          {(source === 'workout' || importedModel) && <Button variant="plain" onClick={() => setLegacy(true)}>{s('legacy')}</Button>}
+          {!compact && (source === 'workout' || importedModel) && <Button variant="plain" onClick={() => setLegacy(true)}>{s('legacy')}</Button>}
         </div>
         <div className="vant-sticker-toolbar">
           <div className="vant-sticker-filters" role="group" aria-label={s('styles')}>
-            {['all', ...Object.keys(groups)].map(id => <button key={id} type="button"
-              className={'vant-sticker-filter' + (group === id ? ' is-selected' : '')}
-              aria-pressed={group === id} onClick={() => setGroup(id)}>{s(id)}</button>)}
+            {['all', ...visibleGroups].map(id => <button key={id} type="button"
+              className={'vant-sticker-filter' + (activeGroup === id ? ' is-selected' : '')}
+              aria-pressed={activeGroup === id} onClick={() => setGroup(id)}>{s(id)}</button>)}
           </div>
         <div className="vant-sticker-quick">
         <div className="vant-sticker-hint"><Icon name="copy" /><div><strong>{s('copyHint')}</strong><span>{s('transparentHint')}</span></div></div>
@@ -590,7 +595,7 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
         </div>
         </div>
         <div className="vant-sticker-grid">
-          {STUDIO_FAMILIES.map(family => <div key={family.id} className={(editor === family.id ? 'vant-sticker-expanded ' : '') + (['07', '08', '09', '10', '13'].includes(family.id) ? 'vant-sticker-wide' : '')} hidden={group !== 'all' && !groups[group].includes(family.id)}>
+          {families.map(family => <div key={family.id} className={(editor === family.id ? 'vant-sticker-expanded ' : '') + (!compact && ['07', '08', '09', '10', '13'].includes(family.id) ? 'vant-sticker-wide' : '')} hidden={activeGroup !== 'all' && !groups[activeGroup].includes(family.id)}>
             {family.id === '07' ? <ReceiptTile model={model} /> : <StickerTile family={family} data={data} base={model} galleryInk={galleryInk}
               editor={editor === family.id} onEdit={() => setEditor(editor === family.id ? null : family.id)} lock={lock} />}
           </div>)}

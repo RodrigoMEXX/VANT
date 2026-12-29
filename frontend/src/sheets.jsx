@@ -4890,8 +4890,22 @@ function KeepInRoutine({ additions }) {
   </div>
 }
 
-function FinishSummary({ w, prs, e1prs = [], additions = [], close, savedAt }) {
+function FinishSummary({ w, prs, e1prs = [], additions = [], close, savedAt, studioFirst = false }) {
   const st = useStore(s => s.S)
+  const [showStudio, setShowStudio] = useState(studioFirst && isOn(st, 'motivation'))
+  const savedWorkout = st.workouts.find(row => sameWorkout(row, w)) || w
+  if (showStudio) return <section className="fin-studio">
+    <div className="fin-studio-celebration">
+      <Icon name="checkCircle" />
+      <h3>{t('Workout complete!')}</h3>
+      <button type="button" className="iconbtn" aria-label={t('Close')} onClick={() => closeThenNav(close, '/home')}><Icon name="xmark" /></button>
+    </div>
+    <WorkoutStickers session={savedWorkout} close={close} compact />
+    <div className="fin-studio-actions">
+      <Button variant="plain" data-fin-summary onClick={() => setShowStudio(false)}>{t('View workout summary')}</Button>
+      <Button variant="primary" onClick={() => closeThenNav(close, '/home')}>{t('Nice!')}</Button>
+    </div>
+  </section>
   return <div style={{ textAlign: 'center', padding: '8px 0' }}>
     {/* Sticky, so the summary can be left from the top however far it has been scrolled. */}
     <div className="fin-x"><button type="button" className="iconbtn" aria-label={t('Close')} onClick={() => closeThenNav(close, '/home')}><Icon name="xmark" /></button></div>
@@ -4980,15 +4994,15 @@ function doFinishWorkout({ end: endAt, auto } = {}) {
   const end = finishTime(active, endAt, now)
   const elapsed = workoutDuration({ start: active.start, end: stopAt(active, end) })
   const duration = elapsed >= 60_000 && !uncertainManualDuration(active, end) ? Math.round(elapsed / 60_000) : 0
-  finishMetricsSheet = ui().openSheet(close => <WorkoutFinishMetrics duration={duration}
-    onCancel={close} onSave={(rpe, minutes) => {
+  finishMetricsSheet = ui().openSheet(close => <WorkoutFinishMetrics duration={duration} initialNote={active.note}
+    onCancel={close} onSave={(rpe, minutes, note) => {
       if (!ui().sheets.some(sheet => sheet.id === finishMetricsSheet.id)) return
       close()
       const current = S().active
       if (current?.id === active.id && current?.start === active.start) {
-        saveFinishedWorkout({ endAt, now, rpe, minutes })
+        saveFinishedWorkout({ endAt, now, rpe, minutes, note })
       }
-    }} />, { kind: 'center', locked: true })
+    }} />, { kind: 'center', locked: true, wide: true })
 }
 
 function finishTime(active, endAt, now, auto) {
@@ -5000,7 +5014,7 @@ function finishTime(active, endAt, now, auto) {
   return sessionEnd(active, Math.max(Number(active.start) || 0, lastTick, Math.min(now, Number(endAt))))
 }
 
-function saveFinishedWorkout({ endAt, auto, now = Date.now(), rpe, minutes }) {
+function saveFinishedWorkout({ endAt, auto, now = Date.now(), rpe, minutes, note }) {
   useCircuit.getState().wrapUp()
   const st = S()
   const A = st.active
@@ -5026,6 +5040,7 @@ function saveFinishedWorkout({ endAt, auto, now = Date.now(), rpe, minutes }) {
   if (minutes !== undefined) {
     w.reportedDurationMin = minutes
     reportSessionRpe(w, rpe)
+    if (note !== undefined) { if (note) w.note = note; else delete w.note }
   } else if (!past && !autoEnded && !endAt && uncertainManualDuration(A, w.end)) {
     w.durationUnverified = true
   }
@@ -5075,7 +5090,7 @@ function saveFinishedWorkout({ endAt, auto, now = Date.now(), rpe, minutes }) {
   beep(snd(), 880, 0.15); beep(snd(), 1100, 0.15, 0.18); beep(snd(), 1320, 0.3, 0.36)
   const savedAt = !past && !auto && !endAt && minutes !== undefined && !document.hidden &&
     S().workouts.some(row => row.id === w.id) ? Date.now() : null
-  const summary = ui().openSheet(close => <FinishSummary w={shown} prs={prs} e1prs={e1prs} additions={additions} close={close} savedAt={savedAt} />, { kind: 'center', locked: true, wide: true })
+  const summary = ui().openSheet(close => <FinishSummary w={shown} prs={prs} e1prs={e1prs} additions={additions} close={close} savedAt={savedAt} studioFirst={!past && !auto && minutes !== undefined} />, { kind: 'center', locked: true, wide: true })
   if (savedAt && useStore.getState().config?.contextualSmartSync) queueSmartSyncWorkout(shown, savedAt, summary?.id)
 }
 
