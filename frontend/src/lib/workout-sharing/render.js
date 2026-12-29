@@ -843,7 +843,7 @@ export function paintMessagePreview(canvas, id, model, options = {}, maxEdge = 7
   ctx.translate(PAD, PAD)
   const ink = previewInk(color, options.ink) === 'black' ? '#000' : WHITE
   paint[id](drawing(ctx, w, h, ink, model.locale, null, face, color), model, options, size)
-  return true
+  return { width: w + 2 * PAD, height: h + 2 * PAD }
 }
 
 export async function renderWorkoutCanvas(id, model, options = {}) {

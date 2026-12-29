@@ -7,7 +7,7 @@ import { useStore } from '../store/useStore.js'
 import { renderWorkoutPng, paintMessagePreview } from '../lib/workout-sharing/render.js'
 import WorkoutStickers from './WorkoutStickers.jsx'
 
-vi.mock('../lib/workout-sharing/render.js', () => ({ renderWorkoutPng: vi.fn(), paintMessagePreview: vi.fn(() => true) }))
+vi.mock('../lib/workout-sharing/render.js', () => ({ renderWorkoutPng: vi.fn(), paintMessagePreview: vi.fn(() => ({ width: 240, height: 100 })) }))
 vi.mock('../lib/share-photo.js', () => ({
   decodePhoto: () => Promise.resolve({ image: {}, width: 800, height: 600 }),
 }))
@@ -428,6 +428,9 @@ it('paints each custom message edit immediately in the large primary preview wit
     const input = card.querySelector('.vant-message-input input')
     const canvas = preview.querySelector('canvas.vant-message-live')
     expect(canvas).toBeTruthy()
+    expect(preview.hasAttribute('data-compact-message')).toBe(true)
+    expect(canvas.style.getPropertyValue('--vant-live-width')).toBe('130px')
+    expect(canvas.style.getPropertyValue('--vant-live-height')).toBe('54px')
     expect(card.parentElement.classList.contains('vant-sticker-expanded')).toBe(true)
     for (const text of ['M', 'Mensaje de prueba', 'Mensaje de prueba final']) {
       act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,text); input.dispatchEvent(new Event('input',{bubbles:true})) })
@@ -439,6 +442,7 @@ it('paints each custom message edit immediately in the large primary preview wit
     act(() => card.querySelector('[aria-label="Done"]').click())
     expect(preview.querySelector('img')).toBeTruthy()
     expect(preview.querySelector('canvas.vant-message-live')).toBeNull()
+    expect(preview.hasAttribute('data-compact-message')).toBe(false)
   }
 })
 it('excludes the copy confirmation from the narrow generic placeholder style', () => {

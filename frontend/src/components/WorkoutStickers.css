@@ -336,3 +336,17 @@
   .vant-sticker-preview[data-copy-confirmed] > img, .vant-sticker-preview[data-copy-confirmed] > canvas.vant-message-live, .vr-slide[data-copy-confirmed] > canvas { animation: none; opacity: .16; }
   .vant-sticker-preview[data-copy-confirmed] > .vant-copy-confirmation, .vr-slide > .vant-copy-confirmation { animation: none; }
 }
+
+/* Custom-message editing mirrors the small prompt artwork: fixed visual
+   scale and a compact stage leave room for the input while the keyboard is open.
+   Neither the export nor the normal gallery preview is resized. */
+.vant-sticker-grid > .vant-sticker-expanded .vant-sticker-preview[data-compact-message] {
+  block-size: 112px;
+}
+.vant-sticker-preview[data-compact-message] > canvas.vant-message-live {
+  inset: 0;
+  margin: auto;
+  width: min(var(--vant-live-width, 100%), calc(100% - 14px));
+  height: min(var(--vant-live-height, 100%), calc(100% - 14px));
+  object-fit: contain;
+}

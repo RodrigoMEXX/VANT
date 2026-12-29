@@ -303,7 +303,16 @@ function LiveMessagePreview({ id, model, options }) {
     const canvas = ref.current
     if (!canvas) return
     let active = true
-    const draw = () => { if (active) paintMessagePreview(canvas, id, model, options) }
+    const draw = () => {
+      if (!active) return
+      const size = paintMessagePreview(canvas, id, model, options)
+      if (size) {
+        // Match the roughly 12px prompt text instead of zooming short
+        // messages to fill the entire large card. Export stays unchanged.
+        canvas.style.setProperty('--vant-live-width', Math.round(size.width * .54) + 'px')
+        canvas.style.setProperty('--vant-live-height', Math.round(size.height * .54) + 'px')
+      }
+    }
     draw()
     const face = id === '17' ? studioFace(options.typeface) : null
     if (face && document.fonts?.load && !document.fonts.check(studioFont(face, 32))) {
@@ -460,7 +469,7 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
     : model.selected.map(metric => metric.label + ' ' + metric.value).join(' · ')
   return <article ref={ref} className="vant-sticker" data-sticker={family.id} aria-label={name}>
     <button type="button" className={'vant-sticker-preview' + (options.ink === 'black' && options.variant !== 'solid' ? ' is-light' : '')}
-      aria-label={s('copy') + ' · ' + name + (designs.length > 1 ? ' · ' + s(activeDesign) : '')} aria-busy={!reason && (!result || !!slide || busy)} data-slide-direction={slide?.direction} data-copy-confirmed={copied ? '' : undefined}
+      aria-label={s('copy') + ' · ' + name + (designs.length > 1 ? ' · ' + s(activeDesign) : '')} aria-busy={!reason && (!result || !!slide || busy)} data-slide-direction={slide?.direction} data-copy-confirmed={copied ? '' : undefined} data-compact-message={editor && liveMessage ? '' : undefined}
       aria-describedby={image ? undefined : guidanceId} aria-description={image ? description : undefined} aria-disabled={busy || undefined}
       disabled={!image || !!slide} onClick={previewClick} onPointerDown={pointerDown} onPointerUp={pointerUp}
       onPointerCancel={() => { swipe.current = null }} style={designs.length > 1 ? { touchAction: 'pan-y' } : undefined}>
