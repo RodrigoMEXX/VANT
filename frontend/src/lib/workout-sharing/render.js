@@ -7,7 +7,7 @@ import { t } from '../i18n-core.js'
 import { drawVantWordmark, loadVantArtwork } from './brand.js'
 import { shareAvailability } from './model.js'
 import { sharingText as s, upper } from './strings.js'
-import { creativeColor, studioFace, studioFont, previewInk } from './creative.js'
+import { creativeColor, studioFace, studioFont, previewInk, studioDesign } from './creative.js'
 import './creative-fonts.css'
 
 const SANS = 'system-ui, sans-serif'
@@ -605,6 +605,164 @@ function startClock(d, m) {
   if (primary) d.text(compactStat(primary, m.locale), 3, 163, w - 6, 31, DIGITAL)
 }
 
+// Compact alternate layouts preserve the exact selected data and original art.
+function alternateLayout(id, model, options) {
+  const design = studioDesign(id, options.design)
+  if (design === 'original' && !['23', '24'].includes(id)) return null
+  if (id === '13') return { w: 226, h: design==='fastest'?154:225, design }
+  if (id === '05') return { w: 240, h: 144 + Math.max(0, model.selected.length - 1) * 31, design }
+  if (id === '21') return { w: 300, h: 242, design }
+  if (id === '20') return { w: 224, h: 176, design }
+  if (id === '19' && design === 'grid') return { w: 268, h: 35 + Math.ceil(Math.max(1, model.selected.length) / 2) * 72, design }
+  if (id === '18' || id === '22') return { w: 216, h: 158 + (model.selected.length ? 40 + (model.selected.length - 1) * 29 : 0), design }
+  if (id === '23' || id === '24') return { w: 216, h: 160, design }
+  return { w: 248, h: 122 + Math.max(0, model.selected.length - 1) * 41, design }
+}
+
+function outline(d, radius = 15) {
+  const { ctx, w, h, ink, color } = d
+  ctx.save();ctx.strokeStyle = color || ink;ctx.lineWidth = 2.5
+  roundRect(ctx, 2, 2, w - 4, h - 4, radius);ctx.stroke();ctx.restore()
+}
+
+function alternateDistance(d, m, design) {
+  const {ctx,w,ink,color} = d
+  const distance = m.distanceMagnitude
+  const step = [1,2,5,10,20,50,100,200,500].find(s => distance/s <= 20) || Math.ceil(distance/20)
+  const amount = distance/step
+  const count = Math.ceil(amount)
+  ctx.save();ctx.fillStyle = color || ink
+  for(let i=0;i<count;i++){
+    const ratio = Math.min(1, amount-i)
+    const x = 12+(i%5)*42, y = 12+Math.floor(i/5)*15
+    if(design==='dots') {
+      ctx.beginPath();ctx.arc(x+8,y+7,5.5,0,Math.PI*2*ratio);ctx.lineTo(x+8,y+7);ctx.fill()
+    }else {
+      d.rect(x,y,32*ratio,9,4,color||ink)
+    }
+  }
+  ctx.restore()
+  d.text(m.metrics.find(x=>x.id==='distance')?.value,w/2,130,w-12,51,{weight:760,align:'center'})
+  d.label('1 '+s(design==='dots'?'dotUnit':'segmentUnit')+' = '+m.number(step)+' '+m.distanceUnit,w/2,161,w-14,{align:'center'})
+}
+
+function alternateSeries(d,m,design) {
+  const {ctx,w,ink,color} = d
+  const series = m.series.find(x=>x.values.length>1 && x.values.every(Number.isFinite))
+  if (!series) return
+  const v=series.values
+  const min=Math.min(...v), max=Math.max(...v)
+  const top=84,bottom=193, left=15, width=w-30
+  const accent=color||(ink===WHITE?'#c4f061':'#4c711a')
+  // Bars use zero baseline; dots have an explicitly labeled value range.
+  const y=value=>design==='bars'?bottom-(bottom-top)*Math.max(0,value)/(max||1)
+    : bottom-(bottom-top)*(value-min)/(max-min||1)
+  d.label((series.id==='laps'?s('laps'):series.name||s('load'))+' · '+series.unit,5,17,w-10)
+  if(m.selected[0])d.text(compactStat(m.selected[0],m.locale),4,63,w-8,46,{weight:750})
+  d.line(left,bottom,w-15)
+  ctx.save();ctx.fillStyle=accent;ctx.strokeStyle=accent
+  const step=width/v.length
+  v.forEach((value,i)=>{
+    const x=left+step*(i+.5)
+    if(design==='bars')d.rect(x-step*.34,y(value),Math.max(1,step*.68),Math.max(1,bottom-y(value)),Math.min(3,step*.25),accent)
+    else {ctx.beginPath();ctx.arc(x,y(value),Math.min(4,step*.35),0,Math.PI*2);ctx.fill()}
+  })
+  ctx.restore()
+  d.text(series.format(min)+'–'+series.format(max)+' '+series.unit,5,219,w-10,19,DIGITAL)
+  d.label(m.number(v.length)+' '+s(series.id==='laps'?'lapsCount':'setsCount')+' · '+s(design==='bars'?'zeroBaseline':'localRange'),5,239,w-10)
+}
+
+function alternateSticker(d,m,id,design) {
+  const {w,h,ctx,ink,color}=d
+  if(id==='13'){
+    const laps=m.rows.filter(row=>row.type==='lap')
+    const best=laps.reduce((a,b)=>a.seconds<=b.seconds?a:b)
+    const slow=laps.reduce((a,b)=>a.seconds>=b.seconds?a:b)
+    const accent=color||ink
+    if(design==='fastest'){
+      d.icon(SPORT_ICONS.flag,4,2,31,false,accent)
+      d.label(s('fastest')+' · '+s('lap')+' '+best.label,42,24,w-46)
+      d.text(best.compact,3,109,w-6,79,{weight:800})
+      d.label(m.number(laps.length)+' '+s('lapsCount'),5,140,w-10)
+    }else{
+      d.label(s('splitRange'),5,18,w-10)
+      d.text(best.compact,4,80,w-8,61,CONDENSED)
+      d.label(s('fastest')+' · '+s('lap')+' '+best.label,5,103,w-10)
+      d.line(5,119,w-5)
+      d.text(slow.compact,4,181,w-8,61,CONDENSED)
+      d.label(s('slowest')+' · '+s('lap')+' '+slow.label,5,204,w-10)
+    }
+    return
+  }
+  if(id==='20') return alternateDistance(d,m,design)
+  if(id==='21') return alternateSeries(d,m,design)
+  const frame=design==='frame'
+  if(frame)outline(d)
+  if(id==='19'&&design==='grid'){
+    d.label(heading(m),8,20,w-16)
+    m.selected.forEach((metric,i)=>{
+      const x=8+(i%2)*134,y=40+Math.floor(i/2)*72
+      d.label(shortLabel(metric,m.locale),x,y,120)
+      d.text(metric.value,x,y+40,120,34,{weight:760})
+      if(i%2===0 && i+1<m.selected.length)d.line(x+124,y-12,x+124,y+44)
+    })
+    return
+  }
+  if(id==='18'||id==='22'){
+    const day=id==='18'?upper(m.weekday,m.locale):m.time
+    const sub=id==='18'?m.date:s('startTime')
+    if(design==='seal'){
+      ctx.save();ctx.strokeStyle=color||ink;ctx.lineWidth=2;ctx.beginPath();ctx.arc(w/2,73,61,0,Math.PI*2);ctx.stroke();ctx.restore()
+      d.label(sub,w/2,57,104,{align:'center'})
+      d.text(day,w/2,91,113,38,{weight:750,align:'center'})
+    }else {
+      d.label(sub,15,28,w-30)
+      d.text(day,14,101,w-28,id==='22'?70:62,CONDENSED)
+      d.line(15,118,w-15)
+    }
+    d.label(id==='22' ? m.date || heading(m):heading(m),w/2,151,w-24,{align:'center'})
+    m.selected.forEach((metric,i)=>d.text(compactStat(metric,m.locale),w/2,189+i*29,w-26,29,{weight:700,align:'center'}))
+    return
+  }
+  const primary=m.selected[0]
+  if(id==='05'){
+    // Sport-led typography, distinct from the metric-led stack and hero cards.
+    const inset=frame?14:4
+    const icon=SPORT_ICONS[m.icon] || SPORT_ICONS[m.type==='running'?'figureRun':m.type==='strength'?'dumbbell':'flag']
+    d.icon(icon,inset,8,26,false,color||ink)
+    d.text(upper(heading(m),m.locale),inset,79,w-inset*2,53,CONDENSED)
+    d.line(inset,91,w-inset)
+    if(primary)d.text(compactStat(primary,m.locale),inset,132,w-inset*2,44,{weight:750})
+    m.selected.slice(1).forEach((metric,i)=>d.text(compactStat(metric,m.locale),inset,163+i*31,w-inset*2,28,{weight:700}))
+    return
+  }
+  if(id==='23'){
+    const paths=['M9 2h6M12 2v3M19 6l2-2M12 8v6l4 2','M12 22a9 9 0 1 0 0-18 9 9 0 0 0 0 18']
+    d.icon(paths,w/2-17,12,34,false,color||ink)
+    d.text(primary?.value,w/2,108,w-24,58,design==='mono'?{...DIGITAL,align:'center'}:{weight:750,align:'center'})
+    d.label(primary?.label || s('elapsedClock'),w/2,141,w-24,{align:'center'})
+    return
+  }
+  if(id==='24'&&design==='seal'){
+    ctx.save();ctx.strokeStyle=color||ink;ctx.lineWidth=2;ctx.beginPath();ctx.arc(w/2,80,72,0,Math.PI*2);ctx.stroke();ctx.restore()
+    d.label(primary?.label,w/2,56,124,{align:'center'})
+    d.text(primary?.value,w/2,105,130,45,{weight:750,align:'center'})
+    return
+  }
+  if(id==='16'&&design==='seal'){
+    outline(d,44)
+    d.text(primary?.value,w/2,69,w-34,54,{...CONDENSED,align:'center'})
+    d.label(heading(m),w/2,100,w-30,{align:'center'})
+    return
+  }
+  const x=frame?14:4
+  d.label(primary?.label || heading(m),x,24,w-x*2)
+  d.text(primary?.value || s('done'),x,91,w-x*2,64,design==='script'?{family:HAND,italic:true,weight:700}:CONDENSED)
+  if(id==='24')d.label(heading(m),x,139,w-x*2)
+  else d.line(x,108,w-x)
+  m.selected.slice(1).forEach((metric,i)=>d.text(compactStat(metric,m.locale),x,151+i*41,w-x*2,35,{weight:710}))
+}
+
 const paint = { '01': message, '02': notification, '03': like, '04': live, '05': sport, '06': editorial,
   '08': performance, '09': personalBest, '10': polaroid, '11': highlight, '12': badge, '13': lapList, '14': distancePace, '15': compactSport, '16': signature, '17': instagramDm, '18': trainingDay, '19': stack, '20': tally, '21': profileChart, '22': startClock }
 
@@ -700,7 +858,8 @@ export async function renderWorkoutCanvas(id, model, options = {}) {
   const probe = makeCanvas(1, 1, SANS)
   if (!probe) return null
   const { measure } = drawing(probe.ctx, 1, 1, WHITE, model.locale, artwork, face, color)
-  const size = layout(id, model, options, measure)
+  const alternate = alternateLayout(id, model, options)
+  const size = alternate || layout(id, model, options, measure)
   const { w, h } = size
   const composition = id === '06' && options.composition && options.photo
   const scale = Math.min(4, (h > 585 ? 1920 : 1200) / (Math.max(w, h) + 2 * PAD))
@@ -723,7 +882,9 @@ export async function renderWorkoutCanvas(id, model, options = {}) {
     ctx.scale(scale, scale)
     ctx.translate(PAD, PAD)
   }
-  paint[id](drawing(ctx, w, h, ink, model.locale, artwork, face, color), model, options, size)
+  const painter = drawing(ctx, w, h, ink, model.locale, artwork, face, color)
+  if (alternate) alternateSticker(painter, model, id, alternate.design)
+  else paint[id](painter, model, options, size)
   return canvas
 }
 

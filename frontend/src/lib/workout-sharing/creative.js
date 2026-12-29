@@ -16,7 +16,7 @@ export const STUDIO_PALETTE = Object.freeze([
 ])
 // Native notification/message/like, paper and solid report retain their own contrast rules.
 export const supportsCreativeColor = (id, variant) =>
-  ['05', '06', '08', '12', '13', '14', '15', '16', '18', '19', '20', '21', '22'].includes(id) && variant !== 'solid'
+  ['05', '06', '08', '12', '13', '14', '15', '16', '18', '19', '20', '21', '22', '23', '24'].includes(id) && variant !== 'solid'
 export function normalizeCreativeColor(value) {
   return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toUpperCase() : ''
 }
@@ -38,3 +38,20 @@ export function previewInk(color, fallback = 'white') {
   // Choose the contrasting neutral stage and brand wordmark.
   return l < .23 ? 'black' : 'white'
 }
+
+// Design choice is separate from the historical editorial/report option.
+const designs = Object.freeze({
+  '05': ['original', 'hero', 'frame'],
+  '13': ['original', 'fastest', 'splitRange'],
+  '14': ['original', 'stacked', 'frame'],
+  '16': ['original', 'script', 'seal'],
+  '18': ['original', 'seal', 'frame'],
+  '19': ['original', 'hero', 'grid'],
+  '20': ['original', 'dots', 'segments'],
+  '21': ['original', 'bars', 'dots'],
+  '22': ['original', 'seal', 'frame'],
+  '23': ['original', 'frame', 'mono'],
+  '24': ['original', 'frame', 'seal'],
+})
+export const studioDesigns = id => designs[id] || ['original']
+export const studioDesign = (id, choice) => studioDesigns(id).includes(choice) ? choice : 'original'

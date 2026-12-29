@@ -12,7 +12,7 @@ import { copyWorkoutPng, canShareWorkoutPng, shareWorkoutPng, WORKOUT_PNG_NAME, 
 import { loadExamplePhoto } from '../lib/workout-sharing/example-photo.js'
 import { renderWorkoutPng } from '../lib/workout-sharing/render.js'
 import { sharingText as s } from '../lib/workout-sharing/strings.js'
-import { TYPEFACES, STUDIO_PALETTE, supportsCreativeColor, creativeColor, normalizeCreativeColor, previewInk } from '../lib/workout-sharing/creative.js'
+import { TYPEFACES, STUDIO_PALETTE, supportsCreativeColor, creativeColor, normalizeCreativeColor, previewInk, studioDesigns, studioDesign } from '../lib/workout-sharing/creative.js'
 import '../lib/workout-sharing/creative-fonts.css'
 import { Button, Slider } from './ui.jsx'
 import Icon from './Icon.jsx'
@@ -23,7 +23,7 @@ const defaults = {}
 const basePan = { x: 0, y: 0, zoom: 1 }
 const groups = {
   social: ['01', '17', '02', '03', '04', '11', '12'],
-  typography: ['05', '06', '14', '16', '18', '19', '20', '22'],
+  typography: ['05', '06', '14', '16', '18', '19', '20', '22', '23', '24'],
   performanceFilter: ['07', '08', '13', '21'],
   moments: ['09', '10'],
 }
@@ -304,6 +304,29 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
   }
 
   const name = s(family.name)
+  const designs = studioDesigns(family.id)
+  const activeDesign = studioDesign(family.id, options.design)
+  const swipe = useRef(null)
+  const suppressCopy = useRef(false)
+  const pointerDown = event => {
+    suppressCopy.current = false
+    if (designs.length > 1 && event.pointerType === 'touch') swipe.current = { x: event.clientX, y: event.clientY }
+  }
+  const pointerUp = event => {
+    const start = swipe.current
+    swipe.current = null
+    if (!start) return
+    const dx = event.clientX - start.x, dy = event.clientY - start.y
+    if (Math.abs(dx) < 35 || Math.abs(dx) < 1.4 * Math.abs(dy)) return
+    suppressCopy.current = true
+    const next = (designs.indexOf(activeDesign) + (dx < 0 ? 1 : -1) + designs.length) % designs.length
+    update({ design: designs[next] })
+  }
+  const previewClick = event => {
+    if (event.detail !== 0 && suppressCopy.current) { suppressCopy.current = false; return }
+    perform('copy')
+  }
+
   const activeFeedback = image && feedback?.token === image.token ? feedback : null
   const compositionFeedback = feedback?.composition && editor ? feedback : null
   const status = activeFeedback || compositionFeedback
@@ -315,9 +338,10 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
     : model.selected.map(metric => metric.label + ' ' + metric.value).join(' · ')
   return <article ref={ref} className="vant-sticker" data-sticker={family.id} aria-label={name}>
     <button type="button" className={'vant-sticker-preview' + (options.ink === 'black' && options.variant !== 'solid' ? ' is-light' : '')}
-      aria-label={s('copy') + ' · ' + name} aria-busy={!reason && !result}
+      aria-label={s('copy') + ' · ' + name + (designs.length > 1 ? ' · ' + s(activeDesign) : '')} aria-busy={!reason && !result}
       aria-describedby={image ? undefined : guidanceId} aria-description={image ? description : undefined} aria-disabled={busy || undefined}
-      disabled={!image} onClick={() => perform('copy')}>
+      disabled={!image} onClick={previewClick} onPointerDown={pointerDown} onPointerUp={pointerUp}
+      onPointerCancel={() => { swipe.current = null }} style={designs.length > 1 ? { touchAction: 'pan-y' } : undefined}>
       {image ? <img src={image.url} alt="" width={image.width} height={image.height} draggable="false" decoding="async" />
         : example?.blob ? <img src={example.url} alt="" width={example.width} height={example.height} draggable="false" decoding="async" />
           : <span>{unavailable || s(result?.error ? 'renderError' : 'preparing')}</span>}
@@ -326,6 +350,11 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
         {example?.blob ? s('examplePhoto') + ' · ' + s('needPhoto') : unavailable || s(result?.error ? 'renderError' : 'preparing')}
       </span>}
     </button>
+    {designs.length > 1 && !reason && <div className="vant-design-rail" role="group" aria-label={s('designChoice') + ' · ' + name}>
+      {designs.map((design, i) => <button type="button" key={design} data-design={design}
+        aria-label={s(design) + ' · ' + (i + 1) + '/' + designs.length}
+        aria-pressed={activeDesign === design} onClick={() => update({ design })}><span aria-hidden="true" /></button>)}
+    </div>}
     {family.photo && <input type="file" accept="image/*" ref={fileRef} onChange={choosePhoto} hidden />}
     <div className="vant-sticker-caption">
       <h4>{name}</h4>

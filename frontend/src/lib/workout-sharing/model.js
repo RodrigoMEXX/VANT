@@ -37,6 +37,8 @@ export const SHARE_FAMILIES = [
   { id: '20', name: 'tally', slots: 1, ink: true, metricOrder: ['distance'], fixedMetrics: true, required: ['distance'], missing: 'noDistance' },
   { id: '21', name: 'profileChart', slots: 1, ink: true, series: true },
   { id: '22', name: 'startClock', slots: 1, ink: true, time: true },
+  { id: '23', name: 'elapsedClock', slots: 1, ink: true, metricOrder: ['duration'], fixedMetrics: true, required: ['duration'], missing: 'noDuration' },
+  { id: '24', name: 'metricPortrait', slots: 1, ink: true, metricOrder: [] },
 ]
 
 // Preserve the original social artwork; replace only the redundant compact summary in the gallery.

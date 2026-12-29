@@ -261,3 +261,9 @@
 .vant-color-code { font-size: 12px; color: var(--label-2); font-variant-numeric: tabular-nums; }
 .vant-font-option:focus-visible,.vant-palette-button:focus-visible,.vant-color-custom:focus-within { outline: 2px solid var(--share-ink); outline-offset: 1px; }
 @container (min-width: 680px) { .vant-font-rail { grid-template-columns: repeat(6,minmax(0,1fr)); } }
+
+.vant-design-rail { display:flex; justify-content:center; gap:0; margin:-1px 0 -4px; }
+.vant-design-rail button { min-width:44px;height:44px;border:0;background:transparent;display:grid;place-items:center;cursor:pointer;border-radius:10px;color:var(--label-2); }
+.vant-design-rail button span { display:block;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.48; }
+.vant-design-rail button[aria-pressed="true"] span { width:15px;border-radius:10px;opacity:1;color:var(--label); }
+.vant-design-rail button:focus-visible { outline:2px solid var(--share-ink);outline-offset:-2px; }

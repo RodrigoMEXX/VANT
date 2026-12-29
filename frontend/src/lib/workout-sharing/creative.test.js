@@ -22,3 +22,11 @@ describe('workout sticker creative styles', () => {
     expect(studioFont(studioFace('editorialFace'), 52)).toBe('italic 700 52px "VANT Studio editorial", serif')
   })
 })
+
+it('keeps original social art and normalizes unknown design variants', async () => {
+  const {studioDesign,studioDesigns} = await import('./creative.js')
+  expect(studioDesigns('01')).toEqual(['original'])
+  expect(studioDesigns('19')).toEqual(['original','hero','grid'])
+  expect(studioDesign('19','grid')).toBe('grid')
+  expect(studioDesign('19','bogus')).toBe('original')
+})

@@ -131,3 +131,12 @@ it('only offers date, distance tallies, charts and clock when their recorded dat
   expect(shareAvailability('21', missing, {})).toBe('noSeries')
   expect(shareAvailability('22', missing, {})).toBe('noTime')
 })
+
+it('gates stopwatch and hero families by recorded metrics, including all alternate designs', () => {
+  const missing = buildShareModel(activityShareData({sport:'other'}, state, 'sport'))
+  for (const design of ['original','frame','mono']) expect(shareAvailability('23', missing, {design})).toBe('noDuration')
+  for (const design of ['original','frame','seal']) expect(shareAvailability('24', missing, {design})).toBe('noMetrics')
+  const recorded = buildShareModel(activityShareData({sport:'run',min:25}, state, 'sport'))
+  expect(shareAvailability('23', recorded, {design:'mono'})).toBeNull()
+  expect(shareAvailability('24', recorded, {design:'seal'})).toBeNull()
+})
