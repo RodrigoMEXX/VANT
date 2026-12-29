@@ -48,13 +48,24 @@ describe('unsupportedSyntax', () => {
   })
 })
 
+describe('standalone Node test suites', () => {
+  for (const file of ['scripts/vant-reserva-preview.test.mjs', 'src/greetings/tests/fit.test.mjs']) {
+    it('passes ' + file, () => {
+      execFileSync(process.execPath, ['--test', file], { cwd: frontend, stdio: 'pipe', timeout: 45_000 })
+    }, 60_000)
+  }
+})
+
 describe('the built web bundle', () => {
   it('has nothing Safari 15.5, the iOS deployment target, cannot run', () => {
     const out = mkdtempSync(join(tmpdir(), 'og-bundle-syntax-'))
     try {
-      execFileSync(process.execPath, [join(frontend, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'],
+      execFileSync(process.execPath, [join(frontend, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', out, '--emptyOutDir', '--logLevel', 'error', '--manifest'],
         { cwd: frontend, stdio: 'pipe', env: { ...process.env, NODE_ENV: 'production' } })
       expect(checkBundle(out)).toEqual([])
+      execFileSync(process.execPath, ['--test', 'scripts/startup-bundle.test.mjs'], {
+        cwd: frontend, stdio: 'pipe', env: { ...process.env, VANT_STARTUP_DIST: out }
+      })
     } finally { rmSync(out, { recursive: true, force: true }) }
   }, 180_000)
 })
