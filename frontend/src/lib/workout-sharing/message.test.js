@@ -22,3 +22,18 @@ describe('iMessage stickers', () => {
     expect(messageTypeface('17', 'mono')).toBe('mono')
   })
 })
+
+it('sizes both Instagram outgoing bubbles independently against the same right edge', async () => {
+  const { instagramMessageLayout } = await import('./message.js')
+  const measure=(text,size)=>Array.from(text).length*size*.55
+  for(const [headline,summary] of [['Listo','7,11 km · 40:07 · 427 kcal'],['Hoy toca romper límites','7,11 km'],['A'.repeat(80),'7,11 km']]) {
+    const layout=instagramMessageLayout({headline,summary},measure)
+    expect(layout.headlineX+layout.headlineWidth).toBe(layout.w)
+    expect(layout.summaryX+layout.summaryWidth).toBe(layout.w)
+    expect(layout.headlineWidth).not.toBe(layout.summaryWidth)
+    expect(layout.lines.every(line=>measure(line,23)<=layout.headlineWidth-32)).toBe(true)
+  }
+  const layout=instagramMessageLayout({headline:'Listo',summary:'7,11 km · 40:07 · 427 kcal'},measure)
+  expect(layout.headlineX).toBeGreaterThan(0)
+  expect(layout.summaryX).toBe(0)
+})

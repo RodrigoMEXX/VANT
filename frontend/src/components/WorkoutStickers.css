@@ -295,3 +295,6 @@
 .vant-message-editor--ig .vant-message-bubble { background:linear-gradient(160deg,#a044e8,#6349eb); }
 .vant-message-editor--ig .vant-message-bubble::after { display:none; }
 .vant-message-editor--ig .vant-message-choice small:not(:empty) { display:block;max-width:100%;padding:4px 7px;border-radius:12px;background:linear-gradient(160deg,#6740e8,#435be6);color:#fff;text-align:center; }
+
+.vant-message-editor--ig .vant-message-choice { align-items:flex-end; }
+.vant-message-editor--ig .vant-message-bubble,.vant-message-editor--ig .vant-message-choice small:not(:empty) { text-align:left; }

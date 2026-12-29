@@ -46,3 +46,14 @@ export function messageLines(headline, measure, maxWidth) {
   if (line) lines.push(line)
   return lines
 }
+
+// Each outgoing bubble hugs its own content, anchored to the same right edge.
+export function instagramMessageLayout(content, measure) {
+  const headlineWidth = Math.min(420, Math.max(72, Math.ceil(measure(content.headline, 23) + 36)))
+  const summaryWidth = content.summary ? Math.min(420, Math.max(100, Math.ceil(measure(content.summary, 19) + 32))) : 0
+  const w = Math.max(headlineWidth, summaryWidth)
+  const lines = messageLines(content.headline, text => measure(text, 23), headlineWidth - 32)
+  const bubbleHeight = 48 + (Math.max(1, lines.length) - 1) * 28
+  return { w, h: bubbleHeight + (summaryWidth ? 49 : 0), lines, bubbleHeight,
+    headlineWidth, headlineX: w - headlineWidth, summaryWidth, summaryX: w - summaryWidth }
+}

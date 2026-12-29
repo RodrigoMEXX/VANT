@@ -9,7 +9,7 @@ import { shareAvailability } from './model.js'
 import { sharingText as s, upper } from './strings.js'
 import { creativeColor, studioFace, studioFont, previewInk, studioDesign } from './creative.js'
 import './creative-fonts.css'
-import { MESSAGE_FONT, messageContent, messageLines, messageTypeface } from './message.js'
+import { MESSAGE_FONT, messageContent, messageLines, messageTypeface, instagramMessageLayout } from './message.js'
 
 const SANS = 'system-ui, sans-serif'
 const SERIF = 'Georgia, serif'
@@ -150,32 +150,15 @@ function message(d, m, options, size) {
 }
 
 function instagramDm(d, m, options, size) {
-  const { w } = d
-  const content = messageContent(m, options)
-  const { headline, summary: secondary } = content
-  // Keep the historical gradient, tail-free design and paired metric bubble.
-  if (!content.original) {
-    const { lines, bubbleHeight } = size
-    d.rect(0, 0, w, bubbleHeight, 25, d.grad(bubbleHeight, '#a044e8', '#6349eb'))
-    lines.forEach((line, i) => d.text(line, w / 2, 30 + 28 * i, w - 32, 23, { align: 'center', color: WHITE, weight: 500 }))
-    if (secondary) {
-      const bubbleWidth = Math.min(w, Math.max(100, d.measure(secondary, 19, { weight: 500 }) + 32))
-      d.rect(w - bubbleWidth, bubbleHeight + 7, bubbleWidth, 42, 21, d.grad(bubbleHeight + 49, '#6740e8', '#435be6'))
-      d.text(secondary, w - bubbleWidth / 2, bubbleHeight + 34, bubbleWidth - 28, 19, { align: 'center', color: WHITE, weight: 500 })
-    }
-    return
+  const { summary } = messageContent(m, options)
+  const { headlineX, headlineWidth, lines, bubbleHeight, summaryX, summaryWidth } = size
+  // Both tail-free outgoing bubbles share the right edge; text retains natural left padding.
+  d.rect(headlineX, 0, headlineWidth, bubbleHeight, 25, d.grad(bubbleHeight, '#a044e8', '#6349eb'))
+  lines.forEach((line, i) => d.text(line, headlineX + 16, 30 + 28 * i, headlineWidth - 32, 23, { color: WHITE, weight: 500 }))
+  if (summary) {
+    d.rect(summaryX, bubbleHeight + 7, summaryWidth, 42, 21, d.grad(bubbleHeight + 49, '#6740e8', '#435be6'))
+    d.text(summary, summaryX + 16, bubbleHeight + 34, summaryWidth - 32, 19, { color: WHITE, weight: 500 })
   }
-  // Tail-free, grouped outgoing chat bubbles. No external icon, art or network asset.
-  d.ctx.save()
-  d.ctx.translate(0, -22)
-  d.rect(0, 28, w, 57, 28, d.grad(88, '#a044e8', '#6349eb'))
-  d.text(headline, w / 2, 64, w - 38, 23, { align: 'center', color: WHITE, weight: 500 })
-  if (secondary) {
-    const bubbleWidth = Math.min(w, Math.max(100, d.measure(secondary, 22, { weight: 500 }) + 42))
-    d.rect(w - bubbleWidth, 91, bubbleWidth, 46, 23, d.grad(137, '#6740e8', '#435be6'))
-    d.text(secondary, w - bubbleWidth / 2, 121, bubbleWidth - 34, 22, { align: 'center', color: WHITE, weight: 500 })
-  }
-  d.ctx.restore()
 }
 
 function notification(d, m) {
@@ -813,15 +796,7 @@ function layout(id, model, options, measure) {
     case '20': return { w: 400, h: 177 }
     case '21': return { w: 350, h: 263 }
     case '22': return { w: Math.min(240, Math.max(150, measure(m.time, 88, DIGITAL) + 8, selected ? measure(compactStat(m.selected[0], m.locale), 31, DIGITAL) + 8 : 0)), h: selected ? 174 : 135 }
-    case '17': {
-      const content = messageContent(m, options)
-      const dmMeasure = text => measure(text, 23, { weight: 500 })
-      if (content.original) return { w: Math.min(574, Math.max(260, dmMeasure(content.headline) + 44)), h: secondary ? 118 : 66 }
-      const w = Math.min(420, Math.max(170, dmMeasure(content.headline) + 40, measure(content.summary, 19, { weight: 500 }) + 32))
-      const lines = messageLines(content.headline, dmMeasure, w - 36)
-      const bubbleHeight = 48 + (lines.length - 1) * 28
-      return { w, h: bubbleHeight + (content.summary ? 49 : 0), lines, bubbleHeight }
-    }
+    case '17': return instagramMessageLayout(messageContent(m, options), (value, size) => measure(value, size, { weight: 500 }))
     case '02': return { w: 428, h: selected ? 94 : 70 }
     case '03': return { w: Math.min(440, Math.max(128, measure(primary, 39, LIKE_FACE) + 78)), h: secondary ? 121 : 92 }
     case '04': return { w: 455, h: secondary ? 192 : 133 }
