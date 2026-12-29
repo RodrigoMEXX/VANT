@@ -298,3 +298,23 @@
 
 .vant-message-editor--ig .vant-message-choice { align-items:flex-end; }
 .vant-message-editor--ig .vant-message-bubble,.vant-message-editor--ig .vant-message-choice small:not(:empty) { text-align:left; }
+
+/* Message options are discoverable on the preview itself, but the pencil
+   remains a separate 44px button so tapping the artwork still copies it. */
+.vant-sticker:has(.vant-message-edit) { position: relative; }
+.vant-sticker-edit.vant-message-edit {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  color: #f1f0ed;
+  background: transparent;
+}
+.vant-message-edit .icn { width: 18px; height: 18px; }
+.vant-sticker-preview.is-light ~ .vant-sticker-caption .vant-message-edit { color: #242528; }
+.vant-message-edit:focus-visible { outline-offset: -4px; }
+@media (hover:hover) {
+  .vant-sticker-edit.vant-message-edit:hover { background: #88888820; }
+}

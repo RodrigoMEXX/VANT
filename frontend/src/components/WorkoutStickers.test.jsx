@@ -342,3 +342,27 @@ it('edits Instagram DM text independently of iMessage and preserves its existing
   act(() => byText(dm,'Edit').click())
   expect(dm.querySelector('input[aria-label="Your message"]').value).toBe('See you at the gym 🔥')
 })
+
+it('puts a separate pencil action on both editable message cards without copying or changing other stickers', async () => {
+  const write = vi.fn().mockResolvedValue()
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } })
+  act(() => root.render(<WorkoutStickers session={session} source="sport" />))
+  for (const id of ['01', '17']) {
+    const card = host.querySelector('[data-sticker="' + id + '"]')
+    await ready(() => !card.querySelector('.vant-sticker-preview').disabled)
+    const pencil = card.querySelector('.vant-message-edit')
+    expect(pencil).toBeTruthy()
+    expect(pencil.querySelector('[data-icon="pencil"]')).toBeTruthy()
+    expect(pencil.closest('.vant-sticker-preview')).toBeNull()
+    expect(card.querySelectorAll('.vant-sticker-edit')).toHaveLength(1)
+    act(() => pencil.click())
+    expect(card.querySelector('[aria-label="Message prompts"]')).toBeTruthy()
+    expect(pencil.getAttribute('aria-expanded')).toBe('true')
+    expect(write).not.toHaveBeenCalled()
+    act(() => card.querySelector('[aria-label="Done"]').click())
+  }
+  expect(host.querySelector('[data-sticker="02"] .vant-message-edit')).toBeNull()
+  expect(host.querySelector('[data-sticker="02"] .vant-sticker-edit [data-icon="slider"]')).toBeTruthy()
+  await act(async () => host.querySelector('[data-sticker="01"] .vant-sticker-preview').click())
+  expect(write).toHaveBeenCalledTimes(1)
+})

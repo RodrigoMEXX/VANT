@@ -326,6 +326,7 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
   }
 
   const name = s(family.name)
+  const messageEditable = family.id === '01' || family.id === '17'
   const designs = studioDesigns(family.id)
   const activeDesign = studioDesign(family.id, options.design)
   // Keep a separate, display-only reference to the outgoing PNG until the
@@ -404,9 +405,9 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
     {family.photo && <input type="file" accept="image/*" ref={fileRef} onChange={choosePhoto} hidden />}
     <div className="vant-sticker-caption">
       <h4>{name}</h4>
-      {!reason && !result?.error && <button type="button" className="vant-sticker-edit"
+      {!reason && !result?.error && <button type="button" className={'vant-sticker-edit' + (messageEditable ? ' vant-message-edit' : '')}
         aria-label={t('Edit') + ' · ' + name} aria-expanded={editor} onClick={onEdit}
-        title={t('Edit')}><Icon name="slider" /><span className="vant-sticker-guidance">{t('Edit')}</span></button>}
+        title={t('Edit')}><Icon name={messageEditable ? 'pencil' : 'slider'} /><span className="vant-sticker-guidance">{t('Edit')}</span></button>}
       {!reason && result?.error && <Button variant="plain" onClick={retry}>{t('Retry')}</Button>}
     </div>
     {reason === 'photo' && <div className="vant-sticker-actions"><Button variant="plain" icon="image"
