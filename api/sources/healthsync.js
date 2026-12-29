@@ -105,6 +105,35 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
   }
 
   const connection = id => get('SELECT * FROM connections WHERE owner=?', id);
+  // Diagnose an authenticated but fully discarded measurement batch for the current grant only.
+  // Read one bounded, indexed receipt; never deserialize records or expose the device/export ID.
+  // Equality with the consent timestamp is ambiguous on clock granularity, so fail closed.
+  function latestRejectedBatch(owner, consentAt) {
+    if (!Number.isFinite(consentAt)) return null;
+    const row = get(`SELECT r.counts FROM batches b LEFT JOIN batch_reconciliation r USING (owner,device,id)
+      WHERE b.owner=? AND b.at>? AND b.at>=?
+      ORDER BY b.at DESC,b.id DESC,b.device DESC LIMIT 1`, owner, consentAt, Date.now() - RECEIPT_RETENTION);
+    if (!row) return null;
+    let counts;
+    try { counts = JSON.parse(row.counts); } catch { return null; }
+    const safeCount = n => Number.isSafeInteger(n) && n >= 0 && n <= 500;
+    const reasons = {};
+    let submitted = 0, discarded = 0;
+    const allowed = ['scope_disabled','unsupported_metric','invalid_metric','invalid_unit','invalid_value',
+      'invalid_record_identity_or_interval','invalid_aggregate','invalid_sleep','invalid_workout',
+      'outside_retention','record_deleted','stale_record'];
+    for (const kind of ['metrics', 'workouts']) {
+      const item = counts?.[kind];
+      if (!safeCount(item?.submitted) || !safeCount(item?.discarded) || item.submitted !== item.discarded) return null;
+      submitted += item.submitted; discarded += item.discarded;
+      for (const reason of allowed) {
+        const n = item.reasons?.[reason];
+        if (safeCount(n) && n > 0) reasons[reason] = (reasons[reason] || 0) + n;
+      }
+    }
+    if (!submitted || submitted > 500 || Object.values(reasons).reduce((sum,n) => sum+n,0) !== discarded) return null;
+    return { submitted, discarded, reasons };
+  }
   const aad = (owner, kind, id) => JSON.stringify(['vant-healthsync', owner, kind, id]);
   const decode = (owner, record) => {
     const data = open(storageKey, record.payload, aad(owner, record.kind, record.id));
@@ -298,7 +327,11 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
           workoutCount: tally.filter(row => row.kind === 'workout').reduce((sum, row) => sum + row.n, 0),
           metrics: tally.filter(row => row.kind === 'metric').map(row => row.metric),
         };
-        if (p.get('status') === '1') return json(res, 200, status);
+        if (p.get('status') === '1') {
+          const rejected = connected && status.verifiedAt == null
+            ? latestRejectedBatch(user.id, JSON.parse(link.consent).at) : null;
+          return json(res, 200, rejected ? { ...status, latestRejectedBatch: rejected } : status);
+        }
         const workouts = all(`SELECT * FROM records WHERE owner=? AND kind='workout' AND payload IS NOT NULL
           ORDER BY started DESC,id LIMIT 51 OFFSET ?`, user.id, 50 * (page - 1));
         const boundary = new Date(Date.parse(through) - Math.max(days, 30) * DAY).toISOString().slice(0, 10);

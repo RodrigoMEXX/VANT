@@ -463,3 +463,67 @@ test('coach readiness reads only recovery samples imported under the current Hea
   await connect(['workouts']);
   assert.deepEqual(adapter.readinessSamples(user.id, query()), []);
 });
+
+test('unusable current-consent receipt diagnostic is private and never verifies the connection', async t => {
+  const { createHealthSync } = await import('../sources/healthsync.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vant-healthsync-diagnostic-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const users = { qa_a: { id: 'qa_a' }, qa_b: { id: 'qa_b' } };
+  const adapter = createHealthSync({
+    dataDir: dir, requested: true, origin: 'https://vant.example.test', key: 'a'.repeat(64),
+    json: (_, status, body) => ({ status, body }), readSession: req => users[req.uid],
+    sessionVersion: () => 0, findUser: id => users[id], limitAddress: () => 'fixture', readBody: async req => req.body,
+  });
+  const call = (route, req = {}) => adapter.routes[route](req, { setHeader() {} });
+  const connect = async uid => (await call('POST /api/healthsync/connect', { uid, body: { consent: true, scopes: ['recovery'] } })).body.token;
+  const status = async uid => (await call('GET /api/healthsync', { uid, url: '/api/healthsync?status=1' })).body;
+  const pause = () => new Promise(r => setTimeout(r, 4)); // strictly after consent timestamp
+  const day = new Date(Date.now() - 86400e3).toISOString().slice(0, 10);
+  const device = randomUUID();
+  const sample = (type, value, unit) => ({ type, value, unit, id: 'healthkit:' + randomUUID(),
+    start_at: day + 'T01:00:00Z', end_at: day + 'T02:00:00Z', source_name: 'PRIVATE_FIXTURE' });
+  const upload = (token, metrics = [], schema_version = 2) => call('POST /api/apple-health/sync', {
+    headers: { authorization: 'Bearer ' + token, 'x-device-id': device },
+    body: { device_id: device, export_id: randomUUID(), generated_at: new Date().toISOString(),
+      timezone: 'UTC', source: 'ios-healthkit', schema_version, date_range: { start: day + 'T00:00:00Z', end: day + 'T10:00:00Z' },
+      metrics, workouts: [], deletions: [] },
+  });
+  let token = await connect('qa_a');
+  await connect('qa_b');
+  assert.equal((await status('qa_a')).latestRejectedBatch, undefined);
+  await pause();
+  assert.equal((await upload(token, [], 1)).status, 200);
+  assert.equal((await status('qa_a')).latestRejectedBatch, undefined);
+  assert.equal((await upload(token, [sample('step_count', 10, 'count'), sample('blood_glucose', 10, 'mg/dL')])).status, 200);
+  const own = await status('qa_a');
+  assert.deepEqual(own.latestRejectedBatch, { submitted: 2, discarded: 2, reasons: { scope_disabled: 1, unsupported_metric: 1 } });
+  assert.equal(own.verifiedAt, null);
+  assert.equal(own.lastData, null);
+  assert.equal(own.lastSync, null);
+  assert.ok(!JSON.stringify(own.latestRejectedBatch).includes('PRIVATE_FIXTURE'));
+  assert.equal((await status('qa_b')).latestRejectedBatch, undefined);
+  assert.equal((await call('GET /api/healthsync', { url: '/api/healthsync?status=1' })).status, 401);
+  await pause();
+  await upload(token, [sample('step_count', 1, 'count')]);
+  assert.deepEqual((await status('qa_a')).latestRejectedBatch, { submitted: 1, discarded: 1, reasons: { scope_disabled: 1 } });
+  await upload(token, []);
+  assert.equal((await status('qa_a')).latestRejectedBatch.submitted, 1);
+  await pause();
+  token = await connect('qa_a');
+  assert.equal((await status('qa_a')).latestRejectedBatch, undefined);
+  await pause();
+  await upload(token, [sample('step_count', 10, 'count')]);
+  assert.equal((await status('qa_a')).latestRejectedBatch.reasons.scope_disabled, 1);
+  await call('POST /api/healthsync/disconnect', { uid: 'qa_a' });
+  assert.equal((await status('qa_a')).latestRejectedBatch, undefined);
+  assert.equal((await upload(token, [sample('step_count', 10, 'count')])).status, 401);
+  token = await connect('qa_a');
+  await pause();
+  await upload(token, [sample('step_count', 10, 'count')]);
+  await pause();
+  await upload(token, [sample('hrv_sdnn', 47, 'ms')]);
+  assert.ok(Number.isFinite((await status('qa_a')).verifiedAt));
+  await pause();
+  await upload(token, [sample('step_count', 10, 'count')]);
+  assert.equal((await status('qa_a')).latestRejectedBatch, undefined);
+});

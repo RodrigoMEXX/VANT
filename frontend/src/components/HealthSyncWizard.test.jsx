@@ -257,3 +257,22 @@ it('illustrates the real first-sync button without implying the records arrived'
   expect(host.textContent).not.toContain('Todo listo')
   expect(request).not.toHaveBeenCalled()
 })
+
+it('reports unusable authenticated receipts without verifying or creating a new connection', async () => {
+  mocks.data={connected:true,scopes:['recovery'],verifiedAt:null,lastData:null,lastSync:null,
+    latestRejectedBatch:{submitted:2,discarded:2,reasons:{scope_disabled:1,unsupported_metric:1}}}
+  saveGuide(localStorage,'a',{step:'verify',baseline:null,pasted:true})
+  await render()
+  expect(host.textContent).toContain('VANT recibió registros, pero ninguno fue utilizable')
+  expect(host.textContent).toContain('Sync Last 24 Hours')
+  expect(host.textContent).toContain('categorías autorizadas')
+  expect(host.textContent).not.toContain('Conexión verificada')
+  expect(host.textContent).not.toContain('Todo listo')
+  expect(request).not.toHaveBeenCalled()
+  await click('Volver a comprobar')
+  expect(request).not.toHaveBeenCalled()
+  mocks.data={...mocks.data,connected:false}
+  await render()
+  expect(host.textContent).not.toContain('VANT recibió registros, pero ninguno fue utilizable')
+  expect(host.textContent).toContain('Conexión inactiva')
+})

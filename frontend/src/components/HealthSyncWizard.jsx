@@ -452,10 +452,12 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
       break
     case 'verify': {
       const verified = authorizedScopes && Number.isFinite(data.verifiedAt)
+      const rejected = authorizedScopes && !verified && data.latestRejectedBatch?.discarded > 0 ? data.latestRejectedBatch : null
       if (state?.pending) title = L('Checking your connection', 'Comprobando tu conexión')
       else if (state?.error) title = L('Could not check the connection', 'No se pudo comprobar la conexión')
       else if (inactive) title = L('Connection inactive', 'Conexión inactiva')
       else if (verified) title = L('Connection verified', 'Conexión verificada')
+      else if (rejected) title = L('Records received, not usable', 'Registros recibidos, no utilizables')
       content = <>
         <p role={state?.error && !state.pending ? 'alert' : 'status'}>{state?.pending
           ? L('Checking whether VANT received your records…', 'Consultando si VANT recibió tus registros…')
@@ -467,7 +469,15 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
                 ? L('VANT could not confirm the categories allowed on your account.', 'VANT no pudo confirmar las categorías autorizadas en tu cuenta.')
                 : verified
                   ? L('VANT verified an Apple Health connection on your account. We are checking for a later receipt on the account.', 'VANT verificó una conexión de Apple Salud en tu cuenta. Estamos comprobando si hay una recepción posterior en la cuenta.')
-                  : L('Your account has an active code. VANT is waiting for usable Apple Health records.', 'Tu cuenta tiene un código activo. VANT espera registros utilizables de Apple Salud.')}</p>
+                  : rejected
+                    ? L('VANT received records, but none were usable. Your connection is not verified yet.', 'VANT recibió registros, pero ninguno fue utilizable. Tu conexión aún no está verificada.')
+                    : L('Your account has an active code. VANT is waiting for usable Apple Health records.', 'Tu cuenta tiene un código activo. VANT espera registros utilizables de Apple Salud.')}</p>
+        {rejected && <div className="vhs-panel">
+          {rejected.reasons?.scope_disabled > 0 && <p>{L('Some records were outside the categories allowed in VANT.', 'Algunos registros no pertenecen a las categorías autorizadas en VANT.')}</p>}
+          {rejected.reasons?.unsupported_metric > 0 && <p>{L('Some metric types are not supported by VANT.', 'VANT no admite algunos de los tipos de datos enviados.')}</p>}
+          <p>{L('Match your HealthySync selection to the categories allowed in VANT:', 'Ajusta la selección de HealthySync a las categorías autorizadas en VANT:')} {authorizedScopes.map(id => scopeLabels()[id]?.[0]).filter(Boolean).join(' · ')}.</p>
+          <p>{L('Then try Sync Last 24 Hours in HealthySync and check again here.', 'Después utiliza Sync Last 24 Hours en HealthySync y vuelve a comprobar aquí.')}</p>
+        </div>}
         {inactive && <Button onClick={()=>go('consent')}>{L('Review consent', 'Revisar consentimiento')}</Button>}
         {authorizedScopes && <Help detailsRef={verifyHelpRef}>
           <p>{L('Check that the selected types have recent records in Apple Health and that HealthySync can read them.', 'Revisa que los tipos elegidos tengan registros recientes en Apple Salud y que HealthySync tenga permiso para leerlos.')}</p>
