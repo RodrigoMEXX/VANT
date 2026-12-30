@@ -51,7 +51,7 @@ function externalId(value) {
 }
 const stages = new Set(['in_bed', 'awake', 'asleep_unspecified', 'asleep_core', 'asleep_deep', 'asleep_rem']);
 const sports = {
-  running: 'run', walking: 'walk', cycling: 'ride', swimming: 'swim', hiking: 'hike',
+  running: 'run', walking: 'walk', cycling: 'ride', swimming: 'swim', hiking: 'hike', rowing: 'row',
   traditionalStrengthTraining: 'strength', functionalStrengthTraining: 'strength',
   highIntensityIntervalTraining: 'hybrid', crossTraining: 'hybrid',
 };

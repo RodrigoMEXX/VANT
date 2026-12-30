@@ -14,7 +14,7 @@ const uuidFrom = value => {
   return [h.slice(0,8),h.slice(8,12),'4'+h.slice(13,16),'8'+h.slice(17,20),h.slice(20,32)].join('-');
 };
 const activityNames = new Map([
-  ['Running','running'],['Walking','walking'],['Cycling','cycling'],['Swimming','swimming'],['Hiking','hiking'],
+  ['Running','running'],['Walking','walking'],['Cycling','cycling'],['Swimming','swimming'],['Hiking','hiking'],['Rowing','rowing'],
   ['Traditional Strength Training','traditionalStrengthTraining'],['Functional Strength Training','functionalStrengthTraining'],
   ['HIIT','highIntensityIntervalTraining'],['Cross Training','crossTraining'],
 ]);

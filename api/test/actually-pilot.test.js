@@ -15,6 +15,17 @@ test('converts documented payload to canonical HealthKit workout preserving real
   assert.equal(b.rows[0].id,a.rows[0].id);
   assert.equal(a.exportId,normalizeActuallyWorkouts(payload([workout()]),{device,zone:'America/Mexico_City',now:base+65000}).exportId);
 });
+test('Rowing and canonical rowing map to row without changing workout scope or unknown activities',()=>{
+  const opt={device,zone:'America/Mexico_City',now:base+65000};
+  for (const type of ['Rowing','rowing']) {
+    const row=normalizeActuallyWorkouts(payload([workout({type})]),opt).rows[0];
+    assert.equal(row.activity,'rowing');
+    assert.equal(row.sport,'row');
+    assert.equal(row.meters,160);
+  }
+  assert.equal(normalizeActuallyWorkouts(payload([workout({type:'Unknown activity'})]),opt).rows[0].sport,'other');
+  assert.equal(normalizeActuallyWorkouts(payload([workout({type:'Rowing'})],{sleep:[{}]}),opt),null);
+});
 test('rejects wrong schema, routes, unrelated health data, malformed records and oversized batches',()=>{
   const opt={device,zone:'America/Mexico_City',now:base+65000};
   for(const body of [payload([],{schema:'wrong'}),payload([workout({route:[{lat:1,lon:2}]})]),payload([],{metrics:[{name:'heart_rate',data:[]}]}),payload([],{sleep:[{}]}),payload([workout({end:'invalid'})]),payload(Array(501).fill(workout())),payload([workout({id:'invalid'})]),payload([workout()],{test:true}),payload([workout({avgHr:'115'})]),payload([workout({durationMin:0})])]) assert.equal(normalizeActuallyWorkouts(body,opt),null);
