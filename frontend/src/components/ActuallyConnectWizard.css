@@ -37,3 +37,79 @@
 .vac-footer .btn.vac-back{width:48px;flex:0 0 48px;border-radius:15px;border:1px solid var(--sep-op);color:var(--label)}
 .vac-illustration .phone-wrap{height:100%}
 .vac-illustration .phone{max-height:100%}
+
+/* Native light reference. The phone remains inert; VANT controls stay outside it. */
+.vac-illustration .phone[data-appearance=light]{color:#171719;background:#111214;font-size:4.2cqw;line-height:1.15}
+.vac-illustration .phone[data-appearance=light] .ph-inner{background:#f2f2f7}
+.vac-illustration .phone[data-appearance=light] .ph-inner.native-sheet{background:#c2c2c5}
+.vac-illustration .phone[data-appearance=light] .status{height:6.8%;flex:none;padding:0 9%;font-size:3.9cqw;font-weight:650}
+.vac-illustration .phone[data-appearance=light] .signals{gap:.9cqw}.vac-illustration .phone[data-appearance=light] .signals svg{height:3.4cqw;stroke:none}
+.vac-illustration .native-body{display:flex;flex:1;min-height:0;flex-direction:column;background:#f2f2f7;overflow:hidden}
+.vac-illustration .native-body.sheet-body{border-radius:12cqw 12cqw 0 0}
+.vac-illustration .native-body .appbar{display:grid;grid-template-columns:1fr 1.28fr 1fr;min-height:9.4cqw;padding:3.7cqw 4cqw 2.5cqw;align-items:center;background:#f8f7fc;border-bottom:1px solid #e6e5eb;gap:1cqw;font-size:4.2cqw;color:#111;flex:none;text-align:center}
+.vac-illustration .native-body .appbar span{justify-self:start;color:#f34847;background:#f8f7fc;border:1px solid #dedee4;border-radius:99px;padding:2.4cqw 3.2cqw;font-weight:600;box-shadow:inset 0 0 0 1px #fff}
+.vac-illustration .native-body .appbar span:last-child{justify-self:end}.vac-illustration .native-body .appbar.centered{display:flex;justify-content:center}
+.vac-illustration .native-body .screen{display:flex;flex-direction:column;min-height:0;padding:4cqw 4cqw 1cqw;overflow:hidden}
+.vac-illustration .native-body .screen h2{font-size:8cqw;letter-spacing:-.045em;margin:1cqw 1.5cqw 3cqw;color:#18181a}
+.vac-illustration .native-section{margin:0 0 4.2cqw}
+.vac-illustration .section-label{font-size:4.1cqw;font-weight:600;color:#8b8b90;margin:0 5cqw 2.2cqw}
+.vac-illustration .native-body .iosgroup{background:#fff;border-radius:5.6cqw;margin:0;overflow:hidden}
+.vac-illustration .native-body .iosrow{margin:0 5cqw;padding:3.6cqw 0;min-height:7.7cqw;box-sizing:content-box;border-bottom:1px solid #e1e1e4;font-size:4.45cqw;gap:1.8cqw;color:#111}
+.vac-illustration .native-body .iosrow:last-child{border:0}
+.vac-illustration .native-body .iosrow>span{min-width:0;flex:1;display:block}
+.vac-illustration .native-body .iosrow small{display:block;color:#85858b;font-size:3.2cqw;line-height:1.22;margin-top:.8cqw;font-weight:400}
+.vac-illustration .native-body .section-footer{margin:2cqw 5cqw 0;color:#85858b;font-size:3.4cqw;line-height:1.22}
+.vac-illustration .native-body .toggle{width:16.8cqw;height:7.5cqw;padding:.55cqw;background:#d5d5d9}
+.vac-illustration .native-body .toggle:before{width:9.4cqw;height:6.4cqw;aspect-ratio:auto;border-radius:99px}
+.vac-illustration .native-body .toggle.on{background:#f44744}
+.vac-illustration .native-body .highlight{outline:1px solid #f34847;outline-offset:1px;border-radius:2cqw}
+.vac-illustration .native-body .native-label{display:flex;align-items:center;gap:2.7cqw;min-width:0}.vac-illustration .native-label>div{min-width:0}.vac-illustration .native-body .native-label svg,.vac-illustration .native-body .iosrow>svg{width:5.3cqw;height:5.3cqw;color:#ef4846;flex:none}
+.vac-illustration .native-action .native-label{color:#f34847}.vac-illustration .native-success .native-label,.vac-illustration .native-success .native-label svg{color:#238844}
+.vac-illustration .native-body .header-fields{display:flex;flex-direction:column;align-items:flex-start;font-size:4.1cqw;gap:2.2cqw;overflow:hidden}
+.vac-illustration .header-fields code{font-family:ui-monospace,monospace;font-size:3.9cqw;color:#111;white-space:nowrap;background:none;padding:0}
+.vac-illustration .masked-url{font-size:4.3cqw;white-space:nowrap}.vac-illustration .stepper,.vac-illustration .date-pill{border-radius:99px;background:#ededee;display:flex;align-items:center;padding:.8cqw 1.8cqw;flex:none}
+.vac-illustration .stepper b{font-size:5.4cqw;font-weight:450;padding:0 2.2cqw}.vac-illustration .stepper b+b{border-left:1px solid #bdbdc0}.vac-illustration .date-pill{font-size:3.9cqw}
+.vac-illustration .native-body .nativebtn{background:#f34847;color:#fff;border-radius:3.3cqw;font-size:4.1cqw;width:100%;box-sizing:border-box;margin:2cqw 0 0;padding:3cqw}
+.vac-illustration .native-body .home-indicator{background:#171719;margin:1cqw auto 2cqw;flex:none}
+.vac-illustration .native-body .nav{background:#fafafa;color:#77777d;border-top:1px solid #e1e1e4;padding:2cqw 1cqw 1cqw;flex:none;font-size:2.9cqw}
+.vac-illustration .native-body .nav span{align-items:center;gap:.7cqw}.vac-illustration .native-body .nav svg{width:5.4cqw;height:5.4cqw}
+.vac-illustration .native-body .nav .active{color:#f34847}
+.vac-illustration .welcome{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;padding:2cqw}
+.vac-illustration .welcome .appicon{width:27%;margin:0 auto 3cqw;box-shadow:none}.vac-illustration .welcome h2{font-size:8.5cqw;text-align:center}
+.vac-illustration .welcome p,.vac-illustration .health-intro p{color:#85858b;font-size:3.6cqw;margin:1cqw 0 3cqw}
+.vac-illustration .welcome-points{display:grid;gap:3cqw;text-align:left;font-size:3.4cqw;margin:4cqw 0}.vac-illustration .welcome-points svg{width:5cqw;height:5cqw;color:#f34847;flex:none}
+.vac-illustration .screen-types .iosrow{min-height:0;margin:0 3cqw;padding:1.8cqw 0;font-size:3.75cqw}.vac-illustration .screen-types .iosrow small{font-size:2.7cqw}.vac-illustration .screen-types .toggle{width:11cqw;height:5.5cqw}.vac-illustration .screen-types .toggle:before{width:4.6cqw;height:4.4cqw}.vac-illustration .screen-types .native-section{margin-bottom:0}.vac-illustration .screen-types .section-label{font-size:3.4cqw}.vac-illustration .screen-types .route-label{padding-left:7cqw}.vac-illustration .screen-types .nativebtn{margin-top:auto}
+.vac-illustration .health-intro .appicon{width:22%;margin:2cqw auto}.vac-illustration .screen-health h2{font-size:6cqw}
+.vac-illustration .screen-url,.vac-illustration .screen-headers,.vac-illustration .screen-test{gap:0}.vac-illustration .screen-url .native-section,.vac-illustration .screen-headers .native-section,.vac-illustration .screen-test .native-section{margin-bottom:3.8cqw}
+.vac-illustration .screen-url>.iosgroup,.vac-illustration .screen-headers>.iosgroup,.vac-illustration .screen-test>.iosgroup{margin-bottom:4.5cqw}
+.vac-illustration .scrolled-hint{text-align:center;color:#8b8b90;font-size:3cqw;margin:0 0 2cqw}
+.vac-illustration .sync-icon{width:12cqw;border-radius:2.5cqw}
+.vac-illustration .screen-log .iosrow{padding:2.6cqw 0;font-size:3.8cqw}.vac-illustration .screen-log .section-label{font-size:3.6cqw}
+.vac-illustration .native-body .screen>.iosgroup,.vac-illustration .native-body .native-section{flex:none}
+.vac-illustration .native-body .iosrow{min-height:6.5cqw;padding:3.3cqw 0}
+.vac-illustration .screen-types .iosrow{min-height:0;padding:1.8cqw 0}
+.vac-illustration .screen-log .iosrow{padding:2.6cqw 0}
+.vac-illustration .native-body .screen-url,.vac-illustration .native-body .screen-headers,.vac-illustration .native-body .screen-test{padding-top:3.8cqw}
+.vac-illustration .native-body .date-pill{flex:0 0 auto;width:max-content;padding:1.5cqw 2.6cqw;white-space:nowrap}
+
+/* Physical iPhone reference (Actually 1.0.0): large title, floating iOS tab bar,
+   grouped sheets with generous top inset and red native switch tint. */
+.vac-illustration .native-body:has(>.nav){position:relative;padding-bottom:20cqw}
+.vac-illustration .native-body:has(>.nav) .screen{padding-top:14cqw}
+.vac-illustration .native-body .screen h2{font-size:8.7cqw;margin:0 0 3cqw;color:#111;letter-spacing:-.035em}
+.vac-illustration .native-body .nav{position:absolute;bottom:5.4cqw;left:5cqw;right:5cqw;height:16.4cqw;padding:1cqw 1.5cqw;box-sizing:border-box;border:1px solid #dedee2;border-radius:99px;background:rgba(255,255,255,.88);box-shadow:0 2px 10px #0001;align-items:stretch;color:#111;font-size:2.8cqw}
+.vac-illustration .native-body .nav span{flex:1;min-width:0;border-radius:99px;justify-content:center;gap:.6cqw;white-space:nowrap}
+.vac-illustration .native-body .nav span:nth-child(2){flex:1.55}
+.vac-illustration .native-body .nav svg{height:6.4cqw;width:6.4cqw}
+.vac-illustration .native-body .nav .active{background:#e9e9ed;color:#e65b52}
+.vac-illustration .native-body .appbar{background:#f2f2f7;border-bottom:none;padding:3.6cqw 4cqw 2.6cqw}
+.vac-illustration .native-body .screen-url,.vac-illustration .native-body .screen-headers,.vac-illustration .native-body .screen-test,.vac-illustration .native-body .screen-types{padding-top:8.5cqw}
+.vac-illustration .native-body .screen-types .iosrow{margin:0 5cqw;min-height:0;padding:2.85cqw 0;font-size:4.15cqw}
+.vac-illustration .native-body .screen-types .iosrow small{font-size:3.25cqw;line-height:1.25}
+.vac-illustration .native-body .screen-types .toggle{width:15.7cqw;height:7.4cqw}
+.vac-illustration .native-body .screen-types .toggle:before{width:9.6cqw;height:6.4cqw}
+.vac-illustration .native-body .toggle.on,.vac-illustration .native-body .nativebtn{background:#e45b53}
+.vac-illustration .native-body .nativebtn{border-radius:99px;font-weight:500}
+.vac-illustration .native-body .masked-url.placeholder{color:#bfbfc3}
+.vac-illustration .native-body .screen-save .native-section{margin-bottom:4.4cqw}
+.vac-illustration .native-body .screen-save .header-fields{padding-top:4.1cqw}

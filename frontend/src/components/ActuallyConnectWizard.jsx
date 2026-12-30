@@ -5,7 +5,7 @@ import { api } from '../lib/api.js'
 import { isHealthSyncIPhone } from '../lib/healthsync-freshness.js'
 import { refreshHealthWorkouts } from '../lib/use-healthsync-workouts.js'
 import { Button } from './ui.jsx'
-import { actuallyVisuals } from './ActuallyGuideVisual.js'
+import { renderActuallyVisual } from './ActuallyGuideVisual.js'
 import './ActuallyConnectWizard.css'
 
 const ROOT='/api/healthsync/actually'
@@ -14,14 +14,14 @@ const key=owner=>'vant.actually.guide.v1.'+owner
 const L=(en,es)=>/^es(?:-|$)/i.test(getLang()||'')?es:en
 const steps=[
  ['start','Install Actually','Instala Actually','Download Actually from the App Store and open the app. Return to VANT manually.','Descarga Actually desde App Store, abre la app y vuelve a VANT manualmente.'],
- ['types','Select Workouts','Selecciona Workouts','In Pick your data, enable Workouts only. Already using Actually? About → Data types → Workouts → Save.','En Pick your data activa únicamente Workouts. Si ya tienes Actually: About → Data types → Workouts → Save.'],
+ ['types','Select Workouts','Selecciona Workouts','For a first setup, select Workouts in Pick your data. Already using Actually? Scroll down in About → Data types. Enable Workouts; keep the other types and Include GPS routes off, then Save.','Al instalar, selecciona Workouts en Pick your data. Si ya tienes Actually, baja en About → Data types. Activa Workouts, deja las demás opciones e Include GPS routes desactivadas y pulsa Save.'],
  ['health','Allow Health access','Autoriza el acceso a Salud','Choose Allow Health access; allow workouts and their statistics. Leave GPS/routes disabled.','Selecciona Allow Health access; permite entrenamientos y sus estadísticas. Deja GPS/rutas desactivadas.'],
- ['dest','Create a Webhook destination','Crea un destino Webhook','In Destinations add a destination and choose Webhook, not Agent Office.','En Destinations añade un destino y selecciona Webhook, no Agent Office.'],
- ['url','Configure the connection','Configura la conexión','Name it VANT, leave Enabled on. Paste the URL and keep Batch size at its default.','Nombre VANT, Enabled activado. Pega la URL y mantén Batch size en su valor predeterminado.'],
- ['headers','Add authorization','Añade la autorización','Tap Add header: paste Authorization in Header and the full Bearer value in Value, in one row.','Pulsa Add header: pega Authorization en Header y el valor Bearer completo en Value, en una sola fila.'],
+ ['dest','Create a Webhook destination','Crea un destino Webhook','In Destinations, find Add and tap Webhook, not Agent Office.','En Destinations, busca Add y pulsa Webhook, no Agent Office.'],
+ ['url','Configure the connection','Configura la conexión','Name it VANT, leave Enabled on. Paste the URL and keep Batch size at 500.','Escribe VANT, deja Enabled activado. Pega la URL y mantén Batch size en 500.'],
+ ['headers','Add authorization','Añade la autorización','Keep the existing Authorization header and replace Bearer with the full copied value. Use Add header only if Authorization is missing.','Conserva el header Authorization y sustituye Bearer por el valor completo copiado. Usa Add header solo si falta Authorization.'],
  ['test','Check the destination','Comprueba el destino','Tap Send test. HTTP 200 confirms the endpoint responds, not that a workout has been imported.','Pulsa Send test. HTTP 200 confirma que el servidor responde, no que el entrenamiento se haya importado.'],
- ['save','Save the destination','Guarda el destino','Under Send, enable Workouts only. Send history from: today. Tap Save.','En Send activa Workouts únicamente. Send history from: hoy. Pulsa Save.'],
- ['log','Check synchronization','Revisa la sincronización','Open Sync log after recording a new workout. Look for a real delivery: Sent … workouts.','Abre Sync log tras registrar un entrenamiento nuevo. Busca el envío real: Sent … workouts.'],
+ ['save','Save the destination','Guarda el destino','Scroll down to Send. Only globally enabled data types appear here. Keep Workouts on. Change Send history from to today, then tap Save at the top.','Desliza hasta Send. Solo aparecen los tipos habilitados globalmente. Mantén Workouts activo. Cambia Send history from a hoy y pulsa Save arriba.'],
+ ['log','Check synchronization','Revisa la sincronización','Open the Sync tab and scroll to Sync log after a workout. Check for a successful delivery.','Abre la pestaña Sync y baja a Sync log tras entrenar. Comprueba que el envío se completó.'],
  ['verify','Verify in VANT','Verifica en VANT','Return to VANT manually. Automatic sync depends on iOS: do not force quit Actually. Open it if data is delayed.','Vuelve a VANT manualmente. La sincronización automática depende de iOS: no fuerces el cierre de Actually. Abre la app si los datos tardan.'],
 ]
 const getStep=owner=>{try{const draft=localStorage.getItem(key(owner));if(draft!==null&&/^\d$/.test(draft))return Number(draft)}catch{}return null}
@@ -121,8 +121,8 @@ function Guide({owner,close}){
  <div className="vac-top"><span className="vac-brand">VANT / CONNECT</span><div className="vac-top-actions">{status.connected&&<button className="vac-exit" disabled={busy} onClick={manage}>{L('Manage connection','Gestionar conexión')}</button>}<button className="vac-exit" onClick={()=>leave()}>{L('Save and exit','Guardar y salir')}</button></div></div>
  <div className="vac-progress" role="progressbar" aria-label={L('Guide progress','Progreso de la guía')} aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={step+1}>{steps.map((_,i)=><i key={i} data-filled={i<=step}/>)}</div>
  <div className="vac-main">
- <div key={step} className="vac-intro"><small>{L('STEP','PASO')} {step+1} {L('OF','DE')} {steps.length}</small><h3 ref={heading} tabIndex={-1}>{L(titleEn,titleEs)}</h3><p>{status.sleepConsent&&step===1?L('Keep Workouts and Sleep enabled. Leave all other types disabled.','Mantén Workouts y Sleep activados. Desactiva los otros tipos.'):status.sleepConsent&&step===7?L('Under Send, keep Workouts and Sleep enabled. Save.','En Send conserva Workouts y Sleep activados. Guarda.'):L(descEn,descEs)}</p></div>
- {actuallyVisuals[visualKey]&&<div className="vac-illustration" ref={visual} aria-hidden="true" dangerouslySetInnerHTML={{__html:actuallyVisuals[visualKey]}}/>}
+ <div key={step} className="vac-intro"><small>{L('STEP','PASO')} {step+1} {L('OF','DE')} {steps.length}</small><h3 ref={heading} tabIndex={-1}>{L(titleEn,titleEs)}</h3><p>{status.sleepConsent&&step===1?L('Keep Workouts and Sleep enabled in About → Data types. Leave all other types and Include GPS routes disabled, then Save.','En About → Data types, mantén Workouts y Sleep activos. Desactiva los demás tipos e Include GPS routes y pulsa Save.'):status.sleepConsent&&step===7?L('Scroll to Send, keep Workouts and Sleep enabled, select yesterday in Send history from, and tap Save.','Desliza hasta Send, conserva Workouts y Sleep, elige ayer en Send history from y pulsa Save.'):L(descEn,descEs)}</p></div>
+ {visualKey!=='verify'&&<div className="vac-illustration" ref={visual} aria-hidden="true" dangerouslySetInnerHTML={{__html:renderActuallyVisual(visualKey,{sleepConsent:status.sleepConsent===true,testVerified:Number.isFinite(status.testVerifiedAt),workoutReceived:received(status)})}}/>}
  <div className="vac-extras">
  {step===0&&<a href={STORE} className="vac-link" target="_blank" rel="noreferrer">{L('Open App Store','Abrir App Store')}</a>}
  {needsConsent&&<label className="vac-consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>{L('I authorize VANT to receive workout data only. No sleep or GPS routes.','Autorizo a VANT a recibir solo datos de entrenamiento, sin sueño ni rutas GPS.')}</label>}
