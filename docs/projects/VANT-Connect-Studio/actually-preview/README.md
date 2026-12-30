@@ -1,0 +1,43 @@
+# Actually / VANT Connect — prototype (local QA only)
+
+Open `actually-guide.html` directly in Safari or Chrome. The file is self-contained, uses no external calls, stores only the guide position and language, and has no production access. The phone illustrations are intentionally inert; only VANT's bottom navigation, language, copy utility buttons, and explicitly labelled demo receipt controls react.
+
+## Content
+Ten steps: install, select Workouts, authorize Health, create Webhook, configure URL, add one Authorization/Bearer header, test HTTP endpoint, save Workouts-only destination using today's history, inspect Sync log, verify actual receipt in VANT. Includes Spanish and English text and fixed footer with safe-area accommodation. Demo assets never copy real credentials. Native illustrations retain the complete phone shape; labels and forms are illustrative, not screenshots, and may differ by Actually/iOS version (especially HealthKit permissions). The illustrations are in English because the reference iPhone is configured in English.
+
+### Evidence / asset
+- Actually official open-source repository: https://github.com/elijahmurray/actually-free-health-data (pinned review commit `806e02c849422c9c38356dcee22c056af158e7fc`); app icon is resized and embedded from the official repository, retaining appearance. MIT license notice below.
+- Official repo screenshots + SwiftUI controls and user-observed QA navigation served as references; phone renders are HTML/CSS re-creations. The UI is not evidence of a completed production connection.
+- Observed pilot import latencies: 3.2s and 4.2s; another arrived after 108.6s. Do not advertise guaranteed immediate background delivery. iOS background work is best effort; users should not force close Actually, and can open it as fallback. Test HTTP 200 confirms the endpoint only, not health permissions or successful workout import.
+
+## Integration gate (future, not implemented in this prototype)
+- Availability: `GET /api/config`, feature flag `actually_healthsync`.
+- Consent: `POST /api/healthsync/actually/connect` body `{consent:true,zone:"America/Mexico_City"}`, expected 201 with `{token,url}`. Header value is full `Bearer ${token}`.
+- Resume: `POST /api/healthsync/actually/credentials` authenticated, same contract. Keep token only in memory; the visible copy field is masked. Never store credentials in localStorage/sessionStorage or logs.
+- Verify: GET `/api/healthsync/actually/status`, fields `connected,verifiedAt,lastSync,lastData,testVerifiedAt`. Test receipt distinct from real workout receipt. UI needs real workout import before verified status, with clear retry and waiting states.
+- Disconnect: `POST /api/healthsync/actually/disconnect`.
+- Feature isolated: no existing Health Sync flow altered. Integration requires backend acceptance tests, real iPhone test, permissions matrix, copied URL/auth header, duplicate suppression, and user approval to promote.
+
+## Verification
+Run `node verify-preview.cjs` with Chrome installed, using a new isolated headless profile. Tests exercise the actual HTML entry point: 10 screens, small viewport overflow/footer, illustration inertness, copy buttons, error/success simulation, live language switch, persisted step/language on reload, final restart, and back navigation.
+MIT License
+
+Copyright (c) 2026 Elijah Murray
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
