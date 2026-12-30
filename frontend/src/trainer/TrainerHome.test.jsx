@@ -128,16 +128,52 @@ describe('TrainerHome', () => {
   it('revalidates while Team is visible and replaces a revoked plan with the current roster', async () => {
     vi.useFakeTimers()
     try {
-      mocks.getMembers.mockResolvedValue({ today: todayISO(), members: [members[0]], agenda })
+      // This tests one lease interval on the same date. Pin away from midnight:
+      // crossing midnight changes the requested agenda scope and refreshes again.
+      const noon = new Date()
+      noon.setHours(12, 0, 0, 0)
+      vi.setSystemTime(noon)
+      const today = todayISO()
+      mocks.getMembers.mockResolvedValue({ today, members: [members[0]], agenda: agenda.map(row => ({ ...row, date: today })) })
       const host = mount()
       await settle()
       expect(host.textContent).toContain('Pierna AM')
-      mocks.getMembers.mockResolvedValue({ today: todayISO(),
+      mocks.getMembers.mockResolvedValue({ today,
         members: [{ ...members[0], levels: { metrics: 'view', plans: 'off' } }], agenda: [] })
       await act(async () => vi.advanceTimersByTimeAsync(120000))
       expect(mocks.getMembers).toHaveBeenCalledTimes(2)
       expect(host.textContent).not.toContain('Pierna AM')
       expect(host.textContent).toContain('No athlete plans are shared.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('refreshes the new agenda date when a visible roster lease crosses midnight without keeping revoked plans', async () => {
+    vi.useFakeTimers()
+    try {
+      const boundary = new Date(2026, 11, 29, 23, 59, 0, 0)
+      vi.setSystemTime(boundary)
+      const today = todayISO()
+      const revoked = [{ ...members[0], levels: { metrics: 'view', plans: 'off' } }]
+      let resolveNewDate
+      mocks.getMembers.mockResolvedValueOnce({ today, members: [members[0]], agenda: agenda.map(row => ({ ...row, date: today })) })
+        .mockResolvedValueOnce({ today, members: revoked, agenda: [] })
+        .mockImplementation(({ to }) => new Promise(resolve => {
+          resolveNewDate = () => resolve({ today: to, members: revoked, agenda: [] })
+        }))
+      const host = mount()
+      await settle()
+      expect(host.textContent).toContain('Pierna AM')
+      await act(async () => vi.advanceTimersByTimeAsync(120000))
+      expect(mocks.getMembers).toHaveBeenCalledTimes(3)
+      expect(mocks.getMembers.mock.calls.map(([range]) => range.to)).toEqual(['2026-12-29', '2026-12-29', '2026-12-30'])
+      expect(host.textContent).not.toContain('Pierna AM')
+      expect(host.querySelector('main').getAttribute('aria-busy')).toBe('true')
+      await act(async () => resolveNewDate())
+      expect(host.textContent).not.toContain('Pierna AM')
+      expect(host.textContent).toContain('No athlete plans are shared.')
+      expect(host.querySelector('time').dateTime).toBe('2026-12-30')
     } finally {
       vi.useRealTimers()
     }
