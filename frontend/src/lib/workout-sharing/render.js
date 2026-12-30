@@ -9,7 +9,7 @@ import { shareAvailability } from './model.js'
 import { sharingText as s, upper } from './strings.js'
 import { creativeColor, studioFace, studioFont, previewInk, studioDesign } from './creative.js'
 import './creative-fonts.css'
-import { APPROVED_DIMENSIONS, paintApproved, loadApprovedFonts } from './approved-designs.js'
+import { APPROVED_DIMENSIONS, paintApproved, loadApprovedFonts, ADVANCED_APPROVED, renderApprovedDetail } from './approved-designs.js'
 import { MESSAGE_FONT, messageContent, messageTypeface, instagramMessageLayout, iMessageLayout, iMessageBubblePath } from './message.js'
 
 const SANS = 'system-ui, sans-serif'
@@ -845,6 +845,7 @@ export function paintMessagePreview(canvas, id, model, options = {}, maxEdge = 7
 export async function renderWorkoutCanvas(id, model, options = {}) {
   if (id === '07') return renderReceipt({ title: model.title, date: [model.date, model.time].filter(Boolean).join(' · '), metrics: model.selected, items: model.rows.filter(row => row.type !== 'lap').map(row => ({ name: row.label, value: row.value })) }, options.receiptVariant || 'classic')
   if (shareAvailability(id, model, options)) return null
+  if (ADVANCED_APPROVED[id]) return renderApprovedDetail(id,model,options)
   if (APPROVED_DIMENSIONS[id]) {
     await loadApprovedFonts(id)
     const [w,h] = APPROVED_DIMENSIONS[id]

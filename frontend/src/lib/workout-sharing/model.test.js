@@ -171,3 +171,14 @@ it('preserves actual start timestamp separately from finish time in approved tem
   expect(model.startAt).toBe(start)
   expect(model.startTime).not.toEqual(model.time)
 })
+
+it('gates high-detail approved duration artwork on actual elapsed time, not sample text',()=>{
+  const model=buildShareModel(activityShareData({sport:'other',min:38},state,'sport'))
+  const noDuration=buildShareModel(activityShareData({sport:'other'},state,'sport'))
+  for(const id of ['V04-R','V03B-R','V15']){
+    expect(SHARE_FAMILIES.find(f=>f.id===id)?.required).toEqual(['duration'])
+    expect(shareAvailability(id,model,{})).toBeNull()
+    expect(shareAvailability(id,noDuration,{})).toBe('noDuration')
+  }
+  expect(SHARE_FAMILIES.find(f=>f.id==='V23')).toBeUndefined() // no actual sampled HR/zone contract
+})

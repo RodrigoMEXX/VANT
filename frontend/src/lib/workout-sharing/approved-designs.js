@@ -406,3 +406,291 @@ export async function loadApprovedFonts(id) {
     : id==='V26' ? ['600 43px "VANT Codex Caveat"'] : ['V17','V21'].includes(id) ? ['700 32px "VANT Hind"'] : []
   for (const font of families) await document.fonts.load(font,'ÁÉÍÓÚñ 0123456789')
 }
+
+// The original Codex advanced raster artwork, performed in short chunks to allow input and scrolling.
+const yieldDraw = () => new Promise(resolve => setTimeout(resolve,0))
+async function blurAlpha(rgba,width,height) {
+    let source=new Float32Array(width*height), temp=new Float32Array(source.length)
+    for(let i=0;i<source.length;i++) source[i]=rgba[i*4+3]
+    for(const radius of [26,27,27]) {
+        const size=radius*2+1
+        for(let y=0;y<height;y++) {
+            if(y%32===0) await yieldDraw()
+            const offset=y*width
+            let sum=0
+            for(let x=-radius;x<=radius;x++) sum+=source[offset+Math.min(width-1,Math.max(0,x))]
+            for(let x=0;x<width;x++) {
+                temp[offset+x]=sum/size
+                sum+=source[offset+Math.min(width-1,x+radius+1)]-source[offset+Math.max(0,x-radius)]
+            }
+        }
+        for(let x=0;x<width;x++) {
+            if(x%64===0) await yieldDraw()
+            let sum=0
+            for(let y=-radius;y<=radius;y++) sum+=temp[Math.min(height-1,Math.max(0,y))*width+x]
+            for(let y=0;y<height;y++) {
+                source[y*width+x]=sum/size
+                sum+=temp[Math.min(height-1,y+radius+1)*width+x]-temp[Math.max(0,y-radius)*width+x]
+            }
+        }
+    }
+    return source
+}
+
+const inflatedDigits={
+    '0':{w:86,d:'M43 21C22 21 18 41 18 62C18 86 26 102 44 102C63 102 69 83 69 60C69 37 62 21 43 21Z'},
+    '1':{w:62,d:'M15 39Q34 28 42 21C42 41 39 83 39 103'},
+    '2':{w:90,d:'M17 40C21 27 31 21 47 21C67 21 74 28 74 40C75 61 39 71 25 88Q21 93 16 99Q43 98 74 99'},
+    '3':{w:87,d:'M17 30C31 21 63 16 69 32C74 46 57 56 40 58C61 54 74 60 73 77C72 101 34 110 17 92'},
+    '4':{w:90,d:'M49 21C42 34 26 53 16 69Q34 69 74 68M66 24C65 49 63 77 64 103'},
+    '5':{w:88,d:'M67 22Q47 21 24 25L19 58Q40 48 56 55C88 69 64 117 21 95'},
+    '6':{w:88,d:'M66 24C51 20 35 29 26 47C18 60 14 83 28 96C47 112 76 99 74 78C72 56 39 49 22 66'},
+    '7':{w:85,d:'M16 25Q39 23 70 24C52 51 38 74 32 103'},
+    '8':{w:90,d:'M44 58C20 53 17 33 28 25C39 16 65 20 69 31C77 47 63 52 44 58C21 66 12 76 19 89C30 108 66 107 74 87C82 68 59 62 44 58Z'},
+    '9':{w:88,d:'M68 58C56 70 25 69 17 49C10 31 30 17 50 21C77 24 78 45 68 70Q57 90 35 103'}
+};
+const highlights=[
+    [0,36,12,103],[.18,56,24,153],[.32,79,41,201],[.48,109,64,230],
+    [.62,139,85,246],[.76,171,123,255],[.89,218,186,255],[1,245,224,255]
+];
+function drawFosforoMask(ctx, canvas, text){
+    const spacing=3;
+    const letters=[...text];
+    const getWidth=ch=>ch===':'?27:fosforoNumerals[ch].width;
+    const total=letters.reduce((sum,ch)=>sum+getWidth(ch),spacing*(letters.length-1));
+    const sx=Math.min(4.05,(canvas.width-30)/total);
+    ctx.setTransform(sx,0,-.115,4.0,(canvas.width-total*sx)/2+6,23);
+    const separator=new Path2D();
+    separator.roundRect(5,30,17,15,2.5);
+    separator.roundRect(5,61,17,15,2.5);
+    for(const ch of letters){
+        ctx.fill(ch===':'?separator:new Path2D(fosforoNumerals[ch].outline),'evenodd');
+        ctx.translate(getWidth(ch)+spacing,0);
+    }
+}
+async function curvedPhosphor(session, light) {
+    const result=document.createElement('canvas');
+    result.width=1440;
+    result.height=510;
+    const ctx=result.getContext('2d');
+    const mask=document.createElement('canvas');
+    mask.width=1328;
+    mask.height=445;
+    const type=mask.getContext('2d',{willReadFrequently:true});
+    const text=session.timeLabel;
+    drawFosforoMask(type,mask,text);
+
+    const source=type.getImageData(0,0,mask.width,mask.height).data;
+    const frame=ctx.createImageData(result.width,result.height);
+    const pixel=frame.data;
+    const inner=[189,255,63], outer=[108,186,24];
+    const innerDark=[71,113,3], outerDark=[36,74,1];
+    const [front,back]=light?[innerDark,outerDark]:[inner,outer];
+    const pitch=text.length>6?12:14;
+    // Inverse projection of the same convex profile used on the earlier draft.
+    // Sampling continuous glyph outlines preserves the rounded terminal shapes.
+    for(let x=54;x<1386;x++){
+        if(x%64===0) await yieldDraw();
+        const u=Math.asin(((x+.5)/3-240)/222*Math.sin(1.23))/1.23;
+        const edge=Math.abs(u);
+        const sx=(u+1)*.5*(mask.width-1);
+        const ix=Math.floor(sx);
+        const fx=sx-ix;
+        const center=85+14*u*u;
+        const radius=pitch*5*(1-.47*edge**1.62);
+        const shade=edge**1.32;
+        const color=front.map((component,i)=>component+(back[i]-component)*shade);
+        const first=Math.max(0,Math.floor(3*(center-radius)));
+        const last=Math.min(result.height,Math.ceil(3*(center+radius)));
+        for(let y=first;y<last;y++){
+            const sy=(((y+.5)/3-center)/radius+1)*.5*(mask.height-1);
+            if(sy<0||sy>=mask.height-1) continue;
+            const iy=Math.floor(sy);
+            const fy=sy-iy;
+            const a=4*(iy*mask.width+ix)+3;
+            const b=a+mask.width*4;
+            const alpha=(source[a]*(1-fx)+source[a+4]*fx)*(1-fy)+(source[b]*(1-fx)+source[b+4]*fx)*fy;
+            const i=4*(y*result.width+x);
+            pixel[i]=color[0];
+            pixel[i+1]=color[1];
+            pixel[i+2]=color[2];
+            pixel[i+3]=alpha;
+        }
+    }
+    ctx.putImageData(frame,0,0);
+    return result;
+}
+async function foilBalloon(session) {
+    const width=1440,height=474;
+    const canvas=document.createElement('canvas');
+    canvas.width=width;
+    canvas.height=height;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const glyphs=[...session.timeLabel];
+    const spacing=4;
+    const measures=glyphs.map(ch=>ch===':'?39:inflatedDigits[ch].w);
+    const sum=measures.reduce((total,w)=>total+w,spacing*(glyphs.length-1));
+    const sx=Math.min(3.35,1328/sum);
+    const sy=glyphs.length>6?2.66:3.05;
+    let x=(width-sum*sx)/2;
+    ctx.lineCap=ctx.lineJoin='round';
+    ctx.lineWidth=30;
+    const tilts=[-.12,.04,-.03,-.05,.085,-.05,.038,.074];
+    for(let i=0;i<glyphs.length;i++){
+        const ch=glyphs[i],w=measures[i];
+        const lift=[0,6,0,-5,1,4,2,-5][i%8];
+        ctx.save();
+        ctx.translate(x+w*sx/2,height/2+lift);
+        ctx.scale(sx,sy);
+        ctx.rotate(tilts[i%tilts.length]);
+        ctx.transform(1,0,-.12,1,-w/2,-62);
+        if(ch===':'){
+            for(const y of [44,82]){
+                ctx.beginPath();
+                ctx.ellipse(w/2-1,y,10.4,9.1,-.16,0,Math.PI*2);
+                ctx.fill();
+            }
+        } else {
+            ctx.stroke(new Path2D(inflatedDigits[ch].d));
+        }
+        ctx.restore();
+        x+=(w+spacing)*sx;
+    }
+
+    // Sample the rounded surface at three radii. The small sample defines the
+    // rim, while the larger samples keep the fill smooth through the joins.
+    const blur=document.createElement('canvas');
+    blur.width=width;
+    blur.height=height;
+    const depth=blur.getContext('2d',{willReadFrequently:true});
+    const image=ctx.getImageData(0,0,width,height);
+    let surface;
+    if ('filter' in depth && (depth.filter='blur(27px)') && depth.filter==='blur(27px)') {
+        depth.drawImage(canvas,0,0);
+        surface=depth.getImageData(0,0,width,height).data;
+    } else {
+        // Safari versions without Canvas filter: approximate the same Gaussian alpha blur
+        // with three separable box passes, without changing palette or silhouette.
+        const alpha=await blurAlpha(image.data,width,height);
+        surface=new Uint8ClampedArray(width*height*4);
+        for(let i=0;i<alpha.length;i++) surface[i*4+3]=alpha[i];
+    }
+    const rgba=image.data;
+    const sample=(x,y)=>surface[(Math.max(0,Math.min(height-1,y))*width+Math.max(0,Math.min(width-1,x)))*4+3]/255;
+    for(let y=0;y<height;y++){
+        if(y%32===0) await yieldDraw();
+        for(let x=0;x<width;x++){
+            const i=(y*width+x)*4;
+            if(!rgba[i+3]) continue;
+            const z=sample(x,y);
+            const vx=(sample(x+13,y)-sample(x-13,y))*2.7;
+            const vy=(sample(x,y+13)-sample(x,y-13))*2.7;
+            const round=Math.max(.18,z*1.38);
+            const len=Math.hypot(vx,vy,round);
+            const nx=vx/len,ny=vy/len,nz=round/len;
+            const light= Math.max(0, .32*nx+.67*ny+.66*nz);
+            const halo=Math.max(0,-.46*nx-.51*ny+.31*nz);
+            const shine=.52*Math.exp(-((nx-.22)**2*17+(ny-.57)**2*12+(nz-.78)**2*8));
+            const gloss=.16*Math.exp(-((nx+.67)**2*10+(ny-.14)**2*8));
+            const level=Math.min(.999,.10+.56*light+.14*halo+shine+gloss);
+            let j=1;
+            while(highlights[j][0]<level) j++;
+            const lower=highlights[j-1],upper=highlights[j];
+            const blend=(level-lower[0])/(upper[0]-lower[0]);
+            for(let ch=1;ch<4;ch++) rgba[i+ch-1]=lower[ch]+(upper[ch]-lower[ch])*blend;
+        }
+    }
+    ctx.putImageData(image,0,0);
+    return canvas;
+}
+async function orbita(session, light){
+    const canvas=document.createElement('canvas');
+    const width=1120,height=800;
+    canvas.width=width;
+    canvas.height=height;
+    const ctx=canvas.getContext('2d');
+    const pixels=ctx.createImageData(width,height);
+    const output=pixels.data;
+    const zBuffer=new Float32Array(width*height).fill(-Infinity);
+    const source=document.createElement('canvas');
+    const textureWidth=160,textureHeight=40;
+    source.width=textureWidth;
+    source.height=textureHeight;
+    const pen=source.getContext('2d');
+    pen.fillStyle='#fff';
+    pen.font='700 37px "VANT Hind"';
+    pen.textBaseline='alphabetic';
+    pen.textAlign='center';
+    pen.save();
+    pen.translate(textureWidth/2,0);
+    pen.scale(Math.min(2.45,144/pen.measureText(session.timeLabel).width),1);
+    pen.fillText(session.timeLabel,0,34);
+    pen.restore();
+    const ink=pen.getImageData(0,0,textureWidth,textureHeight).data;
+    const TAU=2*Math.PI;
+    const along=192,around=112;
+    const loops=30,bands=16;
+    const major=377,minor=140;
+    const sinTilt=.79,cosTilt=Math.sqrt(1-sinTilt*sinTilt);
+    function vertex(i,j){
+        const u=TAU*i/along,v=TAU*j/around;
+        const su=Math.sin(u),cu=Math.cos(u),sv=Math.sin(v),cv=Math.cos(v);
+        const r=major+minor*cv;
+        const y=-r*cu,z=minor*sv;
+        return [width/2-r*su,height/2+y*cosTilt-z*sinTilt,y*sinTilt+z*cosTilt,
+            i*loops/along-.26*j/around,-j*bands/around,
+            Math.max(0,(.29*su-.23*cu)*cv+.71*sv)];
+    }
+    const mesh=Array.from({length:along+1},(_,i)=>
+        Array.from({length:around+1},(_,j)=>vertex(i,j)));
+    function raster(a,b,c){
+        const dx1=b[0]-a[0],dy1=b[1]-a[1],dx2=c[0]-a[0],dy2=c[1]-a[1];
+        const determinant=dx1*dy2-dx2*dy1;
+        if(Math.abs(determinant)<1e-5) return;
+        const x0=Math.max(0,Math.floor(Math.min(a[0],b[0],c[0])));
+        const x1=Math.min(width-1,Math.ceil(Math.max(a[0],b[0],c[0])));
+        const y0=Math.max(0,Math.floor(Math.min(a[1],b[1],c[1])));
+        const y1=Math.min(height-1,Math.ceil(Math.max(a[1],b[1],c[1])));
+        for(let y=y0;y<=y1;y++){
+            for(let x=x0;x<=x1;x++){
+                const rx=x+.5-a[0],ry=y+.5-a[1];
+                const wb=(rx*dy2-ry*dx2)/determinant;
+                const wc=(ry*dx1-rx*dy1)/determinant;
+                const wa=1-wb-wc;
+                if(wa<0||wb<0||wc<0) continue;
+                const p=y*width+x;
+                const z=wa*a[2]+wb*b[2]+wc*c[2];
+                if(z<=zBuffer[p]) continue;
+                zBuffer[p]=z;
+                const u=wa*a[3]+wb*b[3]+wc*c[3];
+                const v=wa*a[4]+wb*b[4]+wc*c[4];
+                const tx=Math.min(textureWidth-1,Math.floor((u-Math.floor(u))*textureWidth));
+                const ty=Math.min(textureHeight-1,Math.floor((v-Math.floor(v))*textureHeight));
+                const alpha=ink[(ty*textureWidth+tx)*4+3];
+                const shade=wa*a[5]+wb*b[5]+wc*c[5];
+                const color=light?42-23*shade:170+85*shade;
+                const k=p*4;
+                output[k]=color;
+                output[k+1]=color;
+                output[k+2]=Math.min(255,color+8);
+                output[k+3]=alpha;
+            }
+        }
+    }
+    for(let i=0;i<along;i++){
+        if(i%4===0) await yieldDraw();
+        for(let j=0;j<around;j++){
+            const a=mesh[i][j],b=mesh[i+1][j],c=mesh[i+1][j+1],d=mesh[i][j+1];
+            raster(a,b,c);
+            raster(a,c,d);
+        }
+    }
+    ctx.putImageData(pixels,0,0);
+    return canvas;
+}
+
+export const ADVANCED_APPROVED = Object.freeze({ 'V04-R': curvedPhosphor, 'V03B-R': foilBalloon, V15: orbita })
+export async function renderApprovedDetail(id, model, options) {
+    if(id==='V15') await document.fonts?.load?.('700 37px "VANT Hind"','0123456789:')
+    return ADVANCED_APPROVED[id](approvedSession(model,options),options.ink==='black')
+}

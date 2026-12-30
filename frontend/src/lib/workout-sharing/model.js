@@ -46,6 +46,9 @@ export const SHARE_FAMILIES = [
   { id:'V25', name:'codexTide', slots:1, fixedMetrics:true, metricOrder:['duration'], required:['duration'], missing:'noDuration', ink:true, fixedTypeface:true },
   { id:'V26', name:'codexSessionTape', slots:1, fixedMetrics:true, metricOrder:['duration'], required:['duration'], missing:'noDuration', fixedTypeface:true },
   { id:'V27', name:'codexCaption', slots:3, fixedMetrics:true, metricOrder:['distance','pace','duration'], date:true, start:true, required:['distance','pace','duration'], missing:'noPace', ink:true, fixedTypeface:true },
+  { id:'V04-R', name:'codexPhosphor', slots:1, fixedMetrics:true, metricOrder:['duration'], required:['duration'], missing:'noDuration', ink:true, fixedTypeface:true },
+  { id:'V03B-R', name:'codexMercury', slots:1, fixedMetrics:true, metricOrder:['duration'], required:['duration'], missing:'noDuration', fixedTypeface:true },
+  { id:'V15', name:'codexOrbit', slots:1, fixedMetrics:true, metricOrder:['duration'], required:['duration'], missing:'noDuration', ink:true, fixedTypeface:true },
 ]
 
 // Preserve the original social artwork; replace only the redundant compact summary in the gallery.

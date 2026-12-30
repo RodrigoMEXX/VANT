@@ -70,7 +70,7 @@ it('disables gated templates and preserves the PNG download after a clipboard de
   const write = vi.fn().mockRejectedValue(new DOMException('Blocked', 'NotAllowedError'))
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } })
   act(() => root.render(<WorkoutStickers session={session} source="sport" />))
-  expect(Array.from(host.querySelectorAll('[data-sticker]'), node => node.dataset.sticker)).toEqual(['01','17','02','03','04','05','06','07','08','09','10','11','12','13','14','16','18','19','20','21','22','23','24','V10','V14','V17','V21','V25','V26','V27'])
+  expect(Array.from(host.querySelectorAll('[data-sticker]'), node => node.dataset.sticker)).toEqual(['01','17','02','03','04','05','06','07','08','09','10','11','12','13','14','16','18','19','20','21','22','23','24','V10','V14','V17','V21','V25','V26','V27','V04-R','V03B-R','V15'])
   expect(host.querySelector('[data-sticker="01"]').getAttribute('aria-label')).toBe('Message')
   expect(host.querySelector('[data-sticker="02"]').getAttribute('aria-label')).toBe('Lock Screen')
   expect(host.querySelector('[data-sticker="04"]').getAttribute('aria-label')).toBe('Live Activity')
