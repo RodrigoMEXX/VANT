@@ -6873,6 +6873,81 @@ paths:
         '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
+  /api/healthsync/actually/status:
+    get:
+      tags: [integrations]
+      operationId: getActuallyHealthStatus
+      summary: Read the signed-in profile's independent Actually workout grant status.
+      responses:
+        '200': { description: Connection and verification status; epoch timestamps in milliseconds or null. No credentials. }
+        '401': { description: Sign-in required. }
+        '403': { description: HTTPS transport is required. }
+        '404': { description: Apple Health integration is unavailable. }
+
+  /api/healthsync/actually/connect:
+    post:
+      tags: [integrations]
+      operationId: connectActuallyHealth
+      summary: Explicitly authorize workout-only uploads and issue or rotate the connection credential.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [consent, zone]
+              properties:
+                consent: { type: boolean, enum: [true] }
+                zone: { type: string, description: IANA time zone. }
+      responses:
+        '201': { description: Private upload token and complete upload URL; do not cache. }
+        '400': { description: Consent or time zone is missing or invalid. }
+        '401': { description: Sign-in required. }
+        '403': { description: HTTPS and applicable account policy are required. }
+        '404': { description: Actually integration is unavailable or disabled. }
+
+  /api/healthsync/actually/credentials:
+    post:
+      tags: [integrations]
+      operationId: resumeActuallyHealthCredentials
+      summary: Restore the signed-in owner's active upload credentials during setup.
+      responses:
+        '200': { description: Private upload token and complete upload URL; do not cache. }
+        '401': { description: Sign-in required. }
+        '403': { description: HTTPS and applicable account policy are required. }
+        '404': { description: Connection inactive or integration disabled. }
+
+  /api/healthsync/actually/disconnect:
+    post:
+      tags: [integrations]
+      operationId: disconnectActuallyHealth
+      summary: Revoke Actually upload credentials while retaining imported workout history.
+      responses:
+        '200': { description: Connection revoked. }
+        '401': { description: Sign-in required. }
+        '403': { description: HTTPS transport is required. }
+        '404': { description: Apple Health integration is unavailable. }
+
+  /api/healthsync/actually/upload:
+    post:
+      tags: [integrations]
+      operationId: uploadActuallyHealthWorkouts
+      summary: Accept workout-only Actually open-health-export/v1 batches for the linked profile.
+      security:
+        - healthSyncBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: Batch accepted or empty connection test acknowledged. }
+        '401': { description: Credential revoked, invalid or account ineligible. }
+        '403': { description: HTTPS transport could not be verified. }
+        '404': { description: Actually integration is unavailable or disabled. }
+        '422': { description: Invalid payload or data outside workout-only scope. }
+        '429': { description: Upload rate limit reached. }
+
   /api/apple-health/sync:
     post:
       tags: [integrations]

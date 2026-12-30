@@ -113,7 +113,8 @@ test('permanent Actually credentials, status, scope, restart, idempotence and pr
  assert.equal(workouts.length,1);assert.equal(workouts[0].id,'healthkit:'+w.id);assert.equal(workouts[0].integrationProvider,'actually');
  assert.equal(workouts[0].avgHr,100);assert.equal(workouts[0].meters,200);
  assert.equal((await call('GET','/api/healthsync/workouts',{uid:'two'}))[1].workouts.length,0);
- assert.equal((await call('GET','/api/healthsync?status=1',{uid:'one'}))[1].actuallyConnected,true);
+ const sharedStatus=(await call('GET','/api/healthsync?status=1',{uid:'one'}))[1];
+ assert.equal(sharedStatus.actuallyConnected,true);assert.equal(sharedStatus.actuallyVerifiedAt,state.verifiedAt);
  assert.equal((await call('GET','/api/healthsync?status=1',{uid:'one'}))[1].connected,false);
  const rotated=(await call('POST',root+'/connect',{uid:'one',body}))[1];
  assert.notEqual(rotated.token,token);assert.equal((await upload(payload))[0],401);
