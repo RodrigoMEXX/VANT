@@ -8,6 +8,7 @@ import { is1RMRecord } from './onerm.js'
 import { entryDbLoad } from './dumbbells.js'
 import { cleanSkipNote } from './supervised-workout.js'
 import { cleanBrand } from './gym-split.js'
+import { recordedLaps } from './lap-times.js'
 
 // planSec is live-session bookkeeping: a hold displaced before it finished puts its plan aside so
 // the row still knows what it is asking for (Workout.startTimed). A finished session keeps only
@@ -187,6 +188,7 @@ export function buildCompletedWorkout(active, { end = Date.now(), prs = [], snap
   if (!supervised) cleanupSg(entries)
 
   const sessionNote = (active?.note || '').trim()
+  const laps = recordedLaps(active?.laps)
   const routineIds = [].concat(active?.routineIds ?? (active?.routineId ? [active.routineId] : []))
   // Legacy `w.excludeFromProgression` mirror: kept for older builds and external readers, but
   // it only makes sense when the *whole* session is excluded. Derived from the completed
@@ -215,6 +217,7 @@ export function buildCompletedWorkout(active, { end = Date.now(), prs = [], snap
     ...(Object.keys(exUnit).length ? { exUnit } : {}),
     ...(allNoProg ? { excludeFromProgression: true } : {}),
     ...(sessionNote ? { note: sessionNote } : {}),
+    ...(laps.length ? { laps } : {}),
     // Circuits, AMRAPs, EMOMs and intervals run on the clock (lib/circuit.js runResult): rounds,
     // the AMRAP score, the round times, so the history can show them and the next run compare.
     ...(Array.isArray(active.circuits) && active.circuits.length ? { circuits: active.circuits.map(c => ({ ...c })) } : {}),

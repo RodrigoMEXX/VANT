@@ -24,6 +24,7 @@
 // never makes a second one, and a removed one is never brought back (the stamp stays).
 import { NOTE_MAX } from './history.js'
 import { hashId } from './weigh-ins.js'
+import { recordedLaps } from './lap-times.js'
 
 export const SPORTS = ['run', 'ride', 'swim', 'hike', 'row', 'ski', 'football', 'racket', 'ball', 'climb', 'fight', 'yoga', 'dance', 'other']
 export const SPORT_LABEL = {
@@ -79,7 +80,7 @@ export function readActivity(entry) {
   const note = typeof entry.note === 'string' ? entry.note.trim().slice(0, NOTE_MAX) : ''
   const kcal = entry.kcal == null || entry.kcal === '' ? NaN : Number(entry.kcal)
   const hr = value => Number.isFinite(Number(value)) && Number(value) >= 20 && Number(value) <= 250
-  const laps = Array.isArray(entry.laps) ? entry.laps.map(Number).filter(v => Number.isFinite(v) && v > 0 && v <= 86400).slice(0, 500) : []
+  const laps = recordedLaps(entry.laps)
   return {
     d: entry.d, sport, min: Math.min(ACTIVITY_MIN_MAX, min),
     ...(km > 0 && km < 1000 ? { km: roundKm(km) } : {}),

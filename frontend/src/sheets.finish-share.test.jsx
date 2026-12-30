@@ -105,7 +105,7 @@ describe('finish summary: Share', () => {
     renderTopSheet()
     await settle()
     expect(host.querySelector('h3').textContent).toBe('Share your effort')
-    expect([...host.querySelectorAll('[data-sticker]')].map(card => card.dataset.sticker)).toEqual(['01','17','02','03','04','05','06','07','08','09','10','11','12','13','14','16','18','19','20','21','22','23','24',
+    expect([...host.querySelectorAll('[data-sticker]')].map(card => card.dataset.sticker)).toEqual(['01','17','02','03','04','05','06','07','08','09','10','11','12','14','16','18','19','20','22','23','24',
       'V10','V14','V17','V21','V25','V26','V27','V04-R','V03B-R','V15'])
     act(() => [...host.querySelectorAll('button')].find(b => b.textContent === 'Classic sharing').click())
     expect([...host.querySelectorAll('.sharew-tpl button')].map(b => b.textContent)).toEqual(['Classic', 'Photo', 'Lifts', 'Sticker'])
@@ -127,7 +127,7 @@ it('opens the sticker gallery from the action below the workout title in history
   act(() => share.click())
   renderTopSheet()
   await settle()
-  expect([...host.querySelectorAll('[data-sticker]')].map(card => card.dataset.sticker)).toEqual(['01','17','02','03','04','05','06','07','08','09','10','11','12','13','14','16','18','19','20','21','22','23','24',
+  expect([...host.querySelectorAll('[data-sticker]')].map(card => card.dataset.sticker)).toEqual(['01','17','02','03','04','05','06','07','08','09','10','11','12','14','16','18','19','20','22','23','24',
       'V10','V14','V17','V21','V25','V26','V27','V04-R','V03B-R','V15'])
 })
 
@@ -177,4 +177,15 @@ it('retries the draft after total storage failure and saves it exactly once on e
   expect(read().active).toBeNull()
   expect(read().workouts).toHaveLength(1)
   expect(read().workouts[0]).toMatchObject({ id: initial.id, entries: [{ sets: [{ w: 42, r: 5, done: true }] }] })
+})
+
+it('keeps explicitly recorded laps through finish and makes their stickers available in the mini Studio',async()=>{
+  act(()=>useStore.getState().update(s=>{s.active.laps=[300,315]}))
+  act(()=>finishWorkoutNow())
+  submitWorkoutMetrics({minutes:'45',rpe:'7'})
+  expect(useStore.getState().S.workouts[0].laps).toEqual([300,315])
+  renderTopSheet()
+  await settle()
+  expect(host.querySelector('.vant-sharing.is-compact [data-sticker="13"]')).toBeTruthy()
+  expect(host.querySelector('.vant-sharing.is-compact [data-sticker="21"]')).toBeTruthy()
 })

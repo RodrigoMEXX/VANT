@@ -1,4 +1,5 @@
 import { SPORT_ICON, SPORT_LABEL } from '../activities.js'
+import { recordedLaps } from '../lap-times.js'
 import { distanceKmOf, distLabel, fmtPace, toDist } from '../distance.js'
 import { entryDbLoad } from '../dumbbells.js'
 import { cardioSport, SPORT } from '../fit-export.js'
@@ -80,6 +81,15 @@ function verifiedRecords(w, state, entries) {
   return [...records.values()]
 }
 
+// Only the explicitly stored session's laps count as lap times. Summary, GPS,
+// intervals and a watch's unverified embedded data never imply laps.
+function addRecordedLaps(base, session) {
+  const laps = recordedLaps(session.laps)
+  if (!laps.length) return
+  base.rows.push(...laps.map((value,index)=>({type:'lap',index:index+1,value})))
+  base.charts.push({id:'laps',values:laps})
+}
+
 /** Reads a saved workout or a standalone History activity. Never writes to the profile. */
 export function activityShareData(session, state = {}, source = 'workout', watch) {
   const base = {
@@ -115,9 +125,7 @@ export function activityShareData(session, state = {}, source = 'workout', watch
     if (heartRate(session.avgHr)) add('hr', Number(session.avgHr))
     if (heartRate(session.maxHr)) add('maxHr', Number(session.maxHr))
     if (heartRate(session.minHr)) add('minHr', Number(session.minHr))
-    const laps = (Array.isArray(session.laps) ? session.laps : []).filter(positive).map(Number)
-    base.rows = laps.map((value, index) => ({ type: 'lap', index: index + 1, value }))
-    if (laps.length) base.charts.push({ id: 'laps', values: laps })
+    addRecordedLaps(base, session)
     return base
   }
 
@@ -231,8 +239,15 @@ export function activityShareData(session, state = {}, source = 'workout', watch
   if (heartRate(avgHr)) add('hr', avgHr)
   if (heartRate(maxHr)) add('maxHr', maxHr)
   base.charts = [...loads.values()].filter(chart => chart.values.length >= 2)
+  addRecordedLaps(base, session)
   base.records = verifiedRecords(session, state, completed)
   return base
+}
+
+// Keep set/exercise tables separate from the lap table when both data types exist.
+export function performanceRows(model) {
+  const exerciseRows = model.rows.filter(row=>row.type!=='lap')
+  return exerciseRows.length ? exerciseRows : model.rows
 }
 
 export function shareAvailability(id, model, options) {

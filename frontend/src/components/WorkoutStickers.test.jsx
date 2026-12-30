@@ -70,7 +70,7 @@ it('disables gated templates and preserves the PNG download after a clipboard de
   const write = vi.fn().mockRejectedValue(new DOMException('Blocked', 'NotAllowedError'))
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } })
   act(() => root.render(<WorkoutStickers session={session} source="sport" />))
-  expect(Array.from(host.querySelectorAll('[data-sticker]'), node => node.dataset.sticker)).toEqual(['01','17','02','03','04','05','06','07','08','09','10','11','12','13','14','16','18','19','20','21','22','23','24','V10','V14','V17','V21','V25','V26','V27','V04-R','V03B-R','V15'])
+  expect(Array.from(host.querySelectorAll('[data-sticker]'), node => node.dataset.sticker)).toEqual(['01','17','02','03','04','05','06','07','08','09','10','11','12','14','16','18','19','20','22','23','24','V10','V14','V17','V21','V25','V26','V27','V04-R','V03B-R','V15'])
   expect(host.querySelector('[data-sticker="01"]').getAttribute('aria-label')).toBe('Message')
   expect(host.querySelector('[data-sticker="02"]').getAttribute('aria-label')).toBe('Lock Screen')
   expect(host.querySelector('[data-sticker="04"]').getAttribute('aria-label')).toBe('Live Activity')
@@ -517,4 +517,29 @@ it('updates the visible completion mosaic from automatic Actually polling withou
     vi.useRealTimers()
     useStore.setState({S:previous.S,user:previous.user,config:previous.config})
   }
+})
+
+it.each([false,true])('omits absent lap templates in full/compact gallery and enables them only with recorded data (compact=%s)',async compact=>{
+  renderWorkoutPng.mockClear()
+  await act(async()=>root.render(<WorkoutStickers session={session} source="sport" compact={compact}/>))
+  expect(host.querySelector('[data-sticker="13"]')).toBeNull()
+  expect(host.querySelector('[data-sticker="21"]')).toBeNull()
+  expect(host.querySelector('[data-sticker="08"]')).toBeTruthy()
+  await ready(()=>host.querySelector('[data-sticker="08"] img'))
+  expect(renderWorkoutPng.mock.calls.some(([id])=>['13','21'].includes(id))).toBe(false)
+  await act(async()=>root.render(<WorkoutStickers session={{...session,laps:[300,305]}} source="sport" compact={compact}/>))
+  await ready(()=>host.querySelector('[data-sticker="13"] img'))
+  expect(host.querySelector('[data-sticker="21"]')).toBeTruthy()
+  const request=renderWorkoutPng.mock.calls.find(([id])=>id==='13')
+  expect(request[1].rows.map(row=>row.seconds)).toEqual([300,305])
+})
+
+it('retains a valid strength set profile without inventing a lap gallery',async()=>{
+  const workout={id:'strength',start:2000,end:4000000,entries:[{id:'0025',sets:[{done:true,w:60,r:5},{done:true,w:65,r:5}]}]}
+  await act(async()=>root.render(<WorkoutStickers session={workout} compact/>))
+  expect(host.querySelector('[data-sticker="13"]')).toBeNull()
+  expect(host.querySelector('[data-sticker="21"]')).toBeTruthy()
+  await ready(()=>host.querySelector('[data-sticker="21"] img'))
+  const found=renderWorkoutPng.mock.calls.filter(([id])=>id==='21').at(-1)
+  expect(found[1].series.map(series=>series.id)).toEqual(['loads'])
 })

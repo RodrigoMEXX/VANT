@@ -5,7 +5,7 @@ import { makeCanvas, toPng } from '../share-image.js'
 import { drawIcon, wrapText } from '../workout-card.js'
 import { t } from '../i18n-core.js'
 import { drawVantWordmark, loadVantArtwork } from './brand.js'
-import { shareAvailability } from './model.js'
+import { shareAvailability, performanceRows } from './model.js'
 import { sharingText as s, upper } from './strings.js'
 import { creativeColor, studioFace, studioFont, previewInk, studioDesign } from './creative.js'
 import './creative-fonts.css'
@@ -758,8 +758,9 @@ const paint = { '01': message, '02': notification, '03': like, '04': live, '05':
 function layout(id, model, options, measure) {
   const m = model
   const selected = m.selected.length
-  const rows = m.rows.slice(0, options.details ? 36 : id === '08' ? 6 : 9)
-  const remaining = m.rows.length - rows.length
+  const availableRows = id === '08' ? performanceRows(m) : m.rows
+  const rows = availableRows.slice(0, options.details ? 36 : id === '08' ? 6 : 9)
+  const remaining = availableRows.length - rows.length
   const series = m.series.find(series => series.values.length > 1)
   const secondary = selected > 1
   const primary = m.selected[0]?.inline || m.selected[0]?.value || s('done')

@@ -182,3 +182,51 @@ it('gates high-detail approved duration artwork on actual elapsed time, not samp
   }
   expect(SHARE_FAMILIES.find(f=>f.id==='V23')).toBeUndefined() // no actual sampled HR/zone contract
 })
+
+it('never synthesizes laps from route coordinates, interval sets or summary totals',()=>{
+  const cardio={...strength(2000,100),entries:[{id:'treadmill',target:{mode:'cardio'},sets:[{done:true,min:5,km:1},{done:true,min:6,km:1}]}]}
+  const model=buildShareModel(activityShareData(cardio,state,'workout',{meters:2000,seconds:660,route:[{lat:1,lon:1}]}))
+  expect(model.rows.filter(row=>row.type==='lap')).toEqual([])
+  expect(model.series.filter(series=>series.id==='laps')).toEqual([])
+  expect(shareAvailability('13',model,{})).toBe('noLaps')
+  expect(shareAvailability('21',model,{})).toBe('noSeries')
+  const imported=buildShareModel(activityShareData({sport:'run',seconds:600,meters:2000,route:[{lat:1,lon:1}]},state,'health'))
+  expect(imported.rows).toEqual([])
+  expect(imported.series).toEqual([])
+  expect(shareAvailability('08',imported,{})).toBeNull()
+})
+
+it('uses only explicit, complete numeric recorded lap times on sport and saved session sources',()=>{
+  const laps=[295.8,331.2,311]
+  const workout={...strength(2000,100),laps}
+  for(const [session,source] of [[workout,'workout'],[{sport:'run',min:16,km:3,laps},'sport'],[{sport:'run',seconds:960,meters:3000,laps},'health']]){
+    const data=activityShareData(session,state,source)
+    const model=buildShareModel(data)
+    expect(model.rows.filter(row=>row.type==='lap').map(row=>[row.label,row.seconds])).toEqual([['1',295.8],['2',331.2],['3',311]])
+    expect(model.series.find(series=>series.id==='laps').values).toEqual(laps)
+    expect(shareAvailability('13',model,{})).toBeNull()
+    expect(shareAvailability('21',model,{})).toBeNull()
+  }
+  for(const bad of [[60,true,80],[60,-5,80],[60,'80'],[60,[80]],[60,Infinity],[60,86401],[0.1],Array(2)]){
+    const model=buildShareModel(activityShareData({sport:'run',min:20,laps:bad},state,'sport'))
+    expect(model.rows).toEqual([])
+    expect(model.series).toEqual([])
+  }
+  expect(workout.laps).toEqual(laps)
+  const single=buildShareModel(activityShareData({sport:'run',min:5,laps:[300]},state,'sport'))
+  expect(shareAvailability('13',single,{})).toBeNull()
+  expect(shareAvailability('21',single,{})).toBe('noSeries')
+})
+
+it('keeps real strength set charts and recorded laps distinct in hybrid performance',async()=>{
+  const {performanceRows}=await import('./model.js')
+  const workout={...strength(2000,100),laps:[300,305]}
+  workout.entries[0].sets.push({done:true,w:110,r:5})
+  const model=buildShareModel(activityShareData(workout,state))
+  expect(model.series.map(s=>s.id)).toEqual(['loads','laps'])
+  expect(performanceRows(model).every(row=>row.type==='reps')).toBe(true)
+  expect(shareAvailability('13',model,{})).toBeNull()
+  const noLaps=buildShareModel(activityShareData({...workout,laps:undefined},state))
+  expect(noLaps.series.map(s=>s.id)).toEqual(['loads'])
+  expect(shareAvailability('21',noLaps,{})).toBeNull()
+})

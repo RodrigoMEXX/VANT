@@ -8,7 +8,7 @@ import { decodePhoto } from '../lib/share-photo.js'
 import { useWorkoutWatch } from '../lib/use-healthsync-workouts.js'
 import { useStudioWatch } from '../lib/use-studio-watch.js'
 import { useSheetKeyboard } from '../lib/use-sheet-keyboard.js'
-import { activityShareData, buildShareModel, STUDIO_FAMILIES, shareAvailability, stickerMetricIds } from '../lib/workout-sharing/model.js'
+import { activityShareData, buildShareModel, STUDIO_FAMILIES, shareAvailability, stickerMetricIds, performanceRows } from '../lib/workout-sharing/model.js'
 import { copyWorkoutPng, canShareWorkoutPng, shareWorkoutPng, WORKOUT_PNG_NAME, workoutShareFile } from '../lib/workout-sharing/output.js'
 import { loadExamplePhoto } from '../lib/workout-sharing/example-photo.js'
 import { renderWorkoutPng, paintMessagePreview } from '../lib/workout-sharing/render.js'
@@ -294,7 +294,7 @@ function StickerEditor({ family, model, options, inkOverride, slots, update, fil
     </>}
     {family.id === '08' && <Choice label={s('style')} value={options.variant || 'overlay'}
       options={[[ 'overlay', s('overlay') ], [ 'solid', s('report') ]]} onChange={variant => update({ variant })} />}
-    {family.details && model.rows.length > (family.id === '08' ? 6 : 9) && <Button variant="plain"
+    {family.details && (family.id==='08' ? performanceRows(model).length : model.rows.length) > (family.id === '08' ? 6 : 9) && <Button variant="plain"
       aria-pressed={!!options.details} onClick={() => update({ details: !options.details })}>{s(options.details ? 'hideDetails' : 'showDetails')}</Button>}
     {family.photo && <PhotoEditor {...{ family, model, options, update, fileRef, photoBusy, perform }} />}
     {['10','V26'].includes(family.id) && <label className="vant-sticker-field"><span>{t('Note')}</span>
@@ -562,8 +562,13 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
       : ['distance', 'duration', 'speed']
   const summary = summaryIds.map(id => model.metrics.find(metric => metric.id === id)).filter(Boolean)
   // Show only real, immediately useful designs in the completion gallery.
-  // The full Studio still offers all styles, including photo/receipt and unavailable examples.
-  const families = compact ? STUDIO_FAMILIES.filter(family => family.id !== '07' && !shareAvailability(family.id, model, defaults)) : STUDIO_FAMILIES
+  // Full Studio retains its other examples, but lap/series-only artwork must never
+  // appear as an empty placeholder if real lap/set data is unavailable.
+  const families = STUDIO_FAMILIES.filter(family => {
+    const unavailable = shareAvailability(family.id, model, defaults)
+    if (compact) return family.id !== '07' && !unavailable
+    return !((family.laps || family.series) && unavailable)
+  })
   const visibleGroups = Object.keys(groups).filter(id => !compact || families.some(family => groups[id].includes(family.id)))
   const activeGroup = visibleGroups.includes(group) ? group : 'all'
   return <div className={'vant-sharing' + (compact ? ' is-compact' : '')}>

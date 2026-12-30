@@ -146,3 +146,11 @@ describe('activities: imports', () => {
   })
 })
 
+
+it('retains only intact explicit numeric lap sequences and never coerces invalid lap values',()=>{
+  const base={d:'2026-12-29',sport:'run',min:20,src:'manual'}
+  expect(readActivity({...base,laps:[295.8,305]}).laps).toEqual([295.8,305])
+  for(const laps of [[60,true,80],[60,-1,80],[60,'80'],[60,[80]],[60,86401],[0.1],Array(2)]) {
+    expect(readActivity({...base,laps}).laps).toBeUndefined()
+  }
+})

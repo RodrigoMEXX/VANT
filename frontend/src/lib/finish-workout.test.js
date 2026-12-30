@@ -412,3 +412,13 @@ it('uses the actual circuit end when the finished workout was left open', () => 
   expect(uncertainManualDuration(active, circuitEnd)).toBe(false)
   expect(uncertainManualDuration({ ...active, circuits: [] }, circuitEnd)).toBe(true)
 })
+
+it('preserves an explicit recorded lap sequence at finish without constructing it from circuit rounds',()=>{
+  const active={id:'real-laps',start:1000,d:'2026-12-30',entries:[],circuits:[{roundTimes:[30,30],cfg:{program:'runwalk'}}]}
+  expect(buildCompletedWorkout(active,{end:2000})).not.toHaveProperty('laps')
+  expect(buildCompletedWorkout({...active,laps:[60,true,75]},{end:2000})).not.toHaveProperty('laps')
+  const laps=[60,75]
+  const saved=buildCompletedWorkout({...active,laps},{end:2000})
+  expect(saved.laps).toEqual(laps)
+  expect(saved.laps).not.toBe(laps)
+})
