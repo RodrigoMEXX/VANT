@@ -6,4 +6,3 @@ export function recordedLaps(value) {
   return times.every(seconds => typeof seconds === 'number' && Number.isFinite(seconds) && seconds >= 1 && seconds <= 86400)
     ? times : []
 }
-
