@@ -19,6 +19,7 @@ import { Button, Slider } from './ui.jsx'
 import Icon from './Icon.jsx'
 import ShareWorkout from './ShareWorkout.jsx'
 import './WorkoutStickers.css'
+import { WorkoutSyncPilot } from './ConnectSyncPilot.jsx'
 
 const defaults = {}
 const basePan = { x: 0, y: 0, zoom: 1 }
@@ -578,6 +579,7 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
           </div>
           {!compact && (source === 'workout' || importedModel) && <Button variant="plain" onClick={() => setLegacy(true)}>{s('legacy')}</Button>}
         </div>
+        {compact && source === 'workout' && <WorkoutSyncPilot session={session} watch={watch} />}
         <div className="vant-sticker-toolbar">
           <div className="vant-sticker-filters" role="group" aria-label={s('styles')}>
             {['all', ...visibleGroups].map(id => <button key={id} type="button"

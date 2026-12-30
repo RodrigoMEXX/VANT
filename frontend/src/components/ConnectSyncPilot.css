@@ -1,0 +1,9 @@
+.connect-pilot { border: 1px solid var(--label-4); border-radius: 14px; padding: 14px; margin-block: 10px; display: grid; gap: 10px; }
+.connect-pilot h4, .connect-pilot p { margin: 0; }
+.connect-pilot p, .connect-pilot-check { font-size: 13px; line-height: 1.4; color: var(--label-2); }
+.connect-pilot-check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.connect-pilot-check input { flex: none; }
+.connect-pilot-feedback { color: var(--acc-ink) !important; font-variant-numeric: tabular-nums; }
+.connect-pilot-inline { padding-block: 3px 5px; }
+.connect-pilot-inline p { font-size: 12px; margin: 3px 0; }
+.connect-pilot-inline .btn { font-size: 13px; min-height: 44px; }

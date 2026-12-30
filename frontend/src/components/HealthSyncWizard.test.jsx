@@ -10,9 +10,10 @@ vi.mock('../lib/api.js',()=>({api:vi.fn().mockResolvedValue({connected:true,veri
 vi.mock('../lib/i18n.js',()=>({t:s=>s,getLang:()=> 'es'}))
 vi.mock('../lib/format.js',()=>({todayISO:()=> '2026-12-02',fmtDate:s=>s}))
 vi.mock('../lib/nav.js',()=>({closeThenNav:vi.fn()}))
-vi.mock('../lib/use-healthsync-workouts.js',()=>({dayOffset:()=> '2026-11-02',refreshHealthWorkouts:mocks.refresh}))
+vi.mock('../lib/use-healthsync-workouts.js',()=>({dayOffset:()=> '2026-11-02',refreshHealthWorkouts:mocks.refresh,readHealthWorkouts:vi.fn().mockResolvedValue([])}))
 vi.mock('./ui.jsx',()=>({Button:({children,variant,...props})=><button {...props}>{children}</button>}))
 import Wizard from './HealthSyncWizard.jsx'
+import { PILOT_HOST, PILOT_DOWNLOAD, pilotKey, shortcutRunUrl } from '../lib/connect-sync-pilot.js'
 import {saveGuide,readGuide} from '../lib/healthsync-guide-state.js'
 globalThis.IS_REACT_ACT_ENVIRONMENT=true
 let host,root,request,close
@@ -420,4 +421,28 @@ it('shows only authorized individual categories in the partial-consent permissio
   expect(preview.textContent).not.toMatch(/Select All|Recuperación|Entrenamientos/)
   expect(host.querySelector('img[alt="Permisos de lectura de Apple Salud"]')).toBeNull()
   expect(request).not.toHaveBeenCalled()
+})
+
+it('offers the independent pilot only on Staging, without restarting the onboarding or rotating credentials', async () => {
+  mocks.config={healthsync:true,contextualSmartSync:true}
+  mocks.data={connected:true,verifiedAt:10,lastSync:10,lastData:9,scopes:['workouts']}
+  await render()
+  expect(host.querySelector('[data-connect-pilot]')).toBeNull()
+  vi.stubGlobal('location',{hostname:PILOT_HOST})
+  try {
+    await render()
+    const pilot=host.querySelector('[data-connect-pilot]')
+    expect(pilot).toBeTruthy()
+    expect(pilot.querySelector('a[download]').getAttribute('href')).toBe(PILOT_DOWNLOAD)
+    expect(find('Activar prueba').disabled).toBe(true)
+    await act(async()=>pilot.querySelector('input[type=checkbox]').click())
+    await click('Activar prueba')
+    expect(localStorage.getItem(pilotKey('a'))).toBe('1')
+    expect(pilot.querySelector('a[href^="shortcuts:"]')?.getAttribute('href')).toBe(shortcutRunUrl())
+    expect(readGuide(localStorage,'a')).toBeNull()
+    expect(request).not.toHaveBeenCalled()
+    mocks.owner='b'
+    await render()
+    expect(host.querySelector('a[href^="shortcuts:"]')).toBeNull()
+  } finally { vi.unstubAllGlobals() }
 })
