@@ -37,3 +37,17 @@ it('is absent on production',async()=>{
  await act(async()=>root.render(<ActuallyHealthPilot/>))
  expect(host.textContent).toBe('');expect(mocks.api).not.toHaveBeenCalled()
 })
+
+it('restores both copy controls from the same active pilot after a remount',async()=>{
+ const expiry=Date.now()+45000
+ mocks.api.mockImplementation(async(path)=>{
+  if(path.endsWith('/credentials'))return {token:'SECRET_TOKEN',url:'https://test.invalid/upload',expiresAt:expiry}
+  return {active:true,verified:false,expiresAt:expiry}
+ })
+ await act(async()=>root.render(<ActuallyHealthPilot/>))
+ expect(host.textContent).toContain('Copy webhook URL')
+ expect(host.textContent).toContain('Copy authorization')
+ expect(host.textContent).not.toContain('SECRET_TOKEN')
+ expect(mocks.api.mock.calls.some(([p,options])=>p.endsWith('/credentials')&&options.method==='POST')).toBe(true)
+ expect(mocks.api.mock.calls.some(([p])=>p.endsWith('/start'))).toBe(false)
+})

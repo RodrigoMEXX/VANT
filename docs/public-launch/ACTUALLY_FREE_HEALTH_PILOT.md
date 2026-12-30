@@ -2,7 +2,7 @@
 
 **Goal:** measure whether HealthKit workout delivery reaches VANT in seconds, without opening another app or changing the existing HealthySync integration.
 
-**Architecture:** A temporary, authenticated Staging-only webhook receives the provider's documented open-health-export/v1 JSON. A strict workout adapter reuses VANT's existing HealthKit normalization. A short-lived in-memory pilot stores only test receipts and selected workout summary; it never writes the permanent HealthSync tables, activates readiness or shares routes. The existing HealthSync account sheet provides one-time credentials and starts/polls the observation. All setup remains independent from the official onboarding.
+**Architecture:** A temporary, authenticated Staging-only webhook receives the provider's documented open-health-export/v1 JSON. A strict workout adapter reuses VANT's existing HealthKit normalization. A short-lived in-memory pilot stores only test receipts and selected workout summary; it never writes the permanent HealthSync tables, activates readiness or shares routes. The existing HealthSync account sheet provides recoverable temporary credentials and starts/polls the observation. All setup remains independent from the official onboarding.
 
 **Stack:** Node ESM, existing API auth/CSRF/HTTPS/rate-limit, React, existing Staging.
 
@@ -18,12 +18,13 @@
 - [ ] Red: test exact provider fixture, conversion, invalid version, malformed and oversized arrays, out-of-scope data/routes, empty test, invalid dates, distinct/canonical IDs.
 - [ ] Green: pure adapter using normalizeBatch, plus temp pilot receiver with per-session token, strict HTTPS/Staging scope, no cookie auth on ingest, 45-minute TTL, owner rate limits, re-auth after read; no storage in history or logs.
 - [ ] Red/green: connection test and real workout observation, stale/backfill exclusions, duplicates, expiration, cross-account isolation, session revocation, explicit cancel, production disabled. 
-- [ ] UI: show one-time credential, exact URL, workout-only settings and observe/poll controls, message on completion, explicit revoke; ES/EN. Existing shortcut untouched.
+- [ ] UI: show temporary credential, exact URL, workout-only settings and observe/poll controls, message on completion, explicit revoke; ES/EN. Existing shortcut untouched.
 - [ ] QA: focused tests + release CI; staging only if verified, no production.
 - [ ] Phone: compare 3+ fresh workouts, end→server, no app switch; test vendor-specific Apple Health write timing. Pilot result is not a promise of instant delivery.
 
 ## Internal Staging-only HTTP contract (not public API)
-- POST /api/healthsync/actually-pilot/start: authenticated own account + consent:true, zone IANA; returns one-time Bearer token and HTTPS upload URL; 45-minute lifetime; new token revokes old.
+- POST /api/healthsync/actually-pilot/start: authenticated own account + consent:true, zone IANA; returns temporary Bearer token and HTTPS upload URL; 45-minute lifetime; new token revokes old.
+- POST /api/healthsync/actually-pilot/credentials: authenticated and same-origin; recovers the same unexpired owner-bound token after app remount without persistent browser storage. No token in status polling.
 - POST /api/healthsync/actually-pilot/upload: scoped token only, 256 KiB cap, max 500 records, no route, metrics or sleep; 200 for empty Send test and accepted workout-only payload. No permanent history write.
 - POST /api/healthsync/actually-pilot/observe: authenticated start of 5-minute observation.
 - GET /api/healthsync/actually-pilot/status: authenticated private status, first receipt end→server, duration and selected statistics, count of unique newly received workouts. Test payloads, historical data, duplicates, and results outside the window cannot count.

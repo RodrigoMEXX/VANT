@@ -17,7 +17,8 @@ export function ActuallyHealthPilot(){
 function Pilot({owner}){
   const [status,setStatus]=useState(null),[credential,setCredential]=useState(null),[consent,setConsent]=useState(false)
   const [busy,setBusy]=useState(false),[error,setError]=useState(false),[copied,setCopied]=useState('')
-  const alive=useRef(true), epoch=useRef(0), changing=useRef(false)
+  const alive=useRef(true), epoch=useRef(0), changing=useRef(false), credentialRef=useRef(null)
+  const rememberCredential=value=>{credentialRef.current=value;setCredential(value)}
   useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
   const valid=()=>alive.current&&useStore.getState().user?.id===owner
   useEffect(()=>{
@@ -27,8 +28,19 @@ function Pilot({owner}){
       if(!document.hidden&&!changing.current){
         controller=new AbortController()
         const generation=epoch.current
-        try{const s=await api(ROOT+'/status',{signal:controller.signal});if(!stopped&&valid()&&generation===epoch.current){setStatus(s);if(!s.active)setCredential(null)}}
-        catch{if(!stopped&&valid())setError(true)}
+        try{
+          const s=await api(ROOT+'/status',{signal:controller.signal})
+          const current=()=>!stopped&&valid()&&generation===epoch.current
+          if(current()){
+            setStatus(s)
+            if(!s.active)rememberCredential(null)
+            else if(!credentialRef.current||credentialRef.current.expiresAt!==s.expiresAt){
+              rememberCredential(null)
+              const restored=await api(ROOT+'/credentials',{method:'POST',signal:controller.signal})
+              if(current()&&restored.expiresAt===s.expiresAt){rememberCredential(restored);setError(false)}
+            }
+          }
+        }catch{if(!stopped&&valid()&&generation===epoch.current)setError(true)}
       }
       if(!stopped)timer=setTimeout(poll,3000)
     }
@@ -42,8 +54,8 @@ function Pilot({owner}){
       const r=await api(ROOT+path,{method:'POST',...(body?{body:JSON.stringify(body)}:{})})
       if(!valid())return
       if(path==='/start'){
-        setCredential(r);setStatus({active:true,verified:false,receipt:null})
-      }else if(path==='/stop'){setCredential(null);setStatus({active:false});setConsent(false)}
+        rememberCredential(r);setStatus({active:true,verified:false,receipt:null,expiresAt:r.expiresAt});setCopied('')
+      }else if(path==='/stop'){rememberCredential(null);setStatus({active:false});setConsent(false);setCopied('')}
       else setStatus(r)
     }catch{if(valid())setError(true)}
     finally{changing.current=false;epoch.current++;if(valid())setBusy(false)}
@@ -68,7 +80,7 @@ function Pilot({owner}){
         <p>{L('Add header named Authorization, then paste the value below (includes Bearer).','Agrega un header llamado Authorization y pega el valor de abajo (incluye Bearer).')}</p>
         <button className="btn tinted" onClick={()=>copy('token')}>{copied==='token'?L('Copied','Copiado'):L('Copy authorization','Copiar autorización')}</button>
         <p>{L('Save and Send test. Enable the destination. Leave Actually in the background. Credentials expire in 45 minutes.','Guarda y pulsa Send test. Activa el destino. Deja Actually en segundo plano. Las credenciales vencen en 45 minutos.')}</p>
-      </>:<p>{L('Credentials are not shown again. Revoke and generate new credentials if needed.','Las credenciales no se muestran de nuevo. Revoca y genera otras si las necesitas.')}</p>}
+      </>:<p>{L('Restoring your private test credentials…','Recuperando tus credenciales privadas de prueba…')}</p>}
       <p role="status">{status.verified?L('Webhook verified','Webhook verificado'):L('Waiting for webhook test','Esperando prueba del webhook')}</p>
       <button className="btn primary" disabled={busy||!status.verified} onClick={()=>post('/observe')}>{L('Start new latency test','Iniciar nueva prueba de latencia')}</button>
       {waiting&&<p role="status">{L('Waiting for a new workout… Finish a workout on the watch and stay in VANT.','Esperando un nuevo entrenamiento… Finaliza en el reloj y quédate en VANT.')}</p>}

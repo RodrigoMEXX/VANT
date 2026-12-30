@@ -28,6 +28,12 @@ test('Staging HTTP pilot requires HTTPS and scoped token, leaves HealthySync con
  assert.equal((await call('POST',root+'/start',{uid:'one',https:false,body:{consent:true,zone:'UTC'}}))[0],403);
  const setup=await call('POST',root+'/start',{uid:'one',body:{consent:true,zone:'UTC'}});
  assert.equal(setup[0],201); const token=setup[1].token;
+ const recovered=await call('POST',root+'/credentials',{uid:'one'});
+ assert.equal(recovered[0],200); assert.deepEqual(recovered[1],setup[1]);
+ assert.equal((await call('POST',root+'/credentials',{uid:'two'}))[0],404);
+ assert.equal((await call('POST',root+'/credentials'))[0],401);
+ assert.equal((await call('POST',root+'/credentials',{uid:'one',https:false}))[0],403);
+ assert.equal(Object.hasOwn((await call('GET',root+'/status',{uid:'one'}))[1],'token'),false);
  const body={schema:'open-health-export/v1',exportedAt:new Date().toISOString(),app:{name:'Actually Free Health Data',version:'1.0.0 (1)'},workouts:[],metrics:[],sleep:[],deleted:[],test:true};
  assert.equal((await call('POST',root+'/upload',{token:old[1].token,body}))[0],401);
  assert.equal((await call('POST',root+'/upload',{token,body}))[0],200);
@@ -40,4 +46,5 @@ test('Staging HTTP pilot requires HTTPS and scoped token, leaves HealthySync con
  assert.equal((await call('GET','/api/healthsync?status=1',{uid:'one'}))[1].connected,true);
  assert.equal((await call('POST',root+'/stop',{uid:'one'}))[0],200);
  assert.equal((await call('POST',root+'/upload',{token,body}))[0],401);
+ assert.equal((await call('POST',root+'/credentials',{uid:'one'}))[0],404);
 });

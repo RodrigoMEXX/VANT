@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { normalizeBatch } from './healthsync-model.js';
 import { createWindow } from '../rate-limit.js';
 
@@ -62,6 +62,12 @@ export function normalizeActuallyWorkouts(body,{device,zone,now=Date.now()}) {
 export function createActuallyPilot({enabled,origin,now=Date.now,readSession,findUser,sessionVersion,readBody,json,limitAddress}) {
   if(!enabled||origin!==STAGING)return {routes:{},removeUser(){}};
   const pilots=new Map();
+  // Process-local key: derive the same scoped credential for an authenticated
+  // owner on resume, without storing a plaintext bearer or browser persistence.
+  const credentialKey=randomBytes(32);
+  const tokenFor=(owner,p)=>'vact1_'+createHmac('sha256',credentialKey)
+    .update(JSON.stringify([owner,p.device,p.version,p.expires])).digest('base64url');
+  const credentials=(owner,p)=>({token:tokenFor(owner,p),url:origin+ROOT+'/upload',expiresAt:p.expires});
   const ipBudget=createWindow({max:120,windowMs:60000,now});
   const ownerBudget=createWindow({max:120,windowMs:60000,now});
   const prune=()=>{for(const [owner,p] of pilots)if(now()>=p.expires)pilots.delete(owner);};
@@ -101,11 +107,16 @@ export function createActuallyPilot({enabled,origin,now=Date.now,readSession,fin
       if(readSession(req)?.id!==u.id||!findUser(u.id))return json(res,401,{error:'unauthorized'});
       prune();
       if(pilots.size>=100&&!pilots.has(u.id))return json(res,429,{error:'pilot-capacity'});
-      const token='vact1_'+randomBytes(32).toString('base64url');
-      pilots.set(u.id,{hash:SHA(token),device:randomUUID(),version:sessionVersion(u),zone:b.zone,expires:now()+TTL,verified:false,since:null,receipts:new Map()});
-      return json(res,201,{token,url:origin+ROOT+'/upload',expiresAt:now()+TTL});
+      const p={device:randomUUID(),version:sessionVersion(u),zone:b.zone,expires:now()+TTL,verified:false,since:null,receipts:new Map()};
+      p.hash=SHA(tokenFor(u.id,p));
+      pilots.set(u.id,p);
+      return json(res,201,credentials(u.id,p));
     }),
     ['GET '+ROOT+'/status']:session((_req,res,u)=>json(res,200,publicStatus(get(u.id)))),
+    ['POST '+ROOT+'/credentials']:session((_req,res,u)=>{
+      const p=get(u.id);if(!p)return json(res,404,{error:'pilot-expired'});
+      return json(res,200,credentials(u.id,p));
+    }),
     ['POST '+ROOT+'/observe']:session((_req,res,u)=>{
       const p=get(u.id);if(!p)return json(res,404,{error:'pilot-expired'});
       p.since=now();p.receipts.clear();return json(res,200,publicStatus(p));
