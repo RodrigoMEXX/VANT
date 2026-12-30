@@ -201,7 +201,7 @@ export function WorkoutSyncPilot({ session, watch }) {
     if (!allowed || !enabled) return
     const ctrl = new AbortController()
     api('/api/healthsync?status=1', { signal: ctrl.signal }).then(status => {
-      if (!ctrl.signal.aborted) setConnection({ owner, ok: connectedForPilot(status) })
+      if (!ctrl.signal.aborted) setConnection({ owner, ok: connectedForPilot(status) && status?.actuallyConnected !== true })
     }).catch(() => { if (!ctrl.signal.aborted) setConnection({ owner, ok:false }) })
     return () => ctrl.abort()
   }, [allowed, enabled, owner])

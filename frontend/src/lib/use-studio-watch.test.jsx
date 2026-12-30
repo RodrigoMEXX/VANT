@@ -6,6 +6,7 @@ import { useStore } from '../store/useStore.js'
 import * as apiModule from './api.js'
 import { useStudioWatch, studioPollDelay, STUDIO_WAIT_MS } from './use-studio-watch.js'
 import { refreshHealthWorkouts } from './use-healthsync-workouts.js'
+import { PILOT_HOST } from './connect-sync-pilot.js'
 
 const start = Date.parse('2026-12-29T11:00:00Z')
 const workout = { id:'finished', d:'2026-12-29', start, end:start+3600000,
@@ -33,7 +34,7 @@ beforeEach(async () => {
 afterEach(()=> {
   act(()=>root.unmount()); host.remove()
   useStore.setState({S:old.S,user:old.user,config:old.config})
-  vi.useRealTimers(); vi.restoreAllMocks()
+  vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals()
 })
 const mount = () => act(async()=>root.render(<Probe/>))
 const advance = ms => act(async()=>vi.advanceTimersByTimeAsync(ms))
@@ -136,4 +137,29 @@ it('observes the first consented Actually workout until the matching receipt arr
   const before=count()
   await advance(STUDIO_WAIT_MS)
   expect(count()).toBe(before)
+})
+
+it('never offers the experimental rescue on a non-staging origin or for HealthySync alone',async()=>{
+ status={actuallyConnected:true}
+ vi.stubGlobal('location',{hostname:'trainvant.com'})
+ await mount();await advance(15_000)
+ expect(latest.rescue).toBe(false)
+ await act(async()=>root.render(null))
+ vi.stubGlobal('location',{hostname:PILOT_HOST})
+ status={connected:true,verifiedAt:100,scopes:['workouts']}
+ await mount();await advance(15_000)
+ expect(latest.rescue).toBe(false)
+})
+it('keeps the rescue optional and performs a fresh bounded observation after a manual check',async()=>{
+ vi.stubGlobal('location',{hostname:PILOT_HOST})
+ status={actuallyConnected:true}
+ await mount();await advance(12_000)
+ expect(latest.rescue).toBe(true)
+ await advance(STUDIO_WAIT_MS)
+ expect(latest.status).toBe('waiting')
+ await act(async()=>latest.rescueRetry())
+ expect(latest.status).toBe('pending')
+ rows=[record];await advance(3000)
+ expect(latest.status).toBe('ready')
+ expect(latest.rescue).toBe(false)
 })

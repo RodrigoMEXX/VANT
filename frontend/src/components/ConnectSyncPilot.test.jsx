@@ -10,6 +10,7 @@ vi.mock('../lib/i18n.js',async importOriginal=>({...await importOriginal(),getLa
 vi.mock('../lib/api.js',()=>({api:vi.fn().mockResolvedValue({connected:true,verifiedAt:1,scopes:['workouts']})}))
 vi.mock('../lib/use-healthsync-workouts.js',()=>({dayOffset:()=> '2026-12-29',readHealthWorkouts:mock.read,refreshHealthWorkouts:mock.refresh}))
 import { WorkoutSyncPilot, ConnectSyncPilot } from './ConnectSyncPilot.jsx'
+import { api } from '../lib/api.js'
 const start=Date.parse('2026-12-29T17:00:00Z'),end=start+20*60_000
 const workout={ id:'workout-1',d:'2026-12-29',start,end,entries:[{id:'0025',sets:[{done:true,w:60,r:5}]}] }
 let root,host,rows
@@ -135,4 +136,11 @@ it('observes a fresh upload silently from any Apple Health source, beyond the ma
   expect(host.textContent).not.toContain('Shortcut tap → server')
   expect(host.textContent).not.toContain('Already on the server when tapped')
   expect(mock.refresh).toHaveBeenCalledTimes(1)
+})
+
+it('does not launch the old shortcut pilot when Actually is connected',async()=>{
+ api.mockResolvedValueOnce({connected:true,verifiedAt:1,scopes:['workouts'],actuallyConnected:true})
+ await paint(<WorkoutSyncPilot session={workout}/>)
+ expect(host.querySelector('a[href^="shortcuts:"]')).toBeNull()
+ expect(mock.read).not.toHaveBeenCalled()
 })
