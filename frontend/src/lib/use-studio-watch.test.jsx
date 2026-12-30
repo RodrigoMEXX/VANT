@@ -120,3 +120,20 @@ it.each(['run','hybrid'])('refreshes late %s data through the real canonical pol
   expect(latest.watch).toMatchObject({meters:5000,seconds:3600})
   expect(useStore.getState().S.workouts[0]).toEqual(session)
 })
+
+it('observes the first consented Actually workout until the matching receipt arrives', async()=>{
+  status={actuallyConnected:true,actuallyVerifiedAt:null}
+  await mount()
+  expect(host.textContent).toBe('pending:')
+  expect(latest.watch).toBeUndefined()
+  expect(count()).toBe(1)
+  await advance(3000)
+  expect(host.textContent).toBe('pending:')
+  expect(count()).toBe(2)
+  rows=[record]
+  await advance(3000)
+  expect(host.textContent).toBe('ready:315')
+  const before=count()
+  await advance(STUDIO_WAIT_MS)
+  expect(count()).toBe(before)
+})

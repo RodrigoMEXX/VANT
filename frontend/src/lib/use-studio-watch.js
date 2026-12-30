@@ -9,8 +9,10 @@ import { connectedForPilot, measuredWatch } from './connect-sync-pilot.js'
 export const STUDIO_WAIT_MS = 180_000
 export const studioPollDelay = elapsed => elapsed >= STUDIO_WAIT_MS ? null
   : Math.min(elapsed < 30_000 ? 3000 : elapsed < 90_000 ? 10000 : 15000, STUDIO_WAIT_MS - elapsed)
-export const studioConnection = status => connectedForPilot(status) ||
-  (status?.actuallyConnected === true && Number(status.actuallyVerifiedAt) > 0)
+// Actually's active grant already attests explicit workout consent. A first
+// receipt may arrive after save, so allow bounded reads while waiting; only
+// an exact measured workout below can change the preview to ready.
+export const studioConnection = status => connectedForPilot(status) || status?.actuallyConnected === true
 
 const projected = watch => watch ? { id: watch.id, kcal: watch.kcal, avgHr: watch.avgHr, maxHr: watch.maxHr, meters: watch.meters, seconds: watch.seconds } : undefined
 const equalWatch = (a, b) => JSON.stringify(a) === JSON.stringify(b)
