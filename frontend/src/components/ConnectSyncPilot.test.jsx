@@ -18,7 +18,7 @@ beforeEach(()=>{
   vi.useFakeTimers({now:end+5000})
   vi.stubGlobal('location',{hostname:PILOT_HOST})
   vi.spyOn(document,'hidden','get').mockReturnValue(false)
-  localStorage.clear(); localStorage.setItem(pilotKey('pilot'),'1')
+  localStorage.clear(); localStorage.setItem(pilotKey('pilot'),'1'); mock.store.user={id:'pilot'}
   mock.store.S={workouts:[workout],unit:'kg'}
   rows=[]
   mock.read.mockReset().mockImplementation(async()=>rows)
@@ -68,4 +68,47 @@ it('shows watch-end to server and tap to server separately from visual detection
   expect(host.textContent).toContain('3.0 s')
   expect(host.textContent).toContain('Workout end → server: 6.2 s')
   expect(host.textContent).toContain('Shortcut tap → server: 1.2 s')
+})
+
+it('restores an in-flight standalone measurement after the panel remounts, then retains the result', async()=>{
+  const panel=<ConnectSyncPilot status={{connected:true,verifiedAt:1,scopes:['workouts']}} />
+  await paint(panel)
+  await click()
+  await paint(null)
+  rows=[{id:'fresh-after-return',sport:'run',end,seconds:1200,receivedAt:end+6200}]
+  await tick(15_000)
+  await paint(panel)
+  expect(host.textContent).toContain('Workout end → server: 6.2 s')
+  expect(host.textContent).toContain('Shortcut tap → server: 1.2 s')
+  expect(host.textContent).toContain('15.0 s')
+  await paint(null)
+  await paint(panel)
+  expect(host.textContent).toContain('Shortcut tap → server: 1.2 s')
+  expect(host.textContent).toContain('Refresh baseline for next test')
+  await act(async()=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent.includes('Refresh baseline')).click())
+  await paint(null)
+  await paint(panel)
+  expect(host.textContent).not.toContain('Shortcut tap → server')
+  expect(host.textContent).toContain('Run test shortcut')
+})
+
+it('does not restore a standalone test for a different account or after its expiry',async()=>{
+  const panel=<ConnectSyncPilot status={{connected:true,verifiedAt:1,scopes:['workouts']}} />
+  await paint(panel); await click(); await paint(null)
+  mock.store.user={id:'other'}; localStorage.setItem(pilotKey('other'),'1')
+  await paint(panel)
+  expect(host.textContent).not.toContain('Return to VANT to check')
+  await paint(null)
+  mock.store.user={id:'pilot'}
+  await paint(panel); await click(); await paint(null)
+  await tick(31*60_000)
+  await paint(panel)
+  expect(host.textContent).not.toContain('Still waiting')
+  expect(host.textContent).not.toContain('Return to VANT to check')
+})
+
+it('renders nothing while the owner is unavailable',async()=>{
+  mock.store.user=null
+  await paint(<ConnectSyncPilot status={{connected:true,verifiedAt:1,scopes:['workouts']}} />)
+  expect(host.textContent).toBe('')
 })

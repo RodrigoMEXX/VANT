@@ -32,20 +32,52 @@ function useCopy() {
   const es = /^es(?:-|$)/i.test(getLang() || '')
   return (en, spanish) => es ? spanish : en
 }
+// Keep only the current standalone test on this device: identifiers and timing,
+// never the health payload. Expire it after 30 minutes and clear on reset.
+const OBSERVATION_KEY = 'vant.connect-sync-pilot.observation.v1'
+function saveObservation(value) {
+  try {
+    if (value) localStorage.setItem(OBSERVATION_KEY, JSON.stringify(value))
+    else localStorage.removeItem(OBSERVATION_KEY)
+  } catch { /* In-memory observation remains available when storage is blocked. */ }
+}
+function restoreObservation(owner) {
+  try {
+    const value = JSON.parse(localStorage.getItem(OBSERVATION_KEY) || 'null')
+    if (!value) return null
+    const { attempt, result } = value
+    if (attempt?.owner !== owner || !Number.isFinite(attempt.at) || attempt.at > Date.now() ||
+        Date.now() - attempt.at > 30 * 60_000 || !Array.isArray(attempt.baseline) ||
+        (result && (!['received','waiting'].includes(result.status) || !Number.isFinite(result.seconds) || result.seconds < 0 ||
+          ['endToServer','tapToServer'].some(key => result.timing?.[key] != null &&
+            (!Number.isFinite(result.timing[key]) || result.timing[key] < 0))))) {
+      saveObservation(null); return null
+    }
+    return value
+  } catch { saveObservation(null); return null }
+}
 // At most one active request at a time. Wall time includes any app switching; on a late
 // return, observe once more; never infer success from a callback or an unrelated receipt.
-function useObservation(check, owner) {
-  const [attempt, setAttempt] = useState(null)
-  const [result, setResult] = useState(null)
+function useObservation(check, owner, persist = false) {
+  const [observation, setObservation] = useState(null)
+  const attempt = observation?.attempt && observation.attempt.owner === owner ? observation.attempt : null
+  const result = attempt ? observation.result : null
+  useEffect(() => {
+    if (persist && owner) setObservation(restoreObservation(owner))
+  }, [owner, persist])
   const aliveOwner = useRef(owner)
   aliveOwner.current = owner
   useEffect(() => {
-    if (!attempt || attempt.owner !== owner) return
+    if (!attempt || attempt.owner !== owner || result) return
     let running = false, stopped = false, timer, controller
     const finish = outcome => {
       stopped = true
       clearTimeout(timer)
-      if (aliveOwner.current === owner) setResult({ ...outcome, seconds: (Date.now() - attempt.at) / 1000 })
+      if (aliveOwner.current === owner) {
+        const value = { attempt: persist ? {...attempt, baseline:[]} : attempt, result:{ ...outcome, seconds: (Date.now() - attempt.at) / 1000 } }
+        if (persist) saveObservation(value)
+        setObservation(value)
+      }
     }
     const poll = async () => {
       clearTimeout(timer)
@@ -71,12 +103,15 @@ function useObservation(check, owner) {
       clearTimeout(timer); controller?.abort()
       document.removeEventListener('visibilitychange', poll); window.removeEventListener('focus', poll)
     }
-  }, [attempt, check, owner])
+  }, [attempt, check, owner, result, persist])
   return {
-    attempt: attempt?.owner === owner ? attempt : null,
-    result: attempt?.owner === owner ? result : null,
-    start(baseline) { setResult(null); setAttempt({ at: Date.now(), baseline, owner }) },
-    reset() { setResult(null); setAttempt(null) },
+    attempt, result,
+    start(baseline) {
+      const value = { attempt:{ at:Date.now(), baseline, owner }, result:null }
+      if (persist) saveObservation(value) // synchronous before iOS switches apps
+      setObservation(value)
+    },
+    reset() { if (persist) saveObservation(null); setObservation(null) },
   }
 }
 function Feedback({ observation, matched = false, standalone = false }) {
@@ -120,7 +155,7 @@ export function ConnectSyncPilot({ status }) {
     const receipt = recentWorkoutReceipt(rows, attempt.baseline, attempt.at, Date.now())
     return receipt.found && { timing:receiptTiming(receipt.record, attempt.at), multiple:!receipt.record }
   }, [])
-  const observation = useObservation(check, allowed && enabled && connectedForPilot(status) ? owner : null)
+  const observation = useObservation(check, eligible ? owner : null, true)
   if (!allowed || !connectedForPilot(status)) return null
   const launch = e => {
     if (observation.attempt && !observation.result) { e.preventDefault(); return }
