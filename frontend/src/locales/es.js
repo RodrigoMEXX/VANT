@@ -6724,6 +6724,7 @@ export default {
   "Streaks, themes and other extras.": "Rachas, temas y otros extras.",
   "Unavailable for this estimate: {0}": "No disponible para esta estimación: {0}",
   "Updated with synced data": "Actualizado con datos sincronizados",
+  "Checking current readiness…": "Comprobando tu readiness…",
   "Updated {0}": "Actualizado {0}",
   "Webhooks and calendar feeds.": "Webhooks y feeds de calendario.",
   "Your previous photo choice was submitted. Retry to finish or continue without that photo.": "Ya enviaste la foto elegida. Reintenta para terminar o continúa sin esa foto.",
