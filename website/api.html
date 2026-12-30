@@ -426,7 +426,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <div class="ptab">
   <div class="prow rrow">
     <span class="r-code s2">200</span>
-    <span class="p-desc">Instance flags, plus the Coach block for a signed-in caller.<span class="r-sig">{ invite_only: boolean, allow_guest: boolean, managed_access: boolean, account_policy: boolean, registration_open: boolean, account_benefits: object, adaptive_status_v2: boolean, healthsync_history: boolean, managed_support: string <span class="p-hint">(email)</span>, signed_in: boolean, coach: object | null, password_login: always true, oidc: object, default_lang: string, media: <a href="#schema-MediaConfig">MediaConfig</a>, integrations: object }</span></span>
+    <span class="p-desc">Instance flags, plus the Coach block for a signed-in caller.<span class="r-sig">{ invite_only: boolean, allow_guest: boolean, managed_access: boolean, account_policy: boolean, registration_open: boolean, account_benefits: object, adaptive_status_v2: boolean, healthsync_history: boolean, actually_healthsync: boolean, actually_grant: boolean, managed_support: string <span class="p-hint">(email)</span>, signed_in: boolean, coach: object | null, password_login: always true, oidc: object, default_lang: string, media: <a href="#schema-MediaConfig">MediaConfig</a>, integrations: object }</span></span>
   </div>
     </div>
   </div>
@@ -4519,7 +4519,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <div class="ptab">
   <div class="prow rrow">
     <span class="r-code s2">200</span>
-    <span class="p-desc">Connection and verification status; epoch timestamps in milliseconds or null. No credentials.</span>
+    <span class="p-desc">Connection and verification status; hasGrant indicates a retained owner grant independently of connected and current setup eligibility. Epoch timestamps in milliseconds or null. No credentials.</span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">401</span>

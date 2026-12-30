@@ -376,6 +376,12 @@ paths:
                   healthsync_history:
                     type: boolean
                     description: Previously stored wearable data is readable by its owner.
+                  actually_healthsync:
+                    type: boolean
+                    description: Present only for an eligible signed-in profile when Actually workout setup is enabled.
+                  actually_grant:
+                    type: boolean
+                    description: Present only for the signed-in owner's existing Actually grant over HTTPS, regardless of current setup eligibility; allows privacy-only revocation.
                   managed_support:
                     type: string
                     format: email
@@ -6879,7 +6885,7 @@ paths:
       operationId: getActuallyHealthStatus
       summary: Read the signed-in profile's independent Actually workout grant status.
       responses:
-        '200': { description: Connection and verification status; epoch timestamps in milliseconds or null. No credentials. }
+        '200': { description: Connection and verification status; hasGrant indicates a retained owner grant independently of connected and current setup eligibility. Epoch timestamps in milliseconds or null. No credentials. }
         '401': { description: Sign-in required. }
         '403': { description: HTTPS transport is required. }
         '404': { description: Apple Health integration is unavailable. }
