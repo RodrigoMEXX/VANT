@@ -1,3 +1,5 @@
+import ActuallyConnectWizard from './ActuallyConnectWizard.jsx'
+import { isHealthSyncIPhone } from '../lib/healthsync-freshness.js'
 import HealthSyncWizard from './HealthSyncWizard.jsx'
 import { readGuide, isAndroidHealthWeb } from '../lib/healthsync-guide-state.js'
 import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
@@ -217,6 +219,7 @@ export function usePendingHealthGuide() {
 
 export const openHealthHistory = () => launch(close => <Connection close={close} showHistory />)
 export const openConnection = onConnect => launch(close => <Connection close={close} onConnect={onConnect} />)
+export const openActuallyConnection = () => launch(close => <ActuallyConnectWizard close={close} />)
 
 export function HealthSyncWelcome() {
   const enabled = useHealthSyncEnabled()
@@ -251,10 +254,12 @@ export function HealthSyncWelcome() {
 
 export function HealthSyncIntegration() {
   const on = useHealthSyncEnabled()
-  if (!on) return null
+  const actually = useStore(s => !!s.user && advancedOf(s) && s.config?.actually_healthsync === true) && isHealthSyncIPhone()
+  if (!on && !actually) return null
   return <Section title="VANT Connect">
-    <Row icon="heart" title={t('Apple Health')} subtitle={androidWeb() ? L('Automatic Android sync is not available · manage existing iPhone connection', 'Sincronización automática de Android no disponible · gestionar conexión de iPhone') : 'HealthySync'} accessory="chevron"
-      onClick={() => openConnection()} />
+    {actually && <Row icon="heart" title="Actually" subtitle={L('Apple Health workouts','Entrenamientos de Apple Salud')} accessory="chevron" onClick={openActuallyConnection}/>}
+    {on && <Row icon="heart" title={t('Apple Health')} subtitle={androidWeb() ? L('Automatic Android sync is not available · manage existing iPhone connection', 'Sincronización automática de Android no disponible · gestionar conexión de iPhone') : 'HealthySync'} accessory="chevron"
+      onClick={() => openConnection()} />}
   </Section>
 }
 

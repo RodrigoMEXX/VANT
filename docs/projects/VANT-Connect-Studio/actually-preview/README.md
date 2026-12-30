@@ -41,3 +41,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## QA integration of approved preview (local branch only)
+
+The approved guide is now reachable from **Settings → VANT Connect → Actually** on iPhone, alongside the existing Apple Health/HealthySync connection. No automatic launch and no Android native sync change. The independent server flag `actually_healthsync === true` gates the row and component; the server defaults to disabled. Existing temporary pilot remains separate.
+
+- Implementation: `frontend/src/components/ActuallyConnectWizard.jsx`, `ActuallyConnectWizard.css`, and static inert illustration module `ActuallyGuideVisual.js` (no dynamic user data in HTML).
+- Explicit workout-only consent before credential creation. URL and complete Bearer stay in component memory; only masked placeholders enter DOM; clipboard errors provide feedback. Reopen/resume obtains the existing grant, without issuing a new token. Save and exit persists only an owner-scoped numeric step. Confirmed revoke preserves imported history.
+- Actual App Store URL: https://apps.apple.com/app/actually-free-health-data/id6847408042. No hypothetical app deep-link or automatic redirect; return manually.
+- Verification distinguishes `testVerifiedAt` from a real import (`verifiedAt`, `lastSync`, `lastData`); pending/failure does not show success. Foreground and bounded visible polling checks status, and verified receipt updates the workout view.
+- English/Spanish available via VANT locale; native illustration labels remain English (Actually’s App Store listing describes the app as English only).
+- HealthySync remains available for recovery/sleep and its existing history/status flows. The separate Actually adapter is workout-only; no routes/sleep or automatic Android export was introduced.
+
+Focused regression (60 tests, four files) and local Chrome mobile visual QA (EN 375×667, ES 390×844, ten steps each, fixed footer/no overflow with synthetic API fixtures) passed; production build completed locally. Actual receipt import remains subject to iOS scheduling and requires end-to-end device QA with the flagged backend before promotion.

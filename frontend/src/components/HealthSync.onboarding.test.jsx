@@ -483,3 +483,34 @@ it('Android web keeps existing Apple Health status and explicit revocation, with
   await act(async () => root.render(render(() => {})))
   expect(host.textContent).toBe('')
 })
+
+it('offers Actually as a separate owner-scoped workout connection without removing HealthySync', async () => {
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'iPhone' })
+  mocks.config = { healthsync: true, actually_healthsync: true }
+  await act(async () => root.render(<HealthSync.HealthSyncIntegration />))
+  expect(host.textContent).toContain('Actually')
+  expect(host.textContent).toContain('HealthySync')
+})
+
+it('Actually remains independent when HealthySync is disabled, and is hidden on Android or when its own flag is absent', async () => {
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'iPhone' })
+  mocks.config = { actually_healthsync: true }
+  await act(async () => root.render(<HealthSync.HealthSyncIntegration />))
+  expect(host.textContent).toContain('Actually')
+  expect(host.textContent).not.toContain('HealthySync')
+  const row=[...host.querySelectorAll('button')].find(el=>el.textContent.includes('Actually'))
+  await act(async()=>row.click())
+  expect(mocks.sheet).toHaveBeenCalledOnce()
+  await act(async()=>root.render(mocks.sheet.mock.calls[0][0](()=>{})))
+  expect(host.textContent).toContain('Install Actually')
+  expect(mocks.api.mock.calls.some(([p])=>p==='/api/healthsync/actually/status')).toBe(true)
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Android' })
+  mocks.config = { healthsync: true, actually_healthsync: true }
+  await act(async () => root.render(<HealthSync.HealthSyncIntegration />))
+  expect(host.textContent).not.toContain('Actually')
+  expect(host.textContent).toContain('Apple Health')
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'iPhone' })
+  mocks.config = { healthsync: true }
+  await act(async () => root.render(<HealthSync.HealthSyncIntegration />))
+  expect(host.textContent).not.toContain('Actually')
+})
