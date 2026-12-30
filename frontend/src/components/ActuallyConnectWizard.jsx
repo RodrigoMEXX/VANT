@@ -36,6 +36,8 @@ export default function ActuallyConnectWizard({close}){
 }
 function Guide({owner,close}){
  const [step,setStep]=useState(()=>getStep(owner)), [status,setStatus]=useState(null),[credential,setCredential]=useState(null)
+ const sleepAvailable=useStore(s=>s.config?.actually_sleep===true)
+ const [sleepOptIn,setSleepOptIn]=useState(false),[sleepRevoke,setSleepRevoke]=useState(false)
  const [consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(false),[copyState,setCopyState]=useState({}),[confirm,setConfirm]=useState(false)
  const alive=useRef(true),lock=useRef(false),epoch=useRef(0),controller=useRef(null),visual=useRef(null),heading=useRef(null)
  const valid=useCallback(()=>alive.current&&useStore.getState().user?.id===owner&&useStore.getState().config?.actually_healthsync===true,[owner])
@@ -76,16 +78,18 @@ function Guide({owner,close}){
   return()=>ro?.disconnect()
  },[step])
  useLayoutEffect(()=>{heading.current?.focus({preventScroll:true})},[step])
- async function mutate(kind){
+ async function mutate(kind,sleepConsent){
   if(!valid()||lock.current)return
   lock.current=true;epoch.current++;controller.current?.abort();setBusy(true);setError(false)
   try{
-   const result=await api(ROOT+'/'+kind,{method:'POST',...(kind==='connect'?{body:JSON.stringify({consent:true,zone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'})}:{})})
+   const result=await api(ROOT+'/'+kind,{method:'POST',...(kind==='connect'?{body:JSON.stringify({consent:true,zone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'})}:kind==='sleep-consent'?{body:JSON.stringify({consent:sleepConsent})}:{})})
    if(!valid())return
    if(kind==='connect'){
     if(!hasCredential(result))throw Error('invalid credentials')
     setCredential(result);setStatus({connected:true,verifiedAt:null,lastData:null,lastSync:null,testVerifiedAt:null});setConsent(false)
-   }else if(kind==='disconnect'){setCredential(null);setConfirm(false);setConsent(false);setStatus({connected:false});go(0)}
+   }else if(kind==='sleep-consent'){
+     setStatus(result);setSleepOptIn(false);setSleepRevoke(false);refreshHealthWorkouts();useStore.getState().refreshConfig?.()
+   }else if(kind==='disconnect'){setCredential(null);setConfirm(false);setConsent(false);setStatus({connected:false});go(0);refreshHealthWorkouts();useStore.getState().refreshConfig?.()}
    else if(kind==='credentials'){if(!hasCredential(result))throw Error('invalid credentials');setCredential(result)}
   }catch{if(valid())setError(true)}finally{lock.current=false;epoch.current++;if(valid())setBusy(false)}
  }
@@ -99,9 +103,16 @@ function Guide({owner,close}){
  const leave=(complete=false)=>{if(complete)saveStep(owner,null);setCredential(null);close()}
  const errorText=error&&<p className="vac-error" role="alert">{L('Could not complete the request. Try again.','No se pudo completar. Intenta de nuevo.')}</p>
  const copyRow=(field,name,mask,label)=><div className="vac-copy"><div><small>{name}</small><code>{mask}</code></div><Button variant="tinted" aria-label={label} onClick={()=>copy(field)} disabled={!credential||busy}>{copyState[field]==='ok'?L('Copied ✓','Copiado ✓'):label}</Button>{copyState[field]==='failed'&&<small role="alert">{L('Copy failed','No se pudo copiar')}</small>}</div>
+ const sleepSettings=(sleepAvailable||status?.sleepConsent)&&<div className="vac-notice">
+   <strong>{L('Optional sleep import','Importación opcional de sueño')}</strong>
+   {status?.sleepConsent?<>{sleepAvailable&&status.connected?<p>{L('Sleep is authorized. In Actually → About → Data types, enable Sleep and Save. Allow Sleep in Apple Health. In Destinations → VANT → Send, enable Sleep alongside Workouts. Leave GPS and all other metrics off. Choose yesterday as Send history from, so last night is included. Save.','Sueño autorizado. En Actually → About → Data types, activa Sleep y guarda. Autoriza Sueño en Apple Salud. En Destinations → VANT → Send, activa Sleep junto a Workouts. Mantén GPS y las demás métricas desactivados. Elige ayer en Send history from para incluir la última noche. Guarda.')}</p>:<p>{L('Sleep import is currently unavailable. Your permission can still be revoked.','La importación de sueño no está disponible. Puedes revocar el permiso.')}</p>}
+   <p role="status">{Number.isFinite(status.sleepVerifiedAt)?L('Sleep data received. VANT estimates sleep from duration; incomplete nights may still need manual input.','Datos de sueño recibidos. VANT estima el sueño por duración; una noche incompleta puede requerir registro manual.'):L('Waiting for sleep data. iOS may delay delivery. You can record sleep manually in VANT.','Esperando datos de sueño. iOS puede demorar el envío. Puedes registrar tu sueño manualmente en VANT.')}</p>
+   {sleepRevoke?<><p>{L('Stop importing sleep and using it in future readiness? Imported history remains. Turn off Sleep in Actually before its next sync.','¿Dejar de importar sueño y usarlo en el readiness futuro? El historial importado se conserva. Desactiva Sleep en Actually antes de la próxima sincronización.')}</p><Button disabled={busy} onClick={()=>mutate('sleep-consent',false)}>{L('Stop sleep import','Detener importación de sueño')}</Button><Button disabled={busy} onClick={()=>setSleepRevoke(false)}>{L('Cancel','Cancelar')}</Button></>:<Button variant="ghost" disabled={busy} onClick={()=>setSleepRevoke(true)}>{L('Revoke sleep permission','Revocar permiso de sueño')}</Button>}</>
+   :sleepAvailable&&status?.connected?<><p>{L('Enable only if you want VANT to estimate your sleep from Apple Health. Workouts remain enabled. No HRV, resting heart rate or GPS.','Actívalo solo si quieres que VANT estime tu sueño desde Apple Salud. Los entrenamientos siguen habilitados. Sin HRV, frecuencia cardiaca en reposo ni GPS.')}</p><label className="vac-consent"><input type="checkbox" checked={sleepOptIn} onChange={e=>setSleepOptIn(e.target.checked)}/>{L('I authorize sleep import and use for readiness','Autorizo importar sueño y usarlo para readiness')}</label><Button disabled={busy||!sleepOptIn} onClick={()=>mutate('sleep-consent',true)}>{L('Enable sleep import','Activar importación de sueño')}</Button></>:null}
+ </div>
  const receipt=<div className="vac-notice" role="status"><strong data-verified={received(status)}>{received(status)?L('Workout received','Entrenamiento recibido'):L('Waiting for workout','Esperando entrenamiento')}</strong>{received(status)?L('VANT received workout data from Actually.','VANT recibió datos de entrenamiento de Actually.'):L('Finish a new workout and check again. HTTP 200 alone does not count.','Finaliza un entrenamiento nuevo y vuelve a comprobar. HTTP 200 por sí solo no cuenta.')}</div>
  if(!status)return <section className="vac-manage"><h3>VANT Connect · Actually</h3>{errorText||<p role="status">{L('Loading…','Cargando…')}</p>}{error&&<Button onClick={reload}>{L('Retry','Reintentar')}</Button>}<Button onClick={()=>leave()}>{L('Close','Cerrar')}</Button></section>
- if(step==null)return <section className="vac-manage"><h3>{L('Workout connection','Conexión de entrenamientos')}</h3>{receipt}<p>{L('Actually imports workouts only. HealthySync remains available for sleep and recovery.','Actually importa solo entrenamientos. HealthySync sigue disponible para sueño y recuperación.')}</p><Button variant="primary" onClick={()=>go(0)}>{L('Review setup','Revisar configuración')}</Button><Button onClick={reload}>{L('Check receipt','Comprobar recepción')}</Button>{confirm?<div className="vac-notice"><p>{L('Revoke this connection? Previously imported workouts remain.','¿Revocar esta conexión? Los entrenamientos ya importados se conservan.')}</p><Button disabled={busy} onClick={()=>mutate('disconnect')}>{L('Revoke connection','Revocar conexión')}</Button><Button onClick={()=>setConfirm(false)}>{L('Cancel','Cancelar')}</Button></div>:<Button variant="ghost" onClick={()=>setConfirm(true)}>{L('Disconnect','Desconectar')}</Button>}{errorText}<Button onClick={()=>leave()}>{L('Close','Cerrar')}</Button></section>
+ if(step==null)return <section className="vac-manage"><h3>{L('Workout connection','Conexión de entrenamientos')}</h3>{receipt}<p>{L('Workouts are independent from optional sleep import. HealthySync remains available for recovery.','Los entrenamientos son independientes del sueño opcional. HealthySync sigue disponible para recuperación.')}</p>{sleepSettings}<Button variant="primary" onClick={()=>go(0)}>{L('Review setup','Revisar configuración')}</Button><Button onClick={reload}>{L('Check receipt','Comprobar recepción')}</Button>{confirm?<div className="vac-notice"><p>{status.sleepConsent?L('Revoke this connection? Previously imported workouts and sleep remain.','¿Revocar esta conexión? Los entrenamientos y el sueño ya importados se conservan.'):L('Revoke this connection? Previously imported workouts remain.','¿Revocar esta conexión? Los entrenamientos ya importados se conservan.')}</p><Button disabled={busy} onClick={()=>mutate('disconnect')}>{L('Revoke connection','Revocar conexión')}</Button><Button onClick={()=>setConfirm(false)}>{L('Cancel','Cancelar')}</Button></div>:<Button variant="ghost" onClick={()=>setConfirm(true)}>{L('Disconnect','Desconectar')}</Button>}{errorText}<Button onClick={()=>leave()}>{L('Close','Cerrar')}</Button></section>
  const [visualKey,titleEn,titleEs,descEn,descEs]=steps[step]
  const needsConsent=step===4&&!status.connected
  const waitingCredential=step===4||step===5
@@ -110,7 +121,7 @@ function Guide({owner,close}){
  <div className="vac-top"><span className="vac-brand">VANT / CONNECT</span><div className="vac-top-actions">{status.connected&&<button className="vac-exit" disabled={busy} onClick={manage}>{L('Manage connection','Gestionar conexión')}</button>}<button className="vac-exit" onClick={()=>leave()}>{L('Save and exit','Guardar y salir')}</button></div></div>
  <div className="vac-progress" role="progressbar" aria-label={L('Guide progress','Progreso de la guía')} aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={step+1}>{steps.map((_,i)=><i key={i} data-filled={i<=step}/>)}</div>
  <div className="vac-main">
- <div key={step} className="vac-intro"><small>{L('STEP','PASO')} {step+1} {L('OF','DE')} {steps.length}</small><h3 ref={heading} tabIndex={-1}>{L(titleEn,titleEs)}</h3><p>{L(descEn,descEs)}</p></div>
+ <div key={step} className="vac-intro"><small>{L('STEP','PASO')} {step+1} {L('OF','DE')} {steps.length}</small><h3 ref={heading} tabIndex={-1}>{L(titleEn,titleEs)}</h3><p>{status.sleepConsent&&step===1?L('Keep Workouts and Sleep enabled. Leave all other types disabled.','Mantén Workouts y Sleep activados. Desactiva los otros tipos.'):status.sleepConsent&&step===7?L('Under Send, keep Workouts and Sleep enabled. Save.','En Send conserva Workouts y Sleep activados. Guarda.'):L(descEn,descEs)}</p></div>
  {actuallyVisuals[visualKey]&&<div className="vac-illustration" ref={visual} aria-hidden="true" dangerouslySetInnerHTML={{__html:actuallyVisuals[visualKey]}}/>}
  <div className="vac-extras">
  {step===0&&<a href={STORE} className="vac-link" target="_blank" rel="noreferrer">{L('Open App Store','Abrir App Store')}</a>}

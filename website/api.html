@@ -328,7 +328,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <p class="api-facts">
     <span>OpenAPI 3.1.0</span>
     <span>openGym v1.4.5</span>
-    <span>225 endpoints</span>
+    <span>226 endpoints</span>
     <span>AGPL-3.0-or-later</span>
   </p>
 
@@ -4620,6 +4620,50 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
 </details>
 
+<details class="ep" id="op-setActuallySleepConsent">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/healthsync/actually/sleep-consent</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Separately authorize or revoke optional sleep import for readiness.</span>
+  </summary>
+  <div class="ep-body">
+
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">consent<em class="p-req" title="required">required</em></span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Private owner status; no credentials. Revocation retains imported history.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">400</span>
+    <span class="p-desc">Invalid consent.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">Sign-in required.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">403</span>
+    <span class="p-desc">HTTPS</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">404</span>
+    <span class="p-desc">Apple Health integration or grant unavailable.</span>
+  </div>
+    </div>
+  </div>
+</details>
+
 <details class="ep" id="op-disconnectActuallyHealth">
   <summary>
     <span class="m post">POST</span>
@@ -4659,7 +4703,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="m post">POST</span>
     <span class="ep-path"><code>/api/healthsync/actually/upload</code></span>
     <span class="ep-chev" aria-hidden="true"></span>
-    <span class="ep-sum">Accept workout-only Actually open-health-export/v1 batches for the linked profile.</span>
+    <span class="ep-sum">Accept workouts and separately consented sleep in Actually open-health-export/v1 batches for the linked profile.</span>
   </summary>
   <div class="ep-body">
 
@@ -4686,7 +4730,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
   <div class="prow rrow">
     <span class="r-code s4">422</span>
-    <span class="p-desc">Invalid payload or data outside workout-only scope.</span>
+    <span class="p-desc">Invalid payload or data outside separately authorized workout/sleep scopes.</span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">429</span>

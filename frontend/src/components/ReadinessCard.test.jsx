@@ -345,3 +345,16 @@ it('gives readiness priority over the optional install guide until a morning pro
   expect(auto()).toBeNull()
   expect(host.querySelector('[data-vant-install-guide-priority]')).toBeNull()
 })
+
+it('refreshes visible readiness for an active Actually sleep grant without waiting for a focus event',async()=>{
+ useStore.setState({config:{actually_sleep_active:true}})
+ claimed=true
+ await mount()
+ const reads=()=>api.mock.calls.filter(([path])=>path.startsWith('/api/readiness?')).length
+ const before=reads()
+ snapshot={...snapshot,revision:2,final_readiness:85}
+ await act(async()=>vi.advanceTimersByTimeAsync(60_000))
+ expect(reads()).toBeGreaterThan(before)
+ expect(host.textContent).toContain('85')
+ useStore.setState({config:null})
+})

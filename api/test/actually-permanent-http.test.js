@@ -13,7 +13,7 @@ import { boundPort } from './helpers.mjs';
 const root = '/api/healthsync/actually';
 const origin = 'https://vant.example.test';
 const secret = 'd'.repeat(64), proxy = 'c'.repeat(64);
-async function fixture(t, enabled = true, managed = false) {
+async function fixture(t, enabled = true, managed = false, sleepEnabled=false) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vant-actually-durable-'));
   fs.writeFileSync(path.join(dir,'secret'),secret);
   const users=['one','two'].map(id=>({id,name:id,...(managed?{email:id+'@example.test',independentAt:'2026-01-01',rights:[{kind:'premium',startsAt:1,endsAt:null}]}:{})}));
@@ -24,7 +24,7 @@ async function fixture(t, enabled = true, managed = false) {
     child = spawn(process.execPath,['server.js'],{cwd:fileURLToPath(new URL('..',import.meta.url)),env:{
       ...process.env, PORT:'0', DATA_DIR:dir, ORIGIN:origin, RP_ID:new URL(origin).hostname,
       VANT_HEALTHSYNC:healthEnabled?'1':'0', VANT_HEALTHSYNC_KEY:storageKey, VANT_HTTPS_PROXY_TOKEN:proxy,
-      VANT_ACTUALLY_HEALTHSYNC:enabled?'1':'0', VANT_MANAGED_ACCESS:managed?'1':'0', VANT_ACCOUNT_POLICY:managed?'1':'0',
+      VANT_ACTUALLY_HEALTHSYNC:enabled?'1':'0', VANT_ACTUALLY_SLEEP:sleepEnabled?'1':'0', VANT_ADAPTIVE_STATUS_2:'all', VANT_MANAGED_ACCESS:managed?'1':'0', VANT_ACCOUNT_POLICY:managed?'1':'0',
     },stdio:['ignore','pipe','pipe']});
     let log=''; for(const p of [child.stdout,child.stderr])p.on('data',c=>log+=c);
     port=await boundPort(child,()=>log);
@@ -72,6 +72,7 @@ test('permanent Actually credentials, status, scope, restart, idempotence and pr
  const {call,dir,restart}=await fixture(t);
  const body={consent:true,zone:'UTC'};
  assert.equal((await call('GET','/api/config',{uid:'one'}))[1].actually_healthsync,true);
+ assert.equal((await call('GET','/api/config',{uid:'one'}))[1].actually_sleep,undefined);
  assert.equal((await call('GET','/api/config'))[1].actually_healthsync,undefined);
  assert.equal((await call('POST',root+'/connect',{body}))[0],401);
  assert.equal((await call('POST',root+'/connect',{uid:'one',sameOrigin:false,body}))[0],403);
@@ -83,6 +84,7 @@ test('permanent Actually credentials, status, scope, restart, idempotence and pr
  assert.equal(credentials.url,origin+root+'/upload');
  const {token}=credentials;
  assert.match(token,/^one\.vact2_[\w-]{43}$/);
+ assert.equal((await call('POST',root+'/sleep-consent',{uid:'one',body:{consent:true}}))[0],403);
  assert.equal((await call('GET',root+'/status',{uid:'two'}))[1].connected,false);
  assert.equal((await call('POST',root+'/credentials',{uid:'two'}))[0],404);
  assert.equal((await call('POST',root+'/credentials',{token}))[0],401);
@@ -226,4 +228,90 @@ test('owner-only privacy grant survives feature withdrawal and benefit expiry, r
  assert.equal((await call('POST',root+'/disconnect',{uid:'two'}))[0],200);
  assert.equal((await call('GET',root+'/status',{uid:'two'}))[1].hasGrant,false);
  assert.equal((await call('GET','/api/healthsync/workouts',{uid:'two'}))[1].workouts.length,1);
+});
+
+test('Actually sleep is separately consented and cannot verify or replace workouts; revocation excludes readiness and keeps history',async t=>{
+ const {call}=await fixture(t,true,false,true), uid='one';
+ // Pick a fixed-offset zone currently in its morning, making the adaptive
+ // readiness assertion independent of test execution time.
+ const now=new Date(), delta=((8-now.getUTCHours()+12+24)%24)-12;
+ const zone=delta===0?'UTC':'Etc/GMT'+(delta>0?'-':'+')+Math.abs(delta);
+ const timezone=encodeURIComponent(zone);
+ const token=(await call('POST',root+'/connect',{uid,body:{consent:true,zone}}))[1].token;
+ const upload=body=>call('POST',root+'/upload',{token,body});
+ const status=()=>call('GET',root+'/status',{uid});
+ const grant=consent=>call('POST',root+'/sleep-consent',{uid,body:{consent}});
+ const wake=new Date(now);wake.setUTCMinutes(0,0,0);wake.setUTCHours(wake.getUTCHours()-2);
+ const day=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(wake), start=new Date(wake.getTime()-7*3600000);
+ const sample={id:randomUUID(),start:start.toISOString(),end:wake.toISOString(),stage:'core',source:'Synthetic Sleep'};
+ const batch=actualBatch([],{sleep:[sample]});
+ assert.equal((await call('GET','/api/config',{uid}))[1].actually_sleep,true);
+ assert.equal((await upload(batch))[0],422);
+ assert.equal((await grant(true))[0],200);
+ assert.equal((await status())[1].sleepConsent,true);
+ const current=await call('GET','/api/readiness/history?timezone='+timezone+'&days=1&end='+day,{uid});
+ assert.notEqual(current[1].snapshots[0].components?.sleep,87.5);
+ assert.equal((await upload(actualBatch([],{sleep:[sample],metrics:[{name:'heart_rate',data:[]}]})))[0],422);
+ const accepted=await upload(batch);assert.equal(accepted[0],200);assert.equal(accepted[1].received,1);
+ const receipt=(await status())[1];assert.equal(receipt.verifiedAt,null);assert.ok(receipt.sleepVerifiedAt>0);
+ assert.equal((await upload(batch))[1].duplicates,1);
+ const withSleep=(await call('GET','/api/readiness/history?timezone='+timezone+'&days=1&end='+day,{uid}))[1];
+ assert.equal(withSleep.snapshots[0].components.sleep,87.5);
+ const adaptive=(await call('GET','/api/readiness?timezone='+timezone,{uid}))[1].morning_v2;
+ assert.equal(adaptive.local_date,day);assert.equal(adaptive.sleep.duration_minutes,420);
+ assert.equal(adaptive.sleep.source,'wearable');assert.equal(adaptive.sleep.method,'sleep-duration-estimate');
+ assert.equal(adaptive.pending_questions.includes('sleep'),false);
+ assert.equal((await grant(false))[0],200);
+ assert.equal((await upload(batch))[0],422);
+ const after=(await call('GET','/api/readiness/history?timezone='+timezone+'&days=1&end='+day,{uid}))[1];
+ assert.equal(after.snapshots[0].components.sleep,null);
+ const afterAdaptive=(await call('GET','/api/readiness?timezone='+timezone,{uid}))[1].morning_v2;
+ assert.equal(afterAdaptive.sleep.value,null);assert.equal(afterAdaptive.pending_questions.includes('sleep'),true);
+ const history=(await call('GET','/api/healthsync/samples?type=sleep_analysis',{uid}))[1].samples;
+ assert.equal(history.length,1);assert.equal(history[0].integrationProvider,'actually');
+ assert.equal((await call('GET','/api/healthsync/samples?type=sleep_analysis',{uid:'two'}))[1].samples.length,0);
+ assert.equal((await status())[1].connected,true);
+ assert.equal((await upload(actualBatch([workout()])))[1].received,1);
+ assert.ok((await status())[1].verifiedAt>0);
+ assert.equal((await grant(true))[0],200);
+ assert.equal((await call('GET','/api/readiness/history?timezone='+timezone+'&days=1&end='+day,{uid}))[1].snapshots[0].components.sleep,null);
+ const again=actualBatch([],{sleep:[sample],exportedAt:new Date(Date.now()+1000).toISOString()});
+ assert.equal((await upload(again))[1].duplicates,1);
+ assert.equal((await call('GET','/api/readiness/history?timezone='+timezone+'&days=1&end='+day,{uid}))[1].snapshots[0].components.sleep,87.5);
+ assert.equal((await call('POST',root+'/disconnect',{uid}))[0],200);
+ assert.equal((await upload(again))[0],401);
+ assert.equal((await call('GET','/api/readiness/history?timezone='+timezone+'&days=1&end='+day,{uid}))[1].snapshots[0].components.sleep,null);
+});
+
+test('sleep permission is disabled by default, owner bound, deduplicated across providers and revocable with feature off',async t=>{
+ const {call,restart}=await fixture(t,true,false,true), uid='one';
+ const a=(await call('POST',root+'/connect',{uid,body:{consent:true,zone:'UTC'}}))[1].token;
+ const h=(await call('POST','/api/healthsync/connect',{uid,body:{consent:true,scopes:['workouts','recovery']}}))[1].token;
+ const wake=new Date();wake.setUTCHours(6,0,0,0);if(wake>Date.now())wake.setUTCDate(wake.getUTCDate()-1);
+ const s={id:randomUUID(),start:new Date(wake-6*3600000).toISOString(),end:wake.toISOString(),stage:'deep',source:'Synthetic Sleep'};
+ const s2={...s,id:randomUUID(),stage:'core'};
+ const upload=(token,body)=>call('POST',root+'/upload',{token,body});
+ const hc=healthyBatch([],randomUUID(),{metrics:[{id:'healthkit:'+s.id,type:'sleep_analysis',start_at:s.start,end_at:s.end,value:21600,unit:'seconds',metadata:{sleep_stage:'asleep_deep'}}]});
+ assert.equal((await call('POST',root+'/sleep-consent',{uid:'two',body:{consent:true}}))[0],403);
+ assert.equal((await call('POST',root+'/sleep-consent',{uid,sameOrigin:false,body:{consent:true}}))[0],403);
+ assert.equal((await call('POST','/api/apple-health/sync',{token:h,body:hc}))[1].received,1);
+ assert.equal((await call('POST',root+'/sleep-consent',{uid,body:{consent:true}}))[0],200);
+ assert.equal((await upload(a,actualBatch([],{sleep:[s,s2]})))[1].received,1);
+ assert.equal((await call('GET','/api/healthsync/samples?type=sleep_analysis',{uid}))[1].samples.length,2);
+ const removeHealthy=actualBatch([],{deleted:[{type:'sleep_analysis',id:s.id}]});
+ assert.equal((await upload(a,removeHealthy))[1].deleted,0);
+ const hd={...hc,export_id:randomUUID(),metrics:[],deletions:[{id:'healthkit:'+s2.id,kind:'metric'}]};
+ assert.equal((await call('POST','/api/apple-health/sync',{token:h,body:hd}))[1].deleted,0);
+ assert.equal((await upload(a,actualBatch([],{deleted:[{type:'sleep_analysis',id:s2.id}]})))[1].deleted,1);
+ assert.equal((await call('POST',root+'/sleep-consent',{uid,body:{consent:false}}))[0],200);
+ assert.equal((await upload(a,actualBatch([],{sleep:[s]})))[0],422);
+ const day=wake.toISOString().slice(0,10);
+ assert.equal((await call('GET','/api/readiness/history?timezone=UTC&days=1&end='+day,{uid}))[1].snapshots[0].components.sleep,75);
+ // Existing workout-only default remains fail-closed even if the client asks for sleep.
+ assert.equal((await call('POST',root+'/sleep-consent',{uid,body:{consent:true}}))[0],200);
+ await restart(undefined,false,undefined,false);
+ assert.equal((await call('POST',root+'/sleep-consent',{uid,body:{consent:true}}))[0],403);
+ assert.equal((await call('GET',root+'/status',{uid}))[1].sleepConsent,true);
+ assert.equal((await call('POST',root+'/sleep-consent',{uid,body:{consent:false}}))[0],200);
+ assert.equal((await call('GET',root+'/status',{uid}))[1].sleepConsent,false);
 });

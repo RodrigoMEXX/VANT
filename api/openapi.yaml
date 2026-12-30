@@ -6923,6 +6923,28 @@ paths:
         '403': { description: HTTPS and applicable account policy are required. }
         '404': { description: Connection inactive or integration disabled. }
 
+  /api/healthsync/actually/sleep-consent:
+    post:
+      tags: [integrations]
+      operationId: setActuallySleepConsent
+      summary: Separately authorize or revoke optional sleep import for readiness.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [consent]
+              properties:
+                consent: { type: boolean }
+              additionalProperties: false
+      responses:
+        '200': { description: Private owner status; no credentials. Revocation retains imported history. }
+        '400': { description: Invalid consent. }
+        '401': { description: Sign-in required. }
+        '403': { description: HTTPS, active grant and enabled feature are required to authorize. }
+        '404': { description: Apple Health integration or grant unavailable. }
+
   /api/healthsync/actually/disconnect:
     post:
       tags: [integrations]
@@ -6938,7 +6960,7 @@ paths:
     post:
       tags: [integrations]
       operationId: uploadActuallyHealthWorkouts
-      summary: Accept workout-only Actually open-health-export/v1 batches for the linked profile.
+      summary: Accept workouts and separately consented sleep in Actually open-health-export/v1 batches for the linked profile.
       security:
         - healthSyncBearer: []
       requestBody:
@@ -6951,7 +6973,7 @@ paths:
         '401': { description: Credential revoked, invalid or account ineligible. }
         '403': { description: HTTPS transport could not be verified. }
         '404': { description: Actually integration is unavailable or disabled. }
-        '422': { description: Invalid payload or data outside workout-only scope. }
+        '422': { description: Invalid payload or data outside separately authorized workout/sleep scopes. }
         '429': { description: Upload rate limit reached. }
 
   /api/apple-health/sync:

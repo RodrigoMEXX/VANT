@@ -103,6 +103,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const feedbackButton = useRef(null)
   const titleId = useId()
   const smartSyncOpen = useSmartSyncDialogOpen()
+  const actualSleep = useStore(s => s.config?.actually_sleep_active === true)
   const contextualSync = useStore(s => s.config?.contextualSmartSync === true)
   const advanced = useStore(advancedOf)
   const adaptive = !!data && Object.hasOwn(data,'morning_v2')
@@ -158,6 +159,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
     }
     check()
     const timer = setInterval(check, 15_000)
+    const lateSleep = actualSleep ? setInterval(() => { if (!active && document.visibilityState !== 'hidden') foreground() }, 60_000) : null
     document.addEventListener('visibilitychange', foreground)
     window.addEventListener('focus', foreground)
     window.addEventListener('online', foreground)
@@ -165,13 +167,14 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
     window.addEventListener(HEALTHSYNC_UPDATED, foreground)
     return () => {
       clearInterval(timer)
+      if(lateSleep) clearInterval(lateSleep)
       document.removeEventListener('visibilitychange', foreground)
       window.removeEventListener('focus', foreground)
       window.removeEventListener('online', foreground)
       window.removeEventListener('pageshow', foreground)
       window.removeEventListener(HEALTHSYNC_UPDATED, foreground)
     }
-  }, [zone, localZone])
+  }, [zone, localZone, actualSleep, active])
 
   useEffect(() => {
     if (!period || document.visibilityState === 'hidden') return

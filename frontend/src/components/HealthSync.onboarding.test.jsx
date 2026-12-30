@@ -555,3 +555,18 @@ it('does not display a stale owner grant after switching accounts while privacy 
   expect(button('Disconnect')).toBeUndefined()
   expect(mocks.api.mock.calls.some(([p])=>p.endsWith('/disconnect'))).toBe(false)
 })
+
+it('allows privacy-only sleep withdrawal after entitlement and feature withdrawal, without disconnecting workouts',async()=>{
+  Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Android'})
+  mocks.user={id:'athlete',accountBenefits:{advanced:false}}
+  mocks.config={actually_grant:true,healthsync_history:true}
+  mocks.api.mockImplementation(async path=>path.endsWith('/status')?{connected:false,hasGrant:true,sleepConsent:true}:{connected:false,hasGrant:true,sleepConsent:false})
+  await act(async()=>root.render(<HealthSync.HealthSyncIntegration/>))
+  await act(async()=>[...host.querySelectorAll('button')].find(el=>el.textContent.includes('Actually')).click())
+  await act(async()=>root.render(mocks.sheet.mock.calls[0][0](()=>{})))
+  await act(async()=>button('Revoke sleep permission').click())
+  expect(mocks.api).toHaveBeenCalledWith('/api/healthsync/actually/sleep-consent',{method:'POST',body:JSON.stringify({consent:false})})
+  expect(button('Disconnect')).toBeTruthy()
+  expect(button('Revoke sleep permission')).toBeUndefined()
+  expect(mocks.api.mock.calls.some(([p])=>p.endsWith('/credentials')||p.endsWith('/connect')||p.endsWith('/disconnect'))).toBe(false)
+})

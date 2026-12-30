@@ -68,3 +68,16 @@ test('isolated pilot requires owner-bound one-time credential, separate observat
 test('production host never exposes pilot even if enabled',()=>{
   assert.deepEqual(createActuallyPilot({enabled:true,origin:'https://trainvant.com'}).routes,{});
 });
+
+test('sleep uses pinned provider stages and wake date only when separately authorized; pilot remains workout-only',()=>{
+ const opt={device,zone:'America/Mexico_City',now:base+65000};
+ const sleep={id:'84111111-1111-4111-8111-111111111111',start:'2026-12-29T04:00:00Z',end:'2026-12-29T12:00:00Z',stage:'core',source:'Synthetic sleep'};
+ const b=payload([],{sleep:[sleep]});
+ assert.equal(normalizeActuallyWorkouts(b,opt),null);
+ const row=normalizeActuallyWorkouts(b,{...opt,allowSleep:true}).rows[0];
+ assert.equal(row.type,'sleep_analysis');assert.equal(row.stage,'asleep_core');assert.equal(row.value,28800);assert.equal(row.d,'2026-12-29');
+ for(const stage of ['unknown','bad'])assert.equal(normalizeActuallyWorkouts(payload([],{sleep:[{...sleep,stage}]}),{...opt,allowSleep:true}),null);
+ assert.equal(normalizeActuallyWorkouts(payload([],{sleep:[sleep],metrics:[{}]}),{...opt,allowSleep:true}),null);
+ assert.equal(normalizeActuallyWorkouts(payload([],{deleted:[{type:'sleep_analysis',id:sleep.id}]}),opt),null);
+ assert.equal(normalizeActuallyWorkouts(payload([],{deleted:[{type:'sleep_analysis',id:sleep.id}]}),{...opt,allowSleep:true}).deletions[0].kind,'metric');
+});

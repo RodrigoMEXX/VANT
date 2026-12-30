@@ -26,13 +26,14 @@ const numeric = (v, min, max) => v === undefined || typeof v === 'number' && Num
 const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value));
 
 // The provider has no device, timezone, or export IDs. Supply those from the
-// authenticated pilot, not client input. No route/sleep/metric data is accepted.
-export function normalizeActuallyWorkouts(body,{device,zone,now=Date.now()}) {
+// authenticated grant, not client input. The pilot stays workout-only; the permanent adapter may explicitly authorize sleep, never quantity metrics or routes.
+const sleepStages = new Map([['inBed','in_bed'],['asleep','asleep_unspecified'],['core','asleep_core'],['deep','asleep_deep'],['rem','asleep_rem'],['awake','awake']]);
+export function normalizeActuallyWorkouts(body,{device,zone,now=Date.now(),allowSleep=false}) {
   if (!body || body.schema !== 'open-health-export/v1' || body.app?.name !== 'Actually Free Health Data' ||
       !validDate(body.exportedAt) || Date.parse(body.exportedAt)>now+WINDOW || !validZone(zone) ||
       !UUID.test(device || '') || ![body.workouts,body.metrics,body.sleep,body.deleted].every(Array.isArray) ||
-      body.metrics.length || body.sleep.length || body.workouts.length+body.deleted.length>500 ||
-      (body.test!==undefined && body.test!==true) || (body.test===true&&(body.workouts.length||body.deleted.length))) return null;
+      body.metrics.length || (!allowSleep && body.sleep.length) || body.workouts.length+body.sleep.length+body.deleted.length>500 ||
+      (body.test!==undefined && body.test!==true) || (body.test===true&&(body.workouts.length||body.sleep.length||body.deleted.length))) return null;
   const workouts=[];
   for(const w of body.workouts) {
     if(!w || typeof w.id!=='string' || !UUID.test(w.id) || typeof w.type!=='string' || !w.type.trim() ||
@@ -47,15 +48,24 @@ export function normalizeActuallyWorkouts(body,{device,zone,now=Date.now()}) {
       source_name:typeof w.source==='string'?w.source:undefined,
       metadata:{average_heart_rate_bpm:w.avgHr,max_heart_rate_bpm:w.maxHr}});
   }
+  const sleep=[];
+  for(const row of body.sleep) {
+    if(!row || typeof row.id!=='string' || !UUID.test(row.id) || !sleepStages.has(row.stage) ||
+       !validDate(row.start)||!validDate(row.end)||Date.parse(row.end)<=Date.parse(row.start)||
+       Date.parse(row.end)>now+WINDOW||Date.parse(row.end)-Date.parse(row.start)>36*3600000) return null;
+    sleep.push({id:'healthkit:'+row.id.toLowerCase(),type:'sleep_analysis',start_at:row.start,end_at:row.end,
+      value:(Date.parse(row.end)-Date.parse(row.start))/1000,unit:'seconds',metadata:{sleep_stage:sleepStages.get(row.stage)},
+      source_name:typeof row.source==='string'?row.source:undefined});
+  }
   const deletions=[];
   for(const w of body.deleted) {
-    if(!w || w.type!=='workouts'||typeof w.id!=='string'||!UUID.test(w.id))return null;
-    deletions.push({kind:'workout',id:'healthkit:'+w.id.toLowerCase()});
+    if(!w || (w.type!=='workouts' && (!allowSleep || w.type!=='sleep_analysis')) ||typeof w.id!=='string'||!UUID.test(w.id))return null;
+    deletions.push({kind:w.type==='workouts'?'workout':'metric',id:'healthkit:'+w.id.toLowerCase()});
   }
-  const result=normalizeBatch({device_id:device,export_id:uuidFrom(JSON.stringify([body.exportedAt,workouts,deletions])),timezone:zone,
+  const result=normalizeBatch({device_id:device,export_id:uuidFrom(JSON.stringify(sleep.length?[body.exportedAt,workouts,sleep,deletions]:[body.exportedAt,workouts,deletions])),timezone:zone,
     schema_version:2,source:'ios-healthkit',generated_at:body.exportedAt,
-    date_range:{start:body.exportedAt,end:body.exportedAt},workouts,metrics:[],deletions},['workouts']);
-  if(!result||result.reconciliation.workouts.discarded||result.reconciliation.deletions.discarded)return null;
+    date_range:{start:body.exportedAt,end:body.exportedAt},workouts,metrics:sleep,deletions},allowSleep?['workouts','recovery']:['workouts']);
+  if(!result||result.reconciliation.workouts.discarded||result.reconciliation.metrics.discarded||result.reconciliation.deletions.discarded)return null;
   return {...result,test:body.test===true};
 }
 

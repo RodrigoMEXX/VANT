@@ -103,3 +103,33 @@ it('ignores a previous owner credential response after switching accounts',async
  expect(m.clipboard).not.toHaveBeenCalled()
  expect(localStorage.getItem('vant.actually.guide.v1.two')).toBe('0')
 })
+
+it('sleep import is opt-in, separate from workouts, with truthful configuration and revocation',async()=>{
+ m.store.config.actually_sleep=true
+ status={...status,connected:true,hasGrant:true,sleepConsent:false}
+ m.api.mockImplementation(async(path,opts)=>{
+  if(path.endsWith('/sleep-consent')){status={...status,sleepConsent:JSON.parse(opts.body).consent}; return {...status}}
+  return {...status}
+ })
+ await mount()
+ expect(find('Enable sleep import').disabled).toBe(true)
+ expect(host.textContent).not.toContain('Sleep is authorized')
+ await act(async()=>host.querySelector('input[type=checkbox]').click())
+ await click('Enable sleep import')
+ expect(m.api).toHaveBeenCalledWith('/api/healthsync/actually/sleep-consent',{method:'POST',body:JSON.stringify({consent:true})})
+ expect(host.textContent).toContain('Choose yesterday')
+ expect(host.textContent).toContain('Waiting for sleep data')
+ expect(host.textContent).toContain('Waiting for workout')
+ await click('Revoke sleep permission')
+ await click('Stop sleep import')
+ expect(m.api).toHaveBeenCalledWith('/api/healthsync/actually/sleep-consent',{method:'POST',body:JSON.stringify({consent:false})})
+ expect(find('Enable sleep import').disabled).toBe(true)
+ expect(m.api.mock.calls.some(([p])=>p.endsWith('/credentials')||p.endsWith('/disconnect'))).toBe(false)
+})
+it('does not guide sleep configuration when the feature is disabled, but permits revocation',async()=>{
+ m.lang='es';status={...status,connected:true,hasGrant:true,sleepConsent:true}
+ await mount()
+ expect(host.textContent).toContain('La importación de sueño no está disponible')
+ expect(host.textContent).not.toContain('activa Sleep y guarda')
+ expect(find('Revocar permiso de sueño')).toBeTruthy()
+})

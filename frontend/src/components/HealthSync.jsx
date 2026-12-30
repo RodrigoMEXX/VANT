@@ -284,26 +284,28 @@ function ActuallyPrivacy({ close }) {
     }).catch(() => { if (valid() && !controller.signal.aborted) setError(true) })
     return () => { alive.current = false; controller.abort() }
   }, [owner, retry])
-  const revoke = async () => {
+  const revoke = async (sleepOnly=false) => {
     if (!valid() || !status?.hasGrant || lock.current) return
     lock.current = true; setBusy(true); setError(false)
     try {
-      await api(ROOT + '/actually/disconnect', { method: 'POST' })
-      if (valid()) { setStatus({ connected: false, hasGrant: false }); setConfirm(false) }
+      const result=await api(ROOT + (sleepOnly?'/actually/sleep-consent':'/actually/disconnect'), { method:'POST',...(sleepOnly?{body:JSON.stringify({consent:false})}:{}) })
+      if (valid()) { setStatus(sleepOnly?result:{ connected:false,hasGrant:false }); setConfirm(false); refreshHealthWorkouts(); useStore.getState().refreshConfig?.() }
     } catch { if (valid()) setError(true) }
     finally { lock.current = false; if (valid()) setBusy(false) }
   }
   return <div>
     <h3>{L('Actually connection','Conexión de Actually')}</h3>
     <p>{L('Previously imported workouts remain. Revoking stops future uploads, even if VANT Connect becomes available again.','Los entrenamientos ya importados se conservan. Revocar impide futuros envíos, aunque VANT Connect vuelva a estar disponible.')}</p>
+    {status?.sleepConsent&&<p>{L('Previously imported sleep remains in private history.','El sueño ya importado permanece en el historial privado.')}</p>}
     {error && <p role="alert">{L('Could not complete the request. Try again.','No se pudo completar. Intenta de nuevo.')}</p>}
     {!status && (error ? <Button onClick={() => setRetry(n => n + 1)}>{L('Retry','Reintentar')}</Button> : <p role="status">{L('Loading…','Cargando…')}</p>)}
     {status?.hasGrant ? (confirm ? <>
       <p>{L('Revoke this connection?','¿Revocar esta conexión?')}</p>
-      <Button disabled={busy} onClick={revoke}>{L('Revoke connection','Revocar conexión')}</Button>
+      <Button disabled={busy} onClick={()=>revoke()}>{L('Revoke connection','Revocar conexión')}</Button>
       <Button variant="ghost" disabled={busy} onClick={() => setConfirm(false)}>{L('Cancel','Cancelar')}</Button>
     </> : <Button variant="ghost" onClick={() => setConfirm(true)}>{L('Disconnect','Desconectar')}</Button>)
       : status && <p role="status">{L('No remaining connection grant.','No queda ninguna autorización de conexión.')}</p>}
+    {status?.sleepConsent&&<div><p>{L('Stop using optional sleep data in readiness. Imported history remains.','Deja de usar datos de sueño opcionales en readiness. El historial importado se conserva.')}</p><Button disabled={busy} onClick={()=>revoke(true)}>{L('Revoke sleep permission','Revocar permiso de sueño')}</Button></div>}
     <Button disabled={busy} onClick={close}>{L('Close','Cerrar')}</Button>
   </div>
 }
