@@ -6,6 +6,7 @@ import { t, useLang } from '../lib/i18n.js'
 import { MOBILE, saveImageToPhotos } from '../lib/mobile.js'
 import { decodePhoto } from '../lib/share-photo.js'
 import { useWorkoutWatch } from '../lib/use-healthsync-workouts.js'
+import { useStudioWatch } from '../lib/use-studio-watch.js'
 import { useSheetKeyboard } from '../lib/use-sheet-keyboard.js'
 import { activityShareData, buildShareModel, STUDIO_FAMILIES, shareAvailability, stickerMetricIds } from '../lib/workout-sharing/model.js'
 import { copyWorkoutPng, canShareWorkoutPng, shareWorkoutPng, WORKOUT_PNG_NAME, workoutShareFile } from '../lib/workout-sharing/output.js'
@@ -550,7 +551,9 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
   const [legacy, setLegacy] = useState(false)
   const [galleryInk, setGalleryInk] = useState('white')
   const lock = useRef(false)
-  const watch = useWorkoutWatch(source === 'workout' ? session : null, state, source === 'workout')
+  const ordinaryWatch = useWorkoutWatch(source === 'workout' ? session : null, state, source === 'workout' && !compact)
+  const late = useStudioWatch(session, source === 'workout' && compact)
+  const watch = compact ? late.watch : ordinaryWatch
   const data = useMemo(() => activityShareData(session, state, source, watch), [session, state, source, watch, lang])
   const model = useMemo(() => buildShareModel(data), [data])
   const summaryIds = model.type === 'running' ? ['distance', 'pace', 'duration']
@@ -579,7 +582,13 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
           </div>
           {!compact && (source === 'workout' || importedModel) && <Button variant="plain" onClick={() => setLegacy(true)}>{s('legacy')}</Button>}
         </div>
-        {compact && source === 'workout' && <WorkoutSyncPilot session={session} watch={watch} />}
+        {compact && source === 'workout' && <>
+          {late.status === 'pending' || late.status === 'waiting' ? <div className="vant-studio-watch" data-studio-watch={late.status}>
+            <span role="status">{s(late.status === 'pending' ? 'wearablePending' : 'wearableWaiting')}</span>
+            {late.status === 'waiting' && <button type="button" className="btn plain sm" onClick={late.retry}>{s('wearableRetry')}</button>}
+          </div> : null}
+          <WorkoutSyncPilot session={session} watch={watch} />
+        </>}
         <div className="vant-sticker-toolbar">
           <div className="vant-sticker-filters" role="group" aria-label={s('styles')}>
             {['all', ...visibleGroups].map(id => <button key={id} type="button"

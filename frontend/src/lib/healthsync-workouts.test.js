@@ -64,3 +64,21 @@ it('does not hide CSV activities with distinct notes or labels', async () => {
     native: { ...base, src: 'ah' } } }
   expect(healthActivitySources(state, []).activities.map(a => a.id).sort()).toEqual(['csv', 'native'])
 })
+
+describe('post-workout exact receipt', () => {
+  const gym = lift('gym')
+  const exact = { ...watch('exact'), end: gym.end, seconds: 3600, kcal: 300 }
+  it('does not use a plausible overlap or a link to a different workout', async () => {
+    const { exactStudioWatch } = await import('./healthsync-workouts.js')
+    expect(exactStudioWatch([gym], gym, [watch('overlap', 5)])).toBeUndefined()
+    expect(exactStudioWatch([gym], gym, [{ ...exact, completedWorkoutId: 'different' }])).toBeUndefined()
+    expect(exactStudioWatch([gym], gym, [exact])).toEqual(exact)
+    expect(exactStudioWatch([gym], gym, [{ ...watch('linked', 5), completedWorkoutId: gym.id }])?.id).toBe('linked')
+  })
+  it('refuses ambiguous rows and overlapping local workouts rather than guessing', async () => {
+    const { exactStudioWatch } = await import('./healthsync-workouts.js')
+    expect(exactStudioWatch([gym], gym, [exact, { ...watch('other', 1), kcal: 410 }])).toBeUndefined()
+    expect(exactStudioWatch([gym, lift('other', 1)], gym, [exact])).toBeUndefined()
+    expect(exactStudioWatch([gym], gym, [{ ...exact, completedWorkoutId: gym.id }, { ...watch('other'), completedWorkoutId: gym.id }])).toBeUndefined()
+  })
+})

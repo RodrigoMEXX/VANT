@@ -383,3 +383,7 @@
 .vant-sharing.is-compact .vant-sticker-grid > :not(.vant-sticker-expanded) .vant-sticker-edit { position: absolute; inset: 0 0 auto auto; color: #fff; background: #242528b0; width: 32px; height: 32px; border-radius: 0 10px 0 10px; }
 .vant-sharing.is-compact .vant-sticker-grid > :not(.vant-sticker-expanded) .vant-sticker-preview.is-light + .vant-sticker-caption .vant-sticker-edit { color: #fff; }
 @container (max-width: 270px) { .vant-sharing.is-compact .vant-sticker-grid { grid-template-columns: minmax(0,1fr); } }
+
+/* Quiet, in-flow wearable receipt; the gallery remains fully usable. */
+.vant-studio-watch { margin-block: 0 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 12px; line-height: 1.35; color: var(--text-2); }
+.vant-studio-watch .btn { font-size: 12px; min-height: 44px; }

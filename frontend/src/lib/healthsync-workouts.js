@@ -118,3 +118,18 @@ export function matchStrengthWorkouts(workouts = [], rows = [], { reserveExplici
     separate: rows.filter(row => !used.has(row.id) && !candidates.has(row.id)),
   }
 }
+
+// A live completion gallery may receive several wearable workouts in one delayed batch.
+// Unlike History's broader candidate matching, sharing must not use merely overlapping
+// intervals. Require an explicit link or an unambiguous interval exact to timestamp precision.
+export function exactStudioWatch(workouts = [], workout, rows = []) {
+  const current = workouts.find(row => row.id === workout?.id)
+  if (!current || !recordedStrength(current) ||
+      epoch(current.start) !== epoch(workout.start) || epoch(current.end) !== epoch(workout.end)) return undefined
+  const linked = rows.filter(row => row.sport === 'strength' && row.completedWorkoutId === current.id)
+  if (linked.length) return linked.length === 1 ? linked[0] : undefined
+  const match = matchStrengthWorkouts(workouts, rows, { reserveExplicitLinks: true }).byWorkout.get(current.id)
+  if (!match || match.completedWorkoutId) return undefined
+  return Math.abs(epoch(current.start) - epoch(match.start)) <= 1000 &&
+    Math.abs(epoch(current.end) - epoch(match.end)) <= 1000 ? match : undefined
+}

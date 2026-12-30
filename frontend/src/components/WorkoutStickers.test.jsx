@@ -480,3 +480,39 @@ it('updates the compact gallery on a matched watch receipt without inventing ene
     useStore.setState({ S: initial.S, user: initial.user, config: initial.config })
   }
 })
+
+it('updates the visible completion mosaic from automatic Actually polling without touching user edits', async () => {
+  const previous = useStore.getState()
+  const start = Date.parse('2026-12-29T11:00:00Z')
+  const workout = { id: 'finished', d: '2026-12-29', start, end: start + 45 * 60000,
+    entries: [{ id: '0025', sets: [{ done: true, w: 60, r: 5 }] }], reportedDurationMin: 42, sessionRpe:{value:7} }
+  let rows = []
+  vi.spyOn(apiModule, 'api').mockImplementation(async path => {
+    if(path === '/api/healthsync?status=1') return { actuallyConnected:true, actuallyVerifiedAt:Date.now() }
+    if(path.startsWith('/api/healthsync/workouts?')) return { workouts:rows }
+    throw new Error('unexpected request')
+  })
+  vi.spyOn(document,'hidden','get').mockReturnValue(false)
+  vi.useFakeTimers()
+  try {
+    useStore.setState({ S:{unit:'kg',workouts:[workout]},user:{id:'qa-account'},config:{actually_healthsync:true} })
+    await act(async()=>root.render(<WorkoutStickers session={workout} compact/>))
+    expect(host.querySelector('[data-studio-watch="pending"]')).toBeTruthy()
+    expect(host.querySelector('[data-sticker="12"]')).toBeNull()
+    const card=host.querySelector('[data-sticker="01"]')
+    act(()=>card.querySelector('.vant-sticker-edit').click())
+    const selected=card.querySelector('.vant-sticker-edit')
+    expect(selected.getAttribute('aria-expanded')).toBe('true')
+    rows=[{id:'matching',start,end:workout.end,sport:'strength',seconds:2700,kcal:315,avgHr:132}]
+    await act(async()=>vi.advanceTimersByTimeAsync(3000))
+    expect(host.querySelector('[data-sticker="12"]')).toBeTruthy()
+    expect(host.querySelector('[data-studio-watch="pending"]')).toBeNull()
+    expect(host.querySelector('[data-sticker="01"]')).toBe(card)
+    expect(selected.getAttribute('aria-expanded')).toBe('true')
+    expect(useStore.getState().S.workouts).toEqual([workout])
+  } finally {
+    act(()=>root.render(null))
+    vi.useRealTimers()
+    useStore.setState({S:previous.S,user:previous.user,config:previous.config})
+  }
+})

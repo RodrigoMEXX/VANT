@@ -5091,7 +5091,11 @@ function saveFinishedWorkout({ endAt, auto, now = Date.now(), rpe, minutes, note
   const savedAt = !past && !auto && !endAt && minutes !== undefined && !document.hidden &&
     S().workouts.some(row => row.id === w.id) ? Date.now() : null
   const summary = ui().openSheet(close => <FinishSummary w={shown} prs={prs} e1prs={e1prs} additions={additions} close={close} savedAt={savedAt} studioFirst={!past && !auto && minutes !== undefined} />, { kind: 'center', locked: true, wide: true })
-  if (savedAt && useStore.getState().config?.contextualSmartSync) queueSmartSyncWorkout(shown, savedAt, summary?.id)
+  // The Actually-enabled completion gallery includes its own quiet, bounded
+  // receipt observation. Do not open a second sync dialog over the gallery.
+  const studioObserves = !past && !auto && minutes !== undefined && isOn(S(), 'motivation') &&
+    useStore.getState().config?.actually_healthsync === true
+  if (savedAt && useStore.getState().config?.contextualSmartSync && !studioObserves) queueSmartSyncWorkout(shown, savedAt, summary?.id)
 }
 
 /**
