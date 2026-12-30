@@ -105,7 +105,8 @@ describe('finish summary: Share', () => {
     renderTopSheet()
     await settle()
     expect(host.querySelector('h3').textContent).toBe('Share your effort')
-    expect([...host.querySelectorAll('[data-sticker]')].map(card => card.dataset.sticker)).toEqual(['01','17','02','03','04','05','06','07','08','09','10','11','12','13','14','16','18','19','20','21','22','23','24'])
+    expect([...host.querySelectorAll('[data-sticker]')].map(card => card.dataset.sticker)).toEqual(['01','17','02','03','04','05','06','07','08','09','10','11','12','13','14','16','18','19','20','21','22','23','24',
+      'V10','V14','V17','V21','V25','V26','V27','V04-R','V03B-R','V15'])
     act(() => [...host.querySelectorAll('button')].find(b => b.textContent === 'Classic sharing').click())
     expect([...host.querySelectorAll('.sharew-tpl button')].map(b => b.textContent)).toEqual(['Classic', 'Photo', 'Lifts', 'Sticker'])
     const labels = [...host.querySelectorAll('.share-opts button')].map(b => b.textContent)
@@ -126,7 +127,8 @@ it('opens the sticker gallery from the action below the workout title in history
   act(() => share.click())
   renderTopSheet()
   await settle()
-  expect([...host.querySelectorAll('[data-sticker]')].map(card => card.dataset.sticker)).toEqual(['01','17','02','03','04','05','06','07','08','09','10','11','12','13','14','16','18','19','20','21','22','23','24'])
+  expect([...host.querySelectorAll('[data-sticker]')].map(card => card.dataset.sticker)).toEqual(['01','17','02','03','04','05','06','07','08','09','10','11','12','13','14','16','18','19','20','21','22','23','24',
+      'V10','V14','V17','V21','V25','V26','V27','V04-R','V03B-R','V15'])
 })
 
 
