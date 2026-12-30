@@ -133,3 +133,29 @@ it('does not guide sleep configuration when the feature is disabled, but permits
  expect(host.textContent).not.toContain('activa Sleep y guarda')
  expect(find('Revocar permiso de sueño')).toBeTruthy()
 })
+
+it('shows the real light webhook sheet, masked stacked header and default batch size',async()=>{
+ status={...status,connected:true};localStorage.setItem('vant.actually.guide.v1.one','5');await mount()
+ const illustration=host.querySelector('.vac-illustration');expect(illustration.querySelector('.phone[data-appearance="light"]')).toBeTruthy()
+ expect(illustration.textContent).toContain('Batch size: 500');expect(illustration.textContent).toContain('Header values are stored in the iOS Keychain')
+ expect(illustration.querySelector('.header-fields').textContent).toContain('Authorization');expect(illustration.querySelector('.header-fields').textContent).toContain('Bearer')
+ expect(illustration.textContent).not.toContain(secret);expect(illustration.textContent).not.toContain(url)
+ expect(illustration.querySelectorAll('button,input,a')).toHaveLength(0)
+})
+it('illustrates true Sync tab and its log instead of a nonexistent Sync log tab',async()=>{
+ status={...status,connected:true};localStorage.setItem('vant.actually.guide.v1.one','8');await mount()
+ const illustration=host.querySelector('.vac-illustration');expect([...illustration.querySelectorAll('.nav span')].map(e=>e.textContent.replace(/^[^A-Za-z]+/,''))).toEqual(['Sync','Destinations','Export','About'])
+ expect(illustration.querySelector('.nav .active').textContent).toContain('Sync');expect(illustration.querySelector('.screen').textContent).toContain('Sync log')
+})
+it('does not illustrate HTTP 200 when the endpoint has not been verified',async()=>{
+ status={...status,connected:true};localStorage.setItem('vant.actually.guide.v1.one','6');await mount()
+ expect(host.querySelector('.vac-illustration').textContent).not.toContain('HTTP 200')
+ status={...status,testVerifiedAt:5};await act(async()=>window.dispatchEvent(new Event('focus')))
+ expect(host.querySelector('.vac-illustration').textContent).toContain('HTTP 200')
+})
+it('illustrates enabled Sleep in Send only for a consented connection',async()=>{
+ status={...status,connected:true};localStorage.setItem('vant.actually.guide.v1.one','7');await mount()
+ expect(host.querySelector('.vac-illustration [data-healthtype="Sleep"] .toggle.on')).toBeNull()
+ status={...status,sleepConsent:true};await act(async()=>window.dispatchEvent(new Event('focus')))
+ expect(host.querySelector('.vac-illustration [data-healthtype="Sleep"] .toggle.on')).toBeTruthy()
+})
