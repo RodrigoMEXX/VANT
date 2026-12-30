@@ -17,12 +17,12 @@ async function fixture(t, enabled = true) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vant-actually-durable-'));
   fs.writeFileSync(path.join(dir,'secret'),secret);
   fs.writeFileSync(path.join(dir,'db.json'),JSON.stringify({users:[{id:'one',name:'one'},{id:'two',name:'two'}]}));
-  let child, port;
+  let child, port, storageKey = 'a'.repeat(64);
   const stop = async () => { if (child) { const exit = once(child,'exit'); child.kill(); await exit; child = null; } };
   const start = async () => {
     child = spawn(process.execPath,['server.js'],{cwd:fileURLToPath(new URL('..',import.meta.url)),env:{
       ...process.env, PORT:'0', DATA_DIR:dir, ORIGIN:origin, RP_ID:new URL(origin).hostname,
-      VANT_HEALTHSYNC:'1', VANT_HEALTHSYNC_KEY:'a'.repeat(64), VANT_HTTPS_PROXY_TOKEN:proxy,
+      VANT_HEALTHSYNC:'1', VANT_HEALTHSYNC_KEY:storageKey, VANT_HTTPS_PROXY_TOKEN:proxy,
       VANT_ACTUALLY_HEALTHSYNC:enabled?'1':'0',
     },stdio:['ignore','pipe','pipe']});
     let log=''; for(const p of [child.stdout,child.stderr])p.on('data',c=>log+=c);
@@ -39,7 +39,7 @@ async function fixture(t, enabled = true) {
     },body:body===undefined?undefined:JSON.stringify(body)});
     return [r.status,await r.json(),r.headers.get('cache-control')];
   };
-  return {dir,call,restart:async()=>{await stop();await start();}};
+  return {dir,call,restart:async(key=storageKey)=>{await stop();storageKey=key;await start();}};
 }
 
 const actualBatch=(workouts=[],extra={})=>({
@@ -152,4 +152,40 @@ test('Actually and HealthySync share UUID identity but cannot overwrite or delet
  assert.equal((await ad(actualBatch([],{deleted:[{type:'workouts',id:w.id}]})))[1].deleted,1);
  assert.equal((await hd(healthyBatch([healthyWorkout(w)],hDevice)))[1].received,0);
  assert.equal((await call('GET','/api/healthsync/workouts',{uid}))[1].workouts.length,1);
+});
+
+test('Actually grants fail closed after a protected storage key rotation or malformed digest, then require renewed consent',async t=>{
+ const {call,dir,restart}=await fixture(t);
+ const uid='one', body={consent:true,zone:'UTC'}, probe=actualBatch([],{test:true});
+ const original=(await call('POST',root+'/connect',{uid,body}))[1].token;
+ const other=(await call('POST',root+'/connect',{uid:'two',body}))[1].token;
+ const upload=(token)=>call('POST',root+'/upload',{token,body:probe});
+ assert.equal((await upload('two.'+original.split('.')[1]))[0],401);
+ assert.equal((await upload(original))[0],200);
+ await restart();
+ assert.equal((await call('POST',root+'/credentials',{uid}))[1].token,original);
+ assert.equal((await upload(original))[0],200);
+ // Empty probes did not create encrypted workout records; rotation is therefore safe here.
+ await restart('b'.repeat(64));
+ assert.equal((await call('GET',root+'/status',{uid}))[1].connected,false);
+ assert.equal((await call('POST',root+'/credentials',{uid}))[0],404);
+ assert.equal((await upload(original))[0],401);
+ assert.equal((await upload(other))[0],401);
+ assert.equal((await call('GET','/api/healthsync?status=1',{uid}))[1].actuallyConnected,false);
+ assert.equal((await call('POST',root+'/connect',{uid,body:{consent:false,zone:'UTC'}}))[0],400);
+ assert.equal((await call('POST',root+'/credentials',{uid}))[0],404);
+ const renewed=(await call('POST',root+'/connect',{uid,body}))[1].token;
+ assert.notEqual(renewed,original);
+ assert.equal((await upload(renewed))[0],200);
+ assert.equal((await upload(original))[0],401);
+ assert.equal((await call('GET',root+'/status',{uid:'two'}))[1].connected,false);
+ // Simulate a damaged digest in a synthetic store, not a real account.
+ const db=new DatabaseSync(path.join(dir,'healthsync.sqlite'));
+ db.prepare('UPDATE actually_connections SET hash=? WHERE owner=?').run('bad-digest',uid);db.close();
+ assert.equal((await call('GET',root+'/status',{uid}))[1].connected,false);
+ assert.equal((await call('POST',root+'/credentials',{uid}))[0],404);
+ assert.equal((await upload(renewed))[0],401);
+ const repaired=(await call('POST',root+'/connect',{uid,body}))[1].token;
+ assert.equal((await upload(renewed))[0],401);
+ assert.equal((await upload(repaired))[0],200);
 });

@@ -125,8 +125,17 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
 
   const connection = id => get('SELECT * FROM connections WHERE owner=?', id);
   const actuallyConnection = id => get('SELECT * FROM actually_connections WHERE owner=?', id);
-  const actuallyActive = (user, link) => !!(actuallyEnabled && user && !user.disabled && link?.hash &&
-    link.nonce && link.version === sessionVersion(user));
+  const actuallyActive = (user, link) => {
+    if (!actuallyEnabled || !user || user.disabled || link?.owner !== user.id ||
+        typeof link.hash !== 'string' || !/^[a-f0-9]{64}$/.test(link.hash) ||
+        typeof link.nonce !== 'string' || !/^[\w-]{43}$/.test(link.nonce) ||
+        typeof link.device !== 'string' || !link.device || link.version !== sessionVersion(user)) return false;
+    // A restored or rotated storage key can no longer reconstruct a previously
+    // issued token. Thus even the old bearer must fail until renewed consent;
+    // otherwise /credentials would hand out a different, unusable token.
+    return timingSafeEqual(Buffer.from(link.hash, 'hex'),
+      Buffer.from(hash(actuallyToken(user.id, link)), 'hex'));
+  };
   const actuallyStatus = (user, link) => ({
     connected: actuallyActive(findUser(user.id), link), verifiedAt: link?.verified_at ?? null,
     lastSync: link?.last_sync ?? null, lastData: link?.last_data ?? null,
