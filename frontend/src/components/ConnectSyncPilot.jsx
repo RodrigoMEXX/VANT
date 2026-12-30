@@ -7,7 +7,7 @@ import { api } from '../lib/api.js'
 import { dayOffset, readHealthWorkouts, refreshHealthWorkouts } from '../lib/use-healthsync-workouts.js'
 import { workoutDay } from '../lib/history.js'
 import { healthActivitySources, matchStrengthWorkouts } from '../lib/healthsync-workouts.js'
-import { PILOT_SHORTCUT, PILOT_DOWNLOAD, PILOT_CHANGE, pilotAllowed, pilotKey, shortcutRunUrl, measuredWatch, nextPilotDelay, connectedForPilot, newRecentWorkout } from '../lib/connect-sync-pilot.js'
+import { PILOT_SHORTCUT, PILOT_DOWNLOAD, PILOT_CHANGE, pilotAllowed, pilotKey, shortcutRunUrl, shortcutCallbackUrl, measuredWatch, nextPilotDelay, connectedForPilot, recentWorkoutReceipt, receiptTiming } from '../lib/connect-sync-pilot.js'
 import './ConnectSyncPilot.css'
 
 function listen(callback) {
@@ -55,7 +55,7 @@ function useObservation(check, owner) {
       try {
         const matched = await check(controller.signal, attempt)
         if (stopped || controller.signal.aborted) return
-        if (matched) { finish({ status:'received' }); refreshHealthWorkouts(); return }
+        if (matched) { finish({ status:'received', ...(typeof matched === 'object' ? matched : {}) }); refreshHealthWorkouts(); return }
       } catch { if (stopped || controller.signal.aborted) return }
       finally { running = false }
       if (stopped) return
@@ -83,9 +83,14 @@ function Feedback({ observation, matched = false, standalone = false }) {
   const L = useCopy()
   if (!observation.attempt) return null
   const result = observation.result
-  if (result?.status === 'received') return <p role="status" className="connect-pilot-feedback">
-    {standalone ? L('New recent workout detected', 'Nuevo entrenamiento reciente detectado') : L('Workout data detected', 'Datos del entrenamiento detectados')} · {result.seconds.toFixed(1)} s
-  </p>
+  if (result?.status === 'received') return <div role="status" className="connect-pilot-feedback">
+    <p>{standalone ? L('New recent workout detected', 'Nuevo entrenamiento reciente detectado') : L('Workout data detected', 'Datos del entrenamiento detectados')} · {result.seconds.toFixed(1)} s{standalone && L(' (tap → detection)', ' (toque → detección)')}</p>
+    {standalone && result.multiple && <p>{L('Several new workouts arrived; exact timings are ambiguous.', 'Llegaron varios entrenamientos nuevos; el tiempo individual es ambiguo.')}</p>}
+    {standalone && result.timing?.endToServer != null && <>
+      <p>{L('Workout end → server', 'Fin del entrenamiento → servidor')}: {result.timing.endToServer.toFixed(1)} s</p>
+      <p>{result.timing.tapToServer != null ? <>{L('Shortcut tap → server', 'Toque del atajo → servidor')}: {result.timing.tapToServer.toFixed(1)} s</> : L('Already on the server when tapped.', 'Ya estaba en el servidor al pulsar.')}</p>
+    </>}
+  </div>
   if (matched) return <p role="status" className="connect-pilot-feedback">{L('Workout data is available', 'Datos del entrenamiento disponibles')}</p>
   if (result?.status === 'waiting') return <p role="status">{L('Still waiting for new data. You can continue.', 'Todavía no llegan datos nuevos. Puedes continuar.')}</p>
   return <p role="status">{L('Return to VANT to check for new data…', 'Regresa a VANT para comprobar si llegaron datos…')}</p>
@@ -111,10 +116,16 @@ export function ConnectSyncPilot({ status }) {
   const check = useCallback(async (signal, attempt) => {
     const day = todayISO()
     const rows = await readHealthWorkouts({ from: dayOffset(day,-1), through: dayOffset(day,1), signal })
-    return !signal.aborted && newRecentWorkout(rows, attempt.baseline, attempt.at, Date.now())
+    if (signal.aborted) return false
+    const receipt = recentWorkoutReceipt(rows, attempt.baseline, attempt.at, Date.now())
+    return receipt.found && { timing:receiptTiming(receipt.record, attempt.at), multiple:!receipt.record }
   }, [])
   const observation = useObservation(check, allowed && enabled && connectedForPilot(status) ? owner : null)
   if (!allowed || !connectedForPilot(status)) return null
+  const launch = e => {
+    if (observation.attempt && !observation.result) { e.preventDefault(); return }
+    observation.start(baseline.ids)
+  }
   return <section className="connect-pilot" data-connect-pilot>
     <h4>{PILOT_SHORTCUT}</h4>
     <p>{L('Independent Staging test. Does not replace your current shortcuts.', 'Prueba independiente de Staging. No reemplaza tus atajos actuales.')}</p>
@@ -126,10 +137,11 @@ export function ConnectSyncPilot({ status }) {
     </> : <>
       <p className="connect-pilot-feedback">{L('Pilot enabled on this device.', 'Prueba activada en este dispositivo.')}</p>
       {!observation.result && (baseline?.owner === owner && Array.isArray(baseline.ids)
-        ? <a className="btn tinted" href={shortcutRunUrl()} onClick={e => {
-          if (observation.attempt && !observation.result) { e.preventDefault(); return }
-          observation.start(baseline.ids)
-        }}>{L('Run test shortcut', 'Ejecutar atajo de prueba')}</a>
+        ? <>
+          <a className="btn tinted" href={shortcutRunUrl()} onClick={launch}>{L('Run test shortcut', 'Ejecutar atajo de prueba')}</a>
+          <a className="btn plain" href={shortcutCallbackUrl()} onClick={launch}>{L('Test automatic return (experimental)', 'Probar retorno automático (experimental)')}</a>
+          <p>{L('If iOS opens Safari, return to the installed VANT app manually.', 'Si iOS abre Safari, vuelve manualmente a la app VANT instalada.')}</p>
+        </>
         : baseline?.owner === owner && baseline.error
           ? <button className="btn plain" onClick={()=>setBaselineRetry(n=>n+1)}>{L('Retry loading previous workouts', 'Reintentar lectura de entrenamientos')}</button>
           : <p role="status">{L('Checking existing workouts…','Comprobando entrenamientos existentes…')}</p>)}

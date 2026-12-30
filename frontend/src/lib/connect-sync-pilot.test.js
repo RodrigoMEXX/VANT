@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { pilotAllowed, pilotKey, shortcutRunUrl, measuredWatch, nextPilotDelay, newRecentWorkout } from './connect-sync-pilot.js'
+import { pilotAllowed, pilotKey, shortcutRunUrl, measuredWatch, nextPilotDelay, newRecentWorkout, recentWorkoutReceipt, receiptTiming, shortcutCallbackUrl } from './connect-sync-pilot.js'
 describe('isolated Connect pilot', () => {
   it('is visible on Staging only, on an iPhone with a signed-in account and HealthSync', () => {
     const good = { hostname: 'vant-stg-web-vant-002-staging.up.railway.app', owner: 'qa', healthsync: true, iphone: true }
@@ -23,5 +23,30 @@ describe('isolated Connect pilot', () => {
     expect(nextPilotDelay(0)).toBe(3000)
     expect(nextPilotDelay(28_000)).toBe(2000)
     expect(nextPilotDelay(30_000)).toBe(null)
+  })
+})
+
+describe('pilot receipt measurement and experimental return', () => {
+  it('uses the server receipt timestamp rather than the detection time', () => {
+    const end=1800000000000, tap=end+5000, receivedAt=end+7300
+    expect(receiptTiming({end,receivedAt},tap)).toEqual({endToServer:7.3,tapToServer:2.3})
+    expect(receiptTiming({end,receivedAt:end+1000},tap)).toEqual({endToServer:1,tapToServer:null})
+    expect(receiptTiming({end},tap)).toEqual({endToServer:null,tapToServer:null})
+    expect(receiptTiming({end,receivedAt:end-1},tap)).toEqual({endToServer:null,tapToServer:null})
+  })
+  it('never attributes a timing to one of several new recent workouts', () => {
+    const at=1800000000000, now=at+4000
+    const fresh={id:'fresh',end:at-1000,receivedAt:at+1000}
+    expect(recentWorkoutReceipt([fresh],[],at,now)).toEqual({found:true,record:fresh})
+    expect(recentWorkoutReceipt([fresh,{id:'second',end:at}],[],at,now)).toEqual({found:true,record:null})
+    expect(recentWorkoutReceipt([fresh],['fresh'],at,now)).toEqual({found:false,record:null})
+  })
+  it('uses the exact named shortcut and a fixed staging-only URL', () => {
+    const url=new URL(shortcutCallbackUrl())
+    expect(url.protocol).toBe('shortcuts:')
+    expect(url.host).toBe('x-callback-url')
+    expect(url.pathname).toBe('/run-shortcut')
+    expect(url.searchParams.get('name')).toBe('PRUEBA VANT CONNECT')
+    expect(url.searchParams.get('x-success')).toBe('https://vant-stg-web-vant-002-staging.up.railway.app/#/settings/integrations')
   })
 })

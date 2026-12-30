@@ -1,0 +1,6 @@
+# VANT Connect independent pilot — timing and return
+Rodrigo approved advancing the successful physical background pilot. Keep the existing shortcut and manual-return fallback, no official onboarding/Status changes until physical verification. Only QA and verified Staging, no production or new cost.
+## Design
+- Existing portal: report the exact record's workout-end → stored receipt time, plus current tap → visible detection. If receipt preceded the tap, identify it as already received; if timestamps missing or contradictory, omit that delta. If several recent records arrive simultaneously, display detection but do not attribute timings to an arbitrary workout.
+- Optional explicit auto-return experiment: Apple x-callback-url with fixed Staging settings URL and same shortcut. No credentials or dynamic data in callback URL; success/cancel/error are navigational, never proof of import. Keep existing run button and one-tap manual return fallback. Physical verification is required because HTTPS may open Safari instead of installed PWA. No assertion of auto-return until tested.
+- Do not modify official onboarding, Studio logic, or Status until verified. Track initial import prerequisite for integration. Existing GPS remains off.

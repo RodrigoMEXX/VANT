@@ -7,3 +7,5 @@
 .connect-pilot-inline { padding-block: 3px 5px; }
 .connect-pilot-inline p { font-size: 12px; margin: 3px 0; }
 .connect-pilot-inline .btn { font-size: 13px; min-height: 44px; }
+
+.connect-pilot-feedback > p:first-child { color: var(--acc-ink); }

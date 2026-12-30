@@ -57,3 +57,15 @@ it('standalone pilot cannot count old records or an unrelated historical upload'
   expect(host.textContent).toContain('6.0 s')
   expect(mock.refresh).toHaveBeenCalledTimes(1)
 })
+
+it('shows watch-end to server and tap to server separately from visual detection',async()=>{
+  await paint(<ConnectSyncPilot status={{connected:true,verifiedAt:1,scopes:['workouts']}} />)
+  expect(host.querySelector('a[href^="shortcuts://x-callback-url/"]')).not.toBeNull()
+  await click()
+  rows=[{id:'fresh',sport:'run',end,seconds:1200,receivedAt:end+6200}]
+  await tick(3000)
+  expect(host.textContent).toContain('New recent workout detected')
+  expect(host.textContent).toContain('3.0 s')
+  expect(host.textContent).toContain('Workout end → server: 6.2 s')
+  expect(host.textContent).toContain('Shortcut tap → server: 1.2 s')
+})
