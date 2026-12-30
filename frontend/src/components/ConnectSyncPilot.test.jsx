@@ -112,3 +112,27 @@ it('renders nothing while the owner is unavailable',async()=>{
   await paint(<ConnectSyncPilot status={{connected:true,verifiedAt:1,scopes:['workouts']}} />)
   expect(host.textContent).toBe('')
 })
+
+it('observes a fresh upload silently from any Apple Health source, beyond the manual timeout', async()=>{
+  const panel=<ConnectSyncPilot status={{connected:true,verifiedAt:1,scopes:['workouts']}} />
+  await paint(panel)
+  const button=[...host.querySelectorAll('button')].find(b=>b.textContent.includes('Test background sync'))
+  expect(button).toBeTruthy()
+  await act(async()=>button.click())
+  expect(host.querySelector('a[href^="shortcuts:"]')).toBeNull()
+  expect(host.textContent).toContain('Waiting for a new workout')
+  await tick(35_000)
+  rows=[{id:'late-old',sport:'run',end:end-1000,receivedAt:Date.now()}]
+  await tick(5000)
+  expect(host.textContent).not.toContain('New recent workout detected')
+  await paint(null)
+  const finished=Date.now()+1000
+  await tick(10_000)
+  rows=[...rows,{id:'third-party',source:'Garmin',sport:'run',end:finished,receivedAt:finished+2000}]
+  await paint(panel)
+  expect(host.textContent).toContain('New recent workout detected')
+  expect(host.textContent).toContain('Workout end → server: 2.0 s')
+  expect(host.textContent).not.toContain('Shortcut tap → server')
+  expect(host.textContent).not.toContain('Already on the server when tapped')
+  expect(mock.refresh).toHaveBeenCalledTimes(1)
+})

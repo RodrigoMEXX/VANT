@@ -50,3 +50,10 @@ describe('pilot receipt measurement and experimental return', () => {
     expect(url.searchParams.get('x-success')).toBe('https://vant-stg-web-vant-002-staging.up.railway.app/#/settings/integrations')
   })
 })
+
+it('bounds passive observation to five minutes with a lower polling frequency', () => {
+  expect(nextPilotDelay(0,'passive')).toBe(5000)
+  expect(nextPilotDelay(60_000,'passive')).toBe(15000)
+  expect(nextPilotDelay(299_000,'passive')).toBe(1000)
+  expect(nextPilotDelay(300_000,'passive')).toBe(null)
+})

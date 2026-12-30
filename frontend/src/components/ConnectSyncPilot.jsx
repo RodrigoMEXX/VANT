@@ -91,7 +91,7 @@ function useObservation(check, owner, persist = false) {
       } catch { if (stopped || controller.signal.aborted) return }
       finally { running = false }
       if (stopped) return
-      const delay = nextPilotDelay(Date.now() - attempt.at)
+      const delay = nextPilotDelay(Date.now() - attempt.at, attempt.mode)
       if (delay === null) finish({ status:'waiting' })
       else timer = setTimeout(poll, delay)
     }
@@ -106,8 +106,8 @@ function useObservation(check, owner, persist = false) {
   }, [attempt, check, owner, result, persist])
   return {
     attempt, result,
-    start(baseline) {
-      const value = { attempt:{ at:Date.now(), baseline, owner }, result:null }
+    start(baseline, mode = 'manual') {
+      const value = { attempt:{ at:Date.now(), baseline, owner, mode }, result:null }
       if (persist) saveObservation(value) // synchronous before iOS switches apps
       setObservation(value)
     },
@@ -118,16 +118,18 @@ function Feedback({ observation, matched = false, standalone = false }) {
   const L = useCopy()
   if (!observation.attempt) return null
   const result = observation.result
+  const passive = observation.attempt.mode === 'passive'
   if (result?.status === 'received') return <div role="status" className="connect-pilot-feedback">
-    <p>{standalone ? L('New recent workout detected', 'Nuevo entrenamiento reciente detectado') : L('Workout data detected', 'Datos del entrenamiento detectados')} · {result.seconds.toFixed(1)} s{standalone && L(' (tap → detection)', ' (toque → detección)')}</p>
+    <p>{standalone ? L('New recent workout detected', 'Nuevo entrenamiento reciente detectado') : L('Workout data detected', 'Datos del entrenamiento detectados')} · {result.seconds.toFixed(1)} s{standalone && (passive ? L(' (observation → detection)', ' (observación → detección)') : L(' (tap → detection)', ' (toque → detección)'))}</p>
     {standalone && result.multiple && <p>{L('Several new workouts arrived; exact timings are ambiguous.', 'Llegaron varios entrenamientos nuevos; el tiempo individual es ambiguo.')}</p>}
     {standalone && result.timing?.endToServer != null && <>
       <p>{L('Workout end → server', 'Fin del entrenamiento → servidor')}: {result.timing.endToServer.toFixed(1)} s</p>
-      <p>{result.timing.tapToServer != null ? <>{L('Shortcut tap → server', 'Toque del atajo → servidor')}: {result.timing.tapToServer.toFixed(1)} s</> : L('Already on the server when tapped.', 'Ya estaba en el servidor al pulsar.')}</p>
+      {!passive && <p>{result.timing.tapToServer != null ? <>{L('Shortcut tap → server', 'Toque del atajo → servidor')}: {result.timing.tapToServer.toFixed(1)} s</> : L('Already on the server when tapped.', 'Ya estaba en el servidor al pulsar.')}</p>}
     </>}
   </div>
   if (matched) return <p role="status" className="connect-pilot-feedback">{L('Workout data is available', 'Datos del entrenamiento disponibles')}</p>
   if (result?.status === 'waiting') return <p role="status">{L('Still waiting for new data. You can continue.', 'Todavía no llegan datos nuevos. Puedes continuar.')}</p>
+  if (passive) return <p role="status">{L('Waiting for a new workout from Apple Health…','Esperando un entrenamiento nuevo desde Apple Health…')}</p>
   return <p role="status">{L('Return to VANT to check for new data…', 'Regresa a VANT para comprobar si llegaron datos…')}</p>
 }
 export function ConnectSyncPilot({ status }) {
@@ -152,7 +154,7 @@ export function ConnectSyncPilot({ status }) {
     const day = todayISO()
     const rows = await readHealthWorkouts({ from: dayOffset(day,-1), through: dayOffset(day,1), signal })
     if (signal.aborted) return false
-    const receipt = recentWorkoutReceipt(rows, attempt.baseline, attempt.at, Date.now())
+    const receipt = recentWorkoutReceipt(rows, attempt.baseline, attempt.at, Date.now(), attempt.mode)
     return receipt.found && { timing:receiptTiming(receipt.record, attempt.at), multiple:!receipt.record }
   }, [])
   const observation = useObservation(check, eligible ? owner : null, true)
@@ -171,8 +173,10 @@ export function ConnectSyncPilot({ status }) {
       <button className="btn primary" disabled={!confirmedDestination} onClick={() => setError(!setEnabled(owner, true))}>{L('Activate pilot', 'Activar prueba')}</button>
     </> : <>
       <p className="connect-pilot-feedback">{L('Pilot enabled on this device.', 'Prueba activada en este dispositivo.')}</p>
-      {!observation.result && (baseline?.owner === owner && Array.isArray(baseline.ids)
+      {!observation.attempt && (baseline?.owner === owner && Array.isArray(baseline.ids)
         ? <>
+          <button className="btn primary" onClick={()=>observation.start(baseline.ids, 'passive')}>{L('Test background sync', 'Probar sincronización en segundo plano')}</button>
+          <p>{L('Finish a new workout from any device that writes to Apple Health. No shortcut is opened; observe for up to five minutes.', 'Finaliza un entrenamiento nuevo desde cualquier dispositivo que escriba en Apple Health. No se abre ningún atajo; observa durante cinco minutos.')}</p>
           <a className="btn tinted" href={shortcutRunUrl()} onClick={launch}>{L('Run test shortcut', 'Ejecutar atajo de prueba')}</a>
           <a className="btn plain" href={shortcutCallbackUrl()} onClick={launch}>{L('Test automatic return (experimental)', 'Probar retorno automático (experimental)')}</a>
           <p>{L('If iOS opens Safari, return to the installed VANT app manually.', 'Si iOS abre Safari, vuelve manualmente a la app VANT instalada.')}</p>
@@ -180,9 +184,9 @@ export function ConnectSyncPilot({ status }) {
         : baseline?.owner === owner && baseline.error
           ? <button className="btn plain" onClick={()=>setBaselineRetry(n=>n+1)}>{L('Retry loading previous workouts', 'Reintentar lectura de entrenamientos')}</button>
           : <p role="status">{L('Checking existing workouts…','Comprobando entrenamientos existentes…')}</p>)}
-      {observation.result && <button className="btn plain" onClick={()=>{observation.reset();setBaseline(null);setBaselineRetry(n=>n+1)}}>{L('Refresh baseline for next test','Actualizar referencia para otra prueba')}</button>}
+      {observation.attempt && <button className="btn plain" onClick={()=>{observation.reset();setBaseline(null);setBaselineRetry(n=>n+1)}}>{observation.result ? L('Refresh baseline for next test','Actualizar referencia para otra prueba') : L('Cancel observation','Cancelar observación')}</button>}
       <Feedback observation={observation} standalone />
-      <p>{L('Finish a new watch workout after this panel is ready. Only a newly received recent workout counts in this test.', 'Finaliza un entrenamiento nuevo del reloj cuando este panel esté listo. Solo cuenta un entrenamiento reciente que aún no estaba recibido.')}</p>
+      <p>{L('Only a newly received recent workout counts in this test.', 'Solo cuenta un entrenamiento reciente que aún no estaba recibido.')}</p>
       <button className="btn plain" onClick={() => { setConfirmedOwner(null); observation.reset(); setError(!setEnabled(owner, false)) }}>{L('Disable pilot', 'Desactivar prueba')}</button>
     </>}
     {error && <p role="alert">{L('Device storage unavailable.', 'Almacenamiento del dispositivo no disponible.')}</p>}
@@ -219,7 +223,7 @@ export function WorkoutSyncPilot({ session, watch }) {
       <a className="btn tinted" href={shortcutRunUrl()} onClick={e => {
         if (observation.attempt && !observation.result) { e.preventDefault(); return }
         observation.start(null)
-      }}>{L('Import from Apple Watch · test', 'Importar del Apple Watch · prueba')}</a>}
+      }}>{L('Import from Apple Health · test', 'Importar desde Apple Health · prueba')}</a>}
     <Feedback observation={observation} matched={measuredWatch(watch)} />
   </div>
 }

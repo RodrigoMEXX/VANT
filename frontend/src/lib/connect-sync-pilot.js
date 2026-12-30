@@ -14,17 +14,21 @@ export const shortcutCallbackUrl = () => {
     '&x-success=' + encodeURIComponent(back)
 }
 export const measuredWatch = row => ['avgHr', 'maxHr', 'kcal', 'meters'].some(key => Number.isFinite(row?.[key]) && row[key] > 0)
-export const nextPilotDelay = elapsed => elapsed >= 30_000 ? null : Math.min(3000, 30_000 - Math.max(0, elapsed))
+export const nextPilotDelay = (elapsed, mode) => {
+  const duration = mode === 'passive' ? 5 * 60_000 : 30_000
+  const interval = mode === 'passive' ? (elapsed < 60_000 ? 5000 : 15000) : 3000
+  return elapsed >= duration ? null : Math.min(interval, duration - Math.max(0, elapsed))
+}
 export const connectedForPilot = status => status?.connected === true && Number.isFinite(status.verifiedAt) &&
   status.scopes?.includes('workouts') === true
 // A historical upload or a batch of daily statistics cannot satisfy a new-workout test.
 export function newRecentWorkout(rows, baselineIds, started, now) {
   return recentWorkoutReceipt(rows, baselineIds, started, now).found
 }
-export function recentWorkoutReceipt(rows, baselineIds, started, now) {
+export function recentWorkoutReceipt(rows, baselineIds, started, now, mode) {
   const seen = new Set(baselineIds)
   const fresh = rows.filter(row => !!row.id && !seen.has(row.id) && Number.isFinite(row.end) &&
-    row.end >= started - 30 * 60_000 && row.end <= now + 60_000)
+    row.end >= (mode === 'passive' ? started : started - 30 * 60_000) && row.end <= now + 60_000)
   return { found:fresh.length > 0, record:fresh.length === 1 ? fresh[0] : null }
 }
 export function receiptTiming(record, tappedAt) {
