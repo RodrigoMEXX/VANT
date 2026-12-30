@@ -29,12 +29,15 @@ COPY mcp/package.json mcp/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
-# The helpers the tools import, and the one api module they reach (the streak rules), each
-# beside its package.json so node reads them as the ES modules they are.
+# The helpers the tools import, including shared quick-routine dosage and athlete metric
+# primitives, each beside its package.json so Node reads them as the ES modules they are.
+# Copy just the pure shared modules, not the full trainer app or a data mount.
 COPY frontend/package.json /app/frontend/package.json
 COPY frontend/src/lib/ /app/frontend/src/lib/
+COPY frontend/src/trainer/programs/dosage.js /app/frontend/src/trainer/programs/dosage.js
 COPY api/package.json /app/api/package.json
 COPY api/coach/core/ /app/api/coach/core/
+COPY api/trainers/metric-rules.js /app/api/trainers/metric-rules.js
 COPY mcp/src/ ./src/
 
 ENV NODE_ENV=production
