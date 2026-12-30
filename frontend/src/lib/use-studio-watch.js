@@ -3,7 +3,7 @@ import { useStore } from '../store/useStore.js'
 import { api } from './api.js'
 import { workoutDay } from './history.js'
 import { dayOffset, HEALTHSYNC_UPDATED, readHealthWorkouts } from './use-healthsync-workouts.js'
-import { exactStudioWatch, healthActivitySources } from './healthsync-workouts.js'
+import { exactStudioWatch } from './healthsync-workouts.js'
 import { connectedForPilot, measuredWatch } from './connect-sync-pilot.js'
 
 export const STUDIO_WAIT_MS = 180_000
@@ -12,7 +12,7 @@ export const studioPollDelay = elapsed => elapsed >= STUDIO_WAIT_MS ? null
 export const studioConnection = status => connectedForPilot(status) ||
   (status?.actuallyConnected === true && Number(status.actuallyVerifiedAt) > 0)
 
-const projected = watch => watch ? { id: watch.id, kcal: watch.kcal, avgHr: watch.avgHr, maxHr: watch.maxHr, meters: watch.meters } : undefined
+const projected = watch => watch ? { id: watch.id, kcal: watch.kcal, avgHr: watch.avgHr, maxHr: watch.maxHr, meters: watch.meters, seconds: watch.seconds } : undefined
 const equalWatch = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 // Read-only, scoped to the saved session and account. No credential, upload,
@@ -58,8 +58,7 @@ export function useStudioWatch(workout, enabled) {
         const rows = await readHealthWorkouts({ from: dayOffset(day, -2), through: dayOffset(day, 2), signal })
         if (!live() || signal.aborted) return
         const state = useStore.getState().S
-        const { health } = healthActivitySources(state, rows)
-        const receipt = exactStudioWatch(state.workouts, { id, start, end }, health)
+        const receipt = exactStudioWatch(state.workouts, { id, start, end }, rows)
         const watch = projected(receipt)
         matched = measuredWatch(watch)
         update(watch, matched ? 'ready' : !connected ? 'idle' : studioPollDelay(Date.now() - started) === null ? 'waiting' : 'pending')

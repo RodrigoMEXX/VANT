@@ -140,3 +140,16 @@ it('gates stopwatch and hero families by recorded metrics, including all alterna
   expect(shareAvailability('23', recorded, {design:'mono'})).toBeNull()
   expect(shareAvailability('24', recorded, {design:'seal'})).toBeNull()
 })
+
+it('uses verified running distance only when not manually measured, and preserves reported duration and pace', () => {
+  const run = {start:1000,end:3601000,reportedDurationMin:52,entries:[{ id:'treadmill', n:'Treadmill run', target:{mode:'cardio'}, sets:[{done:true,min:40}] }]}
+  const receipt = {meters:7000,seconds:2400,kcal:500,avgHr:150}
+  const stats = activityShareData(run,state,'workout',receipt).stats
+  expect(stats.find(s=>s.id==='distance')?.value).toBe(7)
+  expect(stats.find(s=>s.id==='duration')?.value).toBe(52*60)
+  expect(stats.find(s=>s.id==='pace')?.value).toBe(2400)
+  run.entries[0].sets[0].km=8
+  const manual = activityShareData(run,state,'workout',receipt).stats
+  expect(manual.find(s=>s.id==='distance')?.value).toBe(8)
+  expect(manual.find(s=>s.id==='pace')?.value).toBe(2400)
+})

@@ -196,7 +196,15 @@ export function activityShareData(session, state = {}, source = 'workout', watch
   if (sportKey) {
     const totals = [...distances.values()].reduce((sum, row) => ({ km: sum.km + row.km, seconds: sum.seconds + row.seconds }), { km: 0, seconds: 0 })
     if (totals.km > 0) add('distance', totals.km)
-    if (completeCardio && totals.seconds > 0) {
+    else if (positive(watch?.meters)) {
+      const km = Number(watch.meters) / 1000
+      add('distance', km)
+      if (positive(watch.seconds)) {
+        if (sportKey === 'run') add('pace', Number(watch.seconds), sharingText('elapsedPace'))
+        if (sportKey === 'ride') add('speed', km * 3600 / Number(watch.seconds))
+      }
+    }
+    if (completeCardio && totals.seconds > 0 && totals.km > 0) {
       if (sportKey === 'run') add('pace', totals.seconds)
       if (sportKey === 'ride') add('speed', totals.km * 3600 / totals.seconds)
     }

@@ -1,6 +1,9 @@
 import { doneUnits, modeOf } from './history.js'
 import { activitiesOf } from './activities.js'
 import { hashId } from './weigh-ins.js'
+import { cardioSport, SPORT } from './fit-export.js'
+import { EXIDX } from './exercises.js'
+import { modeForSet } from './workout-model.js'
 
 const DAY = 86400e3
 const START_TOLERANCE = 15 * 60000
@@ -119,17 +122,46 @@ export function matchStrengthWorkouts(workouts = [], rows = [], { reserveExplici
   }
 }
 
-// A live completion gallery may receive several wearable workouts in one delayed batch.
-// Unlike History's broader candidate matching, sharing must not use merely overlapping
-// intervals. Require an explicit link or an unambiguous interval exact to timestamp precision.
+// Canonical sport is inferred only from completed work. Never use the planned
+// title, or an arbitrary generic cardio workout, as evidence of a matching sport.
+export function studioSport(workout) {
+  const sports = new Set()
+  let reps = false, other = false, cardio = false
+  for (const entry of workout?.entries || []) {
+    for (const set of entry.sets || []) {
+      if (!doneUnits(set)) continue
+      const mode = modeForSet(set, entry.target)
+      if (mode === 'reps') reps = true
+      else if (mode === 'cardio') {
+        cardio = true
+        sports.add(cardioSport(EXIDX[entry.id] || entry)[0])
+      } else other = true
+    }
+  }
+  if (cardio && (reps || other || sports.size > 1)) return 'hybrid'
+  if (!cardio) return reps ? 'strength' : null
+  return ({ [SPORT.running]: 'run', [SPORT.cycling]: 'ride', [SPORT.rowing]: 'row', [SPORT.walking]: 'walk' })[[...sports][0]] || null
+}
+
+const interval = row => { const start = epoch(row.start), end = epoch(row.end); return Number.isFinite(start) && end > start ? { start, end } : null }
+const overlaps = (a, b) => a && b && Math.abs(a.start - b.start) <= START_TOLERANCE &&
+  Math.min(a.end, b.end) - Math.max(a.start, b.start) >= Math.max(a.end-a.start, b.end-b.start)/2
+const exactInterval = (a, b) => a && b && Math.abs(a.start-b.start) <= 1000 && Math.abs(a.end-b.end) <= 1000
+
+// Sharing cannot use merely overlapping intervals. Require a unique explicit link
+// or exact start/end plus compatible sport and no competing nearby candidates.
 export function exactStudioWatch(workouts = [], workout, rows = []) {
   const current = workouts.find(row => row.id === workout?.id)
-  if (!current || !recordedStrength(current) ||
-      epoch(current.start) !== epoch(workout.start) || epoch(current.end) !== epoch(workout.end)) return undefined
-  const linked = rows.filter(row => row.sport === 'strength' && row.completedWorkoutId === current.id)
-  if (linked.length) return linked.length === 1 ? linked[0] : undefined
-  const match = matchStrengthWorkouts(workouts, rows, { reserveExplicitLinks: true }).byWorkout.get(current.id)
-  if (!match || match.completedWorkoutId) return undefined
-  return Math.abs(epoch(current.start) - epoch(match.start)) <= 1000 &&
-    Math.abs(epoch(current.end) - epoch(match.end)) <= 1000 ? match : undefined
+  if (!current || epoch(current.start) !== epoch(workout.start) || epoch(current.end) !== epoch(workout.end)) return undefined
+  const period = interval(current), sport = studioSport(current)
+  if (!period) return undefined
+  const linked = rows.filter(row => row.completedWorkoutId === current.id)
+  if (linked.length) return linked.length === 1 && (!sport || linked[0].sport === sport) ? linked[0] : undefined
+  if (!sport) return undefined
+  const possible = rows.filter(row => !row.completedWorkoutId && row.sport === sport && overlaps(period, interval(row)))
+  if (possible.length !== 1 || !exactInterval(period, interval(possible[0]))) return undefined
+  const candidate = possible[0]
+  const competing = workouts.some(row => row.id !== current.id && studioSport(row) === sport && overlaps(interval(row), interval(candidate)) &&
+    !rows.some(receipt => receipt.completedWorkoutId === row.id && receipt.sport === sport))
+  return competing ? undefined : candidate
 }

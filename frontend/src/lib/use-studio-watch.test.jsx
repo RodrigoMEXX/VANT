@@ -107,3 +107,16 @@ it('bounds the poll delay and uses slower checks later',()=>{
   expect(studioPollDelay(179_999)).toBe(1)
   expect(studioPollDelay(STUDIO_WAIT_MS)).toBeNull()
 })
+
+it.each(['run','hybrid'])('refreshes late %s data through the real canonical polling hook', async sport=>{
+  const cardio = {id:'treadmill',n:'Treadmill run',target:{mode:'cardio'},sets:[{done:true,min:30,km:5}]}
+  const session = {...workout,entries:sport==='hybrid'?[...workout.entries,cardio]:[cardio]}
+  useStore.setState({S:{unit:'kg',workouts:[session]}})
+  await act(async()=>root.render(<Probe session={session}/>))
+  expect(host.textContent).toBe('pending:')
+  rows=[{...record,sport,meters:5000}]
+  await advance(3000)
+  expect(host.textContent).toBe('ready:315')
+  expect(latest.watch).toMatchObject({meters:5000,seconds:3600})
+  expect(useStore.getState().S.workouts[0]).toEqual(session)
+})

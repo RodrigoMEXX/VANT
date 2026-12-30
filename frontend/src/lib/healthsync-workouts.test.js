@@ -82,3 +82,17 @@ describe('post-workout exact receipt', () => {
     expect(exactStudioWatch([gym], gym, [{ ...exact, completedWorkoutId: gym.id }, { ...watch('other'), completedWorkoutId: gym.id }])).toBeUndefined()
   })
 })
+
+it('matches exact running and mixed sessions only with compatible canonical sports', async () => {
+  const { exactStudioWatch } = await import('./healthsync-workouts.js')
+  const run = { ...lift('run'), entries: [{ id:'treadmill', n:'Treadmill run', target:{mode:'cardio'}, sets:[{done:true, min:30, km:5}] }] }
+  const mixed = { ...lift('hyrox'), entries:[...lift('gym').entries, ...run.entries] }
+  const receipt = { ...watch('receipt'), end:run.end, seconds:3600, sport:'run', meters:5000 }
+  expect(exactStudioWatch([run], run, [receipt])).toEqual(receipt)
+  expect(exactStudioWatch([mixed], mixed, [{...receipt,sport:'hybrid'}])?.id).toBe('receipt')
+  expect(exactStudioWatch([mixed], mixed, [{...receipt,sport:'strength'}])).toBeUndefined()
+  expect(exactStudioWatch([run], run, [{...receipt,sport:'ride'}])).toBeUndefined()
+  expect(exactStudioWatch([run], run, [receipt,{...receipt,id:'other',start:start+10_000}])).toBeUndefined()
+  expect(exactStudioWatch([run,{...run,id:'other',start:start+10_000}], run, [receipt])).toBeUndefined()
+  expect(exactStudioWatch([run], run, [{...receipt,completedWorkoutId:'other'}])).toBeUndefined()
+})
