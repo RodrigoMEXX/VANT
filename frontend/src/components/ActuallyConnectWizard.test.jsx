@@ -159,3 +159,23 @@ it('illustrates enabled Sleep in Send only for a consented connection',async()=>
  status={...status,sleepConsent:true};await act(async()=>window.dispatchEvent(new Event('focus')))
  expect(host.querySelector('.vac-illustration [data-healthtype="Sleep"] .toggle.on')).toBeTruthy()
 })
+
+it('matches the physical iPhone draft: prefilled Authorization, Bearer and empty URL',async()=>{
+ status={...status,connected:true};localStorage.setItem('vant.actually.guide.v1.one','4');await mount()
+ const illustration=host.querySelector('.vac-illustration')
+ expect(illustration.querySelector('.header-fields').textContent).toContain('Authorization')
+ expect(illustration.querySelector('.header-fields').textContent).toContain('Bearer')
+ expect(illustration.textContent).toContain('https://example.com/health')
+ await click('Continue')
+ expect(host.querySelector('.vac-intro').textContent).toContain('replace')
+ expect(host.querySelector('.vac-intro').textContent).toContain('only if')
+})
+
+it('shows the physical Data types sheet and global selection before destination setup',async()=>{
+ await mount();await click('Continue')
+ const illustration=host.querySelector('.vac-illustration')
+ expect(illustration.querySelector('.appbar').textContent).toContain('Data types')
+ expect(illustration.querySelectorAll('[data-healthtype]')).toHaveLength(9)
+ expect(illustration.querySelectorAll('[data-healthtype] .toggle.on')).toHaveLength(1)
+ expect(host.querySelector('.vac-intro').textContent).toContain('About')
+})

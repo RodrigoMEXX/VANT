@@ -91,3 +91,25 @@
 .vac-illustration .screen-log .iosrow{padding:2.6cqw 0}
 .vac-illustration .native-body .screen-url,.vac-illustration .native-body .screen-headers,.vac-illustration .native-body .screen-test{padding-top:3.8cqw}
 .vac-illustration .native-body .date-pill{flex:0 0 auto;width:max-content;padding:1.5cqw 2.6cqw;white-space:nowrap}
+
+/* Physical iPhone reference (Actually 1.0.0): large title, floating iOS tab bar,
+   grouped sheets with generous top inset and red native switch tint. */
+.vac-illustration .native-body:has(>.nav){position:relative;padding-bottom:20cqw}
+.vac-illustration .native-body:has(>.nav) .screen{padding-top:14cqw}
+.vac-illustration .native-body .screen h2{font-size:8.7cqw;margin:0 0 3cqw;color:#111;letter-spacing:-.035em}
+.vac-illustration .native-body .nav{position:absolute;bottom:5.4cqw;left:5cqw;right:5cqw;height:16.4cqw;padding:1cqw 1.5cqw;box-sizing:border-box;border:1px solid #dedee2;border-radius:99px;background:rgba(255,255,255,.88);box-shadow:0 2px 10px #0001;align-items:stretch;color:#111;font-size:2.8cqw}
+.vac-illustration .native-body .nav span{flex:1;min-width:0;border-radius:99px;justify-content:center;gap:.6cqw;white-space:nowrap}
+.vac-illustration .native-body .nav span:nth-child(2){flex:1.55}
+.vac-illustration .native-body .nav svg{height:6.4cqw;width:6.4cqw}
+.vac-illustration .native-body .nav .active{background:#e9e9ed;color:#e65b52}
+.vac-illustration .native-body .appbar{background:#f2f2f7;border-bottom:none;padding:3.6cqw 4cqw 2.6cqw}
+.vac-illustration .native-body .screen-url,.vac-illustration .native-body .screen-headers,.vac-illustration .native-body .screen-test,.vac-illustration .native-body .screen-types{padding-top:8.5cqw}
+.vac-illustration .native-body .screen-types .iosrow{margin:0 5cqw;min-height:0;padding:2.85cqw 0;font-size:4.15cqw}
+.vac-illustration .native-body .screen-types .iosrow small{font-size:3.25cqw;line-height:1.25}
+.vac-illustration .native-body .screen-types .toggle{width:15.7cqw;height:7.4cqw}
+.vac-illustration .native-body .screen-types .toggle:before{width:9.6cqw;height:6.4cqw}
+.vac-illustration .native-body .toggle.on,.vac-illustration .native-body .nativebtn{background:#e45b53}
+.vac-illustration .native-body .nativebtn{border-radius:99px;font-weight:500}
+.vac-illustration .native-body .masked-url.placeholder{color:#bfbfc3}
+.vac-illustration .native-body .screen-save .native-section{margin-bottom:4.4cqw}
+.vac-illustration .native-body .screen-save .header-fields{padding-top:4.1cqw}
