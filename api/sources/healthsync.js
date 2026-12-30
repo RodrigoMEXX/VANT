@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { seal, open } from '../integrations/crypto.js';
 import { createWindow } from '../rate-limit.js';
+import { createActuallyPilot } from './actually-pilot.js';
 import { countDiscard, dailyRecovery, metricSpecs, normalizeBatch, recoveryBaseline, SCOPES } from './healthsync-model.js';
 
 const require = createRequire(import.meta.url);
@@ -33,6 +34,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
   const keyAvailable = /^[a-f0-9]{64}$/i.test(key || '');
   const authorized = requested && /^https:\/\//i.test(origin) && keyAvailable;
   if (requested && !authorized) console.warn('HealthSync disabled: requires HTTPS origin and a 32-byte storage key.');
+  const actuallyPilot = createActuallyPilot({ enabled: authorized, origin, json, readBody, readSession, sessionVersion, findUser, limitAddress });
   const storageKey = keyAvailable ? Buffer.from(key, 'hex') : null;
   const file = path.join(dataDir, 'healthsync.sqlite');
   let db;
@@ -237,6 +239,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
   }
 
   function removeUser(owner) {
+    actuallyPilot.removeUser(owner);
     if (!db && !fs.existsSync(file)) return;
     transaction(() => {
       for (const table of ['connections', 'records', 'batches', 'workout_links', 'completed_workout_links']) run('DELETE FROM ' + table + ' WHERE owner=?', owner);
@@ -309,6 +312,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
       return !!link?.hash && link.version === sessionVersion(user);
     },
     routes: {
+      ...actuallyPilot.routes,
       ['GET ' + ROOT]: session((req, res, user) => {
         const p = new URL(req.url, origin).searchParams;
         const link = connection(user.id);

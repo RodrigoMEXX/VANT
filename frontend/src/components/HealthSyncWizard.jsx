@@ -28,6 +28,7 @@ import syncProgress from '../assets/healthsync-guide/sync-progress.jpg'
 import { GuideHero, GuideVisual } from './HealthSyncGuideVisual.jsx'
 import './HealthSyncWizard.css'
 import { ConnectSyncPilot } from './ConnectSyncPilot.jsx'
+import { ActuallyHealthPilot } from './ActuallyHealthPilot.jsx'
 
 // New microcopy is bilingual; other locales use English, matching the actual HealthySync UI.
 const es = () => /^es(?:-|$)/i.test(getLang())
@@ -278,6 +279,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
   if(!step)return <section className="vhs"><header><p className="vhs-eyebrow">VANT CONNECT</p><h3 ref={heading} tabIndex={-1}>{L('Apple Health connection','Conexión con Apple Salud')}</h3><p role="status">{data.connected?(data.verifiedAt&&data.lastData?L('Connected · data received','Conectado · datos recibidos'):L('Code created · waiting for HealthySync data','Código creado · esperando datos de HealthySync')):L('Disconnected','Desconectado')}</p></header>
     {data?.lastSync!=null&&<p className="vhs-muted">{L('Last upload with records','Última recepción de registros')}: {new Date(data.lastSync).toLocaleString()}</p>}
     {data?.lastData!=null&&<p className="vhs-muted">{L('Latest recorded measurement','Medición más reciente')}: {new Date(data.lastData).toLocaleString()}</p>}
+    {data?.connected && <ActuallyHealthPilot />}
     {data?.connected && <ConnectSyncPilot status={data} />}
     {autoSync && data?.connected && <AutoSyncSettings />}
     {data?.connected&&<p className="vhs-muted">{L('The list shows what you allowed in VANT. To check iPhone permissions, open Health → profile → Apps → HealthySync.', 'La lista muestra lo que autorizaste en VANT. Para revisar los permisos del iPhone, abre Salud → perfil → Apps → HealthySync.')}</p>}

@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID,createHmac} from 'node:crypto';
+import {spawn} from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {boundPort} from './helpers.mjs';
+
+test('Staging HTTP pilot requires HTTPS and scoped token, leaves HealthySync connection/history intact',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vant-actually-test-'));
+ const origin='https://vant-stg-web-vant-002-staging.up.railway.app',secret='d'.repeat(64),proxy='c'.repeat(64);
+ fs.writeFileSync(path.join(dir,'secret'),secret);
+ fs.writeFileSync(path.join(dir,'db.json'),JSON.stringify({users:[{id:'one',name:'one'},{id:'two',name:'two'}]}));
+ const child=spawn(process.execPath,['server.js'],{cwd:fileURLToPath(new URL('..',import.meta.url)),env:{...process.env,PORT:'0',DATA_DIR:dir,ORIGIN:origin,RP_ID:new URL(origin).hostname,VANT_HEALTHSYNC:'1',VANT_HEALTHSYNC_KEY:'a'.repeat(64),VANT_HTTPS_PROXY_TOKEN:proxy},stdio:['ignore','pipe','pipe']});
+ let log='';for(const p of [child.stdout,child.stderr])p.on('data',c=>{log+=c});
+ t.after(()=>{child.kill();fs.rmSync(dir,{recursive:true,force:true})});
+ const port=await boundPort(child,()=>log);
+ const signed=uid=>{const v=uid+':'+(Date.now()+600000)+':0:c';return '__Host-gymsid='+v+'.'+createHmac('sha256',secret).update(v).digest('base64url')};
+ const call=async(method,pathname,{uid,token,body,https=true}={})=>{
+  const r=await fetch('http://127.0.0.1:'+port+pathname,{method,headers:{'Content-Type':'application/json',...(https?{'x-forwarded-proto':'https','x-vant-https-proxy':proxy}:{}),...(uid?{cookie:signed(uid),origin}:{}),...(token?{authorization:'Bearer '+token}: {})},body:body===undefined?undefined:JSON.stringify(body)});
+  return [r.status,await r.json()];
+ };
+ const root='/api/healthsync/actually-pilot';
+ const old=await call('POST','/api/healthsync/connect',{uid:'one',body:{consent:true,scopes:['workouts']}});
+ assert.equal(old[0],201);
+ assert.equal((await call('POST',root+'/start',{uid:'one',https:false,body:{consent:true,zone:'UTC'}}))[0],403);
+ const setup=await call('POST',root+'/start',{uid:'one',body:{consent:true,zone:'UTC'}});
+ assert.equal(setup[0],201); const token=setup[1].token;
+ const body={schema:'open-health-export/v1',exportedAt:new Date().toISOString(),app:{name:'Actually Free Health Data',version:'1.0.0 (1)'},workouts:[],metrics:[],sleep:[],deleted:[],test:true};
+ assert.equal((await call('POST',root+'/upload',{token:old[1].token,body}))[0],401);
+ assert.equal((await call('POST',root+'/upload',{token,body}))[0],200);
+ assert.equal((await call('GET',root+'/status',{uid:'two'}))[1].active,false);
+ const observe=await call('POST',root+'/observe',{uid:'one'});assert.equal(observe[0],200);
+ const end=new Date(),start=new Date(+end-60000); const actual={...body,exportedAt:end.toISOString(),workouts:[{id:randomUUID(),type:'Running',start:start.toISOString(),end:end.toISOString(),durationMin:1,avgHr:100}],test:undefined};
+ assert.equal((await call('POST',root+'/upload',{token,body:actual}))[0],200);
+ const result=await call('GET',root+'/status',{uid:'one'});assert.equal(result[1].receipt.sport,'run');assert.equal(result[1].receipt.count,1);
+ assert.equal((await call('GET','/api/healthsync/workouts',{uid:'one'}))[1].workouts.length,0);
+ assert.equal((await call('GET','/api/healthsync?status=1',{uid:'one'}))[1].connected,true);
+ assert.equal((await call('POST',root+'/stop',{uid:'one'}))[0],200);
+ assert.equal((await call('POST',root+'/upload',{token,body}))[0],401);
+});
