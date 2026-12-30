@@ -193,3 +193,19 @@ it('uses the HealthSync guided shell, credential card above a focused native fie
  expect(m.clipboard).toHaveBeenCalledWith('Bearer '+secret)
  expect(host.querySelector('.vhs-footer-compact')).toBeTruthy()
 })
+
+it('shows the animated phone and heart while waiting, and only celebrates actual workout data',async()=>{
+ status={...status,connected:true,testVerifiedAt:5}
+ localStorage.setItem('vant.actually.guide.v1.one','9');await mount()
+ const motion=host.querySelector('[data-vhs-sync="waiting"]')
+ expect(motion).toBeTruthy()
+ expect(motion.querySelector('.vhs-sync-heart')).toBeTruthy()
+ expect(motion.querySelector('.vhs-sync-orbit')).toBeTruthy()
+ expect(host.querySelector('[data-vhs-result="success"]')).toBeNull()
+ await click('Check receipt')
+ expect(host.querySelector('[data-vhs-result="failure"]')).toBeTruthy()
+ status={...status,verifiedAt:10,lastData:10,lastSync:10}
+ await click('Check receipt')
+ expect(host.querySelector('[data-vhs-result="success"]')).toBeTruthy()
+ expect(host.querySelector('[data-vhs-sync="waiting"]')).toBeNull()
+})
