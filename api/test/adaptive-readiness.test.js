@@ -62,6 +62,11 @@ test('shared daily claim, partial answers, restart, wearable transition and froz
   setSamples([{athleteId:id,provider:'Apple Health',valid:true,id:'sleep',metric:'sleep',kind:'sleep-duration-estimate',protocol:'main-sleep',source:'estimated',coverage:'medium',value:90,durationMinutes:432,endAt:at(date,'07:00')}]);
   const wearable=open().today().morning_v2;
   assert.equal(wearable.readiness.mode,'wearable');
+  assert.equal(wearable.sleep_minutes,360); // retained manual fallback, not the effective sleep source
+  assert.equal(wearable.sleep.source,'wearable');
+  assert.equal(wearable.sleep.duration_minutes,432);
+  assert.equal(wearable.readiness.components.hrv,null);
+  assert.equal(wearable.readiness.components.rhr,null);
   assert.equal(wearable.recovery,'well');
   assert.deepEqual(wearable.pending_questions,[]);
   assert.equal(wearable.readiness.components.recovery,null);
@@ -170,4 +175,18 @@ test('adaptive first eligible opening after noon is claimable once, not before t
   advance(tomorrow,'21:00');
   assert.equal((await call('POST','/morning/claim',{date})).body.claimed,false);
   assert.equal((await call('POST','/morning/claim',{date:tomorrow})).body.claimed,true);
+});
+
+test('valid estimated sleep without training or HRV/RHR asks absolute recovery, never repeats sleep or invents score',async t=>{
+ const {open,setState,setSamples,call}=setup(t);
+ setState({});
+ setSamples([{athleteId:id,provider:'Apple Health',valid:true,id:'sleep-only',metric:'sleep',kind:'sleep-duration-estimate',protocol:'main-sleep',source:'estimated',coverage:'medium',value:87.5,durationMinutes:420,endAt:at(date,'06:00')}]);
+ const morning=open().today().morning_v2;
+ assert.equal(morning.sleep.source,'wearable');assert.equal(morning.sleep.duration_minutes,420);
+ assert.equal(morning.readiness.score,null);assert.equal(morning.readiness.mode,'unavailable');
+ assert.deepEqual(morning.pending_questions,['recovery']);
+ assert.equal((await call('PUT','/morning',{date,revision:0,relative_feedback:'same',assessment_revision:morning.readiness.revision})).status,409);
+ const saved=await call('PUT','/morning',{date,revision:0,recovery:'well'});
+ assert.equal(saved.status,200);assert.equal(saved.body.morning_v2.readiness.mode,'adaptive');
+ assert.deepEqual(saved.body.morning_v2.pending_questions,[]);
 });

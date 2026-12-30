@@ -75,6 +75,7 @@ const es = {
   'Some sessions are missing duration or effort.': 'Algunas sesiones no tienen duración o esfuerzo registrados.',
   'Adjusted to how you feel': 'Ajustado a tus sensaciones',
   'Updated with synced data': 'Actualizado con datos sincronizados',
+  'Checking current readiness…': 'Comprobando tu readiness…',
   'Readiness is temporarily unavailable.': 'Readiness no está disponible en este momento.',
   'Readiness changed. Review the current score and try again.': 'El Readiness cambió. Revisa la puntuación actual y vuelve a intentarlo.',
   'Your response could not be confirmed. Try again.': 'No se pudo confirmar tu respuesta. Vuelve a intentarlo.',

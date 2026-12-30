@@ -93,6 +93,8 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const [presented, setPresented] = useState(null)
   const adaptiveEntry = useAdaptivePrompt(s=>s.entry)
   const [manualDate, setManualDate] = useState(null)
+  const [manualLoading,setManualLoading]=useState(false)
+  const manualRequest=useRef(null)
   const [history, setHistory] = useState(null)
   const [historyError, setHistoryError] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -124,7 +126,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
   const awaitingClaim=!!(readyToClaim&&data?.local_date&&attempted.current!==data.local_date&&
     (adaptive?adaptiveToday&&adaptiveEntry?.date!==data.local_date:period.endsWith('-morning')))
   const pendingAdaptive=adaptiveEntry?.date===data?.local_date&&['requested','granted','presented'].includes(adaptiveEntry?.phase)
-  const installPriority=!initialFetched||claimInFlight||awaitingClaim||pendingAdaptive||open
+  const installPriority=!initialFetched||claimInFlight||manualLoading||awaitingClaim||pendingAdaptive||open
   const installPriorityMarker=installPriority?<span hidden data-vant-install-guide-priority/>:null
 
 
@@ -144,7 +146,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
 
   useEffect(() => {
     mounted.current = true
-    return () => { mounted.current = false }
+    return () => { mounted.current = false; manualRequest.current?.abort(); manualRequest.current=null }
   }, [])
 
   useEffect(() => {
@@ -243,12 +245,41 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
     return () => clearInterval(timer)
   }, [adaptiveEntry, canOpen, adaptiveToday, data?.local_date, zone, morning?.pending_questions])
 
-  function openAdaptiveManually(date) {
+  useEffect(()=>{
+    if(!canOpen && manualRequest.current){
+      manualRequest.current.abort();manualRequest.current=null;setManualLoading(false)
+    }
+  },[canOpen])
+
+  async function openAdaptiveManually(date) {
+    if(manualRequest.current || !canOpen)return
     // Replace the request token so neither an old response nor an already granted prompt reopens.
-    setPromptEntry({date,phase:'dismissed'})
+    const entry={date,phase:'dismissed'}
+    setPromptEntry(entry)
     setPresented(null)
     setError(null)
-    setManualDate(date)
+    // Sleep can arrive while Home is visible, just before the athlete opens the pencil.
+    // Fetch today's effective assessment before deciding which question to show.
+    const {user,sync}=useStore.getState()
+    const request=new AbortController()
+    manualRequest.current=request
+    setManualLoading(true)
+    const valid=()=>mounted.current && manualRequest.current===request &&
+      samePrompt(entry) && useStore.getState().user?.id===user?.id && useStore.getState().sync?.server===sync?.server
+    let timeout
+    try {
+      const fresh=await Promise.race([api(requestPath(localZone),{signal:request.signal}),new Promise((_,reject)=>{
+        timeout=setTimeout(()=>{request.abort();reject(new Error('readiness timeout'))},8000)
+      })])
+      if(!valid()||request.signal.aborted)return
+      setData(current=>mergeData(current,fresh))
+      if(fresh.morning_v2?.local_date===date && fresh.local_date===date)setManualDate(date)
+    } catch {
+      if(valid())setError('Readiness is temporarily unavailable.')
+    } finally {
+      clearTimeout(timeout)
+      if(manualRequest.current===request){manualRequest.current=null;if(mounted.current)setManualLoading(false)}
+    }
   }
 
   function dismiss() {
@@ -324,7 +355,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
     demand:Number.isFinite(adaptiveDemand?.value)?adaptiveDemand:unavailable,
   }
   if (adaptive) {
-    const edit=adaptiveToday&&<button type="button" ref={feedbackButton} className="vs-edit" aria-haspopup="dialog" disabled={!canOpen}
+    const edit=adaptiveToday&&<button type="button" ref={feedbackButton} className="vs-edit" aria-haspopup="dialog" disabled={!canOpen||manualLoading} aria-busy={manualLoading}
       aria-label={t(morning.input_revision>0?'Edit morning assessment':'Morning assessment')}
       onClick={()=>openAdaptiveManually(morning.local_date)}>
       <Icon name="pencil"/>
@@ -338,6 +369,7 @@ export default function ReadinessCard({ blocked = false, renderStatus }) {
       {status}
       {!renderStatus&&<section className="card vs-fallback"><h2 className="tt">{t('Readiness')}</h2>{edit}
         <strong>{adaptiveReadiness?.score==null?'–':fmtNum(adaptiveReadiness.score)+' / 100'}</strong></section>}
+      {manualLoading&&<p role="status" className="small muted">{t('Checking current readiness…')}</p>}
       {!open&&error&&<p role="status" className="small">{t(error)} <Button type="button" size="sm" onClick={()=>setRefresh(n=>n+1)}>{t('Refresh')}</Button></p>}
       {open&&adaptiveToday&&<MorningCheckin morning={morning} metrics={adaptiveMetrics} manual={manualDate===morning.local_date}
         onSave={saveAdaptive} onClose={dismiss}/>}

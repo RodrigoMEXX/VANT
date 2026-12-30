@@ -358,3 +358,88 @@ it('refreshes visible readiness for an active Actually sleep grant without waiti
  expect(host.textContent).toContain('85')
  useStore.setState({config:null})
 })
+
+it('actual pencil skips previous manual sleep after a valid sleep-only wearable estimate arrives',async()=>{
+ const morning={local_date:day,input_revision:2,sleep_minutes:360,sleep:{value:88,source:'wearable',method:'sleep-duration-estimate',duration_minutes:420},
+  readiness:{base:76,score:76,mode:'wearable',revision:3,components:{predictive:72,sleep:88,hrv:null,rhr:null},confidence:'low'},pending_questions:[],can_claim:false}
+ api.mockImplementation(async(path,init)=>{
+  if(path.includes('/morning?')){
+   expect(JSON.parse(init.body)).toEqual({date:day,revision:2,relative_feedback:'same',assessment_revision:3})
+   return {morning_v2:{...morning,input_revision:3,relative_feedback:'same'}}
+  }
+  return {...response(),morning_v2:morning}
+ })
+ await mount({renderStatus:(metrics,notice)=><VantStatus metrics={metrics}>{notice}</VantStatus>})
+ await click(button('Edit morning assessment'))
+ expect(auto().querySelector('input[type=range]')).toBeNull()
+ expect(auto().textContent).toContain('Matches how I feel')
+ expect(auto().textContent).toContain('76%')
+ expect(auto().querySelector('[role=progressbar]').getAttribute('aria-valuemax')).toBe('2')
+ await click(button('Matches how I feel'))
+ expect(api.mock.calls.some(([path])=>path.includes('/morning?'))).toBe(true)
+})
+
+it('actual pencil checks fresh readiness before opening so late sleep delivery supersedes cached manual fallback',async()=>{
+ useStore.setState({config:{actually_sleep_active:true}})
+ const cached={local_date:day,input_revision:0,sleep_minutes:null,sleep:{value:null,source:null},readiness:{score:60,mode:'predictive',revision:1},pending_questions:['sleep','recovery'],can_claim:false}
+ const fresh={...cached,sleep:{value:88,source:'wearable',method:'sleep-duration-estimate',duration_minutes:420},readiness:{base:67,score:67,mode:'wearable',revision:2,components:{predictive:60,sleep:88,hrv:null,rhr:null}},pending_questions:['relative']}
+ let answer=cached, resolve
+ api.mockImplementation(async(path)=>{
+  if(path.startsWith('/api/readiness?')&&answer===fresh)return new Promise(r=>resolve=()=>r({...response(),morning_v2:fresh}))
+  return {...response(),morning_v2:answer}
+ })
+ await mount({renderStatus:(metrics,notice)=><VantStatus metrics={metrics}>{notice}</VantStatus>})
+ answer=fresh
+ await click(button('Morning assessment'))
+ expect(auto()).toBeNull()
+ expect(resolve).toBeTypeOf('function')
+ await act(async()=>resolve())
+ expect(auto().querySelector('input[type=range]')).toBeNull()
+ expect(auto().textContent).toContain('Matches how I feel')
+ expect(auto().textContent).toContain('67%')
+ useStore.setState({config:null})
+})
+
+it('actual pencil uses absolute recovery if valid imported sleep cannot establish a readiness score',async()=>{
+ const morning={local_date:day,input_revision:1,sleep_minutes:360,sleep:{value:88,source:'wearable',method:'sleep-duration-estimate',duration_minutes:420},
+  readiness:{base:null,score:null,mode:'unavailable',revision:3,components:{sleep:88}},pending_questions:['recovery'],can_claim:false}
+ api.mockImplementation(async()=>({...response(),morning_v2:morning}))
+ await mount({renderStatus:(metrics,notice)=><VantStatus metrics={metrics}>{notice}</VantStatus>})
+ await click(button('Edit morning assessment'))
+ expect(auto().querySelector('input[type=range]')).toBeNull()
+ expect(auto().textContent).toContain('How recovered do you feel?')
+ expect(auto().textContent).not.toContain('Matches how I feel')
+})
+
+it('actual pencil preserves manual fallback when the fresh server response has no valid synced sleep',async()=>{
+ const morning={local_date:day,input_revision:1,sleep_minutes:360,sleep:{value:70,source:'manual'},readiness:{score:65,mode:'adaptive',revision:3},pending_questions:['recovery'],can_claim:false}
+ api.mockImplementation(async()=>({...response(),morning_v2:morning}))
+ await mount()
+ await click(button('Edit morning assessment'))
+ expect(auto().querySelector('input[type=range]').value).toBe('360')
+ expect(auto().textContent).toContain('How much did you sleep last night?')
+})
+
+it('actual pencil times out without opening stale questions, then can retry',async()=>{
+ vi.useFakeTimers({toFake:['Date','setInterval','clearInterval','setTimeout','clearTimeout']})
+ vi.setSystemTime(new Date(day+'T07:30:00Z'))
+ const morning={local_date:day,input_revision:0,sleep_minutes:null,sleep:{value:null,source:null},readiness:{score:60,mode:'predictive',revision:1},pending_questions:['sleep','recovery'],can_claim:false}
+ let hang=false,signal
+ api.mockImplementation(async(path,opts)=>{
+  if(hang&&path.startsWith('/api/readiness?')){signal=opts?.signal;return new Promise(()=>{})}
+  return {...response(),morning_v2:morning}
+ })
+ await mount()
+ hang=true
+ await click(button('Morning assessment'))
+ expect(button('Morning assessment').disabled).toBe(true)
+ expect(host.textContent).toContain('Checking current readiness…')
+ await act(async()=>vi.advanceTimersByTimeAsync(8000))
+ expect(signal.aborted).toBe(true)
+ expect(auto()).toBeNull()
+ expect(button('Morning assessment').disabled).toBe(false)
+ expect(host.textContent).toContain('Readiness is temporarily unavailable.')
+ hang=false
+ await click(button('Morning assessment'))
+ expect(auto().textContent).toContain('How much did you sleep last night?')
+})

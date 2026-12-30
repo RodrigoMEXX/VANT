@@ -30,7 +30,10 @@ const relativeChoices = [['better','I feel better'],['same','Matches how I feel'
 export function questionsFor(morning,manual) {
   if (!manual) return morning.pending_questions || []
   const questions = []
-  if (morning.sleep?.source!=='wearable' || morning.sleep_minutes!=null) questions.push('sleep')
+  // The effective server sleep observation supersedes an earlier manual entry.
+  // Keep that entry for fallback if the wearable observation is later unavailable.
+  const wearableSleep=morning.sleep?.source==='wearable' && Number.isFinite(morning.sleep?.value)
+  if (!wearableSleep) questions.push('sleep')
   questions.push(morning.readiness?.mode==='wearable'?'relative':'recovery')
   return questions
 }
