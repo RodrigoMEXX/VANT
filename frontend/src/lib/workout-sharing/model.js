@@ -39,6 +39,13 @@ export const SHARE_FAMILIES = [
   { id: '22', name: 'startClock', slots: 1, ink: true, time: true },
   { id: '23', name: 'elapsedClock', slots: 1, ink: true, metricOrder: ['duration'], fixedMetrics: true, required: ['duration'], missing: 'noDuration' },
   { id: '24', name: 'metricPortrait', slots: 1, ink: true, metricOrder: [] },
+  { id:'V10', name:'codexInProgress', slots:1, fixedMetrics:true, metricOrder:['distance'], required:['distance'], missing:'noDistance', start:true, fixedTypeface:true },
+  { id:'V14', name:'codexPeriod', slots:0, date:true, ink:true, fixedTypeface:true },
+  { id:'V17', name:'codexRouteSign', slots:3, fixedMetrics:true, metricOrder:['duration','distance','pace'], required:['distance','pace','duration'], missing:'noPace', fixedTypeface:true },
+  { id:'V21', name:'codexLcd', slots:2, fixedMetrics:true, metricOrder:['duration','distance'], date:true, required:['duration','distance'], missing:'noDistance', fixedTypeface:true },
+  { id:'V25', name:'codexTide', slots:1, fixedMetrics:true, metricOrder:['duration'], required:['duration'], missing:'noDuration', ink:true, fixedTypeface:true },
+  { id:'V26', name:'codexSessionTape', slots:1, fixedMetrics:true, metricOrder:['duration'], required:['duration'], missing:'noDuration', fixedTypeface:true },
+  { id:'V27', name:'codexCaption', slots:3, fixedMetrics:true, metricOrder:['distance','pace','duration'], date:true, start:true, required:['distance','pace','duration'], missing:'noPace', ink:true, fixedTypeface:true },
 ]
 
 // Preserve the original social artwork; replace only the redundant compact summary in the gallery.
@@ -77,6 +84,7 @@ export function activityShareData(session, state = {}, source = 'workout', watch
     distanceUnit: speedUnitOf(state) === 'mph' ? 'mi' : 'km',
     day: workoutDay(session),
     at: null,
+    startAt: null,
     stats: [],
     rows: [],
     charts: [],
@@ -95,6 +103,7 @@ export function activityShareData(session, state = {}, source = 'workout', watch
     base.title = sport === 'hybrid' ? sharingText('hybrid') : t(SPORT_LABEL[sport] || ({ strength: 'Strength', walk: 'Walk' })[sport] || SPORT_LABEL.other)
     base.icon = SPORT_ICON[sport] || (sport === 'strength' ? 'dumbbell' : 'flag')
     base.at = positive(at) ? Number(at) : null
+    base.startAt = base.at
     if (positive(km)) add('distance', km)
     if (positive(duration)) add('duration', Number(duration))
     if (['run', 'walk', 'hike'].includes(sport) && positive(km) && positive(duration)) add('pace', Number(duration), sharingText('elapsedPace'))
@@ -185,6 +194,7 @@ export function activityShareData(session, state = {}, source = 'workout', watch
   base.title = sportKey ? t(SPORT_LABEL[sportKey]) : titles[base.type] || t('Workout')
   base.icon = sportKey ? SPORT_ICON[sportKey] : titles[base.type] ? 'dumbbell' : 'flag'
   base.at = positive(session.end) ? Number(session.end) : positive(session.start) ? Number(session.start) : null
+  base.startAt = positive(session.start) ? Number(session.start) : null
   const elapsed = workoutDuration(session)
   if (elapsed > 0) add('duration', elapsed / 1000)
   const volume = sessionVolume(session, state)
@@ -225,6 +235,7 @@ export function activityShareData(session, state = {}, source = 'workout', watch
 export function shareAvailability(id, model, options) {
   const family = SHARE_FAMILIES.find(f => f.id === id)
   if (family?.date && !model.weekday) return 'noDate'
+  if (family?.start && !model.startTime) return 'noTime'
   if (family?.time && !model.time) return 'noTime'
   if (family?.series && !model.series.some(series => series.values.length > 1 && series.values.every(Number.isFinite))) return 'noSeries'
   if (family?.record && !model.record) return 'record'
@@ -265,6 +276,8 @@ export function buildShareModel(data, options = {}) {
   const time = data.at != null && Math.abs(data.at) <= 8.64e15
     ? new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(data.at)
     : ''
+  const startTime = data.startAt != null && Math.abs(data.startAt) <= 8.64e15
+    ? new Intl.DateTimeFormat(locale,{hour:'numeric',minute:'2-digit'}).format(data.startAt) : ''
   const labels = {
     distance: t('Distance'), duration: t('Duration'), pace: t('Pace'), speed: t('Speed'),
     energy: t('Calories'), hr: t('Heart rate'), maxHr: sharingText('maxHr'), minHr: sharingText('minHr'),
@@ -324,7 +337,7 @@ export function buildShareModel(data, options = {}) {
     name: row.name, value: values.volume(row.value), previous: values.volume(row.previous),
     improvement: (row.assisted ? '−' : '+') + values.volume(Math.abs(row.value - row.previous)),
   }))
-  return { type: data.type, icon: data.icon, title: data.title, date, weekday, time, distanceMagnitude: positive(runDistance) ? toDist(runDistance, distanceUnit) : null, distanceUnit, metrics, selected, rows, series,
+  return { type: data.type, icon: data.icon, title: data.title, date, weekday, time, startAt:data.startAt, startTime, day:data.day, distanceMagnitude: positive(runDistance) ? toDist(runDistance, distanceUnit) : null, distanceUnit, metrics, selected, rows, series,
     record: records[options.recordIndex] || records[0], records, locale, number: n => number.format(n) }
 }
 

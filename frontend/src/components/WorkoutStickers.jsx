@@ -25,10 +25,10 @@ import { WorkoutSyncPilot } from './ConnectSyncPilot.jsx'
 const defaults = {}
 const basePan = { x: 0, y: 0, zoom: 1 }
 const groups = {
-  social: ['01', '17', '02', '03', '04', '11', '12'],
-  typography: ['05', '06', '14', '16', '18', '19', '20', '22', '23', '24'],
-  performanceFilter: ['07', '08', '13', '21'],
-  moments: ['09', '10'],
+  social: ['01', '17', '02', '03', '04', '11', '12', 'V10'],
+  typography: ['05', '06', '14', '16', '18', '19', '20', '22', '23', '24', 'V14', 'V25', 'V27'],
+  performanceFilter: ['07', '08', '13', '21', 'V17', 'V21'],
+  moments: ['09', '10', 'V26'],
 }
 
 
@@ -220,7 +220,7 @@ function StickerEditor({ family, model, options, inkOverride, slots, update, fil
   const textInput = useRef(null)
   const messageGrid = useRef(null)
   const messageGeometry = useMessageGridGeometry(messageGrid, ['01', '17'].includes(family.id))
-  const onFocus = useSheetKeyboard(textInput, ['06', '10', '01', '17'].includes(family.id), { reveal: true })
+  const onFocus = useSheetKeyboard(textInput, ['06', '10', '01', '17', 'V26'].includes(family.id), { reveal: true })
   return <div className="vant-sticker-editor kb-lift">
     {['01', '17'].includes(family.id) && options.messagePrompt === 'custom' && <label className="vant-sticker-field vant-message-input"><span>{s('yourMessage')}</span>
       <input ref={textInput} onFocus={onFocus} className="input" aria-label={s('yourMessage')} value={options.messageText || ''} maxLength={80}
@@ -244,7 +244,7 @@ function StickerEditor({ family, model, options, inkOverride, slots, update, fil
         })}
       </div>
     </div>}
-    {family.id !== '01' && <div className="vant-editor-typeface">
+    {family.id !== '01' && !family.fixedTypeface && <div className="vant-editor-typeface">
       <span>{s('typeface')}</span>
       <div role="group" aria-label={s('typeface')} className="vant-font-rail">
         {TYPEFACES.map(face => <button type="button" key={face.id} className="vant-font-option"
@@ -279,6 +279,7 @@ function StickerEditor({ family, model, options, inkOverride, slots, update, fil
       </div>}
     </div>}
     {!family.fixedMetrics && family.slots > 0 && slots.length > 0 && <Metrics family={family} model={model} slots={slots} update={update} />}
+    {family.fixedTypeface && family.required?.includes('distance') && <Choice label={s('distanceUnit')} value={model.distanceUnit} options={[[ 'km','km' ],[ 'mi','mi' ]]} onChange={distanceUnit=>update({distanceUnit})} />}
     {family.id === '09' && model.records.length > 1 && <Choice label={s('personalBest')} value={options.recordIndex || 0}
       options={model.records.map((record, i) => [i, record.name])} onChange={value => update({ recordIndex: Number(value) })} />}
     {family.id === '09' && <Choice label={s('weightUnit')} value={model.weightUnit}
@@ -296,8 +297,8 @@ function StickerEditor({ family, model, options, inkOverride, slots, update, fil
     {family.details && model.rows.length > (family.id === '08' ? 6 : 9) && <Button variant="plain"
       aria-pressed={!!options.details} onClick={() => update({ details: !options.details })}>{s(options.details ? 'hideDetails' : 'showDetails')}</Button>}
     {family.photo && <PhotoEditor {...{ family, model, options, update, fileRef, photoBusy, perform }} />}
-    {family.id === '10' && <label className="vant-sticker-field"><span>{t('Note')}</span>
-      <input className="input" ref={textInput} onFocus={onFocus} value={options.note || ''} maxLength={70} onChange={e => update({ note: e.target.value })} />
+    {['10','V26'].includes(family.id) && <label className="vant-sticker-field"><span>{t('Note')}</span>
+      <input className="input" ref={textInput} onFocus={onFocus} value={options.note || ''} maxLength={family.id==='V26'?36:70} onChange={e => update({ note: e.target.value })} />
     </label>}
   </div>
 }
@@ -473,7 +474,7 @@ function StickerTile({ family, data, base, editor, onEdit, lock, galleryInk }) {
   const showOutputs = editor || status?.key === 'copyError'
   const description = family.record && model.record
     ? model.record.name + ' · ' + model.record.value
-    : model.selected.map(metric => metric.label + ' ' + metric.value).join(' · ')
+    : [...(family.start ? [model.startTime] : []), ...(family.date ? [model.weekday] : []), ...model.selected.map(metric => metric.label + ' ' + metric.value)].filter(Boolean).join(' · ')
   return <article ref={ref} className="vant-sticker" data-sticker={family.id} aria-label={name}>
     <button type="button" className={'vant-sticker-preview' + (options.ink === 'black' && options.variant !== 'solid' ? ' is-light' : '')}
       aria-label={s('copy') + ' · ' + name + (designs.length > 1 ? ' · ' + s(activeDesign) : '')} aria-busy={!reason && (!result || !!slide || busy)} data-slide-direction={slide?.direction} data-copy-confirmed={copied ? '' : undefined} data-compact-message={editor && liveMessage ? '' : undefined}

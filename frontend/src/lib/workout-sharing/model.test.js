@@ -153,3 +153,21 @@ it('uses verified running distance only when not manually measured, and preserve
   expect(manual.find(s=>s.id==='distance')?.value).toBe(8)
   expect(manual.find(s=>s.id==='pace')?.value).toBe(2400)
 })
+
+it('includes the approved Codex sticker IDs only when their real required metrics exist', () => {
+  const complete = buildShareModel(activityShareData({d:'2026-12-29',at:Date.parse('2026-12-29T16:40:00Z'),sport:'run',min:38.5,km:7.2},state,'sport'))
+  const ids = ['V10','V14','V17','V21','V25','V26','V27']
+  expect(SHARE_FAMILIES.filter(f=>ids.includes(f.id)).map(f=>f.id)).toEqual(ids)
+  expect(ids.every(id=>shareAvailability(id,complete,{})===null)).toBe(true)
+  const minimal = buildShareModel(activityShareData({sport:'other',min:12},state,'sport'))
+  expect(['V10','V14','V17','V21','V27'].every(id=>shareAvailability(id,minimal,{})!==null)).toBe(true)
+  expect(shareAvailability('V25',minimal,{})).toBeNull()
+  expect(shareAvailability('V26',minimal,{})).toBeNull()
+  expect(SHARE_FAMILIES.some(f=>['V28','V31'].includes(f.id))).toBe(false)
+})
+it('preserves actual start timestamp separately from finish time in approved templates',()=>{
+  const start=Date.parse('2026-12-29T16:40:00Z'),workout={...strength(start,100),reportedDurationMin:40}
+  const model=buildShareModel(activityShareData(workout,state))
+  expect(model.startAt).toBe(start)
+  expect(model.startTime).not.toEqual(model.time)
+})

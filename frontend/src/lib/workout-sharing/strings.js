@@ -2,6 +2,13 @@ import { baseLang, getLang } from '../i18n-core.js'
 
 // Workout-sharing copy is available in Spanish and English. Common labels still use the app packs.
 const strings = {
+  codexInProgress: ['In motion', 'En marcha'],
+  codexPeriod: ['Period', 'Periodo'],
+  codexRouteSign: ['Route sign', 'Señal de ruta'],
+  codexLcd: ['LCD stopwatch', 'Crono LCD'],
+  codexTide: ['Tide', 'Marea'],
+  codexSessionTape: ['Session tape', 'Cinta de sesión'],
+  codexCaption: ['Photo caption', 'Pie de foto'],
   wearablePending: ['Waiting for wearable stats. Share what you have now.', 'Esperando datos del reloj. Ya puedes compartir.'],
   wearableWaiting: ['Wearable stats not matched yet. Check later or link the workout in History.', 'Aún no coinciden los datos del reloj. Revisa más tarde o vincula el entrenamiento en Historial.'],
   wearableRetry: ['Check received data', 'Comprobar datos recibidos'],
