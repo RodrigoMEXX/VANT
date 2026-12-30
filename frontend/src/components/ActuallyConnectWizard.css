@@ -3,6 +3,7 @@
 .sheet:has(> .vac-guide){display:flex;flex-direction:column;height:96dvh;max-height:calc(100dvh - var(--sat,0px) - 8px - var(--native-kb,0px));overflow:hidden;padding-bottom:max(12px, env(safe-area-inset-bottom),var(--sab,0px))}
 .sheet:has(> .vac-guide) > .grab{flex:none}
 .vac-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.vac-top-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;column-gap:8px;align-items:center}
 .vac-brand{font-size:.69rem;letter-spacing:.14em;font-weight:750;color:var(--label-2)}
 .vac-exit{border:0;background:none;color:var(--label-2);font-size:.78rem;min-height:32px;cursor:pointer}
 .vac-progress{display:flex;gap:4px}

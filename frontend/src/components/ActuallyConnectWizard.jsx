@@ -95,6 +95,7 @@ function Guide({owner,close}){
   try{await navigator.clipboard.writeText(value);if(valid())setCopyState(s=>({...s,[field]:'ok'}))}
   catch{if(valid())setCopyState(s=>({...s,[field]:'failed'}))}
  }
+ const manage=()=>{if(!valid()||busy||!status?.connected)return;setCredential(null);setConfirm(false);go(null)}
  const leave=(complete=false)=>{if(complete)saveStep(owner,null);setCredential(null);close()}
  const errorText=error&&<p className="vac-error" role="alert">{L('Could not complete the request. Try again.','No se pudo completar. Intenta de nuevo.')}</p>
  const copyRow=(field,name,mask,label)=><div className="vac-copy"><div><small>{name}</small><code>{mask}</code></div><Button variant="tinted" aria-label={label} onClick={()=>copy(field)} disabled={!credential||busy}>{copyState[field]==='ok'?L('Copied ✓','Copiado ✓'):label}</Button>{copyState[field]==='failed'&&<small role="alert">{L('Copy failed','No se pudo copiar')}</small>}</div>
@@ -106,7 +107,7 @@ function Guide({owner,close}){
  const waitingCredential=step===4||step===5
  const disabled=busy||(step===4&&(needsConsent?!consent:!credential))||(step===5&&!credential)
  return <section className="vac-guide" data-actually-guide>
- <div className="vac-top"><span className="vac-brand">VANT / CONNECT</span><button className="vac-exit" onClick={()=>leave()}>{L('Save and exit','Guardar y salir')}</button></div>
+ <div className="vac-top"><span className="vac-brand">VANT / CONNECT</span><div className="vac-top-actions">{status.connected&&<button className="vac-exit" disabled={busy} onClick={manage}>{L('Manage connection','Gestionar conexión')}</button>}<button className="vac-exit" onClick={()=>leave()}>{L('Save and exit','Guardar y salir')}</button></div></div>
  <div className="vac-progress" role="progressbar" aria-label={L('Guide progress','Progreso de la guía')} aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={step+1}>{steps.map((_,i)=><i key={i} data-filled={i<=step}/>)}</div>
  <div className="vac-main">
  <div key={step} className="vac-intro"><small>{L('STEP','PASO')} {step+1} {L('OF','DE')} {steps.length}</small><h3 ref={heading} tabIndex={-1}>{L(titleEn,titleEs)}</h3><p>{L(descEn,descEs)}</p></div>
