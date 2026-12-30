@@ -258,6 +258,16 @@ describe('the root', () => {
     expect(mocks.navs).toEqual([['/settings/alerts'], ['/settings/account']])
   })
 
+  it('keeps Devices & sync reachable for a supervised athlete with a stored Actually grant only', () => {
+    mocks.user = { id: 'eda', name: 'EDA', managedAccess: { role: 'athlete', coach: { id: 'coach' } }, accountBenefits: { advanced: false } }
+    mocks.config = { managed_access: true, trainers: { on: true, roles: { supervised: true } }, actually_grant: true, healthsync_history: true }
+    mount()
+    expect(titles()).toContain('Devices & sync')
+    mocks.config.actually_grant = false
+    mount()
+    expect(titles()).not.toContain('Devices & sync')
+  })
+
   it('finds the historical API token revocation page for supervised accounts', () => {
     mocks.user = { id: 'eda', name: 'EDA', managedAccess: { role: 'athlete', coach: { id: 'coach' } } }
     mocks.config = { managed_access: true, trainers: { on: true, roles: { supervised: true } }, api_tokens: true, api_tokens_legacy: true }

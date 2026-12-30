@@ -16,13 +16,13 @@ On the physical Staging device, the isolated pilot had two automatic deliveries 
 
 ## API contract (signed-in unless specified)
 
-Existing `GET /api/config` returns `actually_healthsync:true` only when enabled and eligible.
+Existing `GET /api/config` returns `actually_healthsync:true` only when enabled and eligible, and `actually_grant:true` only to the signed-in owner of a stored, not-yet-revoked grant. The latter exposes the existing privacy-only disconnect view even after benefit expiry, feature withdrawal or switching devices.
 
 | Method + path | Body / response |
 | --- | --- |
 | POST /api/healthsync/actually/connect | `{consent:true,zone:"America/Mexico_City"}` → 201 `{token,url}`. Explicit consent required. Repeating rotates and resets verification, not workout history. |
 | POST /api/healthsync/actually/credentials | Authenticated owner only, no body → 200 same `{token,url}` across app switches/restarts; 404 if inactive. This is for resumable setup, **not** polling. |
-| GET /api/healthsync/actually/status | `{connected,verifiedAt,lastSync,lastData,testVerifiedAt}`; times epoch milliseconds or null. Real workout receipt verifies `verifiedAt`; successful empty "Send test" verifies only `testVerifiedAt`. No token or personal identifiers. |
+| GET /api/healthsync/actually/status | `{connected,hasGrant,verifiedAt,lastSync,lastData,testVerifiedAt}`; times epoch milliseconds or null. Real workout receipt verifies `verifiedAt`; successful empty "Send test" verifies only `testVerifiedAt`. No token or personal identifiers. `hasGrant` is independent of active status, so an inactive stored grant can be revoked. |
 | POST /api/healthsync/actually/disconnect | `{ok:true}` revokes; accessible for history/privacy when benefit ends or the flag is off. |
 | POST /api/healthsync/actually/upload | Native POST with `Authorization: Bearer <token>`, JSON provider request; 200 `{ok:true,test:boolean,received,duplicates,deleted}`; 401 invalid/revoked, 422 out of scope/schema, 429 rate-limited, 404 disabled. The URL supplied by VANT is already complete. Do not append paths or put token in URL. |
 | GET /api/healthsync?status=1 | Existing HealthySync status unchanged except optional `actuallyConnected` + `actuallyVerifiedAt` while feature enabled. |

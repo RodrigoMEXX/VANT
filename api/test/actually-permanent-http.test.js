@@ -13,17 +13,18 @@ import { boundPort } from './helpers.mjs';
 const root = '/api/healthsync/actually';
 const origin = 'https://vant.example.test';
 const secret = 'd'.repeat(64), proxy = 'c'.repeat(64);
-async function fixture(t, enabled = true) {
+async function fixture(t, enabled = true, managed = false) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vant-actually-durable-'));
   fs.writeFileSync(path.join(dir,'secret'),secret);
-  fs.writeFileSync(path.join(dir,'db.json'),JSON.stringify({users:[{id:'one',name:'one'},{id:'two',name:'two'}]}));
-  let child, port, storageKey = 'a'.repeat(64);
+  const users=['one','two'].map(id=>({id,name:id,...(managed?{email:id+'@example.test',independentAt:'2026-01-01',rights:[{kind:'premium',startsAt:1,endsAt:null}]}:{})}));
+  fs.writeFileSync(path.join(dir,'db.json'),JSON.stringify({users}));
+  let child, port, storageKey = 'a'.repeat(64), healthEnabled=true;
   const stop = async () => { if (child) { const exit = once(child,'exit'); child.kill(); await exit; child = null; } };
   const start = async () => {
     child = spawn(process.execPath,['server.js'],{cwd:fileURLToPath(new URL('..',import.meta.url)),env:{
       ...process.env, PORT:'0', DATA_DIR:dir, ORIGIN:origin, RP_ID:new URL(origin).hostname,
-      VANT_HEALTHSYNC:'1', VANT_HEALTHSYNC_KEY:storageKey, VANT_HTTPS_PROXY_TOKEN:proxy,
-      VANT_ACTUALLY_HEALTHSYNC:enabled?'1':'0',
+      VANT_HEALTHSYNC:healthEnabled?'1':'0', VANT_HEALTHSYNC_KEY:storageKey, VANT_HTTPS_PROXY_TOKEN:proxy,
+      VANT_ACTUALLY_HEALTHSYNC:enabled?'1':'0', VANT_MANAGED_ACCESS:managed?'1':'0', VANT_ACCOUNT_POLICY:managed?'1':'0',
     },stdio:['ignore','pipe','pipe']});
     let log=''; for(const p of [child.stdout,child.stderr])p.on('data',c=>log+=c);
     port=await boundPort(child,()=>log);
@@ -39,7 +40,7 @@ async function fixture(t, enabled = true) {
     },body:body===undefined?undefined:JSON.stringify(body)});
     return [r.status,await r.json(),r.headers.get('cache-control')];
   };
-  return {dir,call,restart:async(key=storageKey)=>{await stop();storageKey=key;await start();}};
+  return {dir,call,restart:async(key=storageKey,nextEnabled=enabled,expire,nextHealthEnabled=healthEnabled)=>{await stop();storageKey=key;enabled=nextEnabled;healthEnabled=nextHealthEnabled;if(expire){const file=path.join(dir,'db.json');const data=JSON.parse(fs.readFileSync(file,'utf8'));data.users.find(u=>u.id===expire).rights=[{kind:'premium',startsAt:1,endsAt:2}];fs.writeFileSync(file,JSON.stringify(data));}await start();}};
 }
 
 const actualBatch=(workouts=[],extra={})=>({
@@ -188,4 +189,41 @@ test('Actually grants fail closed after a protected storage key rotation or malf
  const repaired=(await call('POST',root+'/connect',{uid,body}))[1].token;
  assert.equal((await upload(renewed))[0],401);
  assert.equal((await upload(repaired))[0],200);
+});
+
+test('owner-only privacy grant survives feature withdrawal and benefit expiry, revokes without deleting history',async t=>{
+ const {call,restart}=await fixture(t,true,true), body={consent:true,zone:'UTC'}, w=workout();
+ const token={};
+ for(const uid of ['one','two']){
+  assert.equal((await call('GET','/api/config',{uid}))[1].actually_grant,undefined);
+  const granted=await call('POST',root+'/connect',{uid,body});assert.equal(granted[0],201);token[uid]=granted[1].token;
+  assert.equal((await call('POST',root+'/upload',{token:token[uid],body:actualBatch([w])}))[0],200);
+  assert.equal((await call('GET','/api/config',{uid}))[1].actually_grant,true);
+ }
+ assert.equal((await call('GET','/api/config'))[1].actually_grant,undefined);
+ assert.equal((await call('GET','/api/config',{uid:'one',https:false}))[1].actually_grant,undefined);
+ await restart(undefined,false,undefined,false);
+ assert.equal((await call('GET','/api/config',{uid:'one'}))[1].healthsync,undefined);
+ assert.equal((await call('GET','/api/config',{uid:'one'}))[1].actually_healthsync,undefined);
+ assert.equal((await call('GET','/api/config',{uid:'one'}))[1].actually_grant,true);
+ const status=(await call('GET',root+'/status?owner=two',{uid:'one'}))[1];
+ assert.equal(status.connected,false);assert.equal(status.hasGrant,true);assert.equal(status.token,undefined);
+ assert.equal((await call('POST',root+'/credentials',{uid:'one'}))[0],404);
+ assert.equal((await call('POST',root+'/disconnect',{uid:'one',sameOrigin:false}))[0],403);
+ assert.equal((await call('POST',root+'/disconnect',{token:token.one}))[0],401);
+ assert.equal((await call('POST',root+'/disconnect',{uid:'one',body:{owner:'two'}}))[0],200);
+ assert.equal((await call('GET',root+'/status',{uid:'one'}))[1].hasGrant,false);
+ assert.equal((await call('GET',root+'/status',{uid:'two'}))[1].hasGrant,true);
+ assert.equal((await call('GET','/api/config',{uid:'one'}))[1].actually_grant,undefined);
+ assert.equal((await call('GET','/api/healthsync/workouts',{uid:'one'}))[1].workouts.length,1);
+ await restart(undefined,true,'two',true);
+ assert.equal((await call('GET','/api/config',{uid:'two'}))[1].account_benefits.advanced,false);
+ assert.equal((await call('GET','/api/config',{uid:'two'}))[1].actually_healthsync,undefined);
+ assert.equal((await call('GET','/api/config',{uid:'two'}))[1].actually_grant,true);
+ assert.equal((await call('POST',root+'/credentials',{uid:'two'}))[0],403);
+ assert.equal((await call('POST',root+'/upload',{token:token.two,body:actualBatch([],{test:true})}))[0],401);
+ assert.equal((await call('POST',root+'/upload',{token:token.one,body:actualBatch([],{test:true})}))[0],401);
+ assert.equal((await call('POST',root+'/disconnect',{uid:'two'}))[0],200);
+ assert.equal((await call('GET',root+'/status',{uid:'two'}))[1].hasGrant,false);
+ assert.equal((await call('GET','/api/healthsync/workouts',{uid:'two'}))[1].workouts.length,1);
 });

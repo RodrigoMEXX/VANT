@@ -136,7 +136,9 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
     return timingSafeEqual(Buffer.from(link.hash, 'hex'),
       Buffer.from(hash(actuallyToken(user.id, link)), 'hex'));
   };
+  const actuallyHasGrant = link => !!(link?.hash || link?.nonce);
   const actuallyStatus = (user, link) => ({
+    hasGrant: actuallyHasGrant(link),
     connected: actuallyActive(findUser(user.id), link), verifiedAt: link?.verified_at ?? null,
     lastSync: link?.last_sync ?? null, lastData: link?.last_data ?? null,
     testVerifiedAt: link?.test_verified_at ?? null,
@@ -361,6 +363,11 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
   return {
     enabled: authorized, actuallyEnabled, historyAvailable, removeUser, pruneExpired, readinessSamples, readinessConsent,
     hasStoredHistory: () => !!db || fs.existsSync(file),
+    hasActuallyGrant(owner) {
+      if (!historyAvailable() || (!db && !fs.existsSync(file))) return false;
+      try { return actuallyHasGrant(actuallyConnection(owner)); }
+      catch { return false; } // A broken health store must not prevent app startup.
+    },
     trainingWorkouts(owner, { from = '0001-01-01', to = '9999-12-31' } = {}) {
       if (!historyAvailable() || (!db && !fs.existsSync(file))) return [];
       return all(`SELECT r.*, c.workout FROM records r

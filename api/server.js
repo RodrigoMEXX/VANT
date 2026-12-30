@@ -3116,6 +3116,7 @@ const routes = {
       ...(TRAINERS && coachStatusQA.allowed(readSession(req)?.id) && secureHealthTransport(req) ? { coach_status_qa: true } : {}),
       ...(adaptiveStatusFor(readSession(req)) ? { adaptive_status_v2: true } : {}),
       ...(healthsync.historyAvailable() && readSession(req) ? { healthsync_history: true } : {}),
+      ...(readSession(req) && secureHealthTransport(req) && healthsync.hasActuallyGrant(readSession(req).id) ? { actually_grant: true } : {}),
       ...(healthsync.enabled && readSession(req) && premiumAvailable(readSession(req)) ? {
         healthsync: true,
         ...(healthsync.actuallyEnabled ? { actually_healthsync: true } : {}),

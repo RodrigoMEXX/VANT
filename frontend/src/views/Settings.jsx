@@ -1498,7 +1498,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
   const restricted = supervised
     ? ['account', 'trainer', 'units', 'look', 'alerts', 'reminders', 'data', 'integrations'].filter(id =>
-      settingsRouteVisible(id, ctx) && (id !== 'integrations' || !!(user && (config?.healthsync || ctx.legacyTokens || ctx.legacyWebhooks))))
+      settingsRouteVisible(id, ctx) && (id !== 'integrations' || !!(user && (config?.healthsync || config?.actually_grant || ctx.legacyTokens || ctx.legacyWebhooks))))
     : null
   return <SettingsRoot ctx={ctx} preview={preview} open={open} user={user} syncStatus={syncStatus} entryKey={entryKey}
     restricted={restricted} streak={on('motivation') ? streakInfo(S).current : null}

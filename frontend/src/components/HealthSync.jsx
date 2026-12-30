@@ -255,12 +255,57 @@ export function HealthSyncWelcome() {
 export function HealthSyncIntegration() {
   const on = useHealthSyncEnabled()
   const actually = useStore(s => !!s.user && advancedOf(s) && s.config?.actually_healthsync === true) && isHealthSyncIPhone()
-  if (!on && !actually) return null
+  const actualGrant = useStore(s => !!s.user && s.config?.actually_grant === true)
+  if (!on && !actually && !actualGrant) return null
   return <Section title="VANT Connect">
     {actually && <Row icon="heart" title="Actually" subtitle={L('Apple Health workouts','Entrenamientos de Apple Salud')} accessory="chevron" onClick={openActuallyConnection}/>}
+    {!actually && actualGrant && <Row icon="heart" title="Actually" subtitle={L('Manage existing connection','Gestionar conexión existente')} accessory="chevron" onClick={() => launch(close => <ActuallyPrivacy close={close}/>)}/>}
     {on && <Row icon="heart" title={t('Apple Health')} subtitle={androidWeb() ? L('Automatic Android sync is not available · manage existing iPhone connection', 'Sincronización automática de Android no disponible · gestionar conexión de iPhone') : 'HealthySync'} accessory="chevron"
       onClick={() => openConnection()} />}
   </Section>
+}
+
+// Revocation is always available to the signed-in owner of an existing
+// grant, independently of current setup entitlement or device. Never request
+// or show credentials in this privacy-only view.
+function ActuallyPrivacy({ close }) {
+  const owner = useStore(s => s.user?.id)
+  const [status, setStatus] = useState(null), [confirm, setConfirm] = useState(false)
+  const [error, setError] = useState(false), [busy, setBusy] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const alive = useRef(false), lock = useRef(false)
+  const valid = () => alive.current && useStore.getState().user?.id === owner
+  useEffect(() => {
+    alive.current = true
+    const controller = new AbortController()
+    setError(false)
+    api(ROOT + '/actually/status', { signal: controller.signal }).then(data => {
+      if (valid() && !controller.signal.aborted) setStatus(data)
+    }).catch(() => { if (valid() && !controller.signal.aborted) setError(true) })
+    return () => { alive.current = false; controller.abort() }
+  }, [owner, retry])
+  const revoke = async () => {
+    if (!valid() || !status?.hasGrant || lock.current) return
+    lock.current = true; setBusy(true); setError(false)
+    try {
+      await api(ROOT + '/actually/disconnect', { method: 'POST' })
+      if (valid()) { setStatus({ connected: false, hasGrant: false }); setConfirm(false) }
+    } catch { if (valid()) setError(true) }
+    finally { lock.current = false; if (valid()) setBusy(false) }
+  }
+  return <div>
+    <h3>{L('Actually connection','Conexión de Actually')}</h3>
+    <p>{L('Previously imported workouts remain. Revoking stops future uploads, even if VANT Connect becomes available again.','Los entrenamientos ya importados se conservan. Revocar impide futuros envíos, aunque VANT Connect vuelva a estar disponible.')}</p>
+    {error && <p role="alert">{L('Could not complete the request. Try again.','No se pudo completar. Intenta de nuevo.')}</p>}
+    {!status && (error ? <Button onClick={() => setRetry(n => n + 1)}>{L('Retry','Reintentar')}</Button> : <p role="status">{L('Loading…','Cargando…')}</p>)}
+    {status?.hasGrant ? (confirm ? <>
+      <p>{L('Revoke this connection?','¿Revocar esta conexión?')}</p>
+      <Button disabled={busy} onClick={revoke}>{L('Revoke connection','Revocar conexión')}</Button>
+      <Button variant="ghost" disabled={busy} onClick={() => setConfirm(false)}>{L('Cancel','Cancelar')}</Button>
+    </> : <Button variant="ghost" onClick={() => setConfirm(true)}>{L('Disconnect','Desconectar')}</Button>)
+      : status && <p role="status">{L('No remaining connection grant.','No queda ninguna autorización de conexión.')}</p>}
+    <Button disabled={busy} onClick={close}>{L('Close','Cerrar')}</Button>
+  </div>
 }
 
 function Recovery({ close }) {

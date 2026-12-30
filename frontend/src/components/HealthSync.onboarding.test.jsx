@@ -514,3 +514,44 @@ it('Actually remains independent when HealthySync is disabled, and is hidden on 
   await act(async () => root.render(<HealthSync.HealthSyncIntegration />))
   expect(host.textContent).not.toContain('Actually')
 })
+
+it('offers owner-only Actually privacy when setup is unavailable without restoring credentials', async () => {
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Android' })
+  mocks.user = { id: 'athlete', accountBenefits: { advanced: false } }
+  mocks.config = { healthsync_history: true, actually_grant: true }
+  mocks.api.mockImplementation(async path => path.endsWith('/status') ? { connected: false, hasGrant: true } : { ok: true })
+  await act(async () => root.render(<HealthSync.HealthSyncIntegration />))
+  const row=[...host.querySelectorAll('button')].find(el=>el.textContent.includes('Actually'))
+  expect(row).toBeTruthy()
+  await act(async () => row.click())
+  await act(async () => root.render(mocks.sheet.mock.calls[0][0](()=>{})))
+  expect(button('Disconnect')).toBeTruthy()
+  expect(host.textContent).toContain('Previously imported workouts remain')
+  expect(button('Restore private credentials')).toBeUndefined()
+  await act(async () => button('Disconnect').click())
+  expect(mocks.api.mock.calls.every(([p])=>!p.endsWith('/credentials')&&!p.endsWith('/connect'))).toBe(true)
+  expect(button('Revoke connection')).toBeTruthy()
+  await act(async () => button('Revoke connection').click())
+  expect(mocks.api).toHaveBeenCalledWith('/api/healthsync/actually/disconnect', {method:'POST'})
+  expect(button('Disconnect')).toBeUndefined()
+  expect(mocks.api.mock.calls.every(([p])=>!p.endsWith('/credentials')&&!p.endsWith('/connect'))).toBe(true)
+})
+
+it('does not display a stale owner grant after switching accounts while privacy status is pending', async () => {
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Android' })
+  mocks.config = { healthsync_history: true, actually_grant: true }
+  let finish
+  mocks.api.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}))
+  await act(async () => root.render(<HealthSync.HealthSyncIntegration />))
+  const row=[...host.querySelectorAll('button')].find(el=>el.textContent.includes('Actually'))
+  expect(row).toBeTruthy()
+  await act(async () => row.click())
+  const sheet=mocks.sheet.mock.calls[0][0]
+  await act(async () => root.render(sheet(()=>{})))
+  mocks.user = {id:'other'}
+  mocks.config = {healthsync_history:true}
+  await act(async()=>root.render(sheet(()=>{})))
+  await act(async()=>finish({connected:false,hasGrant:true}))
+  expect(button('Disconnect')).toBeUndefined()
+  expect(mocks.api.mock.calls.some(([p])=>p.endsWith('/disconnect'))).toBe(false)
+})
