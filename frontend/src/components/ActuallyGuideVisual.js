@@ -69,3 +69,31 @@ export function renderActuallyVisual(v,{sleepConsent=false,testVerified=false,wo
  }
  return '<div class="phone-wrap"><div class="phone" data-appearance="light" aria-hidden="true"><div class="ph-inner '+(sheet?'native-sheet':'')+'"><div class="status"><b>9:41</b><div class="signals">'+statusIcons+'</div></div><div class="native-body '+(sheet?'sheet-body':'')+'">'+(header?'<div class="appbar"><span>Cancel</span><b>'+title+'</b><span>Save</span></div>':sheet?'<div class="appbar centered"><b>'+title+'</b></div>':'')+'<div class="screen screen-'+v+'">'+(!sheet&&title?'<h2>'+title+'</h2>':'')+html+'</div>'+(tab?tabs(tab):'')+(tab?'':'<div class="home-indicator"></div>')+'</div></div></div></div>'
 }
+
+// Focused native illustrations, following HealthSync's approved guide pattern.
+// Only the action's precise control receives an inset border; all content is inert.
+export const actuallyAppIcon=icon
+export function renderActuallyFocus(v,{sleepConsent=false,testVerified=false,workoutReceived=false}={}){
+ const sleep=sleepConsent===true,verified=testVerified===true
+ let title='',html='',tab=''
+ switch(v){
+ case'types':
+  title='Data types';html=group(...types.map(t=>typeRow(t,sleep,false)))+section('',group(row('Include GPS routes',toggle(false))));break
+ case'health':
+  title='Health Access';html=section('Allow Actually to read',group(row('Workouts',toggle(true)),row('Heart Rate',toggle(true)),row('Active Energy',toggle(true)),row('Walking + Running Distance',toggle(true)),...(sleep?[row('Sleep',toggle(true))]:[])))+btn('Allow');break
+ case'dest':
+  title='Destinations';tab='Destinations';html=section('Add',group(row(label('plane','Webhook','JSON POST to any URL, with your own headers'),glyph('add'),'focus-control'),row(label('building','Agent Office',"Preset for Agent Office’s /api/health/ingest"),glyph('add')),row(label('folder','Files / iCloud Drive','JSON or CSV in a folder you pick'),glyph('add'))));break
+ case'url':
+  title='New webhook';html=webhookName(false)+section('URL',group(row('<span class="masked-url placeholder focus-value">https://example.com/health</span>'),row('Batch size: 500','<div class="stepper"><b>−</b><b>+</b></div>')));break
+ case'headers':
+  title='New webhook';html=section('Headers',group('<div class="iosrow header-fields"><b>Authorization</b><code class="focus-value">Bearer</code></div>',row(label('plus','Add header'),'','native-action')),'Header values are stored in the iOS Keychain on this phone only.');break
+ case'test':
+  title='New webhook';html=testSection(verified,false).replace('native-action ','native-action focus-control ');break
+ case'save':
+  title='';html='<div class="focus-toolbar"><span>Cancel</span><b>New webhook</b><span class="focus-value">Save</span></div>'+sendSection(sleep)+historySection(sleep);break
+ case'log':
+  title='Sync';tab='Sync';html=section('',group(row('<div class="native-label"><img class="sync-icon" src="'+icon+'"><div><b>Ready</b><small>1 destination · '+(sleep?'2':'1')+' data type'+(sleep?'s':'')+'</small></div></div>'),'<div class="iosrow">'+btn('Sync now')+'</div>'))+section('Sync log',group(workoutReceived?row(label('check','VANT','Up to date'),'','native-success'):row('Check for a successful delivery.')));break
+ default:return ''
+ }
+ return '<div class="vac-native" data-appearance="light">'+(title?'<h4>'+title+'</h4>':'')+html+(tab?tabs(tab):'')+'</div>'
+}
