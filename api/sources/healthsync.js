@@ -3,10 +3,10 @@ import { shiftDate } from '../readiness/calendar.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { seal, open } from '../integrations/crypto.js';
 import { createWindow } from '../rate-limit.js';
-import { createActuallyPilot } from './actually-pilot.js';
+import { createActuallyPilot, normalizeActuallyWorkouts } from './actually-pilot.js';
 import { countDiscard, dailyRecovery, metricSpecs, normalizeBatch, recoveryBaseline, SCOPES } from './healthsync-model.js';
 
 const require = createRequire(import.meta.url);
@@ -23,6 +23,12 @@ const EXPIRED_RECORD = `((payload IS NULL AND imported<?) OR
 const expiryArgs = now => [now - TOMBSTONE_RETENTION, ...FREQUENT, now - SAMPLE_RETENTION];
 const UPLOAD = 'POST /api/apple-health/sync';
 const ROOT = '/api/healthsync';
+const ACTUALLY_ROOT = ROOT + '/actually';
+export const ACTUALLY_UPLOAD = 'POST ' + ACTUALLY_ROOT + '/upload';
+const validZone = zone => {
+  if (typeof zone !== 'string' || zone.length > 64) return false;
+  try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true; } catch { return false; }
+};
 const hash = value => createHash('sha256').update(value).digest('hex');
 const isoDay = value => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
@@ -30,12 +36,18 @@ const isoDay = value => {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
 };
 
-export function createHealthSync({ dataDir, key, origin, requested, json, readBody, readSession, sessionVersion, findUser, limitAddress, readState, onRecoveryErase = () => {} }) {
+export function createHealthSync({ dataDir, key, origin, requested, actuallyRequested = false, json, readBody, readSession, sessionVersion, findUser, limitAddress, readState, onRecoveryErase = () => {} }) {
   const keyAvailable = /^[a-f0-9]{64}$/i.test(key || '');
   const authorized = requested && /^https:\/\//i.test(origin) && keyAvailable;
   if (requested && !authorized) console.warn('HealthSync disabled: requires HTTPS origin and a 32-byte storage key.');
   const actuallyPilot = createActuallyPilot({ enabled: authorized, origin, json, readBody, readSession, sessionVersion, findUser, limitAddress });
   const storageKey = keyAvailable ? Buffer.from(key, 'hex') : null;
+  const actuallyEnabled = authorized && actuallyRequested;
+  // Only the authenticated owner can re-derive the active key. Store a random
+  // nonce and a digest, never a plaintext authorization header. Rotation
+  // changes the nonce; the independent context binds the key to this account.
+  const actuallyToken = (owner, link) => 'vact2_' + createHmac('sha256', storageKey)
+    .update(JSON.stringify(['vant-actually-upload-v2', owner, link.device, link.version, link.nonce])).digest('base64url');
   const file = path.join(dataDir, 'healthsync.sqlite');
   let db;
   const ipBudget = createWindow({ max: 1200, windowMs: 60000 });
@@ -54,6 +66,11 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         CREATE TABLE IF NOT EXISTS connections (
           owner TEXT PRIMARY KEY, hash TEXT, version INTEGER NOT NULL, consent TEXT NOT NULL,
           last_sync INTEGER, last_data INTEGER, verified_at INTEGER
+        );
+        CREATE TABLE IF NOT EXISTS actually_connections (
+          owner TEXT PRIMARY KEY, hash TEXT, nonce TEXT, device TEXT NOT NULL,
+          version INTEGER NOT NULL, consent TEXT NOT NULL, last_sync INTEGER,
+          last_data INTEGER, verified_at INTEGER, test_verified_at INTEGER
         );
         CREATE TABLE IF NOT EXISTS records (
           owner TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, device TEXT NOT NULL,
@@ -107,14 +124,35 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
   }
 
   const connection = id => get('SELECT * FROM connections WHERE owner=?', id);
+  const actuallyConnection = id => get('SELECT * FROM actually_connections WHERE owner=?', id);
+  const actuallyActive = (user, link) => !!(actuallyEnabled && user && !user.disabled && link?.hash &&
+    link.nonce && link.version === sessionVersion(user));
+  const actuallyStatus = (user, link) => ({
+    connected: actuallyActive(findUser(user.id), link), verifiedAt: link?.verified_at ?? null,
+    lastSync: link?.last_sync ?? null, lastData: link?.last_data ?? null,
+    testVerifiedAt: link?.test_verified_at ?? null,
+  });
+  const actuallyCredentials = (owner, link) => ({ token: owner + '.' + actuallyToken(owner, link),
+    url: origin + ACTUALLY_ROOT + '/upload' });
+  const actuallyDevice = owner => actuallyConnection(owner)?.device ?? '';
+  function authenticateActually(header) {
+    const match = /^Bearer ([\w-]{1,80})\.(vact2_[\w-]{43})$/.exec(header || '');
+    if (!match) return null;
+    const user = findUser(match[1]);
+    if (!user || user.disabled) return null;
+    const link = actuallyConnection(user.id);
+    if (!actuallyActive(user, link) ||
+        !timingSafeEqual(Buffer.from(link.hash, 'hex'), Buffer.from(hash(match[2]), 'hex'))) return null;
+    return { user, link };
+  }
   // Diagnose an authenticated but fully discarded measurement batch for the current grant only.
   // Read one bounded, indexed receipt; never deserialize records or expose the device/export ID.
   // Equality with the consent timestamp is ambiguous on clock granularity, so fail closed.
   function latestRejectedBatch(owner, consentAt) {
     if (!Number.isFinite(consentAt)) return null;
     const row = get(`SELECT r.counts FROM batches b LEFT JOIN batch_reconciliation r USING (owner,device,id)
-      WHERE b.owner=? AND b.at>? AND b.at>=?
-      ORDER BY b.at DESC,b.id DESC,b.device DESC LIMIT 1`, owner, consentAt, Date.now() - RECEIPT_RETENTION);
+      WHERE b.owner=? AND b.device<>? AND b.at>? AND b.at>=?
+      ORDER BY b.at DESC,b.id DESC,b.device DESC LIMIT 1`, owner, actuallyDevice(owner), consentAt, Date.now() - RECEIPT_RETENTION);
     if (!row) return null;
     let counts;
     try { counts = JSON.parse(row.counts); } catch { return null; }
@@ -143,7 +181,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
     return JSON.parse(data);
   };
   const present = (owner, record) => ({
-    ...decode(owner, record), integrationProvider: 'healthysync', platform: 'apple_health', receivedAt: record.imported,
+    ...decode(owner, record), integrationProvider: record.kind === 'workout' && record.device === actuallyDevice(owner) ? 'actually' : 'healthysync', platform: 'apple_health', receivedAt: record.imported,
   });
   function authenticate(header) {
     const match = /^Bearer ([\w-]{1,80})\.(vhs2_[\w-]{43})$/.exec(header || '');
@@ -156,15 +194,23 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
     return { user, link };
   }
 
-  function ingest(owner, batch) {
+  function ingest(owner, batch, provider = 'healthysync') {
     if (batch.empty) return { ok: true, received: 0, duplicates: 0, deleted: 0 };
     return transaction(() => {
       const now = Date.now();
+      const actualDevice = actuallyDevice(owner);
+      const fromActually = provider === 'actually';
+      // Shared record identity is the HealthKit UUID (owner/kind/hash). The
+      // first provider retains ownership of that record, preventing sparse or
+      // conflicting duplicate payloads from overwriting it.
+      const otherProvider = record => record && record.kind === 'workout' &&
+        (fromActually ? record.device !== actualDevice : record.device === actualDevice);
       const prior = get('SELECT accepted,duplicates FROM batches WHERE owner=? AND device=? AND id=?', owner, batch.device, batch.exportId);
       if (prior) return { ok: true, received: 0, duplicates: prior.accepted + prior.duplicates, deleted: 0 };
       let received = 0, duplicates = 0, deleted = 0;
       const { reconciliation } = batch;
       const usable = new Set();
+      let latestActualData = null;
       const lookup = database().prepare('SELECT * FROM records WHERE owner=? AND kind=? AND id=?');
       const store = database().prepare(`INSERT INTO records VALUES (?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(owner,kind,id) DO UPDATE SET metric=excluded.metric,date=excluded.date,started=excluded.started,
@@ -182,7 +228,19 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
           duplicates++;
           continue;
         }
+        if (otherProvider(existing)) {
+          // A deduplicated canonical workout still verifies Actually's read,
+          // but must not alter HealthySync data or consent state.
+          if (fromActually) {
+            usable.add(row.kind + id);
+            latestActualData = Math.max(latestActualData ?? 0, row.start);
+          }
+          counts.duplicates++;
+          duplicates++;
+          continue;
+        }
         usable.add(row.kind + id);
+        if (fromActually) latestActualData = Math.max(latestActualData ?? 0, row.start);
         if (existing && JSON.stringify(decode(owner, existing)) === JSON.stringify(row)) {
           if (batch.updated > existing.updated) {
             run('UPDATE records SET updated=? WHERE owner=? AND kind=? AND id=?', batch.updated, owner, row.kind, id);
@@ -200,6 +258,10 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         const id = hash(row.id);
         const current = lookup.get(owner, row.kind, id);
         const counts = reconciliation.deletions;
+        if (fromActually && (!current || otherProvider(current))) {
+          countDiscard(counts, 'different_device');
+          continue;
+        }
         if (current && (current.device !== batch.device || current.updated > batch.updated)) {
           countDiscard(counts, current.device !== batch.device ? 'different_device' : 'stale_record');
           continue;
@@ -218,9 +280,17 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
       run(`DELETE FROM records WHERE owner=? AND ${EXPIRED_RECORD}`, owner, ...expiryArgs(now));
       run('INSERT INTO batches VALUES (?,?,?,?,?,?)', owner, batch.device, batch.exportId, now, received, duplicates);
       run('INSERT INTO batch_reconciliation VALUES (?,?,?,?)', owner, batch.device, batch.exportId, JSON.stringify(reconciliation));
-      const lastData = get('SELECT MAX(started) AS at FROM records WHERE owner=? AND payload IS NOT NULL', owner).at;
-      run('UPDATE connections SET last_sync=COALESCE(?,last_sync),last_data=?,verified_at=COALESCE(?,verified_at) WHERE owner=?',
-        usable.size || deleted ? now : null, lastData, usable.size ? now : null, owner);
+      if (fromActually) {
+        run(`UPDATE actually_connections SET last_sync=COALESCE(?,last_sync),
+          last_data=CASE WHEN ? IS NULL THEN last_data ELSE MAX(COALESCE(last_data,0),?) END,
+          verified_at=COALESCE(?,verified_at) WHERE owner=?`,
+          usable.size || deleted ? now : null, latestActualData, latestActualData, usable.size ? now : null, owner);
+      } else {
+        const lastData = get('SELECT MAX(started) AS at FROM records WHERE owner=? AND device<>? AND payload IS NOT NULL',
+          owner, actualDevice).at;
+        run('UPDATE connections SET last_sync=COALESCE(?,last_sync),last_data=?,verified_at=COALESCE(?,verified_at) WHERE owner=?',
+          usable.size || deleted ? now : null, lastData, usable.size ? now : null, owner);
+      }
       return { ok: true, received, duplicates, deleted };
     });
   }
@@ -233,6 +303,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
       if (removed.changes) {
         run(`UPDATE connections SET last_data=(
           SELECT MAX(started) FROM records WHERE owner=connections.owner AND payload IS NOT NULL
+            AND device<>COALESCE((SELECT device FROM actually_connections WHERE owner=connections.owner),'')
         ) WHERE last_data<?`, now - SAMPLE_RETENTION);
       }
     });
@@ -242,7 +313,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
     actuallyPilot.removeUser(owner);
     if (!db && !fs.existsSync(file)) return;
     transaction(() => {
-      for (const table of ['connections', 'records', 'batches', 'workout_links', 'completed_workout_links']) run('DELETE FROM ' + table + ' WHERE owner=?', owner);
+      for (const table of ['connections', 'actually_connections', 'records', 'batches', 'workout_links', 'completed_workout_links']) run('DELETE FROM ' + table + ' WHERE owner=?', owner);
     });
   }
   const historyAvailable = () => authorized || (!!storageKey && fs.existsSync(file));
@@ -279,7 +350,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
   }
 
   return {
-    enabled: authorized, historyAvailable, removeUser, pruneExpired, readinessSamples, readinessConsent,
+    enabled: authorized, actuallyEnabled, historyAvailable, removeUser, pruneExpired, readinessSamples, readinessConsent,
     hasStoredHistory: () => !!db || fs.existsSync(file),
     trainingWorkouts(owner, { from = '0001-01-01', to = '9999-12-31' } = {}) {
       if (!historyAvailable() || (!db && !fs.existsSync(file))) return [];
@@ -313,6 +384,57 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
     },
     routes: {
       ...actuallyPilot.routes,
+      ['GET ' + ACTUALLY_ROOT + '/status']: session((_req, res, user) =>
+        json(res, 200, actuallyStatus(user, actuallyConnection(user.id))), true),
+      ['POST ' + ACTUALLY_ROOT + '/connect']: session(async (req, res, user) => {
+        if (!actuallyEnabled) return json(res, 404, { error: 'actually-disabled' });
+        const body = await readBody(req, 4096);
+        if (body?.consent !== true || !validZone(body.zone)) return json(res, 400, { error: 'consent-required' });
+        const current = findUser(user.id);
+        if (readSession(req) !== user || !current) return json(res, 401, { error: 'unauthorized' });
+        const link = transaction(() => {
+          const device = actuallyDevice(user.id) || randomUUID();
+          const version = sessionVersion(current), nonce = randomBytes(32).toString('base64url');
+          const secret = actuallyToken(user.id, { device, version, nonce });
+          const consent = JSON.stringify({ version: 1, at: Date.now(), scopes: ['workouts'], zone: body.zone });
+          run(`INSERT INTO actually_connections(owner,hash,nonce,device,version,consent) VALUES (?,?,?,?,?,?)
+            ON CONFLICT(owner) DO UPDATE SET hash=excluded.hash,nonce=excluded.nonce,version=excluded.version,
+              consent=excluded.consent,last_sync=NULL,last_data=NULL,verified_at=NULL,test_verified_at=NULL`,
+            user.id, hash(secret), nonce, device, version, consent);
+          return { device, version, nonce };
+        });
+        return json(res, 201, actuallyCredentials(user.id, link));
+      }),
+      ['POST ' + ACTUALLY_ROOT + '/credentials']: session((_req, res, user) => {
+        if (!actuallyEnabled) return json(res, 404, { error: 'actually-disabled' });
+        const link = actuallyConnection(user.id);
+        if (!actuallyActive(findUser(user.id), link)) return json(res, 404, { error: 'actually-disconnected' });
+        return json(res, 200, actuallyCredentials(user.id, link));
+      }),
+      ['POST ' + ACTUALLY_ROOT + '/disconnect']: session((_req, res, user) => {
+        run('UPDATE actually_connections SET hash=NULL,nonce=NULL WHERE owner=?', user.id);
+        return json(res, 200, { ok: true });
+      }, true),
+      [ACTUALLY_UPLOAD]: async (req, res) => {
+        if (!actuallyEnabled) return json(res, 404, { error: 'actually-disabled' });
+        res.setHeader('Cache-Control','no-store');
+        const addressWait = ipBudget.take(limitAddress(req));
+        if (addressWait) return json(res, 429, { error:'rate-limited' }, { 'Retry-After': String(addressWait) });
+        const auth = authenticateActually(req.headers.authorization);
+        if (!auth) return json(res, 401, { error: 'unauthorized' });
+        const wait = ownerBudget.take(auth.user.id);
+        if (wait) return json(res, 429, { error:'rate-limited' }, { 'Retry-After': String(wait) });
+        const body = await readBody(req, 256 * 1024);
+        const current = authenticateActually(req.headers.authorization);
+        if (!current || current.link.hash !== auth.link.hash) return json(res, 401, { error: 'unauthorized' });
+        const batch = normalizeActuallyWorkouts(body, { device: current.link.device, zone: JSON.parse(current.link.consent).zone });
+        if (!batch) return json(res, 422, { error:'invalid-or-out-of-scope-payload' });
+        if (batch.test) {
+          run('UPDATE actually_connections SET test_verified_at=? WHERE owner=?', Date.now(), current.user.id);
+          return json(res, 200, { ok:true,test:true,received:0,duplicates:0,deleted:0 });
+        }
+        return json(res, 200, { ...ingest(current.user.id, batch, 'actually'), test:false });
+      },
       ['GET ' + ROOT]: session((req, res, user) => {
         const p = new URL(req.url, origin).searchParams;
         const link = connection(user.id);
@@ -326,6 +448,10 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         const tally = all('SELECT kind, metric, COUNT(*) AS n FROM records WHERE owner=? AND payload IS NOT NULL GROUP BY kind,metric', user.id);
         const status = {
           connected, disconnected: !!link && !connected,
+          ...(actuallyEnabled ? (() => {
+            const actual = actuallyStatus(user, actuallyConnection(user.id));
+            return { actuallyConnected: actual.connected, actuallyVerifiedAt: actual.verifiedAt };
+          })() : {}),
           scopes: link ? JSON.parse(link.consent).scopes : [],
           lastSync: link?.last_sync ?? null, lastData: link?.last_data ?? null, verifiedAt: link?.verified_at ?? null,
           workoutCount: tally.filter(row => row.kind === 'workout').reduce((sum, row) => sum + row.n, 0),
@@ -387,9 +513,9 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         }
         const rows = all(`SELECT b.id, b.at, b.accepted, b.duplicates, r.counts
           FROM batches b LEFT JOIN batch_reconciliation r USING (owner,device,id)
-          WHERE b.owner=? AND b.at BETWEEN ? AND ? ${exportId ? 'AND b.id=?' : ''}
+          WHERE b.owner=? AND b.device<>? AND b.at BETWEEN ? AND ? ${exportId ? 'AND b.id=?' : ''}
           ORDER BY b.at DESC,b.id DESC,b.device DESC LIMIT ? OFFSET ?`,
-          user.id, Math.max(Number(from), Date.now() - RECEIPT_RETENTION), Number(through),
+          user.id, actuallyDevice(user.id), Math.max(Number(from), Date.now() - RECEIPT_RETENTION), Number(through),
           ...(exportId ? [exportId.toLowerCase()] : []), RECEIPT_PAGE_SIZE + 1, (Number(page) - 1) * RECEIPT_PAGE_SIZE);
         return json(res, 200, {
           through: Number(through), more: rows.length > RECEIPT_PAGE_SIZE,
@@ -500,7 +626,7 @@ export function createHealthSync({ dataDir, key, origin, requested, json, readBo
         const current = authenticate(req.headers.authorization);
         if (!current || current.link.hash !== auth.link.hash) return json(res, 401, { error: 'unauthorized' });
         const batch = normalizeBatch(body, JSON.parse(current.link.consent).scopes);
-        if (!batch || String(req.headers['x-device-id'] || '').toLowerCase() !== batch.device) {
+        if (!batch || String(req.headers['x-device-id'] || '').toLowerCase() !== batch.device || batch.device === actuallyDevice(current.user.id)) {
           return json(res, 422, { error: 'invalid-batch' });
         }
         return json(res, 200, ingest(current.user.id, batch));

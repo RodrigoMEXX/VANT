@@ -65,7 +65,7 @@ import { archiveTrainerProgramCopies } from './trainers/program-recovery.js';
 import { createNotify } from './trainers/notify.js';
 import { OrgError } from './trainers/org-store.js';
 import { nutritionSourceFrom } from './sources/nutrition.js';
-import { createHealthSync } from './sources/healthsync.js';
+import { createHealthSync, ACTUALLY_UPLOAD } from './sources/healthsync.js';
 import { ACTUALLY_PILOT_UPLOAD } from './sources/actually-pilot.js';
 import { healthTransport } from './sources/health-transport.js';
 import { withoutWatchBiometrics } from './watch-biometric-policy.js';
@@ -1054,7 +1054,7 @@ const clearCookie = COOKIE === LEGACY_COOKIE
 // Authorization header is the only credential the route reads, and no browser attaches one.
 // The connector's OAuth registration and token exchange (oauth.js) are called by the assistant's
 // own server: the code and verifier in the body are the credential, and no cookie is read.
-const CSRF_EXEMPT = new Set(['POST /api/oauth/register', 'POST /api/oauth/token', 'POST /api/oauth/revoke', 'POST /api/pair/redeem', 'POST /api/watch/redeem', 'POST /api/watch/box', 'POST /api/oidc/app/redeem', 'PUT /api/token/data', 'POST /api/apple-health/sync', ACTUALLY_PILOT_UPLOAD]);
+const CSRF_EXEMPT = new Set(['POST /api/oauth/register', 'POST /api/oauth/token', 'POST /api/oauth/revoke', 'POST /api/pair/redeem', 'POST /api/watch/redeem', 'POST /api/watch/box', 'POST /api/oidc/app/redeem', 'PUT /api/token/data', 'POST /api/apple-health/sync', ACTUALLY_PILOT_UPLOAD, ACTUALLY_UPLOAD]);
 // The routes that answer to the credential in the body and never to a Bearer. No Bearer is the
 // credential that acts there, so none buys the shortcut below: any valid token would do, the
 // attacker's own included.
@@ -2729,7 +2729,7 @@ const adaptiveStatusFor = user => !!user && !user.disabled && canUseManagedAccou
 const secureHealthTransport = healthTransport(process.env.VANT_HTTPS_PROXY_TOKEN);
 const healthsync = createHealthSync({
   dataDir: DATA, key: process.env.VANT_HEALTHSYNC_KEY, origin: OAUTH_ORIGIN,
-  requested: process.env.VANT_HEALTHSYNC === '1', json, readBody, readSession, sessionVersion,
+  requested: process.env.VANT_HEALTHSYNC === '1', actuallyRequested: process.env.VANT_ACTUALLY_HEALTHSYNC === '1', json, readBody, readSession, sessionVersion,
   findUser: id => db.users.find(user => user.id === id && !user.disabled && canUseManagedAccount(user) && premiumAvailable(user)), limitAddress, readState, onRecoveryErase: uid => eraseAdaptivePhysiology(DATA,uid,atomicWrite),
 });
 if (healthsync.enabled) {
@@ -2889,7 +2889,8 @@ const MANAGED_DISABLED = new Set([
 // Raw history, privacy controls and deletion stay available after a benefit ends.
 const HEALTHSYNC_OWN_DATA = new Set([
   'GET /api/healthsync/workouts', 'GET /api/healthsync/samples', 'GET /api/healthsync/batches',
-  'POST /api/healthsync/disconnect', 'DELETE /api/healthsync'
+  'POST /api/healthsync/disconnect', 'DELETE /api/healthsync',
+  'POST /api/healthsync/actually/disconnect', 'GET /api/healthsync/actually/status'
 ]);
 const ADAPTIVE_STATUS_ROUTES = new Set([
   'GET /api/readiness','GET /api/readiness/history',
@@ -3117,6 +3118,7 @@ const routes = {
       ...(healthsync.historyAvailable() && readSession(req) ? { healthsync_history: true } : {}),
       ...(healthsync.enabled && readSession(req) && premiumAvailable(readSession(req)) ? {
         healthsync: true,
+        ...(healthsync.actuallyEnabled ? { actually_healthsync: true } : {}),
         ...(contextualSyncForAll && healthsync.hasConnection(readSession(req).id)
           ? { asyncContextualSmartSync: true } : {}),
         ...(smartSyncOwners.has(readSession(req).id) ? { smartSync: true } : {}),
