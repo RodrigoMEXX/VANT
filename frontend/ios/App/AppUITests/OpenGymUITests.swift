@@ -278,7 +278,8 @@ final class OpenGymUITests: XCTestCase {
         if nice.exists { nice.tap() }
         shot("6-finished")
 
-        tap(button(startingWith: "Settings"), "Settings")
+        // The current VANT tab bar opens the settings root through Account.
+        tap(app.buttons["Account"], "Account tab")
         tap(button(startingWith: "Reminders"), "Reminders")
         switchOn(app.switches["Workout day reminder"], "reminder")
         switchOn(app.switches["Nudge me when I skip a planned workout"], "nudge")
