@@ -36,7 +36,7 @@ const pad2 = n => String(n).padStart(2, '0')
  * rest on another row. `nonce` re-syncs the wheel to `index` after a pick the parent clamped.
  * `rowRef.current()` answers the row under the band right now, settled or not.
  */
-export function WheelColumn({ count, index, onPick, label, unit, format = String, valueText, disabledAt, step = 10, nonce = 0, rowRef }) {
+export function WheelColumn({ count, index, onPick, label, unit, format = String, valueText, disabledAt, step = 10, nonce = 0, rowRef, itemHeight = WHEEL_ITEM }) {
   const scroller = useRef(null)
   const live = useRef(index)          // the row under the band right now
   const touching = useRef(false)
@@ -49,7 +49,7 @@ export function WheelColumn({ count, index, onPick, label, unit, format = String
   latest.current = { index, onPick, count }
 
   const clampIdx = i => Math.max(0, Math.min(count - 1, i))
-  const rowAt = el => clampIdx(Math.round(el.scrollTop / WHEEL_ITEM))
+  const rowAt = el => clampIdx(Math.round(el.scrollTop / itemHeight))
   if (rowRef) rowRef.current = () => clampIdx(live.current)
 
   // The rows near the band lean back like a drum: smaller and fainter the further they are.
@@ -59,26 +59,26 @@ export function WheelColumn({ count, index, onPick, label, unit, format = String
     if (!el) return
     const top = el.scrollTop
     const items = el.querySelectorAll('.dw-it')
-    const first = Math.max(0, Math.floor(top / WHEEL_ITEM) - 3)
-    const last = Math.min(items.length - 1, Math.ceil(top / WHEEL_ITEM) + 3)
+    const first = Math.max(0, Math.floor(top / itemHeight) - 3)
+    const last = Math.min(items.length - 1, Math.ceil(top / itemHeight) + 3)
     for (let i = first; i <= last; i++) {
-      const d = (i * WHEEL_ITEM - top) / WHEEL_ITEM
+      const d = (i * itemHeight - top) / itemHeight
       const a = Math.min(3, Math.abs(d))
       items[i].style.transform = `rotateX(${(-d * 20).toFixed(1)}deg) scale(${(1 - a * 0.07).toFixed(3)})`
       items[i].style.opacity = String(Math.max(0.15, 1 - a * 0.3))
     }
-  }, [])
+  }, [itemHeight])
 
   const scrollToRow = useCallback((i, smooth) => {
     const el = scroller.current
     if (!el) return
-    const top = i * WHEEL_ITEM
+    const top = i * itemHeight
     if (Math.abs(el.scrollTop - top) < 1) return
     programmatic.current = true
     if (typeof el.scrollTo === 'function') el.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' })
     else el.scrollTop = top
     if (!smooth) programmatic.current = false
-  }, [])
+  }, [itemHeight])
 
   const settle = useCallback(() => {
     clearTimeout(settleTimer.current)
@@ -88,10 +88,10 @@ export function WheelColumn({ count, index, onPick, label, unit, format = String
     programmatic.current = false
     const i = rowAt(el)
     // Without snapping (an old engine), finish the job ourselves.
-    if (Math.abs(el.scrollTop - i * WHEEL_ITEM) >= 1) scrollToRow(i, true)
+    if (Math.abs(el.scrollTop - i * itemHeight) >= 1) scrollToRow(i, true)
     if (!was && i !== latest.current.index) latest.current.onPick(i)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scrollToRow, count])
+  }, [scrollToRow, count, itemHeight])
 
   // Start where the value is; follow it when it changes from outside (a key, a clamp).
   useLayoutEffect(() => {
@@ -132,8 +132,8 @@ export function WheelColumn({ count, index, onPick, label, unit, format = String
       const next = clampIdx(live.current + Math.sign(e.deltaY))
       if (next === live.current) return
       programmatic.current = false
-      if (typeof el.scrollTo === 'function') el.scrollTo({ top: next * WHEEL_ITEM, behavior: 'smooth' })
-      else { el.scrollTop = next * WHEEL_ITEM; onScroll() }
+      if (typeof el.scrollTo === 'function') el.scrollTo({ top: next * itemHeight, behavior: 'smooth' })
+      else { el.scrollTop = next * itemHeight; onScroll() }
     }
     el.addEventListener('scroll', onScroll, { passive: true })
     el.addEventListener('scrollend', onEnd)
@@ -160,7 +160,7 @@ export function WheelColumn({ count, index, onPick, label, unit, format = String
     const el = scroller.current
     if (!el || i === live.current) return
     programmatic.current = false
-    if (typeof el.scrollTo === 'function') el.scrollTo({ top: i * WHEEL_ITEM, behavior: 'smooth' })
+    if (typeof el.scrollTo === 'function') el.scrollTo({ top: i * itemHeight, behavior: 'smooth' })
     else onPick(i)
   }
 
@@ -179,7 +179,7 @@ export function WheelColumn({ count, index, onPick, label, unit, format = String
     <div className="dw-col" role="spinbutton" tabIndex={0} aria-label={label}
       aria-valuenow={index} aria-valuemin={0} aria-valuemax={count - 1} aria-valuetext={valueText}
       onKeyDown={key}>
-      <div className="dw-scroll" ref={scroller}>
+      <div className="dw-scroll" data-wheel-item={itemHeight} ref={scroller}>
         <div className="dw-pad" aria-hidden="true" />
         {Array.from({ length: count }, (_, i) => (
           <div key={i} aria-hidden="true"

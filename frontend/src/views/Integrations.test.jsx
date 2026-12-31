@@ -283,46 +283,42 @@ describe('the Settings search', () => {
 })
 
 describe('VANT Connect', () => {
-  it('shows the private HealthySync setup for an enabled session and requires consent', async () => {
-    mocks.user = { id: 'test-member' }
-    mocks.config = { healthsync: true }
-    mocks.answers['/api/healthsync'] = { connected: false, scopes: [] }
-    mocks.answers['/api/healthsync/connect'] = body => {
-      mocks.answers['/api/healthsync'] = { connected: true, scopes: body.scopes }
-      return { url: 'https://vant.example.test', token: 'fixture-token' }
+  it('offers only Actually to a new iPhone athlete, without creating credentials', async () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('iPhone')
+    try {
+      mocks.user = { id: 'test-member' }
+      mocks.config = { healthsync: true, actually_healthsync: true }
+      mocks.answers['/api/healthsync'] = { connected: false, scopes: [] }
+      mocks.answers['/api/healthsync/actually/status'] = { connected: false }
+      await mount({ ios: true })
+      expect(host.textContent).not.toContain('HealthySync')
+      const button = [...host.querySelectorAll('button')].find(item => item.textContent.includes('Actually'))
+      expect(button).toBeTruthy()
+      await act(async () => button.click())
+      await showSheet()
+      expect(sheetHost.textContent).toContain('Install Actually')
+      expect(sheetHost.querySelector('a[href*="id6847408042"]')).toBeTruthy()
+      expect(mocks.calls.some(([url]) => /\/(connect|credentials)$/.test(url))).toBe(false)
+    } finally {
+      ua.mockRestore()
+      localStorage.clear()
     }
+  })
+
+  it('preserves legacy HealthySync management but not reconfiguration for existing connections', async () => {
+    mocks.user = { id: 'test-member' }
+    mocks.config = { healthsync: true, actually_healthsync: true }
+    mocks.answers['/api/healthsync'] = { connected: true, scopes: ['workouts', 'recovery'], lastSync: 10, lastData: 10, verifiedAt: 10 }
     await mount()
     const button = [...host.querySelectorAll('button')].find(item => item.textContent.includes('HealthySync'))
     expect(button).toBeTruthy()
     await act(async () => button.click())
     await showSheet()
-    expect(sheetHost.textContent).toContain('All your effort.')
-    expect(mocks.calls.some(([url]) => url === '/api/healthsync/connect')).toBe(false)
-    await act(async () => sheetBtn('Get started').click())
-    await act(async () => sheetBtn('Continue').click())
-    expect(sheetHost.querySelector('a[href*="id6776575569"]')).toBeTruthy()
-    await act(async () => sheetBtn('HealthySync is installed').click())
-    await act(async () => sheetBtn('Continue').click())
-    expect(sheetHost.textContent).toContain('My own backend')
-    await act(async () => sheetBtn('I selected it').click())
-    expect([...sheetHost.querySelectorAll('input[type="checkbox"]')].map(input => input.checked)).toEqual([true, true, false, false, false])
-    expect(mocks.calls.some(([url]) => url === '/api/healthsync/connect')).toBe(false)
-    await act(async () => sheetBtn('Accept and continue').click())
-    expect(mocks.calls).toContainEqual(['/api/healthsync/connect', { consent: true, scopes: ['workouts', 'recovery'] }])
-    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
-    try {
-      expect(sheetHost.textContent).not.toContain('fixture-token')
-      await act(async () => sheetBtn('Copy VANT address').click())
-      expect(write).toHaveBeenLastCalledWith('https://vant.example.test')
-      await act(async () => sheetBtn('Address pasted').click())
-      expect(sheetHost.innerHTML).not.toContain('fixture-token')
-      await act(async () => sheetBtn('Copy private code').click())
-      expect(write).toHaveBeenLastCalledWith('fixture-token')
-    } finally {
-      write.mockRestore()
-      localStorage.clear()
-    }
-
+    expect(sheetBtn('Disconnect')).toBeTruthy()
+    expect(sheetBtn('Import past sleep and workouts')).toBeTruthy()
+    expect(sheetBtn('Reconfigure connection')).toBeUndefined()
+    expect(sheetBtn('Accept and continue')).toBeUndefined()
+    expect(mocks.calls.some(([url]) => /\/(connect|credentials)$/.test(url))).toBe(false)
   })
 })
 

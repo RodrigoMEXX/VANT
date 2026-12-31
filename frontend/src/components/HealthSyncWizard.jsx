@@ -159,17 +159,17 @@ function History({ close, back }) {
 }
 
 // The host owns the session, API, feature flag and the existing owner guard.
-export default function HealthSyncWizard({close,onConnect,showHistory=false,useHealthSync,request}) {
+export default function HealthSyncWizard({close,onConnect,showHistory=false,manageOnly=false,useHealthSync,request}) {
   const owner=useStore(s=>s.user?.id)
   const contextual = useStore(s=>s.config?.contextualSmartSync === true)
   const autoSync = !!useSmartSyncScope(!contextual)
   const [refresh,setRefresh]=useState(0)
   const [checked,setChecked]=useState(false)
   const state=useHealthSync(true,7,1,refresh,true), data=state?.data
-  const [draft,setDraft]=useState(()=>readGuide(guideStorage(),owner)),[initialized,setInitialized]=useState(false)
+  const [draft,setDraft]=useState(()=>manageOnly?null:readGuide(guideStorage(),owner)),[initialized,setInitialized]=useState(false)
   const [editedScopes,setEditedScopes]=useState(null),[credential,setCredential]=useState(null)
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[copyResult,setCopyResult]=useState('')
-  const [history,setHistory]=useState(showHistory),[deleteCheck,setDeleteCheck]=useState(false)
+  const [history,setHistory]=useState(showHistory&&!manageOnly),[deleteCheck,setDeleteCheck]=useState(false)
   const [direction,setDirection]=useState('forward')
   const heading=useRef(null), scroll=useRef(null), lock=useRef(false), alive=useRef(true)
   const restoreVerifyFocus = useRef(false)
@@ -188,10 +188,11 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
   const consentScopes = !statusReady ? [] : editedScopes ?? (savedScopes.length || data.connected ? savedScopes : DEFAULT_SCOPES)
   useEffect(()=>{
     if(initialized||!statusReady)return
-    if (!draft) update(firstGuide(data,null))
+    if (!manageOnly&&!draft) update(firstGuide(data,null))
+    if (manageOnly&&showHistory&&data.connected) setHistory(true)
     setInitialized(true)
   },[statusReady,data,initialized,owner])
-  const step=draft?.step, index=STEPS.indexOf(step)
+  const step=manageOnly?null:draft?.step, index=STEPS.indexOf(step)
   const inactive = statusReady && data.connected === false
   const needsReconnect = inactive && index >= STEPS.indexOf('url') && step !== 'verify'
   const scopeGate = step === 'consent' ? !statusReady
@@ -255,7 +256,7 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
   }
   const valid=()=>alive.current&&activeOwner()
   const issue=()=>task(async()=>{
-    if(DEMO||!statusReady||!consentScopes.length)return
+    if(manageOnly||DEMO||!statusReady||!consentScopes.length)return
     const baseline=data?.lastSync??null
     const result=await request('/connect','POST',{consent:true,scopes:consentScopes})
     if(!valid())return
@@ -270,26 +271,27 @@ export default function HealthSyncWizard({close,onConnect,showHistory=false,useH
     try{await navigator.clipboard.writeText(credential[field]);if(valid()&&attempt===copyEpoch.current)setCopyResult('ok')}
     catch{if(valid()&&attempt===copyEpoch.current)setCopyResult('failed')}
   }
-  const start=()=>{setEditedScopes(null);setCredential(null);update({step:'intro',baseline:data?.lastSync??null,pasted:false})}
+  const start=()=>{if(manageOnly)return;setEditedScopes(null);setCredential(null);update({step:'intro',baseline:data?.lastSync??null,pasted:false})}
   const manageExisting=()=>{setEditedScopes(null);setCredential(null);setCopyResult('');setError('');update(null)}
   const finish=()=>{setCredential(null);update(null);close()}
+  const grantChanged=()=>{if(manageOnly)window.dispatchEvent(new Event('vant-health-connection-change'))}
   const openHistory=()=>{update(null);setCredential(null);setHistory(true)}
-  if(history)return <History close={close} back={()=>setHistory(false)}/>
+  if(history&&(!manageOnly||data?.connected===true))return <History close={close} back={()=>setHistory(false)}/>
   if(!step && (!initialized || !statusReady))return <section className="vhs"><h3 ref={heading} tabIndex={-1}>VANT Connect · Apple Health</h3><p role="status">{state?.error&&!state.pending?L('Could not reach VANT.','No se pudo conectar con VANT.'):L('Loading…','Cargando…')}</p>{state?.error&&!state.pending&&<Button onClick={reload}>{L('Retry','Reintentar')}</Button>}<Button variant="ghost" onClick={close}>{t('Close')}</Button></section>
   if(!step)return <section className="vhs"><header><p className="vhs-eyebrow">VANT CONNECT</p><h3 ref={heading} tabIndex={-1}>{L('Apple Health connection','Conexión con Apple Salud')}</h3><p role="status">{data.connected?(data.verifiedAt&&data.lastData?L('Connected · data received','Conectado · datos recibidos'):L('Code created · waiting for HealthySync data','Código creado · esperando datos de HealthySync')):L('Disconnected','Desconectado')}</p></header>
     {data?.lastSync!=null&&<p className="vhs-muted">{L('Last upload with records','Última recepción de registros')}: {new Date(data.lastSync).toLocaleString()}</p>}
     {data?.lastData!=null&&<p className="vhs-muted">{L('Latest recorded measurement','Medición más reciente')}: {new Date(data.lastData).toLocaleString()}</p>}
-    {data?.connected && <ActuallyHealthPilot />}
-    {data?.connected && <ConnectSyncPilot status={data} />}
+    {!manageOnly && data?.connected && <ActuallyHealthPilot />}
+    {!manageOnly && data?.connected && <ConnectSyncPilot status={data} />}
     {autoSync && data?.connected && <AutoSyncSettings />}
     {data?.connected&&<p className="vhs-muted">{L('The list shows what you allowed in VANT. To check iPhone permissions, open Health → profile → Apps → HealthySync.', 'La lista muestra lo que autorizaste en VANT. Para revisar los permisos del iPhone, abre Salud → perfil → Apps → HealthySync.')}</p>}
     {data?.connected&&<><StatusRows data={data} scopes={savedScopes}/>{savedScopes.includes('workouts') && !data.workoutCount && <p className="vhs-muted">
       {L('VANT history also includes sessions logged in the app. To send Apple Health workouts, check that Workouts is selected in HealthySync and import a date range that contains a workout.', 'El historial de VANT también incluye sesiones registradas en la app. Para enviar entrenamientos de Apple Salud, comprueba que Workouts esté activado en HealthySync e importa un periodo en el que hayas entrenado.')}
-    </p>}<Primary onClick={openHistory}>{L('Import past sleep and workouts','Importar sueño y entrenamientos anteriores')}</Primary><Button onClick={()=>{reload();refreshHealthWorkouts()}}>{t('Refresh received data')}</Button><Button variant="ghost" onClick={start}>{L('Reconfigure connection','Reconfigurar conexión')}</Button><Help>{L('HealthySync sends data when iOS allows it. To send now, use Sync Last 24 Hours in HealthySync.','HealthySync envía datos cuando iOS lo permite. Para enviar ahora, pulsa Sync Last 24 Hours en HealthySync.')}</Help><Button disabled={busy} onClick={()=>task(async()=>{await request('/disconnect','POST');if(valid()){setCredential(null);update(null);reload()}})}>{t('Disconnect')}</Button></>}
-    <GuideVideo/>
-    {!data?.connected&&<Primary onClick={start}>{L('Connect Apple Health','Conectar Apple Salud')}</Primary>}
+    </p>}<Primary onClick={openHistory}>{L('Import past sleep and workouts','Importar sueño y entrenamientos anteriores')}</Primary><Button onClick={()=>{reload();refreshHealthWorkouts()}}>{t('Refresh received data')}</Button>{!manageOnly&&<Button variant="ghost" onClick={start}>{L('Reconfigure connection','Reconfigurar conexión')}</Button>}<Help>{L('HealthySync sends data when iOS allows it. To send now, use Sync Last 24 Hours in HealthySync.','HealthySync envía datos cuando iOS lo permite. Para enviar ahora, pulsa Sync Last 24 Hours en HealthySync.')}</Help><Button disabled={busy} onClick={()=>task(async()=>{await request('/disconnect','POST');if(valid()){setCredential(null);update(null);reload();grantChanged()}})}>{t('Disconnect')}</Button></>}
+    {!manageOnly&&<GuideVideo/>}
+    {!manageOnly&&!data?.connected&&<Primary onClick={start}>{L('Connect Apple Health','Conectar Apple Salud')}</Primary>}
     {(data?.connected||data?.disconnected||data?.lastSync)&&<Button variant="ghost" disabled={busy} onClick={()=>setDeleteCheck(v=>!v)}>{t('Delete imported health data')}</Button>}
-    {deleteCheck&&<div className="vhs-panel" role="group" aria-label={t('Delete imported health data')}><p>{t('This removes the Apple Health data in VANT and revokes the token.')}</p><Button disabled={busy} onClick={()=>task(async()=>{await request('','DELETE');if(valid()){setDeleteCheck(false);setCredential(null);update({step:'intro',baseline:null,pasted:false});refreshHealthWorkouts();reload()}})}>{t('Delete')}</Button><Button variant="ghost" onClick={()=>setDeleteCheck(false)}>{t('Cancel')}</Button></div>}
+    {deleteCheck&&<div className="vhs-panel" role="group" aria-label={t('Delete imported health data')}><p>{manageOnly?L('This deletes all imported Apple Health data from every connector and revokes their credentials.','Esto elimina todos los datos de Apple Salud importados desde cualquier conector y revoca sus credenciales.'):t('This removes the Apple Health data in VANT and revokes the token.')}</p><Button disabled={busy} onClick={()=>task(async()=>{await request('','DELETE');if(valid()){setDeleteCheck(false);setCredential(null);update(manageOnly?null:{step:'intro',baseline:null,pasted:false});refreshHealthWorkouts();reload();grantChanged()}})}>{t('Delete')}</Button><Button variant="ghost" onClick={()=>setDeleteCheck(false)}>{t('Cancel')}</Button></div>}
     {error&&<p role="alert">{error}</p>}<Button variant="ghost" disabled={busy} onClick={close}>{t('Close')}</Button>
   </section>
   const titles = {

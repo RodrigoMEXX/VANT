@@ -494,7 +494,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   const col2 = byDist ? { f: 'km', step: distUnit === 'mi' ? 0.1 : 0.5, dec: true, hd: t('Distance ({0})', distLabel(distUnit)),
     get: s => { const km = distanceKmOf(s); return km > 0 ? Math.round(km * 10000) / 10000 : (Number(s?.km) === 0 ? 0 : undefined) },
     view: v => toDist(v, distUnit), store: v => fromDist(v, distUnit) }
-    : cardio ? { f: 'speed', step: 0.5, dec: true, hd: speedUnit === 'mph' ? t('Speed (mph)') : t('Speed (km/h)'),
+    : cardio ? { f: 'speed', step: 0.5, dec: true, opt: true, hd: speedUnit === 'mph' ? t('Speed (mph)') : t('Speed (km/h)'),
     view: v => toSpeed(v, speedUnit), store: v => fromSpeed(v, speedUnit) }
     : distance && cfg.prescriptionKind === 'running' ? null
     : timed || distance ? loadCol : repCol
@@ -1730,7 +1730,8 @@ function ActiveWorkout() {
     if (isCompletionOnly(e.target)) return
     const l = e.sets[e.sets.length - 1]
     const m = modeOf({ ...(e.target || {}), id: e.id })
-    if (m === 'cardio') e.sets.push({ min: l ? l.min : (e.target.min || 20), speed: l ? l.speed : (e.target.speed || 8), ...(Number(l?.km) > 0 ? { km: l.km } : {}), ...inclineFrom(l || e.target), ...levelFrom(l || e.target), done: false })
+    const cardioSpeed = l ? l.speed : e.target?.speed
+    if (m === 'cardio') e.sets.push({ min: l ? l.min : (e.target.min || 20), ...(cardioSpeed != null && { speed: cardioSpeed }), ...(Number(l?.km) > 0 ? { km: l.km } : {}), ...inclineFrom(l || e.target), ...levelFrom(l || e.target), done: false })
     else if (m === 'distance') e.sets.push({ m: l?.m ?? e.target.m ?? 20, done: false,
       ...(e.target.prescriptionKind !== 'running' ? { w: l?.w ?? 0 } : {}),
       ...(l?.targetReps != null ? { targetReps: l.targetReps } : {}) })

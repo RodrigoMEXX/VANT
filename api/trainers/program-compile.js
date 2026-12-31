@@ -16,13 +16,13 @@ function nativeDose(dose, row, mode) {
   if (!row.kind || row.kind === 'strength') fields.rir = 'targetRir';
   if (row.kind !== 'sprint') fields.rpe = 'targetRpe';
   if (mode === 'time') fields.duration = 'sec';
-  if (mode === 'cardio') Object.assign(fields, { duration: 'min' });
+  if (mode === 'cardio') Object.assign(fields, { duration: 'min', speed: 'speed' });
   if (mode === 'reps' || ['sprint', 'running'].includes(row.kind)) fields.reps = 'r';
   if (mode === 'distance') fields.distance = 'm';
   if (row.kind === 'sprint') Object.assign(fields, { intensityPct: 'intensityPct', velocityLossPct: 'velocityLossPct' });
   return Object.fromEntries(Object.entries(fields).flatMap(([key, native]) => {
     const value = Object.hasOwn(dose, key) ? dose[key] : row[key];
-    if (value == null) return [];
+    if (value == null) return native === 'speed' && Object.hasOwn(dose, key) && value === null ? [[native, null]] : [];
     if (native === 'min') return [[native, value / 60]];
     const distanceUnit = dose.distanceUnit || row.distanceUnit;
     return [[native, key === 'distance' && distanceUnit === 'km' ? Math.round(value * 1e6) / 1e3 : value]];

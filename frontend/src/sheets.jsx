@@ -2881,7 +2881,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, close, routine, i
     // The treadmill's grade, only when it has one, so a flat slot keeps the shape it had.
     const incline = clampIncline(c.incline)
     const level = clampLevel(c.level)
-    if (cardio) saveAs({ sets, min: seedStored.quickCardio ? Math.max(1 / 60, c.min || 20) : Math.max(1, Math.round(c.min) || 20), speed: Math.max(0, seedStored.quickCardio ? c.speed ?? 0 : c.speed || 8), ...(incline > 0 ? { incline } : {}), ...(level > 0 ? { level } : {}), ...withNote, ...withRest, ...withNext, ...withSubs })
+    if (cardio) saveAs({ sets, min: seedStored.quickCardio ? Math.max(1 / 60, c.min || 20) : Math.max(1, Math.round(c.min) || 20), ...(seedStored.quickCardio ? { speed: Math.max(0, c.speed ?? 0) } : c.speed != null ? { speed: Math.max(0, c.speed) } : {}), ...(incline > 0 ? { incline } : {}), ...(level > 0 ? { level } : {}), ...withNote, ...withRest, ...withNext, ...withSubs })
     else if (mode === 'distance') saveAs({ sets, mode: 'distance', m: Math.max(1, Math.round(c.m) || 20), weight: Math.max(0, c.weight || 0), ...flags, ...withNote, ...withWarmups, ...withRest, ...withSetRests, ...withMeant, ...withFailure, ...withSubs })
     else if (mode === 'time') saveAs({ sets, mode: 'time', sec: Math.max(1, Math.round(c.sec) || 45), weight: Math.max(0, c.weight || 0), ...flags, ...(perSide ? { side: true } : {}), ...prog, ...withNote, ...withWarmups, ...withRest, ...withSetRests, ...withMeant, ...withFailure, ...withSubs })
     else {
@@ -2967,7 +2967,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, close, routine, i
         <Stepper label={t('Intervals')} value={c.sets} step={1} decimal={false} onChange={v => setC(x => ({ ...x, sets: v }))} />
         <Stepper label={t('Minutes')} value={c.min} step={1} decimal={!!seedStored.quickCardio} onChange={v => setC(x => ({ ...x, min: v }))} />
         {/* Typed and stepped in the profile's unit, kept in km/h (lib/speed.js). */}
-        <Stepper label={speedUnit === 'mph' ? t('Speed (mph)') : t('Speed (km/h)')} value={toSpeed(c.speed, speedUnit)} step={0.5}
+        <Stepper label={speedUnit === 'mph' ? t('Speed (mph)') : t('Speed (km/h)')} value={toSpeed(c.speed, speedUnit)} nullable step={0.5}
           onChange={v => setC(x => ({ ...x, speed: fromSpeed(v, speedUnit) }))} />
         {/* The grade it starts at, where the exercise has one (lib/incline.js); the workout rows
             take it from here when last time had none. */}
@@ -5002,7 +5002,7 @@ function doFinishWorkout({ end: endAt, auto } = {}) {
       if (current?.id === active.id && current?.start === active.start) {
         saveFinishedWorkout({ endAt, now, rpe, minutes, note })
       }
-    }} />, { kind: 'center', locked: true, wide: true })
+    }} />, { locked: true })
 }
 
 function finishTime(active, endAt, now, auto) {

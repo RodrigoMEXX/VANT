@@ -7,7 +7,7 @@ import { exactStudioWatch, studioWatchCandidates } from './healthsync-workouts.j
 import { connectedForPilot, measuredWatch, PILOT_HOST } from './connect-sync-pilot.js'
 
 export const STUDIO_WAIT_MS = 180_000
-export const STUDIO_RESCUE_DELAY_MS = 12_000
+export const STUDIO_RESCUE_DELAY_MS = 6_000
 export const studioPollDelay = elapsed => elapsed >= STUDIO_WAIT_MS ? null
   : Math.min(elapsed < 30_000 ? 3000 : elapsed < 90_000 ? 10000 : 15000, STUDIO_WAIT_MS - elapsed)
 // Actually's active grant already attests explicit workout consent. A first
@@ -87,7 +87,7 @@ export function useStudioWatch(workout, enabled) {
       try {
         const status = await api('/api/healthsync?status=1', { signal: statusController.signal })
         connected = studioConnection(status)
-        actually = status?.actuallyConnected === true && globalThis.location?.hostname === PILOT_HOST
+        actually = status?.actuallyConnected === true && globalThis.location?.hostname === PILOT_HOST && Number.isFinite(start) && Number.isFinite(end) && end > start
         if (live()) {
           setConnection({key,legacy:connectedForPilot(status) && status?.actuallyConnected!==true})
           if (actually) rescueTimer = setTimeout(() => { if (live() && !matched) setRescueKey(key) }, Math.max(0, STUDIO_RESCUE_DELAY_MS - (Date.now() - started)))

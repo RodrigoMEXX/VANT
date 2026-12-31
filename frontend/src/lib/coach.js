@@ -487,13 +487,20 @@ function useInRotation(s, ids, name) {
 
 // One implementation per allowed type. The object is the closed list on this side of the
 // wire: a type with no entry here cannot be applied, whatever the server let through.
+// A mode-only suggestion keeps its legacy starter dose; explicit duration is
+// a real prescription and does not authorize a default pace.
+const coachCardioDose = ({ min, speed }) => ({
+  min: min || 20,
+  ...(speed != null ? { speed } : min == null ? { speed: 8 } : {}),
+})
+
 const CHANGE_APPLY = {
   'add-exercise': (s, c) => {
     const r = need(findRoutine(s, c.target.routineId))
     const a = c.after || {}
     // A drawing's id the Coach may have picked up names the exercise it draws.
     const e = { id: canonicalExId(a.id), sets: a.sets || 3, mode: a.mode || 'reps' }
-    if (e.mode === 'cardio') { e.min = a.min || 20; e.speed = a.speed || 8 }
+    if (e.mode === 'cardio') Object.assign(e, coachCardioDose(a))
     else if (e.mode === 'time') e.sec = a.sec || 45
     else e.reps = a.reps || 10
     if (a.weight > 0) e.weight = a.weight
@@ -580,7 +587,7 @@ const CHANGE_APPLY = {
       ex: a.ex.map(e => ({
         id: canonicalExId(e.id), sets: e.sets || 3, mode: e.mode || 'reps',
         // The same targets and defaults as 'add-exercise': a cardio entry used to get reps (#640).
-        ...(e.mode === 'cardio' ? { min: e.min || 20, speed: e.speed || 8 }
+        ...(e.mode === 'cardio' ? coachCardioDose(e)
           : e.mode === 'time' ? { sec: e.sec || 45 } : { reps: e.reps || 10 }),
         ...(Number.isInteger(e.repsMax) ? { repsMax: e.repsMax } : {}),
         ...(Number.isInteger(e.setsMax) ? { setsMax: e.setsMax } : {}),

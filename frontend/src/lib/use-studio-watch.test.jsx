@@ -153,7 +153,9 @@ it('never offers the experimental rescue on a non-staging origin or for HealthyS
 it('keeps the rescue optional and performs a fresh bounded observation after a manual check',async()=>{
  vi.stubGlobal('location',{hostname:PILOT_HOST})
  status={actuallyConnected:true}
- await mount();await advance(12_000)
+ await mount();await advance(5999)
+ expect(latest.rescue).toBe(false)
+ await advance(1)
  expect(latest.rescue).toBe(true)
  await advance(STUDIO_WAIT_MS)
  expect(latest.status).toBe('waiting')

@@ -210,6 +210,15 @@ describe('Focus view cardio speed', () => {
     })
   }
 
+  it('leaves unprescribed speed blank and still lets the athlete log their actual speed', () => {
+    mount({id:BIKE,target:{mode:'cardio',prescriptionKind:'cardio',sets:1,min:15},sets:[{min:15,done:false}]},{unit:'kg',speedUnit:'kmh'})
+    expect(cell().querySelector('input').value).toBe('')
+    type('8')
+    expect(stored()).toBe(8)
+    type('')
+    expect(stored()).toBeUndefined()
+  })
+
   it('reads, steps and takes typing in mph for a profile in pounds, and stores km/h', () => {
     mount(bike())
     expect(cell().querySelector('.stp-l').textContent).toBe('Speed (mph)')

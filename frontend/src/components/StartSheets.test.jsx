@@ -8,6 +8,7 @@ import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { bindUI } from './ui.jsx'
 import { todayISO, isoOf } from '../lib/format.js'
+import { compileTrainerRowExercise } from '../../../api/trainers/program-compile.js'
 
 const started = vi.hoisted(() => [])
 const menus = vi.hoisted(() => [])
@@ -133,6 +134,15 @@ describe('the preview (#976)', () => {
     expect(host.querySelectorAll('.preview-list li')).toHaveLength(2)
     click('Start Pull')
     expect(started).toEqual([['pull']])
+  })
+
+  it('previews the compiled trainer jog with only the 15-minute prescription and no speed', () => {
+    const {ex}=compileTrainerRowExercise({id:'jog',exerciseId:'0685',name:'Trote',kind:'cardio',duration:900,rpe:5})
+    act(()=>useStore.getState().update(s=>{s.routines.push({id:'cardio',name:'Trote',origin:{kind:'trainer-program'},ex:[ex]})}))
+    previewSheet(['cardio']);renderTop()
+    const line=host.querySelector('.preview-list li').textContent
+    expect(line).toContain('15 min')
+    expect(line).not.toContain('km/h')
   })
 
   it('keeps the cardio start duration out of the preview when the dose has only speed', () => {

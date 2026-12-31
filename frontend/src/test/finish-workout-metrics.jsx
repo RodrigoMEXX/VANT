@@ -11,7 +11,7 @@ export function pickWorkoutMinutes(host, minutes) {
   const index = rows.findIndex(row => row.textContent === label)
   if (index < 0) throw new Error('Expected the duration to be available on the wheel')
   act(() => {
-    wheel.scrollTop = index * WHEEL_ITEM
+    wheel.scrollTop = index * (Number(wheel.dataset.wheelItem)||WHEEL_ITEM)
     wheel.dispatchEvent(new Event('scroll'))
     wheel.dispatchEvent(new Event('scrollend'))
   })
@@ -27,7 +27,7 @@ export function submitWorkoutMetrics({ verify, rpe = '6', minutes = '20' } = {})
     const form = host.querySelector('form')
     if (!form) throw new Error('Expected the required workout metrics form')
     verify?.(form)
-    const effort = form.querySelector(`[name=finish-rpe][value='${rpe}']`)
+    const effort = form.querySelector(`[data-effort-tick='${rpe}']`)
     act(() => effort.click())
     pickWorkoutMinutes(form, minutes)
     act(() => form.requestSubmit())

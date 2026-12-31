@@ -52,7 +52,8 @@ describe('finish summary: Share', () => {
     act(() => finishWorkoutNow())
     expect(useStore.getState().S.workouts).toHaveLength(0)
     submitWorkoutMetrics({ minutes: '45', rpe: '7', verify: form => {
-      expect(form.querySelectorAll('[name="finish-rpe"]')).toHaveLength(11)
+      expect(form.querySelectorAll('.quick-rir__ticks button')).toHaveLength(11)
+      expect(form.querySelector('[role="slider"]').getAttribute("aria-valuetext")).toBe("Not rated yet")
       expect(form.querySelector('.workout-minutes-wheel')).toBeTruthy()
     } })
     expect(useStore.getState().S.workouts).toHaveLength(1)
@@ -70,6 +71,19 @@ describe('finish summary: Share', () => {
     expect(useStore.getState().S.workouts).toHaveLength(1)
   })
 
+  it('requires an intentional rating, permits zero, and can change selection before save', () => {
+    act(()=>finishWorkoutNow())
+    submitWorkoutMetrics({ rpe:'0', verify: form=>{
+      expect(form.querySelector('.quick-rir__thumb')).toBeNull()
+      act(()=>form.requestSubmit())
+      expect(form.querySelector('[role="alert"]')).toBeTruthy()
+      act(()=>form.querySelector('[data-effort-tick="10"]').click())
+      expect(form.querySelector('[role="slider"]').getAttribute('aria-valuenow')).toBe('10')
+      act(()=>form.querySelector('[data-effort-tick="5"]').click())
+      expect(form.querySelector('[role="slider"]').getAttribute('aria-valuenow')).toBe('5')
+    } })
+    expect(useStore.getState().S.workouts[0].sessionRpe.value).toBe(0)
+  })
   it('preserves the existing session note through the new form', async () => {
     act(() => useStore.getState().update(state => { state.active.note = 'QA note' }))
     act(() => finishWorkoutNow())

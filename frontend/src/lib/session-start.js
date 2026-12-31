@@ -118,7 +118,10 @@ function prescribedEntry(cfg, doses = cfg.prescribedSets.slice(0, 20)) {
     } else if (mode === 'cardio') {
       delete row.w
       row.min = dose.min ?? cfg.min ?? 20
-      row.speed = dose.speed ?? cfg.speed ?? 8
+      // Duration-only prescriptions must not fabricate speed (and therefore distance).
+      const speed = Object.hasOwn(dose, 'speed') ? dose.speed : cfg.speed
+      if (speed != null) row.speed = speed
+      else delete row.speed
     } else row.r = r ?? 0
     return row
   })

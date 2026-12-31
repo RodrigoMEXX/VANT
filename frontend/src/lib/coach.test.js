@@ -310,6 +310,16 @@ describe('applying changes', () => {
     expect(other).toMatchObject({ mode: 'cardio', min: 20, speed: 8 })
   })
 
+  it('preserves an explicitly duration-only cardio prescription when adding exercises/routines', () => {
+    const row={id:'0685',sets:1,mode:'cardio',min:15}
+    const addedExercise=apply(state(),proposal([change({type:'add-exercise',target:{routineId:'r1'},before:null,after:row})]),['c1'])
+    const ex=addedExercise.routines[0].ex.find(x=>x.id===row.id)
+    expect(ex.min).toBe(15)
+    expect(ex).not.toHaveProperty('speed')
+    const addedRoutine=apply(state(),proposal([change({type:'add-routine',target:{},before:null,after:{name:'Run',ex:[row]}})]),['c1'])
+    expect(addedRoutine.routines[2].ex[0]).toEqual(row)
+  })
+
   it('adds, renames and removes routines, clearing any day that pointed at one', () => {
     const added = apply(state(), proposal([change({
       type: 'add-routine', target: {}, before: null,

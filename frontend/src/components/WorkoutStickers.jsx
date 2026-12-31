@@ -2,6 +2,7 @@ import { mountReceiptCarousel } from '../lib/workout-sharing/receipt/carousel.mj
 import '../lib/workout-sharing/receipt/carousel.css'
 import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
+import { useUI } from '../store/useUI.js'
 import { t, useLang } from '../lib/i18n.js'
 import { SPORT_LABEL } from '../lib/activities.js'
 import { MOBILE, saveImageToPhotos } from '../lib/mobile.js'
@@ -545,6 +546,39 @@ function ReceiptTile({ model }) {
   return <article className="vant-sticker" data-sticker="07" aria-label={s('receipt')}><div ref={ref} /><div className={'vant-sticker-status small' + (status === s('copied') ? ' vant-sticker-guidance' : '')} role="status">{status}</div></article>
 }
 
+// Keep prompts per saved session bounded to this app lifetime, not every polling
+// re-render or returning to the gallery. The manual retry remains available.
+const promptedRescues = new Set()
+const rememberRescue = key => {
+  promptedRescues.add(key)
+  if(promptedRescues.size>100)promptedRescues.delete(promptedRescues.values().next().value)
+}
+
+function ActuallyRescueSheet({ dismiss, retry }) {
+  const ref=useRef(null)
+  const title=useId()
+  useLayoutEffect(()=>{
+    const dialog=ref.current
+    if(!dialog)return
+    if(typeof dialog.showModal==='function')dialog.showModal()
+    else dialog.setAttribute('open','')
+    return ()=>{if(dialog.open && typeof dialog.close==='function')dialog.close()}
+  },[])
+  return <dialog ref={ref} className="vant-sync-panel" aria-labelledby={title} onCancel={e=>{e.preventDefault();dismiss()}}
+    onClick={e=>{if(e.target===ref.current)dismiss()}}>
+    <div className="vant-sync-content">
+      <span className="vant-sync-grab" aria-hidden="true"/>
+      <div className="vant-sync-visual" aria-hidden="true"><Icon name="heart"/><Icon name="chevronRight"/><Icon name="checkCircle"/></div>
+      <h2 id={title}>{s('actuallyRescueTitle')}</h2>
+      <strong>{s('actuallyRescueSaved')}</strong>
+      <p>{s('actuallyRescueInstructions')}</p>
+      <a className="btn primary" href="https://apps.apple.com/app/actually-free-health-data/id6847408042" target="_blank" rel="noopener noreferrer">{s('actuallyRescueOpen')}</a>
+      <button type="button" className="btn tinted" onClick={()=>{dismiss();retry()}}>{s('actuallyReturned')}</button>
+      <button type="button" className="btn plain" onClick={dismiss}>{s('actuallyRescueDismiss')}</button>
+    </div>
+  </dialog>
+}
+
 export default function WorkoutStickers({ session, source = 'workout', importedModel, close, compact = false }) {
   const state = useStore(store => store.S)
   const lang = useLang()
@@ -557,10 +591,27 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
   const owner = useStore(store => store.user?.id)
   const rescueSession = JSON.stringify([owner, session?.id, session?.start, session?.end])
   const rescueOpen = rescueFor === rescueSession
+  const sheets = useUI(store=>store.sheets)
+  const initialSheet = useRef(sheets.at(-1)?.id)
+  const [visible,setVisible]=useState(!document.hidden)
   const lock = useRef(false)
   const ordinaryWatch = useWorkoutWatch(source === 'workout' ? session : null, state, source === 'workout' && !compact)
   const late = useStudioWatch(session, source === 'workout' && compact)
   const watch = compact ? late.watch : ordinaryWatch
+  const overlayFree = !editor && !legacy && sheets.at(-1)?.id===initialSheet.current
+  useEffect(()=>{
+    const update=()=>setVisible(!document.hidden)
+    document.addEventListener('visibilitychange',update)
+    return ()=>document.removeEventListener('visibilitychange',update)
+  },[])
+  useEffect(()=>{
+    if(!late.rescue || !overlayFree) { if(rescueOpen)setRescueFor(null); return }
+    if(!visible || promptedRescues.has(rescueSession))return
+    // Do not interrupt an editor or other active modal. Once actually shown, stay dismissed.
+    rememberRescue(rescueSession)
+    setRescueFor(rescueSession)
+  },[late.rescue,overlayFree,visible,rescueSession,rescueOpen])
+
   const data = useMemo(() => activityShareData(session, state, source, watch), [session, state, source, watch, lang])
   const model = useMemo(() => buildShareModel(data), [data])
   const choiceId=watchChoice?.key===rescueSession && late.candidates.some(row=>row.id===watchChoice.id) ? watchChoice.id : ''
@@ -621,11 +672,8 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
             <button type="button" className="btn plain sm" onClick={()=>{late.clearChoice();setWatchChoice(null)}}>{s('wearableClear')}</button>
           </div>}
           {late.rescue && <div className="vant-studio-watch" data-actually-rescue>
-            <button type="button" className="btn tinted sm" aria-expanded={rescueOpen} onClick={()=>setRescueFor(rescueOpen ? null : rescueSession)}>{s('actuallyRescue')}</button>
-            {rescueOpen && <div>
-              <p>{s('actuallyRescueGuide')}</p>
-              <button type="button" className="btn plain sm" onClick={late.rescueRetry}>{s('actuallyReturned')}</button>
-            </div>}
+            <button type="button" className="btn tinted sm" aria-expanded={rescueOpen} disabled={!overlayFree} onClick={()=>{rememberRescue(rescueSession);setRescueFor(rescueSession)}}>{s('actuallyRescue')}</button>
+            {rescueOpen && overlayFree && <ActuallyRescueSheet dismiss={()=>setRescueFor(null)} retry={late.rescueRetry}/>}
           </div>}
           <WorkoutSyncPilot session={session} watch={watch} verifiedConnection={late.legacyConnection} />
         </>}

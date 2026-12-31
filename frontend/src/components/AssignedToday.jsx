@@ -5,7 +5,7 @@ import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
-import { openConnection, openHealthHistory, usePendingHealthGuide, useHealthSync, useHealthSyncEnabled } from './HealthSync.jsx'
+import { openConnection, openHealthHistory, useHealthSync, useHealthSyncEnabled, useActuallySetupEnabled } from './HealthSync.jsx'
 import { statusAvailableOf, canStartSupervisedWorkout } from '../lib/supervised.js'
 import Icon from './Icon.jsx'
 import { formOf, isRough } from '../lib/daily-form.js'
@@ -91,9 +91,11 @@ function Recovery({ state, today }) {
   const enabled = useHealthSyncEnabled()
   const smartSync = useStore(s => s.config?.smartSync)
   const contextualSync = useStore(s => s.config?.contextualSmartSync === true)
-  const pending = usePendingHealthGuide()
+  const actually = useActuallySetupEnabled()
+  const actualGrant = useStore(s=>s.config?.actually_grant===true)
   const androidWeb = isAndroidHealthWeb(MOBILE)
   const health = useHealthSync(enabled, 7, 1, today)
+  const canConnect=actually&&!actualGrant&&(!enabled||(!health?.error&&health?.data?.connected===false&&health?.data?.actuallyConnected!==true))
   const daily = health?.data?.daily || []
   const sleep = daily.findLast(row => Number.isFinite(row.sleep))
   const hrv = daily.findLast(row => Number.isFinite(row.hrv))
@@ -108,7 +110,7 @@ function Recovery({ state, today }) {
       <h3>{t('Daily assessment')}</h3>
       <p role="status">{readinessSummary(state, today, health, enabled)}</p>
     </div>
-    {enabled && (pending || !health?.data?.connected) && <Button variant="tinted" onClick={() => openConnection()}>{androidWeb ? (/^es(?:-|$)/i.test(getLang()) ? "Disponibilidad de sincronización" : "Device sync availability") : pending ? "Continuar con la conexión" : "Conecta tu reloj o dispositivo"}</Button>}
+    {((androidWeb&&enabled&&!health?.data?.connected)||canConnect) && <Button variant="tinted" onClick={() => openConnection()}>{androidWeb ? (/^es(?:-|$)/i.test(getLang()) ? "Disponibilidad de sincronización" : "Device sync availability") : (/^es(?:-|$)/i.test(getLang()) ? "Conectar Actually" : "Connect Actually")}</Button>}
     {smartSync ? (contextualSync ? <SmartSyncNow /> : <LegacySyncNow />) : <HealthSyncFreshnessNotice health={health} />}
     <SleepHistory daily={daily} today={today} canImport={!androidWeb && health?.data?.connected && health.data.scopes?.includes('recovery')} />
     <dl>{values.map(([key, icon, label, value, note]) => <div key={key} className={'assigned-metric assigned-metric-' + key}>
