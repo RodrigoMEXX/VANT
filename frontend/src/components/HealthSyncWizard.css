@@ -234,3 +234,14 @@
 @media(max-height:740px){.vhs-copy-card{gap:6px;padding:10px}.vhs-copy-mask{padding:9px}.vhs-copy-field{gap:6px}}
 @media(prefers-reduced-motion:reduce){.vhs-copy-card .vhs-copy-action{transition:none}}
 .vhs-copy-card .vhs-copy-action>span{display:flex;align-items:center;justify-content:center;gap:8px}
+
+/* Actual receipt check: the phone remains centered, the heart breathes and
+   the orbit indicates waiting (not a percentage or confirmed data transfer). */
+.vhs-sync-art{display:block;width:clamp(122px,40vw,158px);height:auto;max-width:100%;overflow:visible}
+.vhs-sync-track{fill:none;stroke:var(--sep-op);stroke-width:2.5}
+.vhs-sync-orbit{transform-origin:88px 73px;animation:vhs-sync-spin 2.8s linear infinite}
+.vhs-sync-heart{transform-origin:88px 72px;animation:vhs-sync-heartbeat 2.2s ease-in-out infinite}
+@keyframes vhs-sync-spin{to{transform:rotate(360deg)}}
+@keyframes vhs-sync-heartbeat{0%,100%{transform:scale(1)} 16%{transform:scale(1.12)} 32%{transform:scale(1)} 46%{transform:scale(1.07)} 64%{transform:scale(1)}}
+@media(max-height:740px){.vhs-sync-art{width:122px}}
+@media(prefers-reduced-motion:reduce){.vhs-sync-orbit,.vhs-sync-heart{animation:none!important}}

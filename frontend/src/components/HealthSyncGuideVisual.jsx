@@ -3,9 +3,29 @@ import officialIcon from '../assets/healthsync-guide/healthysync-official.jpg'
 import connectArt from '../assets/healthsync-guide/connect-art.svg'
 import phoneArt from '../assets/healthsync-guide/phone-art.svg'
 
+// The same device/heart palette and ring language as connect-art.svg.
+// Decorative: connection status remains the server-verified text outside the art.
+function SyncDeviceArt() {
+  return <svg className="vhs-sync-art" data-vhs-sync="waiting" viewBox="0 0 176 146" aria-hidden="true" focusable="false">
+    <circle cx="88" cy="73" r="66" className="vhs-sync-track"/>
+    <g className="vhs-sync-orbit">
+      <circle cx="88" cy="73" r="66" fill="none" stroke="var(--acc-ink)" strokeWidth="2.5" strokeDasharray="70 345" strokeLinecap="round"/>
+      <circle cx="154" cy="73" r="3.6" fill="var(--acc-ink)"/>
+    </g>
+    <rect x="61" y="20" width="54" height="106" rx="13" fill="#141d28" stroke="#8094a6" strokeWidth="1.5"/>
+    <rect x="65" y="24" width="46" height="98" rx="10" fill="#283b4b"/>
+    <rect x="80" y="28" width="16" height="3.6" rx="1.8" fill="#0b1017"/>
+    <circle cx="88" cy="72" r="17" fill="#fa315d" fillOpacity=".14" stroke="#fa5278" strokeOpacity=".65"/>
+    <path className="vhs-sync-heart" d="M88 81c-2-2-12-8-12-14 0-7 8-10 12-3 4-7 12-4 12 3 0 6-10 12-12 14Z" fill="#fa5278"/>
+    <path d="M69 97h38M73 104h30" stroke="#8094a6" strokeOpacity=".48" strokeWidth="1.5" strokeLinecap="round"/>
+    <rect x="80" y="116" width="16" height="2" rx="1" fill="#9baab8"/>
+  </svg>
+}
+
 export function GuideHero({kind, label, caption}) {
   return <figure className="vhs-hero-figure"><div className="vhs-hero">
     {kind === 'install' ? <div className="vhs-app-art"><img src={officialIcon} alt={label}/><strong>HealthySync</strong><small>Yash Garg</small></div>
+      : kind === 'syncing' ? <SyncDeviceArt/>
       : kind === 'success' || kind === 'failure' || kind === 'waiting'
         ? <div className={'vhs-result-disc '+kind} data-vhs-result={kind} aria-hidden="true"><Icon name={kind==='success'?'check':kind==='failure'?'xmark':'link'} size={58}/></div>
         : <img className={kind==='device'?'vhs-phone-art':'vhs-connect-art'} src={kind==='device'?phoneArt:connectArt} alt={label}/>}
