@@ -9,4 +9,3 @@ export const descriptor = value => {
   return 'Maximal effort'
 }
 export const colorAt = value => value <= 2 ? gradient[0] : value <= 5 ? gradient[1] : value <= 7 ? 'var(--orange)' : gradient[2]
-
