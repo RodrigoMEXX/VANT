@@ -26,10 +26,13 @@ vi.mock('../lib/i18n.js', () => ({ t: label => label, getLang: () => 'en' }))
 
 import * as HealthSync from './HealthSync.jsx'
 import Modals from './Modals.jsx'
+import HealthSyncWizard from './HealthSyncWizard.jsx'
+const openLegacyWizard=onConnect=>HealthSync.openHealthWorkoutDay(close=><HealthSyncWizard close={close} onConnect={onConnect} useHealthSync={HealthSync.useHealthSync} request={(path,method,body)=>mocks.api('/api/healthsync'+path,{method,...(body&&{body:JSON.stringify(body)})})}/>)
 
 let host, root
 beforeEach(() => {
   localStorage.clear()
+  Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone'})
   mocks.api.mockReset().mockResolvedValue({ connected: false })
   mocks.sheet.mockReset()
   mocks.sheets = []
@@ -50,26 +53,30 @@ async function render({ standalone = true, userAgent = 'iPhone' } = {}) {
 }
 const button = label => [...host.querySelectorAll('button')].find(item => (item.getAttribute('aria-label') || item.textContent) === label)
 
-it('offers setup on the installed iPhone web app and opens the existing connection sheet', async () => {
+it('offers Actually setup on the installed iPhone web app', async () => {
+  mocks.config={healthsync:true,actually_healthsync:true}
   await render()
-  expect(mocks.api).toHaveBeenCalledWith('/api/healthsync?setup=1', expect.anything())
-  await act(async () => button('Connect Apple Health').click())
+  expect(mocks.api).toHaveBeenCalledWith('/api/healthsync?status=1', expect.anything())
+  expect(host.textContent).not.toContain('HealthySync')
+  await act(async () => button('Connect Actually').click())
   expect(mocks.sheet).toHaveBeenCalledOnce()
 })
 
 it('remembers dismissal for this athlete and still offers setup to a different one', async () => {
+  mocks.config={healthsync:true,actually_healthsync:true}
   await render()
   await act(async () => button('Set up later').click())
-  expect(button('Connect Apple Health')).toBeUndefined()
+  expect(button('Connect Actually')).toBeUndefined()
   await act(async () => root.render(null))
   await render()
-  expect(button('Connect Apple Health')).toBeUndefined()
+  expect(button('Connect Actually')).toBeUndefined()
   mocks.user = { id: 'second-athlete' }
   await render()
-  expect(button('Connect Apple Health')).toBeTruthy()
+  expect(button('Connect Actually')).toBeTruthy()
 })
 
 it('skips a browser tab, Android, a guest, and an already connected athlete', async () => {
+  mocks.config={healthsync:true,actually_healthsync:true}
   await render({ standalone: false })
   await render({ userAgent: 'Android' })
   mocks.user = null
@@ -78,7 +85,7 @@ it('skips a browser tab, Android, a guest, and an already connected athlete', as
   mocks.user = { id: 'athlete' }
   mocks.api.mockResolvedValue({ connected: true })
   await render()
-  expect(button('Connect Apple Health')).toBeUndefined()
+  expect(button('Connect Actually')).toBeUndefined()
 })
 
 it('refreshes the recovery history when the athlete returns from HealthySync', async () => {
@@ -206,7 +213,7 @@ it('unmounts the connection wizard on account switch and ignores late issuance',
     ? new Promise(resolve => { issue = resolve })
     : Promise.resolve({ connected: false }))
   const onConnect = vi.fn()
-  HealthSync.openConnection(onConnect)
+  openLegacyWizard(onConnect)
   const paint = mocks.sheet.mock.calls[0][0]
   const close = vi.fn()
   await act(async () => root.render(paint(close)))
@@ -229,7 +236,7 @@ it('waits for a fresh status on entering verify instead of promoting a cached re
   const cached = { connected: true, lastSync: 11, verifiedAt: 11, lastData: 9, scopes: ['activity'] }
   let reply
   mocks.api.mockResolvedValueOnce(cached).mockImplementation(() => new Promise(resolve => { reply = resolve }))
-  HealthSync.openConnection()
+  openLegacyWizard()
   await act(async () => root.render(mocks.sheet.mock.calls[0][0](vi.fn())))
   await act(async () => button('Check in VANT').click())
   expect(host.querySelector('h3').textContent).toBe('Checking your connection')
@@ -245,12 +252,13 @@ it('keeps the integration behind the existing advanced entitlement and feature f
   await draw()
   expect(host.textContent).toBe('')
   mocks.user = { id: 'athlete', accountBenefits: { advanced: true }, managedAccess: { role: 'athlete' } }
+  mocks.api.mockResolvedValue({connected:true})
   await draw()
   expect(host.textContent).toContain('HealthySync')
   mocks.config = { healthsync: false }
   await draw()
   expect(host.textContent).toBe('')
-  expect(mocks.api).not.toHaveBeenCalled()
+  expect(mocks.api.mock.calls).toHaveLength(1)
 })
 
 it('protects a resumed activity-only guide through delayed status, failure, navigation and retry', async () => {
@@ -260,7 +268,7 @@ it('protects a resumed activity-only guide through delayed status, failure, navi
   mocks.api
     .mockImplementationOnce(() => new Promise((_, reject) => { rejectStatus = reject }))
     .mockImplementationOnce(() => new Promise(resolve => { resolveStatus = resolve }))
-  HealthSync.openConnection()
+  openLegacyWizard()
   await act(async () => root.render(mocks.sheet.mock.calls[0][0](vi.fn())))
   const assertBlocked = () => {
     expect(host.textContent).not.toMatch(/Sessions, duration|resting heart rate|Steps, active calories/)
@@ -298,7 +306,7 @@ it('keeps copy and scope instructions gated until the queued foreground status a
     .mockResolvedValueOnce({ token: 'SYNTHETIC_CODE', url: 'https://synthetic.invalid' })
     .mockImplementationOnce(() => { captured = remote; return stale.promise })
     .mockImplementationOnce(() => fresh.promise)
-  HealthSync.openConnection()
+  openLegacyWizard()
   await act(async () => root.render(mocks.sheet.mock.calls[0][0](vi.fn())))
   await act(async () => button('Accept and continue').click())
   const assertBlocked = () => {
@@ -335,7 +343,7 @@ it('drops a prior owner’s queued foreground check when the owner changes', asy
   saveGuide(localStorage, 'athlete', { step: 'fitness', baseline: null })
   saveGuide(localStorage, 'second-athlete', { step: 'fitness', baseline: null })
   mocks.api.mockReturnValueOnce(late.promise).mockResolvedValueOnce({ connected: true, scopes: ['activity'] })
-  HealthSync.openConnection()
+  openLegacyWizard()
   const previousSheet = mocks.sheet.mock.calls[0][0]
   const close = vi.fn()
   await act(async () => root.render(previousSheet(close)))
@@ -343,7 +351,7 @@ it('drops a prior owner’s queued foreground check when the owner changes', asy
   mocks.user = { id: 'second-athlete' }
   await act(async () => root.render(previousSheet(close)))
   expect(host.textContent).toBe('')
-  HealthSync.openConnection()
+  openLegacyWizard()
   await act(async () => root.render(mocks.sheet.mock.calls[1][0](vi.fn())))
   expect(mocks.api.mock.calls[0][1].signal.aborted).toBe(true)
   await act(async () => late.resolve({ connected: true, scopes: ['workouts', 'recovery'] }))
@@ -360,7 +368,7 @@ it('lets an 18-second verification request settle and stops automatic polling at
   mocks.api.mockImplementationOnce(() => new Promise((_, reject) => setTimeout(() => reject(Error('synthetic')), 18000)))
     .mockResolvedValue(response)
   try {
-    HealthSync.openConnection()
+    openLegacyWizard()
     await act(async () => root.render(mocks.sheet.mock.calls[0][0](vi.fn())))
     await act(async () => vi.advanceTimersByTimeAsync(15000))
     expect(mocks.api).toHaveBeenCalledTimes(1)
@@ -389,7 +397,7 @@ it('restores verify heading focus only if polling removes the focused help contr
     const response = { connected: true, lastSync: 10, scopes: ['activity'] }
     const poll = Promise.withResolvers(), nextPoll = Promise.withResolvers()
     mocks.api.mockResolvedValueOnce(response).mockReturnValueOnce(poll.promise).mockReturnValueOnce(nextPoll.promise)
-    HealthSync.openConnection()
+    openLegacyWizard()
     await act(async () => root.render(mocks.sheet.mock.calls[0][0](vi.fn())))
     await act(async () => vi.advanceTimersByTimeAsync(100))
     const help = host.querySelector('summary')
@@ -416,7 +424,7 @@ it('focuses the resumed heading and restores the real sheet opener', async () =>
   mocks.api.mockResolvedValue({ connected: true, scopes: ['activity'] })
   const push = vi.spyOn(history, 'pushState').mockImplementation(() => {})
   const go = vi.spyOn(history, 'go').mockImplementation(() => {})
-  const draw = () => act(async () => root.render(<><button onClick={() => HealthSync.openConnection()}>Open setup</button><Modals /></>))
+  const draw = () => act(async () => root.render(<><button onClick={() => openLegacyWizard()}>Open setup</button><Modals /></>))
   try {
     await draw()
     const opener = button('Open setup')
@@ -441,7 +449,7 @@ it('keeps a confirmed receipt visible when refreshing workout readers', async ()
   saveGuide(localStorage, 'athlete', { step: 'verify', baseline: 10, pasted: true })
   mocks.api.mockResolvedValueOnce({ connected: true, scopes: ['activity'], verifiedAt: 12, lastSync: 12, lastData: 9 })
     .mockImplementation(() => new Promise(() => {}))
-  HealthSync.openConnection()
+  openLegacyWizard()
   await act(async () => root.render(mocks.sheet.mock.calls[0][0](vi.fn())))
   expect(host.querySelector('[role="status"]').textContent).toBe('Your VANT account received usable Apple Health data.')
   expect(button('Back to VANT')).toBeTruthy()
@@ -484,11 +492,12 @@ it('Android web keeps existing Apple Health status and explicit revocation, with
   expect(host.textContent).toBe('')
 })
 
-it('offers Actually as a separate owner-scoped workout connection without removing HealthySync', async () => {
+it('preserves active legacy connection without tempting a duplicate new setup', async () => {
   Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'iPhone' })
   mocks.config = { healthsync: true, actually_healthsync: true }
+  mocks.api.mockResolvedValue({connected:true})
   await act(async () => root.render(<HealthSync.HealthSyncIntegration />))
-  expect(host.textContent).toContain('Actually')
+  expect(host.textContent).not.toContain('Actually')
   expect(host.textContent).toContain('HealthySync')
 })
 
@@ -569,4 +578,72 @@ it('allows privacy-only sleep withdrawal after entitlement and feature withdrawa
   expect(button('Disconnect')).toBeTruthy()
   expect(button('Revoke sleep permission')).toBeUndefined()
   expect(mocks.api.mock.calls.some(([p])=>p.endsWith('/credentials')||p.endsWith('/connect')||p.endsWith('/disconnect'))).toBe(false)
+})
+
+it('new iPhone athlete sees only Actually, never a HealthySync setup entry', async () => {
+  Object.defineProperty(navigator, 'userAgent', { configurable:true, value:'iPhone' })
+  mocks.config = {healthsync:true, actually_healthsync:true}
+  mocks.api.mockResolvedValue({connected:false,actuallyConnected:false})
+  await act(async()=>root.render(<HealthSync.HealthSyncIntegration/>))
+  expect(host.textContent).toContain('Actually')
+  expect(host.textContent).not.toContain('HealthySync')
+  expect([...host.querySelectorAll('button')]).toHaveLength(1)
+})
+
+it('ignores old legacy draft when generic iPhone CTA is opened and restores Actually exclusively', async()=>{
+  mocks.config={healthsync:true,actually_healthsync:true}
+  const {saveGuide}=await import('../lib/healthsync-guide-state.js')
+  saveGuide(localStorage,'athlete',{step:'consent',baseline:null,pasted:false})
+  mocks.api.mockResolvedValue({connected:false,actuallyConnected:false})
+  HealthSync.openConnection()
+  await act(async()=>root.render(mocks.sheet.mock.calls[0][0](()=>{})))
+  expect(host.textContent).toContain('Install Actually')
+  expect(host.textContent).not.toContain('HealthySync')
+  expect(button('Accept and continue')).toBeUndefined()
+  expect(mocks.api.mock.calls.every(([p])=>p!=='/api/healthsync/connect')).toBe(true)
+})
+
+it('keeps active HealthySync management and history but never starts new legacy setup after disconnect',async()=>{
+  mocks.config={healthsync:true,actually_healthsync:true}
+  const {saveGuide}=await import('../lib/healthsync-guide-state.js')
+  saveGuide(localStorage,'athlete',{step:'consent',baseline:null,pasted:false})
+  let legacy={connected:true,lastSync:10,lastData:10,verifiedAt:10,scopes:['recovery']}
+  mocks.api.mockImplementation(async(path)=>{
+    if(path==='/api/healthsync/disconnect'){legacy={...legacy,connected:false,disconnected:true};return {ok:true}}
+    return legacy
+  })
+  await act(async()=>root.render(<HealthSync.HealthSyncIntegration/>))
+  expect(host.textContent).toContain('HealthySync')
+  expect(host.textContent).not.toContain('Actually')
+  await act(async()=>host.querySelector('button').click())
+  await act(async()=>root.render(mocks.sheet.mock.calls[0][0](()=>{})))
+  expect(button('Disconnect')).toBeTruthy()
+  expect(button('Import past sleep and workouts')).toBeTruthy()
+  expect(button('Reconfigure connection')).toBeUndefined()
+  expect(button('Accept and continue')).toBeUndefined()
+  await act(async()=>button('Disconnect').click())
+  expect(button('Connect Apple Health')).toBeUndefined()
+  expect(button('Delete imported health data')).toBeTruthy()
+  expect(mocks.api.mock.calls.every(([p])=>p!=='/api/healthsync/connect'&&!p.endsWith('/credentials'))).toBe(true)
+})
+
+it('hides all fresh iOS and desktop legacy entries when Actually is disabled',async()=>{
+  for(const userAgent of ['iPhone','Desktop']){
+    Object.defineProperty(navigator,'userAgent',{configurable:true,value:userAgent})
+    mocks.config={healthsync:true}
+    mocks.api.mockResolvedValue({connected:false})
+    await act(async()=>root.render(<HealthSync.HealthSyncIntegration/>))
+    expect(host.textContent).not.toContain('HealthySync')
+    HealthSync.openConnection()
+    await act(async()=>root.render(mocks.sheet.mock.calls.at(-1)[0](()=>{})))
+    expect(button('Connect Apple Health')).toBeUndefined()
+    expect(host.textContent).not.toContain('HealthySync')
+  }
+})
+
+it('does not suggest setup on Home when Actually is already connected',async()=>{
+  mocks.config={healthsync:true,actually_healthsync:true}
+  mocks.api.mockResolvedValue({connected:false,actuallyConnected:true})
+  await render()
+  expect(button('Connect Actually')).toBeUndefined()
 })

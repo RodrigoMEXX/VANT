@@ -1,7 +1,7 @@
 import ActuallyConnectWizard from './ActuallyConnectWizard.jsx'
 import { isHealthSyncIPhone } from '../lib/healthsync-freshness.js'
 import HealthSyncWizard from './HealthSyncWizard.jsx'
-import { readGuide, isAndroidHealthWeb } from '../lib/healthsync-guide-state.js'
+import { isAndroidHealthWeb } from '../lib/healthsync-guide-state.js'
 import HealthSyncFreshnessNotice from './HealthSyncFreshnessNotice.jsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { advancedOf } from '../lib/supervised.js'
@@ -76,6 +76,10 @@ const metricNames = {
   apple_sleeping_wrist_temperature: () => t('Wrist temperature'),
 }
 
+export function useActuallySetupEnabled() {
+  return useStore(s => !!s.user && advancedOf(s) && s.config?.actually_healthsync === true) && isHealthSyncIPhone()
+}
+
 export function useHealthSyncEnabled() {
   return useStore(s => !!s.user && advancedOf(s) && !!s.config?.healthsync)
 }
@@ -105,12 +109,15 @@ export function useHealthSync(enabled, days = 30, page = 1, refresh = 0, statusO
     window.addEventListener('focus', reload)
     document.addEventListener('visibilitychange', reload)
     if (statusOnly) window.addEventListener('blur', resetForeground)
+    const grantChanged = () => { resetForeground(); reload() }
+    window.addEventListener('vant-health-connection-change', grantChanged)
     // The guide already refreshes its own status. Workout refreshes also fire when it shows a receipt.
     if (!statusOnly) window.addEventListener(HEALTHSYNC_UPDATED, reload)
     return () => {
       window.removeEventListener('focus', reload)
       document.removeEventListener('visibilitychange', reload)
       if (statusOnly) window.removeEventListener('blur', resetForeground)
+      window.removeEventListener('vant-health-connection-change', grantChanged)
       if (!statusOnly) window.removeEventListener(HEALTHSYNC_UPDATED, reload)
     }
   }, [enabled, statusOnly])
@@ -137,9 +144,10 @@ export function useHealthSync(enabled, days = 30, page = 1, refresh = 0, statusO
   return { ...current, pending }
 }
 
-function connectionState(data, error) {
+function connectionState(data, error, combined=false) {
   if (error) return t('Could not reach your server')
   if (!data) return t('Loading…')
+  if (combined && isHealthSyncIPhone() && data.actuallyConnected===true && !data.connected) return Number.isFinite(data.actuallyVerifiedAt)?L('Actually · connected','Actually · conectado'):L('Actually · waiting for first sync','Actually · esperando primera sincronización')
   if (data.disconnected) return t('Disconnected')
   if (!data.connected) return t('Not connected')
   if (!data.lastSync) return t('Waiting for first sync')
@@ -198,55 +206,64 @@ function AndroidHealthConnection({ close }) {
     <Button variant="ghost" disabled={busy} onClick={close}>{t('Close')}</Button>
   </section>
 }
-function Connection({ close, onConnect, showHistory }) {
+function Connection({ close, showHistory, legacyOnly=false }) {
   if (androidWeb()) return <AndroidHealthConnection close={close} />
-  return <HealthSyncWizard close={close} onConnect={onConnect} showHistory={showHistory} useHealthSync={useHealthSync} request={request} />
+  return <ConnectionChoice close={close} showHistory={showHistory} legacyOnly={legacyOnly} />
+}
+function ConnectionChoice({ close, showHistory, legacyOnly }) {
+  const legacyEnabled=useHealthSyncEnabled()
+  const actually=useActuallySetupEnabled()
+  const grant=useStore(s=>s.config?.actually_grant===true)
+  const [refresh,setRefresh]=useState(0)
+  const state=useHealthSync(legacyEnabled,7,1,refresh,true)
+  if(legacyEnabled && (state?.pending || !state?.data))return <section className="vhs"><h3>VANT Connect</h3><p role="status">{state?.error?L('Could not reach VANT.','No se pudo conectar con VANT.'):L('Loading…','Cargando…')}</p>{state?.error&&<Button onClick={()=>setRefresh(n=>n+1)}>{L('Retry','Reintentar')}</Button>}<Button onClick={close}>{L('Close','Cerrar')}</Button></section>
+  const legacyActive=state?.data?.connected===true
+  if(legacyEnabled&&(legacyOnly||legacyActive||showHistory))return <HealthSyncWizard close={close} showHistory={showHistory&&legacyActive} manageOnly useHealthSync={useHealthSync} request={request}/>
+  if(actually&&!legacyOnly&&!showHistory)return <ActuallyConnectWizard close={close}/>
+  if(grant)return <ActuallyPrivacy close={close}/>
+  return <section className="vhs"><h3>VANT Connect</h3><p>{L('No connection available on this device.','No hay una conexión disponible en este dispositivo.')}</p><Button onClick={close}>{L('Close','Cerrar')}</Button></section>
 }
 
 export function usePendingHealthGuide() {
-  const owner = useStore(s => s.user?.id)
-  const [pending, setPending] = useState(false)
-  useEffect(() => {
-    const check = () => { try { setPending(!!readGuide(localStorage, owner)) } catch { setPending(false) } }
-    check()
-    window.addEventListener('focus', check)
-    window.addEventListener('vant-health-guide-change', check)
-    document.addEventListener('visibilitychange', check)
-    return () => { window.removeEventListener('focus', check); window.removeEventListener('vant-health-guide-change', check); document.removeEventListener('visibilitychange', check) }
-  }, [owner])
-  return !androidWeb() && pending
+  // Legacy drafts never re-open a new iPhone connection. The Actually wizard
+  // restores its own owner-scoped step when opened.
+  return false
 }
 
-export const openHealthHistory = () => launch(close => <Connection close={close} showHistory />)
-export const openConnection = onConnect => launch(close => <Connection close={close} onConnect={onConnect} />)
+export const openHealthHistory = () => launch(close => <Connection close={close} showHistory legacyOnly />)
+export const openConnection = () => launch(close => <Connection close={close} />)
+const openLegacyManagement = () => launch(close => <Connection close={close} legacyOnly />)
 export const openActuallyConnection = () => launch(close => <ActuallyConnectWizard close={close} />)
 
 export function HealthSyncWelcome() {
-  const enabled = useHealthSyncEnabled()
+  const enabled=useActuallySetupEnabled(), legacy=useHealthSyncEnabled()
+  const grant=useStore(s=>s.config?.actually_grant === true)
   const userId = useStore(s => s.user?.id)
   const [dismissedFor, setDismissedFor] = useState(null)
   const [offeredTo, setOfferedTo] = useState(null)
-  const storageKey = 'vant.healthsync.welcome.' + userId
-  const eligible = enabled && !!userId && !MOBILE && /iPhone/i.test(globalThis.navigator?.userAgent || '') && installedApp()
+  const storageKey = 'vant.actually.welcome.' + userId
+  const eligible = enabled && !!userId && !MOBILE && installedApp() && !grant
   useEffect(() => {
+    setOfferedTo(null)
     if (!eligible || dismissedFor === userId) return
     try { if (localStorage.getItem(storageKey) === '1') return } catch { /* storage may be unavailable */ }
     const controller = new AbortController()
-    api(ROOT + '?setup=1', { signal: controller.signal }).then(data => {
-      if (!controller.signal.aborted) setOfferedTo(data?.connected === false ? userId : null)
+    const path=legacy?ROOT+'?status=1':ROOT+'/actually/status'
+    api(path, { signal: controller.signal }).then(data => {
+      if (!controller.signal.aborted) setOfferedTo(data?.connected === false && data?.actuallyConnected !== true && data?.hasGrant !== true ? userId : null)
     }).catch(() => {})
     return () => controller.abort()
-  }, [eligible, userId, dismissedFor, storageKey])
+  }, [eligible, userId, dismissedFor, storageKey, legacy])
   if (!eligible || offeredTo !== userId || dismissedFor === userId) return null
   function dismiss() {
     setDismissedFor(userId)
     try { localStorage.setItem(storageKey, '1') } catch { /* still dismissed for this view */ }
   }
   return <div className="card">
-    <h3>{t('Apple Health')}</h3>
-    <p className="small muted">{t('Set up HealthySync once to bring your Apple Watch workouts into VANT.')}</p>
+    <h3>VANT Connect</h3>
+    <p className="small muted">{L('Connect Actually to import workouts from Apple Health, regardless of your watch brand.','Conecta Actually para importar entrenamientos desde Apple Salud, sin importar la marca de tu reloj.')}</p>
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-      <Button variant="tinted" onClick={() => openConnection(dismiss)}>{t('Connect Apple Health')}</Button>
+      <Button variant="tinted" onClick={() => {dismiss();openConnection()}}>{L('Connect Actually','Conectar Actually')}</Button>
       <Button variant="ghost" onClick={dismiss}>{t('Set up later')}</Button>
     </div>
   </div>
@@ -254,14 +271,24 @@ export function HealthSyncWelcome() {
 
 export function HealthSyncIntegration() {
   const on = useHealthSyncEnabled()
-  const actually = useStore(s => !!s.user && advancedOf(s) && s.config?.actually_healthsync === true) && isHealthSyncIPhone()
+  const actually = useActuallySetupEnabled()
   const actualGrant = useStore(s => !!s.user && s.config?.actually_grant === true)
-  if (!on && !actually && !actualGrant) return null
+  const android=androidWeb()
+  const [legacyRefresh,setLegacyRefresh]=useState(0)
+  const legacyStatus=useHealthSync(on&&!android,7,1,legacyRefresh,true)
+  const legacyReady=!!legacyStatus?.data&&!legacyStatus.pending&&!legacyStatus.error
+  const legacyActive=legacyReady&&legacyStatus.data.connected===true
+  const legacyHistory=legacyReady&&(legacyStatus.data.disconnected===true||legacyStatus.data.lastSync!=null)
+  const showLegacy=on&&(android||legacyActive||legacyHistory)
+  const showActual=actually&&(actualGrant||!on||(legacyReady&&(!legacyActive||legacyStatus.data.actuallyConnected===true)))
+  const checking=on&&!android&&!legacyReady
+  if (!showLegacy&&!showActual&&!actualGrant&&!checking) return null
   return <Section title="VANT Connect">
-    {actually && <Row icon="heart" title="Actually" subtitle={L('Apple Health workouts','Entrenamientos de Apple Salud')} accessory="chevron" onClick={openActuallyConnection}/>}
-    {!actually && actualGrant && <Row icon="heart" title="Actually" subtitle={L('Manage existing connection','Gestionar conexión existente')} accessory="chevron" onClick={() => launch(close => <ActuallyPrivacy close={close}/>)}/>}
-    {on && <Row icon="heart" title={t('Apple Health')} subtitle={androidWeb() ? L('Automatic Android sync is not available · manage existing iPhone connection', 'Sincronización automática de Android no disponible · gestionar conexión de iPhone') : 'HealthySync'} accessory="chevron"
-      onClick={() => openConnection()} />}
+    {checking&&<div className="small muted" role="status">{legacyStatus?.error?L('Connection status unavailable.','No pudimos comprobar la conexión.'):L('Checking connections…','Comprobando conexiones…')}{legacyStatus?.error&&<Button variant="ghost" onClick={()=>setLegacyRefresh(n=>n+1)}>{L('Retry','Reintentar')}</Button>}</div>}
+    {showActual && <Row icon="heart" title="Actually" subtitle={L('Apple Health workouts','Entrenamientos de Apple Salud')} accessory="chevron" onClick={openActuallyConnection}/>}
+    {!showActual && actualGrant && <Row icon="heart" title="Actually" subtitle={L('Manage existing connection','Gestionar conexión existente')} accessory="chevron" onClick={() => launch(close => <ActuallyPrivacy close={close}/>)}/>}
+    {showLegacy && <Row icon="heart" title={t('Apple Health')} subtitle={android?L('Automatic Android sync is not available · manage existing iPhone connection', 'Sincronización automática de Android no disponible · gestionar conexión de iPhone'):legacyActive?L('HealthySync · Manage existing connection','HealthySync · Gestionar conexión existente'):L('HealthySync · Previous data','HealthySync · Datos anteriores')} accessory="chevron"
+      onClick={openLegacyManagement}/>}
   </Section>
 }
 
@@ -335,7 +362,7 @@ function Recovery({ close }) {
   ]
   return <>
     <h3>{t('Health and recovery')}</h3>
-    <p role="status">{connectionState(data, state?.error)}</p>
+    <p role="status">{connectionState(data, state?.error, true)}</p>
     <Segmented value={days} options={rangeOptions.map(value => ({ value, label: t('{0} days', value) }))} onChange={setDays} />
     {readouts.map(([key, title, unit, divisor]) => {
       const points = daily.filter(row => row[key] != null).map(row => ({ t: Date.parse(row.d + 'T12:00:00'), d: row.d, y: row[key] / divisor }))
@@ -374,7 +401,6 @@ export function HealthSyncRecoveryLink() {
 }
 
 function HealthOverview() {
-  const pending = usePendingHealthGuide()
   const state = useHealthSync(true, 30)
   const daily = state?.data?.daily || []
   const values = [
@@ -384,9 +410,8 @@ function HealthOverview() {
   ]
   return <div className="card">
     <h2>{t('Health and recovery')}</h2>
-    <p role="status" className="small muted">{connectionState(state?.data, state?.error)}</p>
+    <p role="status" className="small muted">{connectionState(state?.data, state?.error, true)}</p>
     <HealthSyncFreshnessNotice health={state} />
-    {pending && <Button variant="tinted" onClick={() => openConnection()}>Continuar con la conexión</Button>}
     <div className="kpis">
       {values.map(([key, label, unit, divisor]) => {
         const latest = daily.findLast(row => row[key] != null)
