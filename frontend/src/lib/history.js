@@ -184,8 +184,7 @@ function setLabelText(id, s, cfg, speedUnit) {
     const du = speedUnit === 'mph' ? 'mi' : 'km'
     return [`${s.min || 0} min`, fmtDist(s.km, du), fmtPace(s, du)].filter(Boolean).join(' · ') + (hasIncline(s) ? ' · ' + t('{0}% incline', fmtNum(Number(s.incline))) : '') + (hasLevel(s) ? ' · ' + t('Level {0}', fmtNum(Number(s.level))) : '')
   }
-  if (mode === 'cardio' && cfg?.quickCardio && !(s.speed > 0)) return `${fmtNum(s.min || 0)} min`
-  if (mode === 'cardio') return `${s.min || 0} min @ ${fmtSpeed(s.speed || 0, speedUnit)}` + (hasIncline(s) ? ' · ' + t('{0}% incline', fmtNum(Number(s.incline))) : '') + (hasLevel(s) ? ' · ' + t('Level {0}', fmtNum(Number(s.level))) : '')
+  if (mode === 'cardio') return `${fmtNum(s.min || 0)} min` + ((s.speed > 0 || (!(s.min > 0) && !cfg?.quickCardio)) ? ' @ ' + fmtSpeed(s.speed || 0, speedUnit) : '') + (hasIncline(s) ? ' · ' + t('{0}% incline', fmtNum(Number(s.incline))) : '') + (hasLevel(s) ? ' · ' + t('Level {0}', fmtNum(Number(s.level))) : '')
   // A set taken to failure carries its "F" behind the numbers, the mark lifting logs use for it;
   // the history, the text export and the set menu all read it from here.
   const fail = isFailureSet(s) ? ' ' + t('F') : ''
@@ -343,8 +342,7 @@ function exLineText(cfg, unit, speedUnit) {
   const load = !cfg.weight ? ''
     : backoff ? ' · ' + ltrRun((isBw(cfg) ? '+' : '') + backoffWeights(cfg.weight, n, backoff).map(fmtNum).join(' → ') + ' ' + unit)
       : ' · ' + ltrRun((isBw(cfg) ? '+' : '') + fmtNum(cfg.weight) + ' ' + unit)
-  if (mode === 'cardio' && cfg.quickCardio && !(cfg.speed > 0)) return `${n} × ${fmtNum(cfg.min)} min`
-  if (mode === 'cardio') return `${n} × ${cfg.min || 20} min @ ${fmtSpeed(cfg.speed || 8, speedUnit)}` + (hasIncline(cfg) ? ' · ' + t('{0}% incline', fmtNum(Number(cfg.incline))) : '') + (hasLevel(cfg) ? ' · ' + t('Level {0}', fmtNum(Number(cfg.level))) : '')
+  if (mode === 'cardio') return `${n} × ${fmtNum(cfg.min || 20)} min` + (cfg.speed > 0 ? ' @ ' + fmtSpeed(cfg.speed, speedUnit) : '') + (hasIncline(cfg) ? ' · ' + t('{0}% incline', fmtNum(Number(cfg.incline))) : '') + (hasLevel(cfg) ? ' · ' + t('Level {0}', fmtNum(Number(cfg.level))) : '')
   // A timed hold has no rep count to spell a split out of ("8/side" below) — "per side" says it
   // happens twice, once each side (buildWorkSets), rather than trying to divide a duration.
   if (mode === 'time' || mode === 'distance') return `${setsRepsOf(cfg)}${load}${isPerSide(cfg) ? ' · ' + t('per side') : ''}`
@@ -755,7 +753,8 @@ function buildWorkSets(S, cfg, options = {}) {
       const prev = prevAt(i)
       // The grade is last time's when it had one, else the routine's own (set in the exercise's
       // settings, Discord "can not set incline"): a flat walk last time never hides it.
-      sets.push({ min: prev ? prev.min : (cfg.min || 20), speed: prev ? prev.speed : (cfg.speed || 8), ...inclineFrom(hasIncline(prev) ? prev : cfg), ...levelFrom(hasLevel(prev) ? prev : cfg), done: false })
+      const speed = prev ? prev.speed : cfg.speed
+      sets.push({ min: prev ? prev.min : (cfg.min || 20), ...(speed != null && { speed }), ...inclineFrom(hasIncline(prev) ? prev : cfg), ...levelFrom(hasLevel(prev) ? prev : cfg), done: false })
     }
     return sets
   }
@@ -1294,10 +1293,11 @@ export function insertWarmupRow(rows, mode, target, step = 2.5, floor = 0) {
     // under `floor` (barFloor), and never over the work weight even when the bar is heavier.
     return Math.min(to, Math.max(0, floor, rungDown(from + (to - from) / 2, step)))
   }
+  const cardioSpeed = prev ? prev.speed : work ? work.speed : target.speed
   const warm = mode === 'cardio'
     ? {
       min: prev ? prev.min : (work ? work.min : (target.min || 20)),
-      speed: prev ? prev.speed : (work ? work.speed : (target.speed || 8)),
+      ...(cardioSpeed != null && { speed: cardioSpeed }),
       ...inclineFrom(prev || work),
       ...levelFrom(prev || work),
       done: false, phase: 'warmup', warmup: true,

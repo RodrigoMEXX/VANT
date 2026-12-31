@@ -2,7 +2,10 @@ import { expect, it } from 'vitest'
 import { applyOps } from '../../../api/trainers/ops.js'
 import { compileTrainerProgram } from '../../../api/trainers/program-compile.js'
 import { circuitOf, doneStep, runStep, startRun, stationNow, stationsOf, tickRun } from './circuit.js'
-import { modeOf } from './history.js'
+import { modeOf, exLine, setLabel, buildSets, insertWarmupRow, defaultConfig } from './history.js'
+import { distanceKmOf } from './distance.js'
+import { planPrintHTML } from './plan-share.js'
+import { _setLangState } from './i18n-core.js'
 import { programmeStatus, reconcileProgrammeSchedule } from './programmes.js'
 import { buildSessionEntries } from './session-start.js'
 
@@ -67,4 +70,46 @@ it('keeps the existing plan before a trainer programme starts and activates it o
   expect(reconcileProgrammeSchedule(state, '2026-11-22')).toBe(false)
   expect(reconcileProgrammeSchedule(state, '2026-11-23')).toBe(true)
   expect(state.week[1]).toEqual([state.routines[0].id])
+})
+
+
+it('installs a coach 15-minute jog and opens a duration-only athlete session without inventing speed or distance', () => {
+  const state = install([{id:'jog', exerciseId:'0685', name:'Trote', kind:'cardio', duration:900, rpe:5}])
+  const cfg=state.routines[0].ex[0]
+  expect(cfg.prescribedSets).toEqual([{min:15,targetRpe:5}])
+  expect(cfg).not.toHaveProperty('speed')
+  // History and athlete preferences must not introduce a speed the coach never prescribed.
+  state.workouts=[{d:'2026-11-20',entries:[{id:cfg.id,target:cfg,sets:[{min:20,speed:8,done:true}]}]}]
+  const [entry]=buildSessionEntries(state,state.routines[0],{supervised:true})
+  expect(entry.sets).toEqual([{min:15,targetRpe:5,done:false}])
+  expect(distanceKmOf(entry.sets[0])).toBe(0)
+  const actual={...entry.sets[0],done:true,speed:8}
+  expect(setLabel(cfg.id,actual,cfg,'kmh')).toBe('15 min @ 8 km/h')
+  expect(distanceKmOf(actual)).toBe(2)
+})
+
+it.each(['en','es'])('renders duration-only plan, history and PDF without speed (%s)', lang => {
+  _setLangState(lang,{},null,null)
+  try {
+    const state=install([{id:'jog',exerciseId:'0685',name:'Trote',kind:'cardio',duration:900}])
+    const cfg=state.routines[0].ex[0]
+    expect(exLine(cfg,'kg','kmh')).toBe('1 × 15 min')
+    expect(setLabel(cfg.id,{min:15,done:true},cfg,'kmh')).toBe('15 min')
+    expect(planPrintHTML(state,'QA',{routineId:state.routines[0].id})).not.toContain('15 min @')
+    expect(setLabel(cfg.id,{min:15,km:2,done:true},cfg,'kmh')).toContain('2 km')
+  } finally { _setLangState('en',{},null,null) }
+})
+
+it('preserves an explicit legacy cardio speed and variable per-set speed through assignment', () => {
+  const state=install([{id:'jog',exerciseId:'0685',name:'Trote',mode:'cardio',variableSets:[{duration:900,speed:8},{duration:600,speed:9.5}]}])
+  const [entry]=buildSessionEntries(state,state.routines[0],{supervised:true})
+  expect(entry.sets).toEqual([{min:15,speed:8,done:false},{min:10,speed:9.5,done:false}])
+})
+
+it('does not seed unprescribed duration-only speed in legacy target rows or warmups but leaves new machine defaults', () => {
+  const st={exWeights:{},workouts:[],unit:'kg'}
+  const cfg={id:'0685',mode:'cardio',min:15,sets:1}
+  expect(buildSets(st,cfg,{useTarget:true})).toEqual([{min:15,done:false}])
+  expect(insertWarmupRow([], 'cardio',cfg)[0]).not.toHaveProperty('speed')
+  expect(defaultConfig('0685').speed).toBe(8)
 })

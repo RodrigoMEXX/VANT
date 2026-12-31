@@ -15,12 +15,12 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const BIKE = '2138'   // stationary bike, cardio
 let root, container
 
-function mount(settings = {}) {
+function mount(settings = {}, entry) {
   if (root) unmount()
   const S = { ...JSON.parse(JSON.stringify(DEF)), ...settings }
   S.active = {
     id: 'speed-test', d: '2026-09-23', start: Date.now(), routineId: null, name: 'Cardio', bw: null, cur: 0,
-    entries: [{ id: BIKE, target: { sets: 1, min: 20, speed: 8 }, sets: [{ min: 20, speed: 8, done: false }] }],
+    entries: [entry || { id: BIKE, target: { sets: 1, min: 20, speed: 8 }, sets: [{ min: 20, speed: 8, done: false }] }],
   }
   useStore.setState({ S, user: null })
   container = document.createElement('div')
@@ -50,6 +50,15 @@ function type(value) {
 }
 
 describe('cardio speed in the set row', () => {
+  it('logs and clears actual speed on a duration-only row without assigning a default', () => {
+    mount({unit:'kg'}, {id:BIKE,target:{mode:'cardio',prescriptionKind:'cardio',sets:1,min:15},sets:[{min:15,done:false}]})
+    expect(shown()).toBe('')
+    type('8')
+    expect(stored()).toBe(8)
+    type('')
+    expect(stored()).toBeUndefined()
+  })
+
   it('reads, steps and takes typing in mph for a profile in pounds, and stores km/h', () => {
     mount({ unit: 'lb' })
     expect(header()).toBe('Speed (mph)')

@@ -43,6 +43,13 @@ describe('cardio settings speed', () => {
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ min: 20, speed: 8.8 }))
   })
 
+  it('preserves an already duration-only cardio slot when saving without entering speed', () => {
+    const {speed,save,onSave}=open({unit:'kg'},{mode:'cardio',sets:1,min:15})
+    expect(speed.querySelector('input').value).toBe('')
+    act(()=>save.click())
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('speed')
+  })
+
   it('is unchanged in km/h', () => {
     const { speed, save, onSave } = open({ unit: 'kg' }, { sets: 1, min: 20, speed: 8 })
     expect(speed.querySelector('.stp-l').textContent).toBe('Speed (km/h)')
