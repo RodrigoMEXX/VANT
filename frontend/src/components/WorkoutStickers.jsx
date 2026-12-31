@@ -551,6 +551,10 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
   const [group, setGroup] = useState('all')
   const [legacy, setLegacy] = useState(false)
   const [galleryInk, setGalleryInk] = useState('white')
+  const [rescueFor, setRescueFor] = useState(null)
+  const owner = useStore(store => store.user?.id)
+  const rescueSession = JSON.stringify([owner, session?.id, session?.start, session?.end])
+  const rescueOpen = rescueFor === rescueSession
   const lock = useRef(false)
   const ordinaryWatch = useWorkoutWatch(source === 'workout' ? session : null, state, source === 'workout' && !compact)
   const late = useStudioWatch(session, source === 'workout' && compact)
@@ -593,6 +597,13 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
             <span role="status">{s(late.status === 'pending' ? 'wearablePending' : 'wearableWaiting')}</span>
             {late.status === 'waiting' && <button type="button" className="btn plain sm" onClick={late.retry}>{s('wearableRetry')}</button>}
           </div> : null}
+          {late.rescue && <div className="vant-studio-watch" data-actually-rescue>
+            <button type="button" className="btn tinted sm" aria-expanded={rescueOpen} onClick={()=>setRescueFor(rescueOpen ? null : rescueSession)}>{s('actuallyRescue')}</button>
+            {rescueOpen && <div>
+              <p>{s('actuallyRescueGuide')}</p>
+              <button type="button" className="btn plain sm" onClick={late.rescueRetry}>{s('actuallyReturned')}</button>
+            </div>}
+          </div>}
           <WorkoutSyncPilot session={session} watch={watch} />
         </>}
         <div className="vant-sticker-toolbar">

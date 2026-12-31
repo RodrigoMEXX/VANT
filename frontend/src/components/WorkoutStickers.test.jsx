@@ -8,6 +8,7 @@ import { renderWorkoutPng, paintMessagePreview } from '../lib/workout-sharing/re
 import WorkoutStickers from './WorkoutStickers.jsx'
 import * as apiModule from '../lib/api.js'
 import { refreshHealthWorkouts } from '../lib/use-healthsync-workouts.js'
+import { PILOT_HOST } from '../lib/connect-sync-pilot.js'
 
 vi.mock('../lib/workout-sharing/render.js', () => ({ renderWorkoutPng: vi.fn(), paintMessagePreview: vi.fn(() => ({ width: 240, height: 100 })) }))
 vi.mock('../lib/share-photo.js', () => ({
@@ -542,4 +543,45 @@ it('retains a valid strength set profile without inventing a lap gallery',async(
   await ready(()=>host.querySelector('[data-sticker="21"] img'))
   const found=renderWorkoutPng.mock.calls.filter(([id])=>id==='21').at(-1)
   expect(found[1].series.map(series=>series.id)).toEqual(['loads'])
+})
+
+it('offers an optional Actually rescue after twelve seconds and imports on return without resetting the gallery', async()=>{
+ const previous=useStore.getState()
+ const start=Date.parse('2026-12-29T11:00:00Z')
+ const workout={id:'rescue-test',d:'2026-12-29',start,end:start+45*60000,entries:[{id:'0025',sets:[{done:true,w:60,r:5}]}],reportedDurationMin:42,sessionRpe:{value:7}}
+ let rows=[],hidden=false
+ vi.stubGlobal('location',{hostname:PILOT_HOST})
+ vi.spyOn(apiModule,'api').mockImplementation(async path=>{
+  if(path==='/api/healthsync?status=1')return {actuallyConnected:true}
+  if(path.startsWith('/api/healthsync/workouts?'))return {workouts:rows}
+  throw new Error('Unexpected request')
+ })
+ vi.spyOn(document,'hidden','get').mockImplementation(()=>hidden)
+ vi.useFakeTimers()
+ try{
+  useStore.setState({S:{unit:'kg',workouts:[workout]},user:{id:'qa-account'},config:{actually_healthsync:true}})
+  await act(async()=>root.render(<WorkoutStickers session={workout} compact/>))
+  const card=host.querySelector('[data-sticker="01"]')
+  expect(card).toBeTruthy()
+  act(()=>card.querySelector('.vant-sticker-edit').click())
+  expect(host.querySelector('[data-actually-rescue]')).toBeNull()
+  await act(async()=>vi.advanceTimersByTimeAsync(11999))
+  expect(host.querySelector('[data-actually-rescue]')).toBeNull()
+  await act(async()=>vi.advanceTimersByTimeAsync(1))
+  const rescue=host.querySelector('[data-actually-rescue]')
+  expect(rescue).toBeTruthy()
+  act(()=>rescue.querySelector('button').click())
+  expect(rescue.textContent).toContain('Actually')
+  expect(rescue.querySelector('a')).toBeNull()
+  hidden=true;await act(async()=>document.dispatchEvent(new Event('visibilitychange')))
+  rows=[{id:'matching',start,end:workout.end,sport:'strength',seconds:2700,kcal:315,avgHr:132}]
+  hidden=false;await act(async()=>document.dispatchEvent(new Event('visibilitychange')))
+  expect(host.querySelector('[data-actually-rescue]')).toBeNull()
+  expect(host.querySelector('[data-sticker="12"]')).toBeTruthy()
+  expect(host.querySelector('[data-sticker="01"]')).toBe(card)
+  expect(card.querySelector('.vant-sticker-edit').getAttribute('aria-expanded')).toBe('true')
+  expect(useStore.getState().S.workouts).toEqual([workout])
+ }finally{
+  act(()=>root.render(null));vi.useRealTimers();useStore.setState({S:previous.S,user:previous.user,config:previous.config})
+ }
 })
