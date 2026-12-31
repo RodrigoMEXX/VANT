@@ -391,3 +391,16 @@
 .vant-studio-watch[data-studio-watch="choose"] p { margin: 0; }
 .vant-studio-watch[data-studio-watch="choose"] .vant-sticker-field { min-width: 0; margin: 0; }
 .vant-studio-watch[data-studio-watch="choose"] select { width: 100%; min-width: 0; font-size: 14px; }
+
+/* Native modal top layer: no stacking-context clipping or interaction with Studio below. */
+.vant-sync-panel { position:fixed; inset:auto 0 0; margin:0 auto; padding:0; width:min(100%,500px); max-width:100%; max-height:calc(100dvh - var(--sat,0px) - 8px); overflow:auto; border:1px solid var(--sep); border-radius:26px 26px 0 0; background:var(--bg-el); color:var(--label); animation:vant-sync-slide 480ms cubic-bezier(.2,.85,.2,1) both; }
+.vant-sync-panel::backdrop { background:#0008; animation:vant-sync-dim 480ms ease both; }
+.vant-sync-content { padding:12px 20px calc(20px + var(--sab,0px)); display:grid; gap:12px; text-align:center; }
+.vant-sync-grab { display:block; margin:0 auto 6px; width:36px; height:5px; border-radius:9px; background:var(--label-4); }
+.vant-sync-visual { display:flex; justify-content:center; align-items:center; gap:18px; font-size:32px; color:var(--acc-ink); padding:12px 0; }
+.vant-sync-content h2 { font-size:24px; margin:0; letter-spacing:-.03em; }
+.vant-sync-content p { font-size:14px; color:var(--label-2); margin:0 0 5px; line-height:1.4; }
+.vant-sync-content .btn { width:100%; min-height:44px; text-decoration:none; }
+@keyframes vant-sync-slide { from { transform:translateY(100%); } to { transform:translateY(0); } }
+@keyframes vant-sync-dim { from { opacity:0; } to { opacity:1; } }
+@media(prefers-reduced-motion:reduce) { .vant-sync-panel,.vant-sync-panel::backdrop { animation:none; } }

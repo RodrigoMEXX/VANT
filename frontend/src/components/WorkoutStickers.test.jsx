@@ -545,7 +545,7 @@ it('retains a valid strength set profile without inventing a lap gallery',async(
   expect(found[1].series.map(series=>series.id)).toEqual(['loads'])
 })
 
-it('offers an optional Actually rescue after twelve seconds and imports on return without resetting the gallery', async()=>{
+it('offers an optional Actually rescue after six seconds and imports on return without resetting the gallery', async()=>{
  const previous=useStore.getState()
  const start=Date.parse('2026-12-29T11:00:00Z')
  const workout={id:'rescue-test',d:'2026-12-29',start,end:start+45*60000,entries:[{id:'0025',sets:[{done:true,w:60,r:5}]}],reportedDurationMin:42,sessionRpe:{value:7}}
@@ -565,14 +565,20 @@ it('offers an optional Actually rescue after twelve seconds and imports on retur
   expect(card).toBeTruthy()
   act(()=>card.querySelector('.vant-sticker-edit').click())
   expect(host.querySelector('[data-actually-rescue]')).toBeNull()
-  await act(async()=>vi.advanceTimersByTimeAsync(11999))
+  await act(async()=>vi.advanceTimersByTimeAsync(5999))
   expect(host.querySelector('[data-actually-rescue]')).toBeNull()
   await act(async()=>vi.advanceTimersByTimeAsync(1))
   const rescue=host.querySelector('[data-actually-rescue]')
   expect(rescue).toBeTruthy()
-  act(()=>rescue.querySelector('button').click())
-  expect(rescue.textContent).toContain('Actually')
-  expect(rescue.querySelector('a')).toBeNull()
+  expect(rescue.querySelector('dialog')).toBeNull() // editor is open
+  act(()=>card.querySelector('.vant-sticker-edit').click())
+  expect(rescue.querySelector('dialog[open]')).toBeTruthy()
+  expect(rescue.querySelector('a').href).toBe('https://apps.apple.com/app/actually-free-health-data/id6847408042')
+  act(()=>[...rescue.querySelectorAll('button')].find(b=>b.textContent==='Not now').click())
+  expect(rescue.querySelector('dialog')).toBeNull()
+  await act(async()=>vi.advanceTimersByTimeAsync(3000))
+  expect(rescue.querySelector('dialog')).toBeNull()
+  act(()=>card.querySelector('.vant-sticker-edit').click())
   hidden=true;await act(async()=>document.dispatchEvent(new Event('visibilitychange')))
   rows=[{id:'matching',start,end:workout.end,sport:'strength',seconds:2700,kcal:315,avgHr:132}]
   hidden=false;await act(async()=>document.dispatchEvent(new Event('visibilitychange')))

@@ -7,7 +7,7 @@ import './QuickRIR.css'
 export default function QuickEffortSlider({
   levels, initialPosition, keyboardStart = 0, question, describedBy, ends, label, description,
   valueText, emptyLabel, colorAt, gradient, ticks, ticksLabel, clickableTicks = false,
-  className, onCommit, onCancel, onPreview,
+  className, onCommit, onCancel, onPreview, repeatable = false,
 }) {
   const last = levels.length - 1
   const [position, setPosition] = useState(initialPosition)
@@ -16,17 +16,18 @@ export default function QuickEffortSlider({
   const committed = useRef(false)
   const track = useRef(null)
   const preview = i => {
-    if (committed.current) return
+    if (!repeatable && committed.current) return
     current.current = i
     setPosition(i)
-    if (i != null) onPreview?.(levels[i])
+    if (i != null || repeatable) onPreview?.(i == null ? null : levels[i])
   }
   const locate = e => {
     const rect = track.current?.getBoundingClientRect()
     return rect && positionAt(e.clientX, rect.left, rect.width, last)
   }
   const commit = i => {
-    if (i == null || committed.current) return
+    if (i == null || (!repeatable && committed.current)) return
+    if (repeatable) { preview(i); onCommit(levels[i]); return }
     committed.current = true // prevents pointerup/click or key repeat double commits
     onCommit(levels[i])
   }
@@ -46,7 +47,7 @@ export default function QuickEffortSlider({
       aria-label={question} aria-describedby={describedBy} aria-valuemin={0} aria-valuemax={last} aria-valuenow={position ?? keyboardStart}
       aria-valuetext={position == null ? emptyLabel : valueText(position)}
       onPointerDown={e => {
-        if (!e.isPrimary || e.button !== 0 || gesture.current || committed.current) return
+        if (!e.isPrimary || e.button !== 0 || gesture.current || (!repeatable && committed.current)) return
         const i = locate(e)
         if (i == null) return
         e.preventDefault(); e.stopPropagation()
@@ -82,7 +83,7 @@ export default function QuickEffortSlider({
     </div>
     {ticks && <div className="quick-rir__ticks" aria-label={ticksLabel} aria-hidden={!clickableTicks || undefined}>
       {ticks.map(i => clickableTicks ? <button type="button" key={i} style={{ color: colorAt(i) }}
-        aria-label={valueText(i)} onClick={e => { e.stopPropagation(); commit(i) }}>{label(i)}</button>
+        aria-label={valueText(i)} aria-pressed={repeatable ? position === i : undefined} data-effort-tick={repeatable ? i : undefined} onClick={e => { e.stopPropagation(); commit(i) }}>{label(i)}</button>
         : <span key={i}>{label(i)}</span>)}
     </div>}
   </div>

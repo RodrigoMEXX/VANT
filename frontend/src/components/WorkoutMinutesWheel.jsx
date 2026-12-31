@@ -13,7 +13,7 @@ export function workoutMinutesLabel(total) {
   return remainder === 0 ? t('{0}h', hours) : t('{0}h {1}min', hours, remainder)
 }
 
-export default function WorkoutMinutesWheel({ initialMinutes, readRef }) {
+export default function WorkoutMinutesWheel({ initialMinutes, readRef, compact = false }) {
   const initial = Number.isInteger(initialMinutes) && initialMinutes >= 5 &&
     initialMinutes <= MAX_WORKOUT_WHEEL_MINUTES ? initialMinutes : null
   const [options] = useState(() => [
@@ -27,9 +27,9 @@ export default function WorkoutMinutesWheel({ initialMinutes, readRef }) {
   readRef.current = () => options[live.current?.() ?? index]
   const selected = options[index]
   const text = selected === null ? t('Choose duration') : workoutMinutesLabel(selected)
-  return <div className="dw workout-minutes-wheel" data-nodrag="" dir="ltr">
+  return <div className="dw workout-minutes-wheel" data-nodrag="" dir="ltr" style={compact ? {'--dw-item':'30px'} : undefined}>
     <span className="dw-band" aria-hidden="true" />
-    <WheelColumn count={options.length} index={index} rowRef={live} step={6}
+    <WheelColumn count={options.length} index={index} rowRef={live} step={6} itemHeight={compact ? 30 : undefined}
       label={t('Duration (minutes)')}
       format={i => options[i] === null ? '–' : workoutMinutesLabel(options[i])} valueText={text} onPick={setIndex} />
   </div>

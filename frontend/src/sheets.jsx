@@ -5002,7 +5002,7 @@ function doFinishWorkout({ end: endAt, auto } = {}) {
       if (current?.id === active.id && current?.start === active.start) {
         saveFinishedWorkout({ endAt, now, rpe, minutes, note })
       }
-    }} />, { kind: 'center', locked: true, wide: true })
+    }} />, { locked: true })
 }
 
 function finishTime(active, endAt, now, auto) {
