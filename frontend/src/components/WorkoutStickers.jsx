@@ -3,6 +3,7 @@ import '../lib/workout-sharing/receipt/carousel.css'
 import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { t, useLang } from '../lib/i18n.js'
+import { SPORT_LABEL } from '../lib/activities.js'
 import { MOBILE, saveImageToPhotos } from '../lib/mobile.js'
 import { decodePhoto } from '../lib/share-photo.js'
 import { useWorkoutWatch } from '../lib/use-healthsync-workouts.js'
@@ -552,6 +553,7 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
   const [legacy, setLegacy] = useState(false)
   const [galleryInk, setGalleryInk] = useState('white')
   const [rescueFor, setRescueFor] = useState(null)
+  const [watchChoice,setWatchChoice]=useState(null)
   const owner = useStore(store => store.user?.id)
   const rescueSession = JSON.stringify([owner, session?.id, session?.start, session?.end])
   const rescueOpen = rescueFor === rescueSession
@@ -561,6 +563,14 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
   const watch = compact ? late.watch : ordinaryWatch
   const data = useMemo(() => activityShareData(session, state, source, watch), [session, state, source, watch, lang])
   const model = useMemo(() => buildShareModel(data), [data])
+  const choiceId=watchChoice?.key===rescueSession && late.candidates.some(row=>row.id===watchChoice.id) ? watchChoice.id : ''
+  const candidateLabel=row=>{
+    const date=new Date(row.start), seconds=Number(row.seconds)>0?Number(row.seconds):(new Date(row.end)-date)/1000
+    const time=new Intl.DateTimeFormat(model.locale,{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'}).format(date)
+    const sport=row.sport==='hybrid'?s('hybrid'):t(SPORT_LABEL[row.sport] || (row.sport==='strength'?'Strength':row.sport==='walk'?'Walk':'Other sport'))
+    const total=Math.round(seconds),minutes=Math.floor(total/60),remainder=total%60
+    return [sport,time,`${minutes}:${String(remainder).padStart(2,'0')}`].join(' · ')
+  }
   const summaryIds = model.type === 'running' ? ['distance', 'pace', 'duration']
     : model.type === 'strength' || model.type === 'hybrid' ? ['duration', 'volume', 'sets']
       : ['distance', 'duration', 'speed']
@@ -597,6 +607,19 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
             <span role="status">{s(late.status === 'pending' ? 'wearablePending' : 'wearableWaiting')}</span>
             {late.status === 'waiting' && <button type="button" className="btn plain sm" onClick={late.retry}>{s('wearableRetry')}</button>}
           </div> : null}
+          {late.status==='choose' && late.candidates.length>0 && <div className="vant-studio-watch" data-studio-watch="choose">
+            <p role="status">{s('wearableChooseGuide')}</p>
+            <label className="vant-sticker-field"><span>{s('wearableChoose')}</span>
+              <select className="input" aria-label={s('wearableChoose')} value={choiceId} onChange={e=>setWatchChoice({key:rescueSession,id:e.target.value})}>
+                <option value="">{s('wearableChoosePlaceholder')}</option>
+                {late.candidates.map(row=><option key={row.id} value={row.id}>{candidateLabel(row)}</option>)}
+              </select>
+            </label>
+            <button type="button" className="btn tinted sm" disabled={!choiceId} onClick={()=>late.choose(choiceId)}>{s('wearableConfirm')}</button>
+          </div>}
+          {late.manual && <div className="vant-studio-watch" data-studio-watch="manual"><span role="status">{s('wearableSelected')}</span>
+            <button type="button" className="btn plain sm" onClick={()=>{late.clearChoice();setWatchChoice(null)}}>{s('wearableClear')}</button>
+          </div>}
           {late.rescue && <div className="vant-studio-watch" data-actually-rescue>
             <button type="button" className="btn tinted sm" aria-expanded={rescueOpen} onClick={()=>setRescueFor(rescueOpen ? null : rescueSession)}>{s('actuallyRescue')}</button>
             {rescueOpen && <div>
@@ -604,7 +627,7 @@ export default function WorkoutStickers({ session, source = 'workout', importedM
               <button type="button" className="btn plain sm" onClick={late.rescueRetry}>{s('actuallyReturned')}</button>
             </div>}
           </div>}
-          <WorkoutSyncPilot session={session} watch={watch} />
+          <WorkoutSyncPilot session={session} watch={watch} verifiedConnection={late.legacyConnection} />
         </>}
         <div className="vant-sticker-toolbar">
           <div className="vant-sticker-filters" role="group" aria-label={s('styles')}>

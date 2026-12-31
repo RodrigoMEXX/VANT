@@ -96,3 +96,19 @@ it('matches exact running and mixed sessions only with compatible canonical spor
   expect(exactStudioWatch([run,{...run,id:'other',start:start+10_000}], run, [receipt])).toBeUndefined()
   expect(exactStudioWatch([run], run, [{...receipt,completedWorkoutId:'other'}])).toBeUndefined()
 })
+
+it('automatically matches a uniquely close manual start/stop, but not a distinct short effort or an incoherent duration',async()=>{
+ const {exactStudioWatch,studioWatchCandidates}=await import('./healthsync-workouts.js')
+ const gym=lift('manual')
+ const close={...watch('close'),start:gym.start+23000,end:gym.end-45000,seconds:3532,kcal:250}
+ expect(exactStudioWatch([gym],gym,[close])).toEqual(close)
+ expect(exactStudioWatch([gym],gym,[{...close,seconds:1800}])).toBeUndefined()
+ const short={...gym,end:gym.start+20000}
+ const nearby={...close,start:short.start+4000,end:short.end+4000,seconds:20}
+ expect(exactStudioWatch([short],short,[nearby])).toEqual(nearby)
+ expect(exactStudioWatch([short],short,[{...nearby,start:short.start+10000,end:short.end+10000}])).toBeUndefined()
+ expect(exactStudioWatch([short],short,[{...nearby,start:short.end,end:short.end+20000}])).toBeUndefined()
+ expect(exactStudioWatch([gym,lift('competing',1)],gym,[close])).toBeUndefined()
+ expect(exactStudioWatch([gym],gym,[close,{...close,id:'second'}])).toBeUndefined()
+ expect(studioWatchCandidates([gym],gym,[close,{...close,id:'linked-other',completedWorkoutId:'another'},{...close,id:'wrong-sport',sport:'hybrid'}]).map(x=>x.id)).toEqual(['close','wrong-sport'])
+})
