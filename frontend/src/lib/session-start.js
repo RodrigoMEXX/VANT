@@ -100,33 +100,35 @@ export function buildPlannedEntry(stored, cfg, routine, opts) {
   return inExUnit(stored, cfg, (st, c) => planEntry(st, c, routine, opts))
 }
 
-function prescribedEntry(cfg, doses = cfg.prescribedSets.slice(0, 20)) {
+function prescribedEntry(cfg, doses = cfg.prescribedSets.slice(0, 20), coach = false) {
   const mode = modeOf(cfg)
   const sets = doses.map(set => {
     const { r, sec, m, ...dose } = set || {}
-    const row = { w: 0, ...dose, done: false }
+    const row = { ...(coach ? {} : { w: 0 }), ...dose, done: false }
+    if (coach) for (const key of Object.keys(row)) if (row[key] == null) delete row[key]
     if (mode === 'time') {
-      row.sec = sec ?? 45
+      if (sec != null || !coach) row.sec = sec ?? 45
       if (cfg.quickRun) {
         delete row.w
-        row.targetReps = r ?? 1
+        if (r != null || !coach) row.targetReps = r ?? 1
       }
     } else if (mode === 'distance') {
-      row.m = m ?? 20
+      if (m != null || !coach) row.m = m ?? 20
       if (cfg.prescriptionKind === 'running') delete row.w
       if (['sprint', 'running'].includes(cfg.prescriptionKind) && r != null) row.targetReps = r
     } else if (mode === 'cardio') {
       delete row.w
-      row.min = dose.min ?? cfg.min ?? 20
+      const min = coach ? dose.min : dose.min ?? cfg.min ?? 20
+      if (min != null) row.min = min
       // Duration-only prescriptions must not fabricate speed (and therefore distance).
-      const speed = Object.hasOwn(dose, 'speed') ? dose.speed : cfg.speed
+      const speed = coach || Object.hasOwn(dose, 'speed') ? dose.speed : cfg.speed
       if (speed != null) row.speed = speed
       else delete row.speed
-    } else row.r = r ?? 0
+    } else if (r != null || !coach) row.r = r ?? 0
     return row
   })
   const first = sets[0]
-  const target = { ...cfg, sets: sets.length }
+  const target = { ...cfg, sets: sets.length, ...(coach && { coachPrescription: true }) }
   if (first.sec != null) target.sec = first.sec
   if (first.m != null) target.m = first.m
   if (first.r != null) target.reps = first.r
@@ -135,6 +137,7 @@ function prescribedEntry(cfg, doses = cfg.prescribedSets.slice(0, 20)) {
 
 function planEntry(stored, cfg, routine, { noProg = false, supervised = false } = {}) {
   // Older trainer assignments encoded a strength label as an explicit reps mode.
+  const coach = supervised || ['trainer', 'trainer-program'].includes(routine?.origin?.kind)
   if (!cfg.prescriptionKind && cfg.mode === 'reps' && routine?.origin?.kind === 'trainer-program')
     cfg = { ...cfg, prescriptionKind: 'strength' }
   if (isCompletionOnly(cfg)) {
@@ -142,10 +145,10 @@ function planEntry(stored, cfg, routine, { noProg = false, supervised = false } 
     const doses = Array.isArray(cfg.prescribedSets) && cfg.prescribedSets.length
       ? cfg.prescribedSets : Array.from({ length: Math.min(cap, Math.max(1, cfg.sets || 1)) }, () => ({ restSec: cfg.restSec }))
     const sets = doses.slice(0, cap).map(dose => ({ done: false, ...(dose?.restSec != null ? { restSec: dose.restSec } : {}) }))
-    return { target: { ...cfg, sets: sets.length }, plan: { policy: 'off', kind: 'off' }, sets }
+    return { target: { ...cfg, sets: sets.length, ...(coach && { coachPrescription: true }) }, plan: { policy: 'off', kind: 'off' }, sets }
   }
-  if (Array.isArray(cfg.prescribedSets) && cfg.prescribedSets.length) return prescribedEntry(cfg)
-  if (!supervised && cfg.quickDose && ['isometric', 'distance'].includes(cfg.prescriptionKind)) {
+  if (Array.isArray(cfg.prescribedSets) && cfg.prescribedSets.length) return prescribedEntry(cfg, undefined, coach)
+  if (!coach && cfg.quickDose && ['isometric', 'distance'].includes(cfg.prescriptionKind)) {
     const rows = buildSets(stored, cfg, { useTarget: true, step: defaultIncrement(cfg.id, stored.unit) })
     const dose = {
       ...(cfg.targetRpe != null && { targetRpe: cfg.targetRpe }),
@@ -156,16 +159,35 @@ function planEntry(stored, cfg, routine, { noProg = false, supervised = false } 
       sets: rows.map(row => isWarmupRow(row) ? row : { ...row, ...dose }),
     }
   }
-  if (!supervised && (cfg.quickDose || cfg.quickRun || cfg.quickCardio)) return prescribedEntry(cfg, quickDoseSets(cfg))
-  if (supervised) {
+  if (!coach && (cfg.quickDose || cfg.quickRun || cfg.quickCardio)) return prescribedEntry(cfg, quickDoseSets(cfg))
+  if (coach) {
     // The basic strength rows from older coach programs did not carry explicit per-set doses.
     // Read the prescribed config, including a percentage target if present, without letting
     // personal history, the progression policy, or an automatic deload rewrite its dose.
     const step = weightIncrement(cfg, stored.unit)
     const weight = cfg.pct > 0 ? pctWeight(stored, cfg.id, cfg.pct, { step, floor: barFloor(stored, cfg.id) }) : null
-    const target = weight != null ? { ...cfg, weight } : cfg
-    const sets = applyIntensifierPlan(buildSets(stored, target, { step, useTarget: true, planReps: true }), target, dropGrid(stored, target))
-    return { target, sets, planned: plannedOf(cfg), plan: { policy: 'off', kind: 'off' } }
+    const mode = modeOf(cfg)
+    // Older editor records carry explicit duration (seconds) and distance instead of native
+    // sec/min/m. Translate only those supplied values; do not substitute starter values.
+    const target = { ...cfg, ...(weight != null && { weight }), coachPrescription: true,
+      ...(mode === 'time' && cfg.sec == null && cfg.duration != null && { sec: cfg.duration }),
+      ...(mode === 'cardio' && cfg.min == null && cfg.duration != null && { min: cfg.duration / 60 }),
+      ...(mode === 'distance' && cfg.m == null && cfg.distance != null && { m: cfg.distance * (cfg.distanceUnit === 'km' ? 1000 : 1) }),
+    }
+    // Personal history may seed an unweighted plan in the general workout builder. Assigned
+    // rows are coach instructions, never suggestions from the last workout.
+    const noHistory = { ...stored, workouts: [], exWeights: {} }
+    const sets = applyIntensifierPlan(buildSets(noHistory, target, { step, useTarget: true, planReps: true }), target, dropGrid(stored, target)).map(row => {
+      const next = { ...row }
+      const fields = mode === 'time' ? { sec: target.sec, w: target.weight }
+        : mode === 'distance' ? { m: target.m, w: target.weight }
+          : mode === 'cardio' ? { min: target.min, speed: target.speed }
+            : { w: target.weight, r: target.reps }
+      for (const [key, value] of Object.entries(fields)) if (value == null &&
+          !(mode === 'reps' && target.pyramid?.length && (key === 'r' || key === 'w'))) delete next[key]
+      return next
+    })
+    return { target, sets, planned: plannedOf(target), plan: { policy: 'off', kind: 'off' } }
   }
   // What a dumbbell weight means for this exercise today (lib/dumbbells.js): the history it
   // progresses from is read in that meaning, so a switch from "40 total" to per bell opens at

@@ -153,10 +153,10 @@ function setsLine(entry, speedUnit, weightUnit) {
     }
     const mode = modeOf(target)
     // The session's initial distance, duration and speed can be operational defaults.
-    const duration = dose.min ?? target.min
+    const duration = target.coachPrescription ? dose.min : dose.min ?? target.min
     let label = setLabel(entry.id, set, target, speedUnit)
     if (mode === 'cardio' && !(duration > 0)) label = t('Duration unknown')
-    else if (mode === 'cardio' && !(dose.speed > 0 || target.speed > 0)) label = durationText(duration * 60)
+    else if (mode === 'cardio' && !(dose.speed > 0 || (!target.coachPrescription && target.speed > 0))) label = durationText(duration * 60)
     else if (mode === 'time' && !(dose.sec > 0)) label = t('Duration unknown')
     else if (mode === 'distance' && !(dose.m > 0)) label = t('Distance unknown')
     return [label, prescribedSetDetails({ ...set, restSec: undefined })].filter(Boolean).join(' · ')
@@ -172,14 +172,14 @@ function prescriptionLine(config, unit) {
   const labels = doses.map(dose => {
     const weight = doses.length === 1 && !config.prescribedSets?.length ? config.weight : dose.w
     const reps = dose.r ?? (config.prescribedSets?.length ? undefined : config.reps)
-    const duration = dose.sec ?? (dose.min == null ? config.duration : dose.min * 60)
-    const distance = dose.m ?? config.m
+    const duration = dose.sec ?? (dose.min == null ? (config.prescribedSets?.length ? undefined : config.duration ?? config.sec ?? (config.min == null ? undefined : config.min * 60)) : dose.min * 60)
+    const distance = config.prescribedSets?.length ? dose.m : config.m
     const details = prescribedSetDetails({
-      targetRir: dose.targetRir ?? config.rir,
-      targetRpe: dose.targetRpe ?? config.rpe,
+      targetRir: config.prescribedSets?.length ? dose.targetRir : config.rir,
+      targetRpe: config.prescribedSets?.length ? dose.targetRpe : config.rpe,
       intensityPct: dose.intensityPct,
       velocityLossPct: dose.velocityLossPct,
-      restSec: dose.restSec ?? config.restSec,
+      restSec: config.prescribedSets?.length ? dose.restSec : config.restSec,
     })
     return [
       reps != null && tn('{0} rep', '{0} reps', reps),

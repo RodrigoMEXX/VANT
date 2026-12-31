@@ -14,7 +14,7 @@ import { warmupModeOf, ownRowsOf } from './warmup-ramp.js'
 import { EXIDX, canonicalExId, isBodyweightEq, isCustomEx } from './exercises.js'
 import { cleanBackups } from './routine-backups.js'
 import { cleanUrl } from './media-refs.js'
-import { modeOf, exLine, MAX_PLANNED_WARMUPS } from './history.js'
+import { modeOf, exLine, exactDose, MAX_PLANNED_WARMUPS } from './history.js'
 import { deriveSessionName } from './session-merge.js'
 import { isPyramid, normalizePyramid, normalizePyramidRest, normalizePyramidWeight } from './pyramid.js'
 import { isBackoff } from './backoff.js'
@@ -461,11 +461,19 @@ export function mergePlan(s, bundle, { schedule } = {}) {
 function schemeParts(e, unit, speedUnit) {
   const sets = e.sets || 1
   const mode = modeOf(e)
+  if (exactDose(e) && e.prescribedSets?.length && (e.variablePrescription || e.prescribedSets.some(d => JSON.stringify(d) !== JSON.stringify(e.prescribedSets[0])))) {
+    return e.prescribedSets.map((dose, i) => {
+      const { reps, weight, sec, m, min, speed, prescribedSets, ...base } = e
+      const { r, w, ...fields } = dose || {}
+      return `${i + 1}. ${exLine({ ...base, ...fields, sets: 1, reps: r, weight: w, coachPrescription: true }, unit, speedUnit)}`
+    })
+  }
+  if (exactDose(e) && mode === 'cardio' && e.min == null) return [exLine(e, unit, speedUnit)]
   if (mode === 'cardio') {
-    const body = `${e.min || 20} min` + (e.speed > 0 ? ' @ ' + fmtSpeed(e.speed, speedUnit) : '')
+    const body = `${exactDose(e) ? e.min : e.min || 20} min` + (e.speed > 0 ? ' @ ' + fmtSpeed(e.speed, speedUnit) : '')
     return [sets > 1 ? `${sets} × ${body}` : body]
   }
-  const line = exLine({ ...e, reps: e.reps ?? 10 }, unit, speedUnit)
+  const line = exLine(exactDose(e) ? e : { ...e, reps: e.reps ?? 10 }, unit, speedUnit)
   const extras = [intensifierLine(e.intensifier), e.lastToFailure === true ? t('Last set to failure') : ''].filter(Boolean)
   return [line, ...extras]
 }
@@ -704,6 +712,7 @@ export function planPrintHTML(S, owner, { routineId, probe = false, pictures = n
   const credit = grid && Object.keys(pics).some(id => EXIDX[id] && !isCustomEx(EXIDX[id])) ? MEDIA_CREDIT : ''
   const lead = routineId ? '' : `<h3 class="sec-h">${esc(t('Routines'))}</h3>`
   const one = (r, i) => {
+    if (['trainer', 'trainer-program'].includes(r.origin?.kind)) r = { ...r, ex: r.ex.map(e => ({ ...e, coachPrescription: true })) }
     const o = { bare: !!single, speedUnit, ticks: !!single, lead: i === 0 ? lead : '', m, key: 'r' + i, state: S }
     return grid ? routineGridHTML(r, unit, { ...o, pictures: pics }) : routineHTML(r, unit, o)
   }

@@ -113,3 +113,83 @@ it('does not seed unprescribed duration-only speed in legacy target rows or warm
   expect(insertWarmupRow([], 'cardio',cfg)[0]).not.toHaveProperty('speed')
   expect(defaultConfig('0685').speed).toBe(8)
 })
+
+it('keeps unspecified metrics absent for every trainer exercise kind, even with athlete history', () => {
+  const state = install([
+    { id:'strength', exerciseId:'0025', kind:'strength', sets:2, reps:8, rir:2 },
+    { id:'hold', name:'Hold', kind:'isometric', sets:1, rpe:5 },
+    { id:'carry', name:'Carry', kind:'distance', sets:1, rpe:6 },
+    { id:'sprint', name:'Sprint', kind:'sprint', sets:1, intensityPct:90 },
+    { id:'run', name:'Run', kind:'running', sets:1, distance:400 },
+    { id:'cardio', name:'Bike', kind:'cardio', sets:1, rpe:4 },
+    { id:'jump', name:'Jump', kind:'plyometric', sets:1 },
+    { id:'throw', name:'Throw', kind:'ballistic', sets:1 },
+  ])
+  state.workouts = [{d:'2026-11-20',entries:[{id:'0025',sets:[{r:12,w:75,done:true}]}]}]
+  const entries=buildSessionEntries(state,state.routines[0],{supervised:true})
+  expect(entries[0].sets.map(s=>[s.r,s.w])).toEqual([[8,undefined],[8,undefined]])
+  for (const [i,fields] of [[1,['sec','w']],[2,['m','w']],[3,['m','w','targetReps']],[4,['targetReps','w']],[5,['min','speed']],[6,['r','w']],[7,['r','w']]]) {
+    for (const f of fields) expect(entries[i].sets[0][f],i+':'+f).toBeUndefined()
+  }
+  expect(entries[1].target.sec).toBeUndefined()
+  expect(entries[2].target.m).toBeUndefined()
+})
+
+it('does not replace explicitly cleared variable metrics or zero load and RIR with defaults', () => {
+  const state=install([
+    {id:'hold',name:'Hold',kind:'isometric',duration:30,load:10,variableSets:[{duration:30,load:0},{duration:null,load:null}]},
+    {id:'strength',exerciseId:'0025',kind:'strength',reps:8,load:100,rir:3,variableSets:[{reps:8,load:0,rir:0},{reps:null,load:null,rir:null}]},
+    {id:'carry',name:'Carry',kind:'distance',distance:25,variableSets:[{distance:25},{distance:null}]}
+  ])
+  const [hold,lift,carry]=buildSessionEntries(state,state.routines[0],{supervised:true})
+  expect(hold.sets).toEqual([{sec:30,w:0,done:false},{done:false}])
+  expect(lift.sets).toEqual([{r:8,w:0,targetRir:0,done:false},{done:false}])
+  expect(carry.sets).toEqual([{m:25,done:false},{done:false}])
+})
+
+it('suppresses invented measurements in captions and PDFs', () => {
+  const state=install([{id:'lift',exerciseId:'0025',kind:'strength',sets:1},{id:'hold',name:'Hold',kind:'isometric'}, {id:'carry',name:'Carry',kind:'distance'}, {id:'bike',name:'Bike',kind:'cardio'}])
+  const entries=buildSessionEntries(state,state.routines[0],{supervised:true})
+  for (const e of entries) {
+    expect(setLabel(e.id,e.sets[0],e.target,'kmh')).toBe('')
+    expect(exLine(e.target,'kg','kmh')).not.toMatch(/(?:45|20 min|20 m|undefined|10 reps)/)
+  }
+  const html=planPrintHTML(state,'QA',{routineId:state.routines[0].id})
+  expect(html).not.toMatch(/1 × (?:10|0:45|20 m)|20 min/)
+})
+
+it('leaves unprescribed circuit loads and reps absent after completing the station', async () => {
+  const { logStation }=await import('./circuit.js')
+  const state=install([{id:'press',exerciseId:'0025',kind:'strength',group:'a',groupKind:'circuit',sets:1}])
+  const entries=buildSessionEntries(state,state.routines[0],{supervised:true})
+  const [station]=stationsOf(entries,[0],modeOf)
+  expect(station.doses[0].reps).toBeNull()
+  expect(station.doses[0].w).toBeNull()
+  logStation(entries,station,0,{reps:null,w:null,sec:5,at:1000})
+  expect(entries[0].sets[0]).not.toHaveProperty('r')
+  expect(entries[0].sets[0]).not.toHaveProperty('w')
+})
+
+it('translates old explicit duration and distance fields without fabricating absent values', () => {
+  const state=install([{id:'hold',name:'Hold',mode:'time',duration:35},{id:'bike',name:'Bike',mode:'cardio',duration:900},{id:'carry',name:'Carry',mode:'distance',distance:25}])
+  const [hold,bike,carry]=buildSessionEntries(state,state.routines[0],{supervised:true})
+  expect(hold.sets[0]).toMatchObject({sec:35})
+  expect(bike.sets[0]).toMatchObject({min:15})
+  expect(carry.sets[0]).toMatchObject({m:25})
+  expect(hold.sets[0]).not.toHaveProperty('w')
+  expect(bike.sets[0]).not.toHaveProperty('speed')
+})
+
+it('keeps absent per-side weight unknown after editing or ticking one limb', async () => {
+  const { setSideField,toggleSide }=await import('./workout-model.js')
+  const st={workouts:[],exWeights:{},unit:'kg'}
+  const [entry]=buildSessionEntries(st,{id:'r',origin:{kind:'trainer'},ex:[{id:'0025',mode:'reps',side:true,sets:1,reps:8}]},{supervised:true})
+  let row=entry.sets[0]
+  expect(row.sides.L.w).toBeUndefined()
+  expect(row.sides.R.r).toBe(4)
+  row=setSideField(row,'L','w',12)
+  row=toggleSide(row,'L')
+  expect(row.sides.L.w).toBe(12)
+  expect(row.sides.R.w).toBeUndefined()
+  expect(row.w).toBeUndefined()
+})

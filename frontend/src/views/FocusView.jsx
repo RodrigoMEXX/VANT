@@ -85,21 +85,25 @@ const addBurstTo = (row, restSec) => {
 
 function Prescription({ entry, setIdx, unit, fallbackRest, children }) {
   const target = entry.target || {}
-  const reps = target.repsMin > 0 ? `${target.repsMin}–${target.reps}` : target.reps > 0 ? String(target.reps) : ''
-  const load = target.weight > 0
-    ? `@ ${fmtNum(target.weight)}${target.weightMax > target.weight ? `–${fmtNum(target.weightMax)}` : ''} ${unit}`
+  const dose = target.coachPrescription && !entry.sessionTarget ? target.prescribedSets?.[setIdx] : null
+  const targetReps = dose ? dose.r : target.reps
+  const targetWeight = dose ? dose.w : target.weight
+  const reps = !dose && target.repsMin > 0 ? `${target.repsMin}–${target.reps}` : (targetReps > 0 || target.coachPrescription && targetReps === 0) ? String(targetReps) : ''
+  const load = targetWeight > 0
+    ? `@ ${fmtNum(targetWeight)}${!dose && target.weightMax > targetWeight ? `–${fmtNum(target.weightMax)}` : ''} ${unit}`
     : ''
   const rpe = target.rpeMin > 0
     ? `RPE ${fmtNum(target.rpeMin)}${target.rpeMax > target.rpeMin ? `–${fmtNum(target.rpeMax)}` : ''}`
     : ''
   // An exercise on 'No timer' (restOff) shows no rest, whatever the default is.
-  const rest = target.restOff === true ? '' : target.restSec > 0 ? `Rest ${target.restSec}s` : fallbackRest > 0 ? `Rest ${fallbackRest}s` : ''
+  const restValue = target.prescribedSets?.length ? target.prescribedSets[setIdx]?.restSec : target.restSec
+  const rest = target.restOff === true ? '' : restValue > 0 ? `Rest ${restValue}s` : !target.coachPrescription && fallbackRest > 0 ? `Rest ${fallbackRest}s` : ''
   const supplemental = (target.quickCardio || (target.quickDose && target.prescriptionKind !== 'sprint') ||
     (!target.quickRun && ['time', 'distance'].includes(modeOf(target)))) && prescribedSetDetails({
     targetHrZone: entry.sets[setIdx]?.targetHrZone,
-    targetRpe: entry.sessionTarget ? undefined : entry.sets[setIdx]?.targetRpe ?? target.targetRpe,
+    targetRpe: entry.sessionTarget ? undefined : dose ? dose.targetRpe : entry.sets[setIdx]?.targetRpe ?? target.targetRpe,
   })
-  const badges = isCompletionOnly(target) ? [completionSetDetails(target, setIdx, unit)].filter(Boolean) : [reps && `${reps} Reps`, load, rpe, supplemental, rest, target.tempo].filter(Boolean)
+  const badges = isCompletionOnly(target) ? [completionSetDetails(target, setIdx, unit)].filter(Boolean) : [reps && `${reps} Reps`, load, rpe, dose?.targetRir != null ? `RIR ${fmtNum(dose.targetRir)}` : '', supplemental, rest, target.tempo].filter(Boolean)
 
   return <div className="focus-prescription">
     <span className="focus-badge focus-progress">{setIdx + 1}/{entry.sets.length}</span>
@@ -224,9 +228,9 @@ export default function FocusView({
           onClick={() => onToggleSide(setIdx, side,
             !sideSet.done && (set.sides.L.done || set.sides.R.done) ? onProgress : undefined)}><Icon name="check" /></button>
       </div>
-      <Stepper label={t('Load ({0})', S.unit)} ariaLabel="load" value={sideSet.w || 0} step={loadStep} onStep={stepLoad} disabled={readOnly || sideSet.done}
+      <Stepper label={t('Load ({0})', S.unit)} ariaLabel="load" value={entry.target?.coachPrescription ? sideSet.w : sideSet.w || 0} nullable={entry.target?.coachPrescription} step={loadStep} onStep={stepLoad} disabled={readOnly || sideSet.done}
         onChange={value => change('w', value)} />
-      <Stepper label={t('Reps')} ariaLabel="reps" value={sideSet.r || 0} step={1} decimal={false} disabled={readOnly || sideSet.done}
+      <Stepper label={t('Reps')} ariaLabel="reps" value={entry.target?.coachPrescription ? sideSet.r : sideSet.r || 0} nullable={entry.target?.coachPrescription} step={1} decimal={false} disabled={readOnly || sideSet.done}
         onChange={value => change('r', value)} />
       <div className="focus-extras">
         {sideDrops.map((drop, index) => <div className="focus-extra" key={`drop-${index}`}>
@@ -387,28 +391,29 @@ export default function FocusView({
       {!completionOnly && <div data-testid="focus-set" data-tour="set" className={'focus-set' + (set.done ? ' complete' : '') + (locked ? ' locked' : '')}>
         {isSideSet(set) ? <div className="focus-sides">{sideFields('L')}{sideFields('R')}</div> : <>
           {mode === 'cardio' ? <>
-            <Stepper label={t('Duration (min)')} ariaLabel="duration" value={set.min || 0} step={1} decimal={false} disabled={readOnly}
+            <Stepper label={t('Duration (min)')} ariaLabel="duration" value={entry.target?.coachPrescription ? set.min : set.min || 0} nullable={entry.target?.coachPrescription} step={1} decimal={false} disabled={readOnly}
               onChange={value => onField(setIdx, 'min', value)} />
             {/* Stored in km/h, shown and typed in the profile's speed unit, as on every other
                 cardio input (lib/speed.js). */}
             <Stepper label={speedUnit === 'mph' ? t('Speed (mph)') : t('Speed (km/h)')} ariaLabel="speed" value={toSpeed(set.speed, speedUnit)} nullable step={0.5} disabled={readOnly}
               onChange={value => onField(setIdx, 'speed', fromSpeed(value, speedUnit))} />
             {/* The treadmill's grade, where the exercise has one (lib/incline.js). */}
-            {cardioCol(ex, entry.sets) === 'incline' && <Stepper label={t('Incline (%)')} ariaLabel="incline" value={set.incline || 0} step={INCLINE_STEP} max={INCLINE_MAX} disabled={readOnly}
+            {cardioCol(ex, entry.sets) === 'incline' && <Stepper label={t('Incline (%)')} ariaLabel="incline" value={entry.target?.coachPrescription ? set.incline : set.incline || 0} nullable={entry.target?.coachPrescription} step={INCLINE_STEP} max={INCLINE_MAX} disabled={readOnly}
               onChange={value => onField(setIdx, 'incline', clampIncline(value))} />}
             {/* A bike's, a rower's or a cross trainer's resistance level instead. */}
-            {cardioCol(ex, entry.sets) === 'level' && <Stepper label={t('Level')} ariaLabel="level" value={set.level || 0} step={1} decimal={false} max={LEVEL_MAX} disabled={readOnly}
+            {cardioCol(ex, entry.sets) === 'level' && <Stepper label={t('Level')} ariaLabel="level" value={entry.target?.coachPrescription ? set.level : set.level || 0} nullable={entry.target?.coachPrescription} step={1} decimal={false} max={LEVEL_MAX} disabled={readOnly}
               onChange={value => onField(setIdx, 'level', clampLevel(value))} />}
           </> : <>
-            {entry.target?.prescriptionKind !== 'running' && <Stepper label={t('Load ({0})', S.unit)} ariaLabel="load" value={set.w || 0} step={loadStep} onStep={stepLoad} disabled={readOnly}
+            {entry.target?.prescriptionKind !== 'running' && <Stepper label={t('Load ({0})', S.unit)} ariaLabel="load" value={entry.target?.coachPrescription ? set.w : set.w || 0} nullable={entry.target?.coachPrescription} step={loadStep} onStep={stepLoad} disabled={readOnly}
               onChange={value => onField(setIdx, 'w', value)} />}
           {mode === 'time' ? <div className="focus-timed">
-            <strong>{entry.target?.quickRun ? intervalMeasure(set, entry.target, setIdx) : t('{0}s hold', set.sec || entry.target?.sec || 45)}</strong>
-            <Button icon="play" aria-label={t('Start set')} disabled={readOnly || busy}
+            {entry.target?.coachPrescription && !(entry.target.prescribedSets?.[setIdx]?.sec > 0 || (!entry.target.prescribedSets?.length && entry.target.sec > 0)) && <Stepper label={t('Seconds')} ariaLabel="duration" nullable value={set.sec} step={5} decimal={false} disabled={readOnly} onChange={value => onField(setIdx,'sec',value)} />}
+            <strong>{entry.target?.quickRun ? intervalMeasure(set, entry.target, setIdx) : entry.target?.coachPrescription && !(set.sec > 0) ? t('Duration unknown') : t('{0}s hold', set.sec || entry.target?.sec || 45)}</strong>
+            <Button icon="play" aria-label={t('Start set')} disabled={readOnly || busy || (entry.target?.coachPrescription && !(set.sec > 0))}
               onClick={() => onStartTimed(setIdx, onProgress)}>{t('Start')}</Button>
-          </div> : mode === 'distance' ? <Stepper label={t('Metres')} ariaLabel="metres" value={set.m || 0} step={5} decimal={false} disabled={readOnly}
+          </div> : mode === 'distance' ? <Stepper label={t('Metres')} ariaLabel="metres" value={entry.target?.coachPrescription ? set.m : set.m || 0} nullable={entry.target?.coachPrescription} step={5} decimal={false} disabled={readOnly}
             onChange={value => onField(setIdx, 'm', value)} />
-            : <Stepper label={t('Reps')} ariaLabel="reps" value={set.r || 0} step={1} decimal={false} disabled={readOnly}
+            : <Stepper label={t('Reps')} ariaLabel="reps" value={entry.target?.coachPrescription ? set.r : set.r || 0} nullable={entry.target?.coachPrescription} step={1} decimal={false} disabled={readOnly}
             onChange={value => onField(setIdx, 'r', value)} />}</>}
         </>}
         {!isWarmupRow(set) && ['running', 'sprint'].includes(entry.target?.prescriptionKind)

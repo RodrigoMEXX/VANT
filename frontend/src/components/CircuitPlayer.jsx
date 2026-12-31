@@ -32,7 +32,7 @@ function targetLine(S, st, now) {
   const s = now || st
   if (st.mode === 'cardio' && !st.doses) return ''
   const base = st.mode === 'time' || st.mode === 'cardio' ? (s.sec > 0 ? fmtClock(s.sec) : '')
-    : st.mode === 'distance' ? fmtMetres(s.m) : isCompletionOnly(st) && !s.reps ? '' : tn('{0} rep', '{0} reps', s.reps)
+    : st.mode === 'distance' ? (s.m == null && st.coachPrescription ? '' : fmtMetres(s.m)) : (isCompletionOnly(st) && !s.reps || st.coachPrescription && s.reps == null) ? '' : tn('{0} rep', '{0} reps', s.reps)
   if (st.mode === 'time' && !st.doses) return base
   const parts = [base].filter(Boolean)
   if (s.w > 0) parts.push(`${fmtNum(viewRow(S, st.id, { w: s.w }, S?.active).w)} ${exUnitOf(S, st.id, S?.active)}`)
@@ -260,7 +260,7 @@ function Running({ S, run, close }) {
       {detailsOpen && <div className="cp-adjust">
         {repsStation && <div className="cp-reps">
           <button type="button" className="cp-round-btn" aria-label={t('Fewer reps')} onClick={() => adjust({ reps: (st.reps || 0) - 1 })}><Icon name="minus" /></button>
-          <span>{tn('{0} rep', '{0} reps', st.reps || 0)}</span>
+          <span>{st.coachPrescription && st.reps == null ? '–' : tn('{0} rep', '{0} reps', st.reps || 0)}</span>
           <button type="button" className="cp-round-btn" aria-label={t('More reps')} onClick={() => adjust({ reps: (st.reps || 0) + 1 })}><Icon name="plus" /></button>
         </div>}
         {canLoad && <label className="rep-time-fields">

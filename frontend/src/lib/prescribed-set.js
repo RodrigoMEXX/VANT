@@ -23,7 +23,8 @@ export function completionSetDetails(target, index, unit) {
 
 // The active row keeps the individual interval distance; older sessions can use the plan.
 export function intervalDistance(set, target, index) {
-  const metres = [set?.m, target?.prescribedSets?.[index]?.m, target?.m]
+  const explicit = target?.prescribedSets?.[index]
+  const metres = (explicit ? [set?.m, explicit.m] : [set?.m, target?.m])
     .find(value => typeof value === 'number' && Number.isFinite(value) && value > 0)
   return metres == null ? null : `${fmtNum(metres)} m`
 }
