@@ -506,7 +506,7 @@ it('updates the visible completion mosaic from automatic Actually polling withou
     act(()=>card.querySelector('.vant-sticker-edit').click())
     const selected=card.querySelector('.vant-sticker-edit')
     expect(selected.getAttribute('aria-expanded')).toBe('true')
-    rows=[{id:'matching',start,end:workout.end,sport:'strength',seconds:2700,kcal:315,avgHr:132}]
+    rows=[{id:'matching',start:start+18000,end:workout.end-15000,sport:'strength',seconds:2667,kcal:315,avgHr:132}]
     await act(async()=>vi.advanceTimersByTimeAsync(3000))
     expect(host.querySelector('[data-sticker="12"]')).toBeTruthy()
     expect(host.querySelector('[data-studio-watch="pending"]')).toBeNull()
@@ -583,5 +583,45 @@ it('offers an optional Actually rescue after twelve seconds and imports on retur
   expect(useStore.getState().S.workouts).toEqual([workout])
  }finally{
   act(()=>root.render(null));vi.useRealTimers();useStore.setState({S:previous.S,user:previous.user,config:previous.config})
+ }
+})
+
+it('lets the athlete deliberately select an ambiguous receipt in the completion mosaic without saving or clearing stickers',async()=>{
+ const previous=useStore.getState(),start=Date.parse('2026-12-29T11:00:00Z')
+ const workout={id:'manual-qa',d:'2026-12-29',start,end:start+45*60000,reportedDurationMin:42,sessionRpe:{value:7},entries:[{id:'0025',sets:[{done:true,w:60,r:5}]}]}
+ const first={id:'a',start:start+12000,end:workout.end-12000,sport:'strength',seconds:2676,kcal:315,avgHr:132}
+ const second={...first,id:'b',kcal:480,avgHr:150}
+ const read=vi.spyOn(apiModule,'api').mockImplementation(async path=>{
+   if(path==='/api/healthsync?status=1')return {actuallyConnected:true}
+   if(path.startsWith('/api/healthsync/workouts?'))return {workouts:[first,second]}
+   throw Error('unexpected request')
+ })
+ vi.spyOn(document,'hidden','get').mockReturnValue(false)
+ vi.useFakeTimers()
+ try {
+   useStore.setState({S:{unit:'kg',workouts:[workout]},user:{id:'qa-account'},config:{actually_healthsync:true}})
+   await act(async()=>root.render(<WorkoutStickers session={workout} compact/>))
+   const choose=host.querySelector('[data-studio-watch="choose"]'), select=choose.querySelector('select'), confirm=choose.querySelector('button')
+   expect(select.options.length).toBe(3)
+   expect(select.options[1].textContent).toContain('Strength')
+   expect(select.options[1].textContent).toContain('44:36')
+   expect(confirm.disabled).toBe(true)
+   expect(host.querySelector('[data-sticker="12"]')).toBeNull()
+   const card=host.querySelector('[data-sticker="01"]')
+   act(()=>card.querySelector('.vant-sticker-edit').click())
+   await act(async()=>{select.value='b';select.dispatchEvent(new Event('change',{bubbles:true}))})
+   expect(host.querySelector('[data-sticker="12"]')).toBeNull()
+   expect(confirm.disabled).toBe(false)
+   await act(async()=>confirm.click())
+   expect(host.querySelector('[data-studio-watch="manual"]')).toBeTruthy()
+   expect(host.querySelector('[data-sticker="12"]')).toBeTruthy()
+   expect(host.querySelector('[data-sticker="01"]')).toBe(card)
+   expect(card.querySelector('.vant-sticker-edit').getAttribute('aria-expanded')).toBe('true')
+   expect(read.mock.calls.filter(([path])=>path==='/api/healthsync?status=1')).toHaveLength(1)
+   expect(useStore.getState().S.workouts).toEqual([workout])
+   act(()=>host.querySelector('[data-studio-watch="manual"] button').click())
+   expect(host.querySelector('[data-sticker="12"]')).toBeNull()
+ } finally {
+   act(()=>root.render(null));vi.useRealTimers();useStore.setState({S:previous.S,user:previous.user,config:previous.config})
  }
 })

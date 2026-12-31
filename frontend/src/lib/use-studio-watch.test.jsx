@@ -45,7 +45,7 @@ it('polls automatically until an exact receipt arrives, retaining local workout 
   await mount()
   expect(host.textContent).toBe('pending:')
   expect(count()).toBe(1)
-  rows=[{...record,start:start+60*1000,end:workout.end+60*1000}]
+  rows=[{...record,start:start+180*1000,end:workout.end+180*1000}]
   await advance(3000)
   expect(latest.watch).toBeUndefined()
   rows=[record]
@@ -162,4 +162,52 @@ it('keeps the rescue optional and performs a fresh bounded observation after a m
  rows=[record];await advance(3000)
  expect(latest.status).toBe('ready')
  expect(latest.rescue).toBe(false)
+})
+
+it('uses near simultaneous manual starts/stops and reads status only once across rerenders',async()=>{
+ status={actuallyConnected:true}
+ await mount()
+ rows=[{...record,start:start+18000,end:workout.end-15000,seconds:3567}]
+ await advance(3000)
+ expect(latest.status).toBe('ready')
+ expect(latest.watch?.kcal).toBe(315)
+ await mount()
+ await advance(3000)
+ expect(read.mock.calls.filter(([path])=>path==='/api/healthsync?status=1')).toHaveLength(1)
+})
+it('requires explicit preview-only choice for an ambiguous receipt and clears on owner switch',async()=>{
+ status={actuallyConnected:true}
+ rows=[record,{...record,id:'second',kcal:450,sport:'hybrid'}]
+ // Two compatible receipts prevent automatic association; another sport may also be chosen explicitly.
+ rows.push({...record,id:'third',kcal:500})
+ await mount()
+ expect(latest.status).toBe('choose')
+ expect(latest.watch).toBeUndefined()
+ expect(latest.candidates.map(r=>r.id)).toEqual(['receipt','second','third'])
+ const saved=structuredClone(useStore.getState().S)
+ await act(async()=>latest.choose('second'))
+ expect(latest.manual).toBe(true)
+ expect(latest.watch.kcal).toBe(450)
+ expect(useStore.getState().S).toEqual(saved)
+ await act(async()=>latest.clearChoice())
+ expect(latest.watch).toBeUndefined()
+ await act(async()=>latest.choose('third'))
+ await act(async()=>useStore.setState({user:null}))
+ expect(latest.manual).toBe(false)
+ expect(latest.watch).toBeUndefined()
+ expect(latest.candidates).toEqual([])
+ expect(read.mock.calls.every(([,opts])=>!opts?.method || opts.method==='GET')).toBe(true)
+})
+
+it('keeps a manually confirmed real receipt through a transient read failure',async()=>{
+ status={actuallyConnected:true}
+ rows=[record,{...record,id:'other',kcal:480}]
+ await mount()
+ await act(async()=>latest.choose('other'))
+ const watch=latest.watch
+ read.mockImplementation(async path=>{if(path.startsWith('/api/healthsync/workouts?'))throw Error('network');return status})
+ await advance(3000)
+ expect(latest.watch).toBe(watch)
+ expect(latest.manual).toBe(true)
+ expect(latest.status).toBe('ready')
 })

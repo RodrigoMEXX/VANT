@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { api } from './api.js'
 import { workoutDay } from './history.js'
 import { dayOffset, HEALTHSYNC_UPDATED, readHealthWorkouts } from './use-healthsync-workouts.js'
-import { exactStudioWatch } from './healthsync-workouts.js'
+import { exactStudioWatch, studioWatchCandidates } from './healthsync-workouts.js'
 import { connectedForPilot, measuredWatch, PILOT_HOST } from './connect-sync-pilot.js'
 
 export const STUDIO_WAIT_MS = 180_000
@@ -31,19 +31,23 @@ export function useStudioWatch(workout, enabled) {
   const [view, setView] = useState(null)
   const [attempt, setAttempt] = useState(null)
   const [rescueKey, setRescueKey] = useState(null)
+  const [connection, setConnection] = useState(null)
+  const [chosen, setChosen] = useState(null)
 
   useEffect(() => {
     if (!key) return
     let stopped = false, running = false, connected = false, actually = false, timer, rescueTimer, controller, matched = false
     const started = Date.now() - (attempt?.key === key && !attempt.restart ? STUDIO_WAIT_MS : 0)
     const live = () => !stopped && useStore.getState().user?.id === owner
-    const update = (watch, status) => {
+    const update = (watch, status, candidates = []) => {
       if (!live()) return
       setView(previous => {
         const old = previous?.key === key ? previous.watch : undefined
         const next = equalWatch(old, watch) ? old : watch
-        return previous?.key === key && previous.status === status && next === old
-          ? previous : { key, watch: next, status }
+        const oldCandidates = previous?.key === key ? previous.candidates : undefined
+        const nextCandidates = equalWatch(oldCandidates,candidates) ? oldCandidates : candidates
+        return previous?.key === key && previous.status === status && next === old && nextCandidates === oldCandidates
+          ? previous : { key, watch: next, status, candidates:nextCandidates }
       })
     }
     const schedule = () => {
@@ -64,12 +68,13 @@ export function useStudioWatch(workout, enabled) {
         const state = useStore.getState().S
         const receipt = exactStudioWatch(state.workouts, { id, start, end }, rows)
         const watch = projected(receipt)
+        const candidates=studioWatchCandidates(state.workouts,{id,start,end},rows).filter(measuredWatch).map(row=>({ ...projected(row),start:row.start,end:row.end,sport:row.sport }))
         matched = measuredWatch(watch)
-        update(watch, matched ? 'ready' : !connected ? 'idle' : studioPollDelay(Date.now() - started) === null ? 'waiting' : 'pending')
+        update(watch, matched ? 'ready' : candidates.length ? 'choose' : !connected ? 'idle' : studioPollDelay(Date.now() - started) === null ? 'waiting' : 'pending',candidates)
       } catch {
         if (live() && !signal.aborted && connected) {
           // A failed network read must not erase a previously verified preview.
-          setView(previous => previous?.key === key && previous.watch ? previous : { key, status: studioPollDelay(Date.now() - started) === null ? 'waiting' : 'pending' })
+          setView(previous => previous?.key === key && (previous.watch || previous.candidates?.length) ? previous : { key, status: studioPollDelay(Date.now() - started) === null ? 'waiting' : 'pending' })
         }
       } finally { running = false; schedule() }
     }
@@ -84,10 +89,11 @@ export function useStudioWatch(workout, enabled) {
         connected = studioConnection(status)
         actually = status?.actuallyConnected === true && globalThis.location?.hostname === PILOT_HOST
         if (live()) {
+          setConnection({key,legacy:connectedForPilot(status) && status?.actuallyConnected!==true})
           if (actually) rescueTimer = setTimeout(() => { if (live() && !matched) setRescueKey(key) }, Math.max(0, STUDIO_RESCUE_DELAY_MS - (Date.now() - started)))
           else setRescueKey(previous => previous === key ? null : previous)
         }
-      } catch { /* A failed/disconnected status does not authorize background polling. */ }
+      } catch { if(live())setConnection({key,legacy:false}) /* No background polling authorized. */ }
       if (live()) poll()
     }
     initialize()
@@ -104,8 +110,14 @@ export function useStudioWatch(workout, enabled) {
   }, [key, owner, day, id, start, end, attempt])
 
   const current = view?.key === key && key ? view : null
-  return { watch: current?.watch, status: current?.status || 'idle',
-    rescue: !!key && rescueKey === key && ['pending', 'waiting'].includes(current?.status),
+  const candidate = chosen?.key===key && current?.candidates?.find(row=>row.id===chosen.id)
+  const manual = Boolean(candidate)
+  const watch=useMemo(()=>manual?projected(candidate):current?.watch,[candidate,current?.watch,manual])
+  return { watch, status: manual ? 'ready' : current?.status || 'idle',
+    candidates:current?.candidates || [], manual,
+    choose: candidateId=>{if(current?.candidates?.some(row=>row.id===candidateId))setChosen({key,id:candidateId})},
+    clearChoice:()=>setChosen(null), legacyConnection:connection?.key===key ? connection.legacy : null,
+    rescue: !manual && !!key && rescueKey === key && ['pending', 'waiting'].includes(current?.status),
     retry: () => setAttempt({ key, restart: false }),
     rescueRetry: () => setAttempt({ key, restart: true }),
   }

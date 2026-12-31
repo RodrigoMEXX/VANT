@@ -192,20 +192,20 @@ export function ConnectSyncPilot({ status }) {
     {error && <p role="alert">{L('Device storage unavailable.', 'Almacenamiento del dispositivo no disponible.')}</p>}
   </section>
 }
-export function WorkoutSyncPilot({ session, watch }) {
+export function WorkoutSyncPilot({ session, watch, verifiedConnection }) {
   const L = useCopy()
   const { allowed, enabled, owner } = usePilot()
   const [connection, setConnection] = useState(null)
   const day = workoutDay(session)
   useEffect(() => {
-    if (!allowed || !enabled) return
+    if (!allowed || !enabled || verifiedConnection!==undefined) return
     const ctrl = new AbortController()
     api('/api/healthsync?status=1', { signal: ctrl.signal }).then(status => {
       if (!ctrl.signal.aborted) setConnection({ owner, ok: connectedForPilot(status) && status?.actuallyConnected !== true })
     }).catch(() => { if (!ctrl.signal.aborted) setConnection({ owner, ok:false }) })
     return () => ctrl.abort()
-  }, [allowed, enabled, owner])
-  const valid = allowed && enabled && connection?.owner === owner && connection.ok && !!day && !!session?.id
+  }, [allowed, enabled, owner, verifiedConnection])
+  const valid = allowed && enabled && (verifiedConnection===undefined ? connection?.owner === owner && connection.ok : verifiedConnection===true) && !!day && !!session?.id
   const check = useCallback(async signal => {
     const rows = await readHealthWorkouts({ from:dayOffset(day,-2), through:dayOffset(day,2), signal })
     if (signal.aborted || useStore.getState().user?.id !== owner) return false

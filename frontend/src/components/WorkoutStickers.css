@@ -387,3 +387,7 @@
 /* Quiet, in-flow wearable receipt; the gallery remains fully usable. */
 .vant-studio-watch { margin-block: 0 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 12px; line-height: 1.35; color: var(--text-2); }
 .vant-studio-watch .btn { font-size: 12px; min-height: 44px; }
+.vant-studio-watch[data-studio-watch="choose"] { flex-direction: column; align-items: stretch; gap: 8px; }
+.vant-studio-watch[data-studio-watch="choose"] p { margin: 0; }
+.vant-studio-watch[data-studio-watch="choose"] .vant-sticker-field { min-width: 0; margin: 0; }
+.vant-studio-watch[data-studio-watch="choose"] select { width: 100%; min-width: 0; font-size: 14px; }

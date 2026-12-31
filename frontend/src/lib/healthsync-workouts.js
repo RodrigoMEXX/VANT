@@ -147,21 +147,54 @@ const interval = row => { const start = epoch(row.start), end = epoch(row.end); 
 const overlaps = (a, b) => a && b && Math.abs(a.start - b.start) <= START_TOLERANCE &&
   Math.min(a.end, b.end) - Math.max(a.start, b.start) >= Math.max(a.end-a.start, b.end-b.start)/2
 const exactInterval = (a, b) => a && b && Math.abs(a.start-b.start) <= 1000 && Math.abs(a.end-b.end) <= 1000
+const periodLength = a => a.end-a.start
+const intersection = (a,b) => Math.max(0, Math.min(a.end,b.end)-Math.max(a.start,b.start))
+// Manual starts/stops across VANT and a watch are often seconds apart. Bound
+// both endpoints and duration relative to session length; short efforts must
+// have much tighter tolerances than an hour-long workout.
+function coherentInterval(a,b,current,receipt) {
+  if (!a || !b) return false
+  const longest = Math.max(periodLength(a),periodLength(b))
+  const durationSlack = Math.max(3000,Math.min(90_000,longest*.20))
+  const endpointSlack = Math.max(1000,Math.min(120_000,longest*.25))
+  const measured = Number(receipt.seconds)*1000
+  const reported = Number(current.reportedDurationMin)*60_000
+  const measuredCoherent = !(measured>0) || Math.abs(measured-periodLength(a))<=durationSlack ||
+    (reported>0 && Math.abs(measured-reported)<=durationSlack)
+  return Math.abs(a.start-b.start)<=endpointSlack && Math.abs(a.end-b.end)<=endpointSlack &&
+    Math.abs(periodLength(a)-periodLength(b))<=durationSlack && measuredCoherent &&
+    intersection(a,b)>=longest*.65
+}
+function savedSession(workouts, workout) {
+  const current = workouts.find(row=>row.id===workout?.id)
+  return current && epoch(current.start)===epoch(workout.start) && epoch(current.end)===epoch(workout.end) && interval(current) ? current : null
+}
 
-// Sharing cannot use merely overlapping intervals. Require a unique explicit link
-// or exact start/end plus compatible sport and no competing nearby candidates.
+// A preview-only manual choice is available for a recent overlapping receipt
+// when its sport or interval does not uniquely identify this saved session.
+// Never offer a receipt already linked to any workout, or alternatives where
+// the current session already has an explicit link.
+export function studioWatchCandidates(workouts=[],workout,rows=[]) {
+  const current=savedSession(workouts,workout)
+  if(!current || rows.some(row=>row.completedWorkoutId===current.id)) return []
+  const period=interval(current), counts=new Map()
+  for(const row of rows) counts.set(row.id,(counts.get(row.id)||0)+1)
+  return rows.filter(row=>row.id && !row.completedWorkoutId && counts.get(row.id)===1 && overlaps(period,interval(row)))
+}
+
+// Preserve exact or explicit matches, and accept a tightly bounded manual
+// start/stop variation only for a unique compatible receipt in both directions.
 export function exactStudioWatch(workouts = [], workout, rows = []) {
-  const current = workouts.find(row => row.id === workout?.id)
-  if (!current || epoch(current.start) !== epoch(workout.start) || epoch(current.end) !== epoch(workout.end)) return undefined
+  const current = savedSession(workouts,workout)
+  if (!current) return undefined
   const period = interval(current), sport = studioSport(current)
-  if (!period) return undefined
   const linked = rows.filter(row => row.completedWorkoutId === current.id)
   if (linked.length) return linked.length === 1 && (!sport || linked[0].sport === sport) ? linked[0] : undefined
   if (!sport) return undefined
   const possible = rows.filter(row => !row.completedWorkoutId && row.sport === sport && overlaps(period, interval(row)))
-  if (possible.length !== 1 || !exactInterval(period, interval(possible[0]))) return undefined
+  if (possible.length !== 1 || !(exactInterval(period,interval(possible[0])) || coherentInterval(period,interval(possible[0]),current,possible[0]))) return undefined
   const candidate = possible[0]
-  const competing = workouts.some(row => row.id !== current.id && studioSport(row) === sport && overlaps(interval(row), interval(candidate)) &&
+  const competing = workouts.some(row => row.id !== current.id && (!studioSport(row) || studioSport(row) === sport) && overlaps(interval(row), interval(candidate)) &&
     !rows.some(receipt => receipt.completedWorkoutId === row.id && receipt.sport === sport))
   return competing ? undefined : candidate
 }
