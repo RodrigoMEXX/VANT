@@ -73,7 +73,7 @@ function dayOf (S, iso, today) {
   }
   if (iso === today) {
     const speed = speedUnitOf(S)
-    day.exercises = routines.flatMap(r => r.ex || []).slice(0, WIDGET_EXERCISES_MAX).map(cfg => {
+    day.exercises = routines.flatMap(r => (r.ex || []).map(e => ['trainer','trainer-program'].includes(r.origin?.kind) ? { ...e, coachPrescription:true } : e)).slice(0, WIDGET_EXERCISES_MAX).map(cfg => {
       let line = ''
       // In the exercise's own weight unit when it has one (#657).
       try { line = stripBidi(exLine(viewTarget(S, cfg.id, cfg), exUnitOf(S, cfg.id), speed)) } catch { line = '' }

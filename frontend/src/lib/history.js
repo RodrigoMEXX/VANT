@@ -180,11 +180,17 @@ function setLabelText(id, s, cfg, speedUnit) {
   if (!EXPLICIT_MODES.has(cfg?.mode) && Number(s.m) > 0 && !(s.r > 0) && !(s.sec > 0)) mode = 'distance'
   // A treadmill grade rides along when the set has one (lib/incline.js); a flat set reads as it did.
   // A set logged by its distance (#887, lib/distance.js) reads as the distance and the pace.
+  if (exactDose(c)) {
+    if (mode === 'cardio' && s.min == null) return [s.speed != null ? fmtSpeed(s.speed, speedUnit) : '', s.km > 0 ? fmtDist(s.km, speedUnit === 'mph' ? 'mi' : 'km') : ''].filter(Boolean).join(' · ')
+    if (mode === 'time' && s.sec == null) return s.w == null ? '' : fmtNum(s.w)
+    if (mode === 'distance' && s.m == null) return s.w == null ? '' : fmtNum(s.w)
+    if (mode === 'reps' && !isSideSet(s) && (s.r == null || s.w == null)) return [s.r != null ? t(s.r === 1 ? '{0} rep' : '{0} reps', s.r) : '', s.w != null ? fmtNum(s.w) : ''].filter(Boolean).join(' · ')
+  }
   if (mode === 'cardio' && Number(s.km) > 0) {
     const du = speedUnit === 'mph' ? 'mi' : 'km'
     return [`${s.min || 0} min`, fmtDist(s.km, du), fmtPace(s, du)].filter(Boolean).join(' · ') + (hasIncline(s) ? ' · ' + t('{0}% incline', fmtNum(Number(s.incline))) : '') + (hasLevel(s) ? ' · ' + t('Level {0}', fmtNum(Number(s.level))) : '')
   }
-  if (mode === 'cardio') return `${fmtNum(s.min || 0)} min` + ((s.speed > 0 || (!(s.min > 0) && !cfg?.quickCardio)) ? ' @ ' + fmtSpeed(s.speed || 0, speedUnit) : '') + (hasIncline(s) ? ' · ' + t('{0}% incline', fmtNum(Number(s.incline))) : '') + (hasLevel(s) ? ' · ' + t('Level {0}', fmtNum(Number(s.level))) : '')
+  if (mode === 'cardio') return `${fmtNum(s.min || 0)} min` + ((s.speed > 0 || (!exactDose(c) && !(s.min > 0) && !cfg?.quickCardio)) ? ' @ ' + fmtSpeed(s.speed || 0, speedUnit) : '') + (hasIncline(s) ? ' · ' + t('{0}% incline', fmtNum(Number(s.incline))) : '') + (hasLevel(s) ? ' · ' + t('Level {0}', fmtNum(Number(s.level))) : '')
   // A set taken to failure carries its "F" behind the numbers, the mark lifting logs use for it;
   // the history, the text export and the set menu all read it from here.
   const fail = isFailureSet(s) ? ' ' + t('F') : ''
@@ -223,6 +229,7 @@ function setLabelText(id, s, cfg, speedUnit) {
   // follow it ("100×8 ↘ 80×6"): the volume of the workout counts them, so the list has to show
   // them, or the total includes weight nobody can see where it came from.
   const oneSide = side => {
+    if (exactDose(c) && (side.r == null || side.w == null)) return [side.r != null ? t(side.r === 1 ? '{0} rep' : '{0} reps', side.r) : '', side.w != null ? fmtNum(side.w) : ''].filter(Boolean).join(' · ') || '–'
     const drops = dropsOf(side).filter(d => (Number(d?.r) || 0) > 0)
     return load(side.w, repsOf(side)) + drops.map(d => ' ↘ ' + load(Number(d.w) || 0, Number(d.r))).join('')
   }
@@ -311,6 +318,9 @@ function ownStart(cfg, S) {
 // as "2 × 15" in the plan and then open at 10. `fmt` formats each bound (a per-side split).
 const hasRange = cfg => cfg.repsMin > 0 && cfg.repsMin < cfg.reps
 const repsOf = (cfg, fmt = v => String(v)) => (hasRange(cfg) ? `${fmt(cfg.repsMin)}–${fmt(cfg.reps)}` : fmt(cfg.reps))
+// New personal exercises keep editable starter values. Assigned and explicit doses do not.
+export const exactDose = cfg => cfg?.coachPrescription || (cfg?.prescribedSets?.length && !cfg.quickDose && !cfg.quickRun && !cfg.quickCardio) || (cfg?.prescriptionKind && !cfg.quickDose && !cfg.quickRun && !cfg.quickCardio)
+const countOnly = n => t(n === 1 ? '{0} set' : '{0} sets', n)
 
 /** "2 × 10", "3 × 8–12", "2 × 0:45": what a plan asks for per set, without its load. */
 export function setsRepsOf(cfg) {
@@ -319,9 +329,10 @@ export function setsRepsOf(cfg) {
 function setsRepsText(cfg) {
   const mode = modeOf(cfg)
   const n = cfg.sets || 1
-  if (mode === 'cardio') return `${n} × ${cfg.min || 20} min`
-  if (mode === 'time') return `${n} × ${fmtSec(cfg.sec || 45)}`
-  if (mode === 'distance') return `${n} × ${fmtMetres(cfg.m || 20)}`
+  if (exactDose(cfg) && (mode === 'cardio' ? cfg.min == null : mode === 'time' ? cfg.sec == null : mode === 'distance' ? cfg.m == null : cfg.reps == null)) return countOnly(n)
+  if (mode === 'cardio') return `${n} × ${exactDose(cfg) ? cfg.min : cfg.min || 20} min`
+  if (mode === 'time') return `${n} × ${fmtSec(exactDose(cfg) ? cfg.sec : cfg.sec || 45)}`
+  if (mode === 'distance') return `${n} × ${fmtMetres(exactDose(cfg) ? cfg.m : cfg.m || 20)}`
   if (isPyramid(cfg)) return pyramidLabel(cfg.pyramid)
   // Triple progression's set range reads as a range too: "3–5 × 8–12".
   const sets = cfg.setsMax > n ? `${n}–${cfg.setsMax}` : n
@@ -335,6 +346,11 @@ export function exLine(cfg, unit, speedUnit) {
 }
 function exLineText(cfg, unit, speedUnit) {
   const mode = modeOf(cfg)
+  if (exactDose(cfg) && !cfg.prescribedSets?.length) cfg = { ...cfg,
+    ...(mode === 'time' && cfg.sec == null && cfg.duration != null && { sec: cfg.duration }),
+    ...(mode === 'cardio' && cfg.min == null && cfg.duration != null && { min: cfg.duration / 60 }),
+    ...(mode === 'distance' && cfg.m == null && cfg.distance != null && { m: cfg.distance * (cfg.distanceUnit === 'km' ? 1000 : 1) }),
+  }
   const n = cfg.sets || 1
   // Added weight reads as added: "+10 kg" on a dip belt, "60 kg" on a barbell.
   // Back-off sets read as the sequence they open at: "3 × 6 · 26 → 24 → 22 kg".
@@ -342,12 +358,12 @@ function exLineText(cfg, unit, speedUnit) {
   const load = !cfg.weight ? ''
     : backoff ? ' · ' + ltrRun((isBw(cfg) ? '+' : '') + backoffWeights(cfg.weight, n, backoff).map(fmtNum).join(' → ') + ' ' + unit)
       : ' · ' + ltrRun((isBw(cfg) ? '+' : '') + fmtNum(cfg.weight) + ' ' + unit)
-  if (mode === 'cardio') return `${n} × ${fmtNum(cfg.min || 20)} min` + (cfg.speed > 0 ? ' @ ' + fmtSpeed(cfg.speed, speedUnit) : '') + (hasIncline(cfg) ? ' · ' + t('{0}% incline', fmtNum(Number(cfg.incline))) : '') + (hasLevel(cfg) ? ' · ' + t('Level {0}', fmtNum(Number(cfg.level))) : '')
+  if (mode === 'cardio') return (exactDose(cfg) && cfg.min == null ? countOnly(n) : `${n} × ${fmtNum(exactDose(cfg) ? cfg.min : cfg.min || 20)} min`) + (cfg.speed > 0 ? ' @ ' + fmtSpeed(cfg.speed, speedUnit) : '') + (hasIncline(cfg) ? ' · ' + t('{0}% incline', fmtNum(Number(cfg.incline))) : '') + (hasLevel(cfg) ? ' · ' + t('Level {0}', fmtNum(Number(cfg.level))) : '')
   // A timed hold has no rep count to spell a split out of ("8/side" below) — "per side" says it
   // happens twice, once each side (buildWorkSets), rather than trying to divide a duration.
   if (mode === 'time' || mode === 'distance') return `${setsRepsOf(cfg)}${load}${isPerSide(cfg) ? ' · ' + t('per side') : ''}`
   // This is the line with room for it, so the split is spelled out: "3 × 16 · 8/side".
-  const split = isPerSide(cfg) ? ' · ' + t('{0}/side', repsOf(cfg, v => fmtNum(sideReps(v)))) : ''
+  const split = isPerSide(cfg) && (!exactDose(cfg) || cfg.reps != null) ? ' · ' + t('{0}/side', repsOf(cfg, v => fmtNum(sideReps(v)))) : ''
   return `${setsRepsOf(cfg)}${load}${split}`
 }
 
@@ -800,7 +816,7 @@ function buildWorkSets(S, cfg, options = {}) {
     const w = useTarget
       ? (cfg.weight > 0 ? cfg.weight : (lastRegular && lastRegular.r > 0 ? lastRegular.w : cfg.weight))
       : usable ? usable.w : (conf && conf.w > 0 ? conf.w : cfg.weight)
-    const row = { w, r: planReps || !usable ? cfg.reps : usable.r, done: false }
+    const row = { w, r: planReps || !usable ? cfg.reps : usable.r, done: false, ...(cfg.coachPrescription && isPerSide(cfg) && { coachPrescription: true }) }
     // Pyramid sets: the plan owns each set's own target; a max set opens at what you managed
     // in that same set last time, so the number to beat is already there.
     if (isPyramid(cfg)) {

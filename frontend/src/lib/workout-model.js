@@ -230,9 +230,9 @@ export function completedVolumeOf(set) {
   return (Number(set.w) || 0) * (Number(set.r) || 0) + extraVolumeOf(set)
 }
 
-const sideOf = value => {
+const sideOf = (value, strict = false) => {
   const v = objectOf(value)
-  const out = { w: Number(v.w) || 0, r: Number(v.r) || 0, done: v.done === true }
+  const out = { ...(strict && v.w == null ? {} : { w: Number(v.w) || 0 }), ...(strict && v.r == null ? {} : { r: Number(v.r) || 0 }), done: v.done === true }
   if (v.rir != null) out.rir = v.rir
   if (v.rpe != null) out.rpe = v.rpe
   if (v.weightOrigin === WEIGHT_ORIGIN_MANUAL) out.weightOrigin = WEIGHT_ORIGIN_MANUAL
@@ -252,7 +252,7 @@ export function makeSideSet(row = {}) {
   const base = objectOf(row)
   const half = Math.round((Number(base.r) || 0) / 2)
   const w = Number(base.w) || 0
-  const side = () => ({ w, r: half, done: false })
+  const side = () => ({ ...(base.coachPrescription && base.w == null ? {} : { w }), ...(base.coachPrescription && base.r == null ? {} : { r: half }), done: false })
   const next = { ...base, sides: { L: side(), R: side() } }
   // effort/done/reps on the parent become derived — drop any straight-set leftovers so the row
   // carries one source of truth, then recompute the aggregate.
@@ -265,9 +265,12 @@ export function makeSideSet(row = {}) {
 export function syncSideAggregate(row) {
   const base = objectOf(row)
   if (!isSideSet(base)) return { ...base }
-  const L = sideOf(base.sides.L)
-  const R = sideOf(base.sides.R)
+  const strict = base.coachPrescription === true
+  const L = sideOf(base.sides.L, strict)
+  const R = sideOf(base.sides.R, strict)
   const out = { ...base, sides: { L, R }, r: L.r + R.r, w: Math.max(L.w, R.w), done: L.done && R.done }
+  if (strict && (L.r == null || R.r == null)) delete out.r
+  if (strict && (L.w == null || R.w == null)) delete out.w
   // The row's effort tail shows the harder side: fewer reps in reserve (lower RIR) or a higher RPE.
   // Only one scale is ever in play, matching how a straight row carries rir XOR rpe.
   delete out.rir; delete out.rpe
@@ -288,8 +291,8 @@ export function syncSideAggregate(row) {
 export function setSideField(row, side, field, value) {
   const base = objectOf(row)
   if (!isSideSet(base) || (side !== 'L' && side !== 'R')) return { ...base }
-  const cur = { ...sideOf(base.sides[side]) }
-  if (value == null && (field === 'rir' || field === 'rpe')) delete cur[field]
+  const cur = { ...sideOf(base.sides[side], base.coachPrescription) }
+  if (value == null && (field === 'rir' || field === 'rpe' || base.coachPrescription && (field === 'r' || field === 'w'))) delete cur[field]
   else cur[field] = value
   return syncSideAggregate({ ...base, sides: { ...base.sides, [side]: cur } })
 }
@@ -298,7 +301,7 @@ export function setSideField(row, side, field, value) {
 export function toggleSide(row, side) {
   const base = objectOf(row)
   if (!isSideSet(base) || (side !== 'L' && side !== 'R')) return { ...base }
-  const cur = { ...sideOf(base.sides[side]), done: !sideOf(base.sides[side]).done }
+  const cur = { ...sideOf(base.sides[side], base.coachPrescription), done: !sideOf(base.sides[side], base.coachPrescription).done }
   return syncSideAggregate({ ...base, sides: { ...base.sides, [side]: cur } })
 }
 
@@ -313,13 +316,13 @@ export function toggleSide(row, side) {
 function patchSide(row, side, fn) {
   const base = objectOf(row)
   if (!isSideSet(base) || (side !== 'L' && side !== 'R')) return { ...base }
-  return syncSideAggregate({ ...base, sides: { ...base.sides, [side]: fn(sideOf(base.sides[side])) } })
+  return syncSideAggregate({ ...base, sides: { ...base.sides, [side]: fn(sideOf(base.sides[side], base.coachPrescription)) } })
 }
 // Apply an editing fn to both sides and resync (used to add/remove a drop/burst symmetrically).
 function patchBothSides(row, fn) {
   const base = objectOf(row)
   if (!isSideSet(base)) return { ...base }
-  return syncSideAggregate({ ...base, sides: { L: fn(sideOf(base.sides.L), 'L'), R: fn(sideOf(base.sides.R), 'R') } })
+  return syncSideAggregate({ ...base, sides: { L: fn(sideOf(base.sides.L, base.coachPrescription), 'L'), R: fn(sideOf(base.sides.R, base.coachPrescription), 'R') } })
 }
 
 // Append a drop to both sides, each seeded from its own side's weight (pct lighter) and reps.

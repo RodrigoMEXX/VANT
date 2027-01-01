@@ -240,3 +240,10 @@ describe('Focus view cardio speed', () => {
     expect(stored()).toBe(8.5)
   })
 })
+
+it('does not present an unspecified coach load, reps or rest as a prescription', () => {
+  mount({id:SQUAT,target:{mode:'reps',prescriptionKind:'strength',coachPrescription:true,sets:1},sets:[{done:false}]},{restSec:90})
+  expect(container.querySelector('input[aria-label="load"]').value).toBe('')
+  expect(container.querySelector('input[aria-label="reps"]').value).toBe('')
+  expect(container.querySelector('.focus-prescription').textContent).not.toContain('Rest 90s')
+})

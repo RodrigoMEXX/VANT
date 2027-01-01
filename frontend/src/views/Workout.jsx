@@ -306,7 +306,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
       const row = setSideField(e.sets[i], side, field, v)
       row.sides[side].weightOrigin = WEIGHT_ORIGIN_MANUAL
       e.sets[i] = markWarmupEdited(row, field)
-      e.sets = cascadeWeight(e.sets, i, v, side, e.target?.backoffStep)
+      if (!e.target?.coachPrescription) e.sets = cascadeWeight(e.sets, i, v, side, e.target?.backoffStep)
       rerampOpen(s, e, i)
     }), true)
   }
@@ -404,11 +404,11 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
       ? today.sec == null || today.sec === planned.sec
       : today.reps == null || (planned.repsMin > 0 ? today.reps >= planned.repsMin && today.reps <= planned.reps : today.reps === planned.reps)
     const note = todaySets !== (planned.sets || 1) || !inPlan
-      ? t('today {0}', setsRepsOf({ mode, sets: todaySets, reps: today.reps, sec: today.sec, m: today.m }))
+      ? t('today {0}', setsRepsOf({ mode, sets: todaySets, reps: today.reps, sec: today.sec, m: today.m, coachPrescription: today.coachPrescription }))
       : entry.carried ? t('reps from your last session') : null
     return <div className="small dim planline" style={{ marginBottom: 4 }}>
       {/* A session stamped before `planned` kept a carry's metres: today's, not the 20 m default. */}
-      {t('Plan: {0}', setsRepsOf({ ...(mode === 'distance' && today.m > 0 ? { m: today.m } : {}), ...planned, mode }))}{note ? ' · ' + note : ''}
+      {t('Plan: {0}', setsRepsOf({ ...(mode === 'distance' && today.m > 0 ? { m: today.m } : {}), ...planned, mode, coachPrescription: today.coachPrescription }))}{note ? ' · ' + note : ''}
     </div>
   })()
   // What the rows are held against (#173): the last time in this routine (#216), or the best set
@@ -545,7 +545,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   const cell = (s, i, col, cls) => (
     <div className={'stp ' + cls + (wc.steppers ? '' : ' plain')} data-log-field={col.f} role="group" aria-label={inSet(s, i, col.hd)}>
       {wc.steppers && <button aria-label={inSet(s, i, nameIn(col.hd, t('Decrease')))} onClick={() => bump(s, i, col, -1)}><Icon name="minus" /></button>}
-      <span className="val"><NumberField decimal={col.dec} nullable={col.opt} value={viewOf(col, valueOf(col, s)) ?? ''} aria-label={inSet(s, i, col.hd)}
+      <span className="val"><NumberField decimal={col.dec} nullable={col.opt || cfg.coachPrescription} value={viewOf(col, valueOf(col, s)) ?? ''} aria-label={inSet(s, i, col.hd)}
         onChange={v => onField(i, col.f, col.store ? col.store(v) : v)} /></span>
       {wc.steppers && <button aria-label={inSet(s, i, nameIn(col.hd, t('Increase')))} onClick={() => bump(s, i, col, 1)}><Icon name="plus" /></button>}
     </div>
@@ -867,7 +867,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
   const sideCell = (s, sd, i, side, col, cls) => (
     <div className={'stp ' + cls + (wc.steppers ? '' : ' plain')} data-log-field={col.f} data-log-side={side} role="group" aria-label={inSet(s, i, col.hd, side)}>
       {wc.steppers && <button aria-label={inSet(s, i, nameIn(col.hd, t('Decrease')), side)} onClick={() => sideBump(i, side, col, -1)}><Icon name="minus" /></button>}
-      <span className="val"><NumberField decimal={col.dec} value={sd[col.f] ?? ''} aria-label={inSet(s, i, col.hd, side)}
+      <span className="val"><NumberField decimal={col.dec} nullable={cfg.coachPrescription} value={sd[col.f] ?? ''} aria-label={inSet(s, i, col.hd, side)}
         onChange={v => setSide(i, side, col.f, v)} /></span>
       {wc.steppers && <button aria-label={inSet(s, i, nameIn(col.hd, t('Increase')), side)} onClick={() => sideBump(i, side, col, 1)}><Icon name="plus" /></button>}
     </div>
@@ -990,7 +990,7 @@ function ExerciseBlock({ restricted, onSkipExercise, entryIdx, activeSupersetSet
       {col3 && (col3.eff ? effortCell(s, i, col3) : cell(s, i, col3, 'r inc'))}
       {/* A timed set is started, not typed: the timer counts the hold down and checks the
           set off itself. The checkbox stays for anyone who timed it on their own watch. */}
-      {timed && !editing && <button className="setgo" aria-label={inSet(s, i, t('Start set'))} disabled={s.done || !!working}
+      {timed && !editing && <button className="setgo" aria-label={inSet(s, i, t('Start set'))} disabled={s.done || !!working || (cfg.coachPrescription && !(s.sec > 0))}
         onClick={() => onStartTimed(i)}><Icon name="play" /></button>}
       <Check checked={s.done} tour="tick" label={doneSay(s, i)} onChange={() => onToggle(i)} />
     </div>
@@ -1719,7 +1719,7 @@ function ActiveWorkout() {
     // warm-up edit stays on its own row, and the later rungs keep their ramp loads.
     if (field === 'w') {
       e.sets[i].weightOrigin = WEIGHT_ORIGIN_MANUAL
-      e.sets = cascadeWeight(e.sets, i, v, undefined, e.target?.backoffStep)
+      if (!e.target?.coachPrescription) e.sets = cascadeWeight(e.sets, i, v, undefined, e.target?.backoffStep)
       rerampOpen(useStore.getState().S, e, i)
     }
     // A warm-up you changed is yours from now on ("Your last session" carries it, #525).
@@ -1731,13 +1731,13 @@ function ActiveWorkout() {
     const l = e.sets[e.sets.length - 1]
     const m = modeOf({ ...(e.target || {}), id: e.id })
     const cardioSpeed = l ? l.speed : e.target?.speed
-    if (m === 'cardio') e.sets.push({ min: l ? l.min : (e.target.min || 20), ...(cardioSpeed != null && { speed: cardioSpeed }), ...(Number(l?.km) > 0 ? { km: l.km } : {}), ...inclineFrom(l || e.target), ...levelFrom(l || e.target), done: false })
-    else if (m === 'distance') e.sets.push({ m: l?.m ?? e.target.m ?? 20, done: false,
-      ...(e.target.prescriptionKind !== 'running' ? { w: l?.w ?? 0 } : {}),
+    if (m === 'cardio') e.sets.push({ min: l ? l.min : (e.target.min ?? (e.target.coachPrescription ? undefined : 20)), ...(cardioSpeed != null && { speed: cardioSpeed }), ...(Number(l?.km) > 0 ? { km: l.km } : {}), ...inclineFrom(l || e.target), ...levelFrom(l || e.target), done: false })
+    else if (m === 'distance') e.sets.push({ m: l ? l.m : e.target.m ?? (e.target.coachPrescription ? undefined : 20), done: false,
+      ...(e.target.prescriptionKind !== 'running' ? { w: l?.w ?? (e.target.coachPrescription ? undefined : 0) } : {}),
       ...(l?.targetReps != null ? { targetReps: l.targetReps } : {}) })
     else if (m === 'time') {
-      const sec = l ? l.sec : (e.target.sec || 45)
-      const w = l ? (l.w || 0) : (e.target.weight || 0)
+      const sec = l ? l.sec : (e.target.sec ?? (e.target.coachPrescription ? undefined : 45))
+      const w = l ? l.w ?? (e.target.coachPrescription ? undefined : 0) : e.target.weight ?? (e.target.coachPrescription ? undefined : 0)
       // A timed per-side exercise is planned in pairs (buildWorkSets), so one more "set" is one
       // more hold on each side, not a lone row an L/R count would fall out of sync with.
       if (isPerSide({ ...(e.target || {}), id: e.id })) e.sets.push({ sec, w, done: false, side: 'L' }, { sec, w, done: false, side: 'R' })
@@ -2274,7 +2274,8 @@ function ActiveWorkout() {
     // 30 second plank, and every hold after it is 3 seconds. planSec keeps the plan aside until
     // the row is held to the end, ticked, or given a duration you typed yourself, and it never
     // reaches S.workouts (lib/finish-workout.js).
-    const plan = (!e.sets[i].done && e.sets[i].planSec) || e.sets[i].sec || 45
+    const plan = (!e.sets[i].done && e.sets[i].planSec) || e.sets[i].sec || (e.target?.coachPrescription ? 0 : 45)
+    if (!(plan > 0)) return
     const owner = { idx, i }
     // A hold of an exercise whose holds run themselves gets the chain's controls on its bar, also
     // when it was started by hand: after it the chain carries on by itself.

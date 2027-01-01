@@ -156,15 +156,16 @@ export function stationsOf(entries, unit, modeOf) {
     const mode = modeOf ? modeOf({ ...target, id: e.id }) : (target.mode || 'reps')
     const base = rows.filter(s => s.done).length
     const completionOnly = isCompletionOnly(target)
+    const strict = target.coachPrescription === true
     const firstDose = completionOnly ? target.prescribedSets?.[base] : null
     const doses = target.sgCircuit?.stationDoses ? rows.slice(base).map((set, index) => {
       const dose = completionOnly ? target.prescribedSets?.[base + index] || {} : set
       return {
-        reps: dose.r ?? set.targetReps ?? 0,
-        w: dose.w ?? 0,
+        reps: dose.r ?? set.targetReps ?? (strict ? null : 0),
+        w: dose.w ?? (strict ? null : 0),
         sec: set.sec ?? (mode === 'cardio' && set.min > 0 ? Math.round(set.min * 60) : 0),
-        m: set.m ?? 0,
-        restSec: set.restSec ?? target.restSec ?? 0,
+        m: set.m ?? (strict ? null : 0),
+        restSec: strict ? set.restSec ?? null : set.restSec ?? target.restSec ?? 0,
         targetReps: set.targetReps,
         targetRpe: set.targetRpe,
         ...(set.rpe != null ? { rpe: set.rpe } : {}),
@@ -178,12 +179,13 @@ export function stationsOf(entries, unit, modeOf) {
       id: e.id,
       mode,
       ...(target.trackRepTime ? { trackRepTime: true } : {}),
+      ...(strict && { coachPrescription: true }),
       ...(target.prescriptionKind ? { prescriptionKind: target.prescriptionKind } : {}),
-      reps: Math.max(0, Math.round(Number(firstDose?.r ?? first.r ?? target.reps) || 0)),
-      w: Number(firstDose?.w ?? first.w) || 0,
+      reps: strict ? firstDose?.r ?? first.r ?? first.targetReps ?? null : Math.max(0, Math.round(Number(firstDose?.r ?? first.r ?? target.reps) || 0)),
+      w: strict ? firstDose?.w ?? first.w ?? null : Number(firstDose?.w ?? first.w) || 0,
       sec: Math.max(0, Math.round(Number(first.sec ?? target.sec) || 0)),
       // A carry or a sled station (#1011): its metres per round.
-      m: Math.max(0, Math.round(Number(first.m ?? target.m) || 0)),
+      m: strict ? first.m ?? null : Math.max(0, Math.round(Number(first.m ?? target.m) || 0)),
       // Rows already ticked before the clock started (by hand, or a run before this one): the
       // run's rounds are written after them, never over them.
       base,
@@ -353,7 +355,7 @@ function closeWork(run, at, events, { skipped = false, byClock = false } = {}) {
     run.log.push({ i: run.i, m: step.m, r: step.r, from, to, unconfirmed: true })
     return
   }
-  const entry = { i: run.i, m: step.m, r: step.r, from, to, reps: now.reps || 0, ...(now.w ? { w: now.w } : {}), ...(skipped ? { skipped: true } : {}) }
+  const entry = { i: run.i, m: step.m, r: step.r, from, to, reps: now.coachPrescription ? now.reps ?? null : now.reps || 0, ...(now.w != null && (now.coachPrescription || now.w) ? { w: now.w } : {}), ...(skipped ? { skipped: true } : {}) }
   run.log.push(entry)
   events.push({ type: skipped ? 'skip' : 'work', ...entry, sec: Math.max(1, Math.round((to - from) / 1000)) })
 }
@@ -504,7 +506,8 @@ export function logStation(entries, station, r, { reps, w, sec, at }) {
   if (station.mode === 'time') row.sec = Math.max(1, Math.round(sec))
   else if (station.mode === 'cardio') row.min = Math.max(0.1, Math.round(sec / 6) / 10)
   else if (station.mode === 'distance') { if (station.m > 0 && !(row.m > 0)) row.m = station.m }
-  else row.r = Math.max(0, Math.round(reps))
+  else if (!station.coachPrescription || reps != null) row.r = Math.max(0, Math.round(reps))
+  else delete row.r
   if (station.mode !== 'cardio' && station.prescriptionKind !== 'running' && w != null) row.w = w
   if (station.trackRepTime && station.repTimes?.length) row.repTimes = [...station.repTimes]
   if (station.prescriptionKind === 'strength' && station.rir != null) row.rir = station.rir

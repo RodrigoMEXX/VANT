@@ -241,6 +241,25 @@ final class OpenGymUITests: XCTestCase {
         }
         tap(finish, "Finish")
         tap(button(startingWith: "Finish and save"), "Finish and save")
+        // Finish now requires a separate, explicit RPE and training duration before recording
+        // the session. Use the actual controls, rather than bypassing the form or the save.
+        XCTAssertTrue(app.staticTexts["Log your session"].waitForExistence(timeout: 30), "the session log did not show up")
+        // WKWebView exposes aria-pressed ticks as switches and the spinbutton wheel as a
+        // slider (observed in the failing run's accessibility tree).
+        let rpe = app.switches["5 — Moderate effort"]
+        tap(rpe, "RPE 5")
+        XCTAssertEqual(rpe.value as? String, "1", "RPE 5 was not selected")
+        let durationWheel = app.sliders["Duration (minutes)"]
+        XCTAssertTrue(durationWheel.waitForExistence(timeout: 15), "the duration wheel did not show up")
+        // Tap the next (lower) wheel row, selecting a positive duration even for a short test.
+        if (durationWheel.value as? String) == "Choose duration" {
+            durationWheel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.83)).tap()
+        }
+        let picked = NSPredicate(format: "value != %@", "Choose duration")
+        XCTAssertTrue(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: picked, object: durationWheel)], timeout: 5) == .completed, "a duration was not selected")
+        shot("5-session-metrics")
+        tap(app.buttons["Save workout"], "Save workout")
+        XCTAssertTrue(app.staticTexts["Workout complete!"].waitForExistence(timeout: 30), "the saved workout summary did not show up")
         // The summary is a centred card taller than the screen: its button is at the foot of the
         // card's own scroll, below what shows (CI 10-13: the tap landed under the card).
         let nice = app.buttons["Nice!"]
@@ -259,7 +278,8 @@ final class OpenGymUITests: XCTestCase {
         if nice.exists { nice.tap() }
         shot("6-finished")
 
-        tap(button(startingWith: "Settings"), "Settings")
+        // The current VANT tab bar opens the settings root through Account.
+        tap(app.buttons["Account"], "Account tab")
         tap(button(startingWith: "Reminders"), "Reminders")
         switchOn(app.switches["Workout day reminder"], "reminder")
         switchOn(app.switches["Nudge me when I skip a planned workout"], "nudge")

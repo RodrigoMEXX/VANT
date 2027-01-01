@@ -249,3 +249,22 @@ test('L2 moving the other intraday slot cannot displace an ambiguous neighbor', 
   ] }, started), { code: 'stale-plan' });
   assert.deepEqual(S, before);
 });
+
+test('missing individual prescription fields are not replaced with base targets in adherence', () => {
+  const snapshot={unit:'kg',routine:{ex:[
+    {id:'0025',mode:'reps',sets:2,reps:8,weight:50,prescribedSets:[{r:8,w:50},{}]},
+    {id:'timer',mode:'time',sets:2,sec:30,prescribedSets:[{sec:30},{}]},
+    {id:'distance',mode:'distance',sets:2,m:25,prescribedSets:[{m:25},{}]},
+  ]}};
+  const workout={entries:[
+    {id:'0025',sets:[{done:true,r:8,w:50},{done:true,r:9,w:60}]},
+    {id:'timer',sets:[{done:true,sec:30},{done:true,sec:40}]},
+    {id:'distance',sets:[{done:true,m:25},{done:true,m:50}]},
+  ]};
+  const result=occurrenceDose({unit:'kg'},workout,snapshot);
+  assert.equal(result[0].metrics.reps,null);
+  assert.equal(result[0].metrics.load,null);
+  assert.equal(result[1].metrics.duration,null);
+  assert.equal(result[2].metrics.distance,null);
+  assert.deepEqual(result[0].metrics.sets,{planned:2,executed:2});
+});

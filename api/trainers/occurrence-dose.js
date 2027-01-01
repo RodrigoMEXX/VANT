@@ -9,9 +9,10 @@ function rawPlanned(exercise) {
   const doses = exercise.prescribedSets;
   const count = Array.isArray(doses) && doses.length ? doses.length : whole(exercise.sets);
   if (count == null) return null;
-  const rows = (Array.isArray(doses) && doses.length ? doses : Array.from({ length: count }, () => ({}))).map(dose => ({
-    mode: exercise.mode, done: true, w: dose.w ?? exercise.weight, r: dose.r ?? exercise.reps,
-    sec: dose.sec ?? exercise.sec, min: dose.min ?? exercise.min, m: dose.m ?? exercise.m,
+  const perSet = Array.isArray(doses) && doses.length;
+  const rows = (perSet ? doses : Array.from({ length: count }, () => ({}))).map(dose => ({
+    mode: exercise.mode, done: true, w: perSet ? dose.w : exercise.weight, r: perSet ? dose.r : exercise.reps,
+    sec: perSet ? dose.sec : exercise.sec, min: perSet ? dose.min : exercise.min, m: perSet ? dose.m : exercise.m,
   }));
   return { id: exercise.id, target: exercise, brand: exercise.brand, sets: rows };
 }
