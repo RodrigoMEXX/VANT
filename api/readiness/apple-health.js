@@ -5,8 +5,7 @@ const HOUR = 3_600_000;
 const SLEEP_TARGET_SECONDS = 8 * 3600;
 
 // Sleep contributes a duration-based estimate. Apple Health does not supply a VANT Sleep Score.
-export function appleHealthCandidates(rows, { athleteId, zone, now }) {
-  const provider = 'Apple Health';
+export function appleHealthCandidates(rows, { athleteId, zone, now, provider = 'Apple Health' }) {
   const available = rows.filter(row => row.end <= now && row.ingestedAt <= now);
   const mainSleep = new Map();
   for (const episode of sleepEpisodes(available)) {
@@ -28,11 +27,12 @@ export function appleHealthCandidates(rows, { athleteId, zone, now }) {
 
   for (const row of available) {
     if (!row.device || !(row.sourceBundle || row.sourceName)) continue;
-    const hrv = row.type === 'hrv_sdnn' && row.unit === 'ms';
+    const rmssd=provider==='Health Connect'&&row.type==='hrv_rmssd'&&row.unit==='ms';
+    const hrv = (row.type === 'hrv_sdnn' && row.unit === 'ms')||rmssd;
     const rhr = row.type === 'resting_heart_rate' && row.unit === 'count/min';
     if (!hrv && !rhr) continue;
     if (row.aggregation === 'day') {
-      if (hrv && validDate(row.d) && row.start === atHour(row.d, 0, zone) &&
+      if (hrv && !rmssd && validDate(row.d) && row.start === atHour(row.d, 0, zone) &&
         row.end >= atHour(shiftDate(row.d, 1), 0, zone) - 1000 &&
         row.end <= atHour(shiftDate(row.d, 1), 0, zone)) {
         candidates.push({
@@ -51,9 +51,9 @@ export function appleHealthCandidates(rows, { athleteId, zone, now }) {
     if (!overnight && (row.start < atHour(day, 6, zone) || row.end >= atHour(day, 12, zone))) continue;
     candidates.push({
       athleteId, provider, valid: true, id: row.id, ingestedAt: row.ingestedAt,
-      metric: hrv ? 'hrv' : 'rhr', method: hrv ? 'sdnn' : 'resting-heart-rate', unit: hrv ? 'ms' : 'bpm',
+      metric: hrv ? 'hrv' : 'rhr', method: hrv ? (rmssd?'rmssd':'sdnn') : 'resting-heart-rate', unit: hrv ? 'ms' : 'bpm',
       referenceDevice: row.device, series: JSON.stringify([row.device, row.sourceBundle || row.sourceName]),
-      protocol: overnight ? 'overnight' : 'apple-health-morning', mainSleep: !!overnight,
+      protocol: overnight ? 'overnight' : provider==='Health Connect'?'waking':'apple-health-morning', mainSleep: !!overnight,
       endAt: overnight?.sleepEnd ?? row.end, value: row.value,
     });
   }

@@ -208,7 +208,7 @@ export function dailyRecovery(rows) {
       }
       return values[0]?.value;
     };
-    return { d, hrv: mean('hrv_sdnn'), restingHr: mean('resting_heart_rate'), respiratoryRate: mean('respiratory_rate'), ...sleepDays.get(d) };
+    return { d, hrv: mean('hrv_sdnn'), hrvRmssd:mean('hrv_rmssd'), restingHr: mean('resting_heart_rate'), respiratoryRate: mean('respiratory_rate'), ...sleepDays.get(d) };
   }).sort((a, b) => a.d.localeCompare(b.d));
 }
 
