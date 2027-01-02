@@ -1,3 +1,4 @@
+import { t, tn } from '../../lib/i18n.js'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../../store/useStore.js'
 import { readScheduleDraft, writeScheduleDraft, discardScheduleDraft } from './schedule-drafts.js'
@@ -46,14 +47,14 @@ function scheduleBaseline(result, week) {
     return [date,assignedSessionsOn(plan,date).map(session=>[session.ids[0],session.done])]
   })])
 }
-const activeError = 'El atleta está entrenando. Puedes revisar el borrador y guardar cuando termine.'
+const activeError = "The athlete is training. You can review the draft and save when they finish."
 const errors = {
   'active-session': activeError,
-  'stale-plan': 'El plan cambió desde que lo abriste. Recarga el plan antes de publicar.',
-  'completed-session': 'El atleta ya completó esta sesión. Se conservó su registro.',
-  'invalid-plan-date': 'Elige una fecha dentro del programa asignado.',
-  'target-past': 'Elige hoy o una fecha futura.',
-  'bad-exercises': 'Revisa los ejercicios, las series y las repeticiones.',
+  'stale-plan': "The plan changed since you opened it. Reload before publishing.",
+  'completed-session': "The athlete already completed this session. Their record was preserved.",
+  'invalid-plan-date': "Choose a date within the assigned programme.",
+  'target-past': "Choose today or a future date.",
+  'bad-exercises': "Review the exercises, sets and reps.",
 }
 
 function SessionEditor({ routine, date, plan, catalogue, today, change, onChange, onReset, onCreateReusable, expanded, onToggle, onDelete, onDuplicate, maxDate, orderProps }) {
@@ -85,18 +86,18 @@ function SessionEditor({ routine, date, plan, catalogue, today, change, onChange
     focusExerciseOnMount={!!change?.add && !rows.length}
     onOpenExercise={exerciseDetailSheet}
     scheduleFields={<>
-      <label>Fecha de destino<input type="date" value={target} min={today} max={maxDate}
+      <label>{t("Target date")}<input type="date" value={target} min={today} max={maxDate}
         onInput={event => onChange({ target: event.currentTarget.value || date })} /></label>
       {(target !== date || neighbors.length > 0) && <>
-        {!!neighbors.length && <p className="small">Ese día ya tiene {neighbors.map(s => s.routines[0].name).join(', ')}.</p>}
-        <label>Orden en la fecha de destino<select value={change?.position || (target === date && !change?.add && !change?.restart ? '' : 'last')}
+        {!!neighbors.length && <p className="small">{t("That day already has {0}.", neighbors.map(s => s.routines[0].name).join(', '))}</p>}
+        <label>{t("Order on target date")}<select value={change?.position || (target === date && !change?.add && !change?.restart ? '' : 'last')}
           onChange={event => onChange({ position: event.target.value || undefined })}>
-          {target === date && !change?.add && !change?.restart && <option value="">Mantener orden actual</option>}
-          <option value="first">Antes de las demás sesiones</option>
-          <option value="last">Después de las demás sesiones</option>
+          {target === date && !change?.add && !change?.restart && <option value="">{t("Keep current order")}</option>}
+          <option value="first">{t("Before the other sessions")}</option>
+          <option value="last">{t("After the other sessions")}</option>
         </select></label>
       </>}
-      {change && <div className="tr-session-tools"><button type="button" onClick={onReset}>Descartar cambios de esta sesión</button></div>}
+      {change && <div className="tr-session-tools"><button type="button" onClick={onReset}>{t("Discard changes to this session")}</button></div>}
     </>}
   />
 }
@@ -106,7 +107,7 @@ function SessionReadout({ ids, routine, date, completed, plan, expanded }) {
   const snapshot = completed && plan.completedPrescriptions?.[JSON.stringify([date, routine.id])]
   const prescription = snapshot ? { ...plan, routines: [snapshot.routine], unit: snapshot.unit ?? plan.unit } : plan
   return <details className={completed ? 'tr-completed-prescription' : undefined} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary><strong>{snapshot?.routine?.name || routine.name}</strong>{completed && ' · Completada · Bloqueada'}</summary>
+    <summary><strong>{snapshot?.routine?.name || routine.name}</strong>{completed && t(" · Completed · Locked")}</summary>
     {open && <PreviewSession ids={ids} date={date} st={prescription} supervised readOnly prescriptionOnly done={completed} />}
   </details>
 }
@@ -156,7 +157,7 @@ function AssignedPlanEditorInstance({ athlete, back, done, onAssign, initialDate
             setSaved('Borrador recuperado. Guarda o deshaz los cambios.')
           }else{
             discardCached()
-            setSaved('El plan cambió. No se recuperaron los movimientos anteriores.')
+            setSaved(t("The plan changed. Previous moves could not be recovered."))
           }
         }
         setWeek(selected)
@@ -189,7 +190,7 @@ function AssignedPlanEditorInstance({ athlete, back, done, onAssign, initialDate
   const submit = async isPreview => {
     if (submitLock.current) return
     if (draft.some(change => change.add && !change.exercises.length)) {
-      setError('Agrega al menos un ejercicio a cada sesión nueva antes de revisar los cambios.')
+      setError(t("Add at least one exercise to each new session before reviewing changes."))
       return
     }
     submitLock.current=true
@@ -206,7 +207,7 @@ function AssignedPlanEditorInstance({ athlete, back, done, onAssign, initialDate
         setScheduleDraft(null)
         setChanges({})
         setPreview(null)
-        setSaved(result.changed ? 'Cambios publicados. El atleta recibirá un aviso.' : 'El plan ya estaba al día.')
+        setSaved(result.changed ? t("Changes published. The athlete will be notified.") : t("The plan was already up to date."))
         done?.()
       }
     } catch (e) {
@@ -221,7 +222,7 @@ function AssignedPlanEditorInstance({ athlete, back, done, onAssign, initialDate
         discardCached(scheduleBaseline(current,week))
         setPreview(null)
       }
-      setError(errors[e?.data?.code] || trainerError(e))
+      setError(errors[e?.data?.code] ? t(errors[e.data.code]) : trainerError(e))
     } finally { submitLock.current=false; setBusy(false) }
   }
   const setChange = (routine, date, fields) => {
@@ -246,7 +247,7 @@ function AssignedPlanEditorInstance({ athlete, back, done, onAssign, initialDate
   const minimumDate = startsOn && current.today < startsOn ? startsOn : current?.today
   const allSlots = original ? dates.flatMap(date => assignedSessionsOn(original, date).map((session,index) => ({
     date, id: session.ids[0], name: session.routines[0].name, done: session.done,
-    key: JSON.stringify([date, session.ids[0]]), label: fmtDate(date, true) + ' · Sesión ' + (index + 1),
+    key: JSON.stringify([date, session.ids[0]]), label: fmtDate(date, true) + ' · ' + t("Session {0}", index + 1),
   }))) : []
   const orderSlots = allSlots.filter(slot => !slot.done && slot.date >= minimumDate)
   const validDates = original ? dates.filter(date=>original.programme.startMode!=='exact' || date>=startsOn) : []
@@ -339,20 +340,20 @@ function AssignedPlanEditorInstance({ athlete, back, done, onAssign, initialDate
       {...(!sessions.length && !newSessions.length ? direct.emptyProps(date) : {})}>
       <h3>{label}</h3>
       {!sessions.length && !newSessions.length && <>
-        <p className="muted small">Sin sesiones programadas.</p>
+        <p className="muted small">{t("No sessions scheduled.")}</p>
         {addHere && <button type="button" className="tr-assigned-empty-action"
-          aria-label={`${label} · Agregar ejercicios`} disabled={busy} onClick={() => addSession(date)}>+ Agregar ejercicios</button>}
+          aria-label={label + ' · ' + t("Add exercises")} disabled={busy} onClick={() => addSession(date)}>{t("+ Add exercises")}</button>}
       </>}
       {sessions.map(({ ids, routines: [routine], done: completed }) => <div key={routine.id}>
         {(completed || preview || clientView || !current.editable) &&
           <SessionReadout key={preview ? 'draft' : 'published'} ids={ids} routine={routine} date={date} completed={completed}
             plan={plan} expanded={expanded === routine.id || !!preview && !!changes[routine.id]} />}
         {completed && current.editable && !preview && !clientView && !scheduleDraft && !changes[routine.id]?.restart &&
-          <button type="button" onClick={() => restart(routine, date)}>Reiniciar sesión</button>}
-        {completed && changes[routine.id]?.restart && !preview && <p className="muted small">Nueva sesión: el entrenamiento completado se conserva en el historial.</p>}
+          <button type="button" onClick={() => restart(routine, date)}>{t("Restart session")}</button>}
+        {completed && changes[routine.id]?.restart && !preview && <p className="muted small">{t("New session: the completed workout remains in history.")}</p>}
         {current.editable && !preview && !clientView && changes[routine.id]?.remove &&
-          <div className="tr-assigned-locked"><span>{routine.name} · Pendiente de eliminar</span>
-            <button type="button" onClick={() => discardChange(routine.id)}>Deshacer</button></div>}
+          <div className="tr-assigned-locked"><span>{routine.name} · {t("Pending removal")}</span>
+            <button type="button" onClick={() => discardChange(routine.id)}>{t("Undo")}</button></div>}
         {current.editable && !preview && !clientView && !changes[routine.id]?.remove &&
           (!completed || changes[routine.id]?.restart) && renderEditor(routine, date, completed)}
       </div>)}
@@ -362,51 +363,51 @@ function AssignedPlanEditorInstance({ athlete, back, done, onAssign, initialDate
     </section>
   }
   const goBack = () => {
-    if (!dirty || window.confirm('¿Descartar el borrador y volver?')) { discardCached(); back?.() }
+    if (!dirty || window.confirm(t("Discard the draft and go back?"))) { discardCached(); back?.() }
   }
-  const title = plan?.programmes[plan.programme.id].name || 'Programa asignado'
+  const title = plan?.programmes[plan.programme.id].name || t("Assigned programme")
   const actions = <>
-    <button type="button" disabled={busy} onClick={goBack}>Volver</button>
-    {current?.editable && plan && !preview && !scheduleDraft && <button type="button" aria-pressed={clientView} onClick={() => setClientView(value => !value)}>Vista del cliente</button>}
+    <button type="button" disabled={busy} onClick={goBack}>{t("Go back")}</button>
+    {current?.editable && plan && !preview && !scheduleDraft && <button type="button" aria-pressed={clientView} onClick={() => setClientView(value => !value)}>{t("Client view")}</button>}
     {current && onAssign && !draft.length && !scheduleDraft && assignOutcome(current.levels || athlete.levels) !== 'skipped' &&
       <button type="button" onClick={() => onAssign({ member: current.member || athlete.member, levels: current.levels || athlete.levels })}>
-        Asignar o crear programa
+        {t("Assign or create programme")}
       </button>}
-    {!preview && !scheduleDraft && dirty && <button type="button" className="primary" disabled={busy} onClick={() => submit(true)}>Revisar cambios</button>}
+    {!preview && !scheduleDraft && dirty && <button type="button" className="primary" disabled={busy} onClick={() => submit(true)}>{t("Review changes")}</button>}
     {preview && <>
-      <button type="button" disabled={busy} onClick={() => { setPreview(null); setError('') }}>Volver a editar</button>
-      <button type="button" className="primary" disabled={busy} onClick={() => submit(false)}>Guardar cambios</button>
+      <button type="button" disabled={busy} onClick={() => { setPreview(null); setError('') }}>{t("Back to editing")}</button>
+      <button type="button" className="primary" disabled={busy} onClick={() => submit(false)}>{t("Save changes")}</button>
     </>}
   </>
   const content = <div className="tr-assigned-plan">
     {error && <p role="alert">{error}</p>}
     {error && <button type="button" disabled={busy} onClick={() => {
-      if (dirty && !window.confirm('¿Descartar el borrador y recargar el plan?')) return
+      if (dirty && !window.confirm(t("Discard the draft and reload the plan?"))) return
       discardCached(); setChanges({}); setScheduleDraft(null); setPreview(null); setCurrent(null); setError(''); setReload(n => n + 1)
-    }}>Recargar plan</button>}
+    }}>{t("Reload plan")}</button>}
     {saved && <p role="status">{saved}</p>}
-    {!current && !error && <p role="status">Cargando programa…</p>}
-    {current && !plan && <p className="muted">No hay un programa tuyo activo para este atleta.</p>}
+    {!current && !error && <p role="status">{t("Loading programme…")}</p>}
+    {current && !plan && <p className="muted">{t("This athlete has no active programme from you.")}</p>}
     {plan && <>
-      {current.active && <p className="muted">{activeError}</p>}
-      {draft.length > 0 && <p role="status">{draft.length} {draft.length === 1 ? 'sesión en el borrador' : 'sesiones en el borrador'}</p>}
+      {current.active && <p className="muted">{t(activeError)}</p>}
+      {draft.length > 0 && <p role="status">{tn("{0} session in draft", "{0} sessions in draft", draft.length)}</p>}
       {!preview && !scheduleDraft && <WeekTabs weeks={weeks} selectedId={week} onSelect={date => { setWeek(date); setExpanded('') }} />}
-      <div className="tr-program-workspace"><section ref={direct.root} className="tr-session-stack" aria-label="Sesiones de la semana">
+      <div className="tr-program-workspace"><section ref={direct.root} className="tr-session-stack" aria-label={t("Sessions this week")}>
         {(preview ? affected : dates).map(renderDate)}
         {scheduleDraft && <ScheduleDraftActions busy={busy} onUndo={undo} onSave={()=>submit(false)} />}
         {current.editable && !preview && !clientView && !scheduleDraft && <>
           <button className="tr-add-session" type="button" onClick={() => addSession(dates.find(canAddOn) || minimumDate)}
             disabled={busy || !canAddSessions}
-            title={original.programme.pausedOn ? 'El programa está pausado' : minimumDate > lastDate ? 'El programa ya terminó' : undefined}>Agregar sesión</button>
-          {minimumDate > lastDate && <p className="muted small">El programa terminó. Asigna un programa vigente para agregar sesiones.</p>}
-          {original.programme.pausedOn && <p className="muted small">El programa está pausado.</p>}
+            title={original.programme.pausedOn ? t("The programme is paused") : minimumDate > lastDate ? t("The programme has ended") : undefined}>{t("Add session")}</button>
+          {minimumDate > lastDate && <p className="muted small">{t("The programme ended. Assign an active programme to add sessions.")}</p>}
+          {original.programme.pausedOn && <p className="muted small">{t("The programme is paused.")}</p>}
         </>}
       </section></div>
     </>}
   </div>
   return <ProgramWorkspace title={title} actions={actions}>
-    {current && (current.member?.name || athlete.member.name) && <p className="muted">Programa asignado a {current?.member?.name || athlete.member.name}</p>}
-    {preview && <h2>Vista previa del borrador</h2>}
+    {current && (current.member?.name || athlete.member.name) && <p className="muted">{t("Programme assigned to {0}", current?.member?.name || athlete.member.name)}</p>}
+    {preview && <h2>{t("Draft preview")}</h2>}
     {content}
   </ProgramWorkspace>
 }

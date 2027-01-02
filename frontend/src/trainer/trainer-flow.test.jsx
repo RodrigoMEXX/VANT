@@ -14,6 +14,7 @@ vi.mock('../lib/api.js', () => ({
 }))
 vi.mock('../lib/trainer-api.js', async importOriginal => ({ ...(await importOriginal()), assignProgram: mocks.assignProgram }))
 
+import { setLang } from '../lib/i18n.js'
 import { applyOps } from '../../../api/trainers/ops.js'
 import { compileTrainerProgram } from '../../../api/trainers/program-compile.js'
 import { summarize } from '../../../api/trainers/projections.js'
@@ -41,13 +42,15 @@ const render = element => {
 }
 const click = element => act(() => element.click())
 
-beforeAll(() => {
+beforeAll(async () => {
+  await setLang('es')
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-23T12:00:00Z'))
 })
-afterAll(() => {
+afterAll(async () => {
   for (const root of roots.splice(0)) act(() => root.unmount())
   vi.useRealTimers()
+  await setLang('en')
 })
 
 describe('complete trainer programme flow', () => {
@@ -121,7 +124,7 @@ describe('complete trainer programme flow', () => {
     expect(plan.textContent).toContain('Día 1 AM')
     expect(plan.textContent).toContain('Día 1 PM')
     const workout = render(<Workout />)
-    expect(workout.textContent).toContain("Today's plan")
+    expect(workout.textContent).toContain('Plan de hoy')
     expect(workout.textContent).toContain('Día 1 AM + Día 1 PM')
 
     const routine = athlete.routines.find(item => item.origin.sessionId === 'am')

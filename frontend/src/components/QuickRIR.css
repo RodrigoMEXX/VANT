@@ -9,5 +9,5 @@
 .quick-rir__track{display:block;width:100%;height:8px;border-radius:99px;position:relative;background:var(--qr-gradient);pointer-events:none}
 .quick-rir__thumb{position:absolute;top:50%;width:20px;height:20px;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:50%;background:var(--qr-color);box-shadow:0 0 0 1px #0003;box-sizing:border-box}
 .quick-rir__ticks{display:flex;justify-content:space-between;direction:ltr}
-.quick-rir__ticks button{appearance:none;background:none;border:0;min-width:20px;padding:2px 0;font-family:inherit;font-size:12px;font-weight:600;line-height:18px;cursor:pointer}
+.quick-rir__ticks button{color:var(--label);appearance:none;background:none;border:0;min-width:20px;padding:2px 0;font-family:inherit;font-size:12px;font-weight:600;line-height:18px;cursor:pointer}
 @media(max-width:340px){.quick-rir{padding-inline:6px}.quick-rir__head{gap:4px}.quick-rir__question{flex-shrink:1}}

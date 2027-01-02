@@ -21,6 +21,13 @@ beforeEach(async () => {
 afterEach(async () => { await act(async () => { root.unmount() }) })
 
 describe('Quick RIR confirmation', () => {
+  it('keeps tick numerals theme-readable instead of using bright fill colours as text', () => {
+    const ticks = [...host.querySelectorAll('.quick-rir__ticks button')]
+    expect(ticks).toHaveLength(6)
+    for (const tick of ticks) expect(tick.style.color || '').toBe('')
+    expect(host.querySelector('.quick-rir').style.getPropertyValue('--qr-gradient')).toContain('linear-gradient')
+  })
+
   it('does not save a default, and saves zero only once after an explicit tap', async () => {
     expect(commit).not.toHaveBeenCalled()
     const zero = [...host.querySelectorAll('.quick-rir__ticks button')].find(button => button.textContent === '0')

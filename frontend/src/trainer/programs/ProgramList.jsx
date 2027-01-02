@@ -1,4 +1,4 @@
-import { t } from '../../lib/i18n.js'
+import { t, tn } from '../../lib/i18n.js'
 import TrainerPageHeader from '../TrainerPageHeader.jsx'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -63,49 +63,49 @@ export default function ProgramList() {
       if (store.sync?.pending) await store.pushState()
       await cleanupTrainerPrograms({ keepId: keeper.id, emptyIds })
       await useStore.getState().pullState()
-      setNotice('Limpieza aplicada. Se conservaron los programas independientes y las asignaciones.')
+      setNotice(t("Cleanup applied. Independent programmes and assignments were preserved."))
     } catch (error) { setNotice(trainerError(error)) }
     finally { setCleaning(false) }
   }
   const remove = program => {
-    const name = program.name || 'Sin nombre'
-    if (!window.confirm(`¿Eliminar “${name}” de la lista? Las asignaciones existentes se conservan. Puedes recuperarlo en Programas eliminados.`)) return
+    const name = program.name || t("Unnamed programme")
+    if (!window.confirm(t("Remove “{0}” from the list? Existing assignments are kept. You can recover it in Removed programmes.", name))) return
     saveTrainerProgram({ ...program, status: 'archived', updatedAt: Math.max(Date.now(), (program.updatedAt || 0) + 1) })
-    setNotice('Programa eliminado de la lista.')
+    setNotice(t("Programme removed from the list."))
   }
   const restore = program => {
     saveTrainerProgram({ ...program, status: program.published ? 'published' : 'draft',
       updatedAt: Math.max(Date.now(), (program.updatedAt || 0) + 1) })
-    setNotice('Programa recuperado.')
+    setNotice(t("Programme recovered."))
   }
   const card = program => <div className="trainer-home-card tr-program-card" key={program.id}>
     <button type="button" className="tr-program-open" onClick={() => navigate(`/trainer/programs/${program.id}`)}>
-      <strong>{program.name || 'Sin nombre'}</strong><span>{program.weeks.length} semanas · Versión {program.version}</span>
+      <strong>{program.name || t("Unnamed programme")}</strong><span>{tn('{0} week', '{0} weeks', program.weeks.length)} · {t('Version')} {program.version}</span>
     </button>
-    <button type="button" className="tr-program-remove" aria-label={`Eliminar ${program.name || 'programa sin nombre'}`}
-      onClick={() => remove(program)}>Eliminar</button>
+    <button type="button" className="tr-program-remove" aria-label={t("Delete {0}", program.name || t('Unnamed programme'))}
+      onClick={() => remove(program)}>{t("Delete")}</button>
   </div>
   return (
     <main className="trainer-home tr-program-list">
       <TrainerPageHeader className="tr-program-heading" title={t('Programs')}
-        actions={<button type="button" className="primary" onClick={create}>Nuevo programa</button>} />
+        actions={<button type="button" className="primary" onClick={create}>{t("New programme")}</button>} />
       {user && keeper && (hasCopies || emptyIds.length > 0) && <p><button type="button" disabled={cleaning} onClick={clean}>
-        {cleaning ? 'Archivando…' : 'Archivar duplicados y borradores vacíos'}</button></p>}
+        {cleaning ? t("Archiving…") : t("Archive duplicates and empty drafts")}</button></p>}
       {notice && <p role="status">{notice}</p>}
       <div className="trainer-home-grid">
         {programs.map(card)}
       </div>
       {recovery.length > 0 && <details className="tr-conflict-recovery">
-        <summary>Copias de conflicto recuperables ({recovery.length})</summary>
-        <p className="muted">Copias generadas durante la sincronización. Puedes revisarlas antes de archivar.</p>
+        <summary>{t("Recoverable conflict copies ({0})", recovery.length)}</summary>
+        <p className="muted">{t("Copies generated during sync. Review them before archiving.")}</p>
         <div className="trainer-home-grid">{recovery.map(card)}</div>
       </details>}
       {archived.length > 0 && <details className="tr-conflict-recovery">
-        <summary>Programas eliminados ({archived.length})</summary>
-        <ul>{archived.map(program => <li key={program.id}>{program.name || 'Sin nombre'}{' '}
-          <button type="button" onClick={() => restore(program)}>Recuperar</button></li>)}</ul>
+        <summary>{t("Removed programmes ({0})", archived.length)}</summary>
+        <ul>{archived.map(program => <li key={program.id}>{program.name || t("Unnamed programme")}{' '}
+          <button type="button" onClick={() => restore(program)}>{t("Recover programme")}</button></li>)}</ul>
       </details>}
-      {!programs.length && <p className="muted">Todavía no has creado programas.</p>}
+      {!programs.length && <p className="muted">{t("You have not created any programmes yet.")}</p>}
     </main>
   )
 }

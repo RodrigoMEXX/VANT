@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n.js'
 export default function WeekTabs({
   weeks,
   selectedId,
@@ -14,7 +15,7 @@ export default function WeekTabs({
 }) {
   return (
     <div className="tr-week-tabs">
-      <div className="tr-week-tab-strip" role="tablist" aria-label="Semanas del programa">
+      <div className="tr-week-tab-strip" role="tablist" aria-label={t("Programme weeks")}>
         {weeks.map((week, index) => (
           <button
             key={week.id}
@@ -24,22 +25,22 @@ export default function WeekTabs({
             className={week.id === selectedId ? 'active' : ''}
             onClick={() => onSelect(week.id)}
           >
-            Semana {week.number ?? index + 1}
+            {t("Week {0}", week.number ?? index + 1)}
           </button>
         ))}
       </div>
-      {onAdd && <div className="tr-week-actions" aria-label="Acciones de semana">
+      {onAdd && <div className="tr-week-actions" aria-label={t("Week actions")}>
         <button type="button" className="tr-week-add" data-action="add-week" disabled={addDisabled} onClick={onAdd}>
-          + Añadir semana
+          {t("+ Add week")}
         </button>
         <button type="button" className="tr-week-duplicate" data-action="duplicate-week" disabled={duplicateDisabled} onClick={onDuplicate}>
-          Duplicar semana
+          {t("Duplicate week")}
         </button>
         <button type="button" className="tr-week-delete" data-action="delete-week" disabled={deleteDisabled} onClick={onDelete}>
-          Eliminar semana
+          {t("Delete week")}
         </button>
-        {canMoveBack && <button type="button" onClick={() => onMove(-1)}>Adelantar semana</button>}
-        {canMoveForward && <button type="button" onClick={() => onMove(1)}>Atrasar semana</button>}
+        {canMoveBack && <button type="button" onClick={() => onMove(-1)}>{t("Move week earlier")}</button>}
+        {canMoveForward && <button type="button" onClick={() => onMove(1)}>{t("Move week later")}</button>}
       </div>}
     </div>
   )

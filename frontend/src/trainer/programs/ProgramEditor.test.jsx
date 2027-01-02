@@ -24,11 +24,14 @@ vi.mock('../../lib/exercises.js', async importOriginal => {
 })
 vi.mock('../../sheets.jsx', () => nativeSheet)
 
+import { setLang } from '../../lib/i18n.js'
 import ProgramEditor from './ProgramEditor.jsx'
 import { copyExerciseRows, reorderExerciseBlock } from './ExerciseGrid.jsx'
 import { DEF, useStore } from '../../store/useStore.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
+beforeEach(async () => { await setLang('es') })
+afterEach(async () => { await setLang('en') })
 const clone = value => JSON.parse(JSON.stringify(value))
 const mounted = []
 
