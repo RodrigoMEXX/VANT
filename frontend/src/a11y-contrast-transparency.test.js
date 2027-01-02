@@ -196,3 +196,38 @@ describe('VANT coach mobile touch targets', () => {
     expect(rule(mobile, '.tr-exercise-grid[data-layout="fields"]')).toMatch(/overflow:\s*clip/)
   })
 })
+
+describe('VANT trainer programme sheets', () => {
+  it('inherits the same semantic palette even when mounted outside trainer workspace', () => {
+    const css = read('trainer/trainer.css')
+    const sheet = rule(css, '.tr-assign-program, .tr-publish-update')
+    for (const [alias, token] of [['text','label'], ['muted','label-2'], ['line','sep'], ['card','surface'], ['acc-text','on-acc']]) {
+      expect(sheet).toContain('--' + alias + ': var(--' + token + ')')
+    }
+    expect(rule(css, '.tr-assignment-error')).toContain('var(--red-ink)')
+  })
+  it('uses full width search and mobile minimum touch targets', () => {
+    const css = read('trainer/trainer.css')
+    expect(css).toMatch(/\.tr-assignment-search input[^{}]*\{[^{}]*width:\s*100%/)
+    expect(css).toMatch(/\.tr-assign-program \.tr-dialog-actions button[^{}]*\{[^{}]*min-height:\s*44px/)
+  })
+})
+
+it('keeps programme assignment actions at the bottom of the scrollable modal', () => {
+  const css = read('trainer/trainer.css')
+  expect(rule(css, '.tr-assign-program .tr-dialog-actions, .tr-publish-update .tr-dialog-actions')).toContain('position: sticky')
+  expect(rule(css, '.tr-assign-program .tr-dialog-actions, .tr-publish-update .tr-dialog-actions')).toContain('inset-block-end: 0')
+})
+
+it('distinguishes disabled programme actions and uses the app accent for checkboxes', () => {
+  const css = read('trainer/trainer.css')
+  expect(rule(css, '.tr-assign-program .tr-dialog-actions button:disabled, .tr-publish-update .tr-dialog-actions button:disabled')).toContain('opacity: .45')
+  expect(rule(css, '.tr-assignment-members input[type="checkbox"]')).toContain('accent-color: var(--acc)')
+})
+
+it('extends the sticky programme footer surface across the sheet bottom padding', () => {
+  const css = read('trainer/trainer.css')
+  const footer = rule(css, '.tr-assign-program .tr-dialog-actions::after, .tr-publish-update .tr-dialog-actions::after')
+  expect(footer).toContain('background: inherit')
+  expect(footer).toContain('pointer-events: none')
+})

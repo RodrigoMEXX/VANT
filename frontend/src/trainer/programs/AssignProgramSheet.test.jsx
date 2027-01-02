@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import React, { act } from 'react'
+import { setLang } from '../../lib/i18n.js'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -31,7 +32,7 @@ const input = (element, value) => act(() => {
 })
 const click = element => act(() => element.click())
 
-beforeEach(() => { document.body.innerHTML = ''; mocks.assignProgram.mockReset() })
+beforeEach(async () => { await setLang('es'); document.body.innerHTML = ''; mocks.assignProgram.mockReset() })
 afterEach(() => { for (const root of mounted.splice(0)) act(() => root.unmount()) })
 
 describe('AssignProgramSheet', () => {
@@ -118,4 +119,16 @@ it.each([['align', '2026-12-07', 'calendar'], ['exact', '2026-12-10', 'exact']])
   expect(host.textContent).toContain('lunes')
   await act(async () => host.querySelector(`[data-start-choice="${choice}"]`).click())
   expect(mocks.assignProgram).toHaveBeenCalledWith(expect.objectContaining({ startDate, ...(startMode ? { startMode } : {}) }))
+})
+
+it('uses the English UI while keeping the prescribed programme name and athlete names', async () => {
+  await setLang('en')
+  const host = mount()
+  expect(host.querySelector('h2').textContent).toBe('Assign “Fuerza”')
+  expect(host.textContent).toContain('Start date')
+  expect(host.textContent).toContain('Will be applied directly')
+  expect(host.textContent).toContain('Ana')
+  expect(host.querySelector('[name="memberSearch"]').closest('label').textContent).toContain('Search athlete by name')
+  input(host.querySelector('[name="memberSearch"]'), 'nobody')
+  expect(host.textContent).toContain('No matching athletes')
 })
