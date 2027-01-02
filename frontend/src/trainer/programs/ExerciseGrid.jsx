@@ -1,5 +1,5 @@
 import { CIRCUIT_FORMATS } from '../../../../api/trainers/circuit-formats.js'
-import { t } from '../../lib/i18n.js'
+import { t, useLang } from '../../lib/i18n.js'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { uid } from '../../lib/format.js'
 import { exercisePicker } from '../../sheets.jsx'
@@ -87,6 +87,7 @@ export function copyExerciseRows(rows, selectedIds, makeId = () => uid()) {
 }
 
 export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateReusable, onOpenExercise, focusOnMount = false }) {
+  const langVersion = useLang()
   const [layout, setLayout] = useState('fields')
   const [query, setQuery] = useState('')
   const [closed, setClosed] = useState(false)
@@ -105,7 +106,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
   const selectedRef = useRef(selected)
   const suppressClickRef = useRef(false)
   const matches = useMemo(() => matchingExercises(catalogue, query), [catalogue, query])
-  const groupLabels = useMemo(() => exerciseGroupLabels(exercises), [exercises])
+  const groupLabels = useMemo(() => exerciseGroupLabels(exercises), [exercises, langVersion])
   const catalogueById = useMemo(() => new Map((catalogue || []).map(exercise => [String(exercise.id), exercise])), [catalogue])
   const rows = exercises.map(row => ({ ...row, kind: exerciseKind(row, catalogueById.get(row.exerciseId)) }))
   const circuits = new Map()
@@ -223,7 +224,7 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
       if (row) catalogueActions.current?.replaceCatalogue(row.id, exercise)
       else catalogueActions.current?.addCatalogue(exercise)
     }, {
-      title: row ? 'Buscar alternativas' : 'Buscar en la biblioteca',
+      title: row ? t('Find alternatives') : t('Search the library'),
       initialQuery: row ? '' : query.trim(),
       actionIcon: row ? 'swap' : 'plus',
       like: row?.exerciseId,
@@ -399,27 +400,27 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
         <Segmented of={t('Exercise layout')} value={layout} onChange={setLayout}
           options={[{ value: 'fields', label: t('Exercise fields') }, { value: 'table', label: t('Spreadsheet') }]} />
       </div>
-      <div ref={gridRef} className="tr-exercise-grid" data-layout={layout} role="region" aria-label="Hoja de ejercicios" tabIndex={0} data-grid-navigation onKeyDownCapture={onGridKeyDown}>
-        {selected.size > 0 && <div className="tr-selection-toolbar" role="toolbar" aria-label="Acciones de ejercicios seleccionados">
-          <strong>{selected.size} {selected.size === 1 ? 'seleccionado' : 'seleccionados'}</strong>
-          <button type="button" data-action="copy-exercises" onClick={copySelected}>Copiar</button>
-          <button type="button" data-action="delete-exercises" className="danger" onClick={deleteSelected}>Eliminar</button>
-          <button type="button" data-action="group-exercises" disabled={selected.size < 2} onClick={() => groupSelected('superset')}>Crear superserie</button>
-          <button type="button" data-action="create-circuit" disabled={selected.size < 1} onClick={() => groupSelected('circuit')}>Crear circuito</button>
-          <button type="button" data-action="variable-sets" disabled={selected.size !== 1} onClick={() => { setOpenCircuit(null); setVariableRowId([...selected][0]) }}>Series variables</button>
-          <button type="button" data-action="approved-alternatives" disabled={selected.size !== 1} onClick={editAlternatives}>Alternativas para atleta</button>
-          <button type="button" data-action="ungroup-exercises" onClick={ungroupSelected}>{rows.some(row => selected.has(row.id) && row.groupKind === 'circuit') ? 'Quitar agrupación' : 'Quitar superserie'}</button>
-          <button type="button" data-action="clear-selection" onClick={clearSelection}>Cancelar</button>
+      <div ref={gridRef} className="tr-exercise-grid" data-layout={layout} role="region" aria-label={t('Exercise spreadsheet')} tabIndex={0} data-grid-navigation onKeyDownCapture={onGridKeyDown}>
+        {selected.size > 0 && <div className="tr-selection-toolbar" role="toolbar" aria-label={t('Selected exercise actions')}>
+          <strong>{selected.size===1?t('{0} selected exercise',1):t('{0} selected',selected.size)}</strong>
+          <button type="button" data-action="copy-exercises" onClick={copySelected}>{t('Copy exercises')}</button>
+          <button type="button" data-action="delete-exercises" className="danger" onClick={deleteSelected}>{t('Delete')}</button>
+          <button type="button" data-action="group-exercises" disabled={selected.size < 2} onClick={() => groupSelected('superset')}>{t('Create superset')}</button>
+          <button type="button" data-action="create-circuit" disabled={selected.size < 1} onClick={() => groupSelected('circuit')}>{t('Create circuit')}</button>
+          <button type="button" data-action="variable-sets" disabled={selected.size !== 1} onClick={() => { setOpenCircuit(null); setVariableRowId([...selected][0]) }}>{t('Variable sets')}</button>
+          <button type="button" data-action="approved-alternatives" disabled={selected.size !== 1} onClick={editAlternatives}>{t('Alternatives for athlete')}</button>
+          <button type="button" data-action="ungroup-exercises" onClick={ungroupSelected}>{rows.some(row => selected.has(row.id) && row.groupKind === 'circuit') ? t('Ungroup') : t('Remove superset')}</button>
+          <button type="button" data-action="clear-selection" onClick={clearSelection}>{t('Cancel')}</button>
         </div>}
         <table role="table" className="tr-dose-table" style={{ '--tr-dose-width': `${gridWidth}px` }}>
           <colgroup><col className="tr-col-exercise" /><col className="tr-col-sets" />
             {shownFields.map(field => <col key={field} className={`tr-col-${field}`} />)}<col className="tr-col-notes" /></colgroup>
-          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Ejercicio</th><th role="columnheader" scope="col">Series</th>{shownFields.map(field => <th role="columnheader" scope="col" key={field} className={field === 'dose' ? 'tr-dose-column' : undefined}>{DOSE_LABELS[field]}</th>)}<th role="columnheader" scope="col">Notas</th></tr></thead>
+          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">{t('Exercise')}</th><th role="columnheader" scope="col">{t('Sets')}</th>{shownFields.map(field => <th role="columnheader" scope="col" key={field} className={field === 'dose' ? 'tr-dose-column' : undefined}>{t(DOSE_LABELS[field])}</th>)}<th role="columnheader" scope="col">{t('Notes')}</th></tr></thead>
           <tbody role="rowgroup">
             {rows.map((row, index) => {
               const hasVariables = !!(row.variableBlocks?.length || row.variableSets?.length)
               const circuit = row.groupKind === 'circuit' ? circuits.get(row.group) : null
-              const circuitLabel = circuit && (circuit.circuitName || groupLabels.get(row.id) || 'Circuito')
+              const circuitLabel = circuit && (circuit.circuitName || groupLabels.get(row.id) || t('Circuit'))
               const contiguous = circuit && circuit.last - circuit.first + 1 === circuit.count
               const variable = circuit ? (index === circuit.last ? circuit.variableRow : null) : variableRowId === row.id ? row : null
               const circuitStyle = circuit ? { '--tr-circuit': `hsl(${(245 + circuit.tone * 137.508) % 360} 64% 53%)` } : undefined
@@ -436,32 +437,32 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
                   else if (circuit) toggleCircuit(row.group)
                 }}
                 onPointerDown={event => pointerDown(event, row.id)} onPointerMove={pointerMove} onPointerEnter={() => pointerEnter(row.id)} onPointerUp={pointerUp} onPointerCancel={pointerUp}>
-                <td role="cell" data-label="Ejercicio" className="tr-exercise-name-cell">
+                <td role="cell" data-label={t('Exercise')} className="tr-exercise-name-cell">
                   <div className="tr-exercise-name-line">
-                    <button type="button" role="checkbox" className="tr-row-select" data-action="select-exercise" aria-label={`Seleccionar ${row.name || 'ejercicio'}`} aria-checked={selected.has(row.id)}
+                    <button type="button" role="checkbox" className="tr-row-select" data-action="select-exercise" aria-label={t('Select {0}', row.name || t('exercise'))} aria-checked={selected.has(row.id)}
                       onClick={() => {
                         if (suppressClickRef.current) { suppressClickRef.current = false; return }
                         toggleSelected(row.id)
                       }}>{selected.has(row.id) ? '✓' : ''}</button>
                     {circuit ? <button type="button" className="tr-group-badge tr-circuit-badge" title={circuitLabel}
-                      aria-expanded={openCircuit === row.group} onClick={() => toggleCircuit(row.group)}>{groupLabels.get(row.id) || 'Circuito'}{circuit.circuitFormat && ' · ' + t(CIRCUIT_FORMATS[circuit.circuitFormat])}</button>
+                      aria-expanded={openCircuit === row.group} onClick={() => toggleCircuit(row.group)}>{groupLabels.get(row.id) || t('Circuit')}{circuit.circuitFormat && ' · ' + t(CIRCUIT_FORMATS[circuit.circuitFormat])}</button>
                       : groupLabels.has(row.id) && <span className="tr-group-badge">{groupLabels.get(row.id)}</span>}
-                    {hasVariables && <button type="button" className="tr-variable-link" aria-label={`Series variables · ${row.name}`}
+                    {hasVariables && <button type="button" className="tr-variable-link" aria-label={row.name ? t('Variable sets · {0}',row.name) : t('Variable sets')}
                       aria-expanded={variableRowId === row.id} onClick={() => toggleVariable(row.id)}>SV</button>}
                     <input data-grid-input data-field="name" aria-label={t('Exercise name')} value={row.name || ''} onInput={event => update(index, 'name', event.currentTarget.value)} onKeyDown={onFieldKeyDown} />
-                    {row.pending && <span className="tr-pending-badge">Ficha pendiente</span>}
-                    {videoOf(row) && <button type="button" className="tr-grid-icon" aria-label={`Reproducir ${row.name}`}
+                    {row.pending && <span className="tr-pending-badge">{t('Exercise details pending')}</span>}
+                    {videoOf(row) && <button type="button" className="tr-grid-icon" aria-label={t('Play {0}',row.name || t('exercise'))}
                       onClick={() => onOpenExercise?.(catalogueById.get(row.exerciseId) || { id: row.exerciseId || row.id, n: row.name, gif: row.video, custom: true })}><Icon name="play" /></button>}
-                    <button type="button" className="tr-grid-icon" title="Buscar alternativas" aria-label={`Buscar alternativas para ${row.name || 'este ejercicio'}`}
+                    <button type="button" className="tr-grid-icon" title={t('Find alternatives')} aria-label={t('Find alternatives for {0}',row.name || t('this exercise'))}
                       aria-haspopup="dialog" onClick={() => browseCatalogue(row)}><Icon name="swap" /></button>
-                    <select className="tr-kind-select" data-field="kind" aria-label={`Tipo de ejercicio · ${row.name}`} value={row.kind}
+                    <select className="tr-kind-select" data-field="kind" aria-label={row.name ? t('Exercise type · {0}',row.name) : t('Exercise type')} value={row.kind}
                       onChange={event => editRow(index, current => withExerciseKind(current, event.target.value))}>
-                      {Object.entries(EXERCISE_KINDS).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+                      {Object.entries(EXERCISE_KINDS).map(([kind, label]) => <option key={kind} value={kind}>{t(label)}</option>)}
                     </select>
                   </div>
                 </td>
                 {['sets', ...shownFields].map(field => {
-                  const label = DOSE_LABELS[field]
+                  const label = t(DOSE_LABELS[field])
                   const active = field === 'sets' || field === 'dose'
                     || (field === 'sprintGoal' && row.kind === 'sprint')
                     || (field === 'effort' && (doseFields(row.kind).includes('rir') || doseFields(row.kind).includes('rpe')))
@@ -469,8 +470,8 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
                   if (!active) return <td role="cell" key={field} data-inactive="true" aria-hidden="true" />
                   if (field === 'sets' && circuit) {
                     if (contiguous && index !== circuit.first) return null
-                    return <td role="cell" key={field} data-label="Vueltas" rowSpan={contiguous ? circuit.count : 1}>
-                      <input data-grid-input data-field="circuitRounds" type="number" min="1" max="20" aria-label={`Vueltas · ${circuitLabel}`}
+                    return <td role="cell" key={field} data-label={t('Circuit rounds')} rowSpan={contiguous ? circuit.count : 1}>
+                      <input data-grid-input data-field="circuitRounds" type="number" min="1" max="20" aria-label={t('Rounds · {0}',circuitLabel)}
                         value={circuit.circuitRounds ?? circuit.rounds} onFocus={event => event.target.select()}
                         onInput={event => { if (event.target.value) updateCircuit(row.group, { circuitRounds: Math.max(1, Math.min(20, Math.round(Number(event.target.value)))) }) }}
                         onKeyDown={onFieldKeyDown} />
@@ -483,53 +484,53 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
                       onReplace={next => editRow(index, () => next)} onKeyDown={onFieldKeyDown} />
                   </td>
                   if (field === 'restSec') return <td role="cell" key={field} data-label={label}><UnitValueInput mode="time" value={row.restSec}
-                    unit={row.restDisplayUnit || 's'} label="Descanso" field="restSec" unitField="restDisplayUnit" onKeyDown={onFieldKeyDown}
+                    unit={row.restDisplayUnit || 's'} label={t('Rest')} field="restSec" unitField="restDisplayUnit" onKeyDown={onFieldKeyDown}
                     onCommit={(restSec, restDisplayUnit) => editRow(index, current => ({ ...current, restSec, restDisplayUnit }))}
                     onUnitChange={restDisplayUnit => update(index, 'restDisplayUnit', restDisplayUnit)} /></td>
                   if (field === 'sprintGoal') return <td role="cell" key={field} data-label={label}><div className="tr-sprint-goal">
-                    <label title="Intensidad"><input data-grid-input data-field="intensityPct" type="number" min="0" max="100" step="any"
-                      aria-label="Intensidad (%)" value={row.intensityPct ?? ''} placeholder="90"
-                      onInput={event => update(index, 'intensityPct', event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /><span>% int.</span></label>
-                    <label title="Pérdida de velocidad"><input data-grid-input data-field="velocityLossPct" type="number" min="0" max="100" step="any"
-                      aria-label="Pérdida de velocidad (%)" value={row.velocityLossPct ?? ''} placeholder="10"
-                      onInput={event => update(index, 'velocityLossPct', event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /><span>% pérd.</span></label>
+                    <label title={t('Intensity')}><input data-grid-input data-field="intensityPct" type="number" min="0" max="100" step="any"
+                      aria-label={t('Intensity (%)')} value={row.intensityPct ?? ''} placeholder="90"
+                      onInput={event => update(index, 'intensityPct', event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /><span>{t('% int.')}</span></label>
+                    <label title={t('Velocity loss')}><input data-grid-input data-field="velocityLossPct" type="number" min="0" max="100" step="any"
+                      aria-label={t('Velocity loss (%)')} value={row.velocityLossPct ?? ''} placeholder="10"
+                      onInput={event => update(index, 'velocityLossPct', event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /><span>{t('% loss')}</span></label>
                   </div></td>
                   if (field === 'effort') {
                     const effort = doseFields(row.kind).includes('rir') ? 'rir' : 'rpe'
                     return <td role="cell" key={field} data-label={label}><label className="tr-effort-control">
-                      <input data-grid-input data-field={effort} type="number" min="0" max="10" step="any" aria-label={DOSE_LABELS[effort]}
+                      <input data-grid-input data-field={effort} type="number" min="0" max="10" step="any" aria-label={t(DOSE_LABELS[effort])}
                         value={row[effort] ?? ''} onInput={event => update(index, effort, event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} />
-                      <span>{DOSE_LABELS[effort]}</span>
+                      <span>{t(DOSE_LABELS[effort])}</span>
                     </label></td>
                   }
                   return <td role="cell" key={field} data-label={label}><input data-grid-input data-field={field} type="number" step="any" min={0} aria-label={label}
                     value={row[field] ?? ''} onInput={event => update(index, field, event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} onKeyDown={onFieldKeyDown} /></td>
                 })}
-                <td role="cell" data-label="Notas" className="tr-exercise-note">
+                <td role="cell" data-label={t('Notes')} className="tr-exercise-note">
                   <div className="tr-exercise-note-line">
-                    <input data-grid-input data-field="note" aria-label="Notas" value={row.note || ''}
+                    <input data-grid-input data-field="note" aria-label={t('Notes')} value={row.note || ''}
                       onInput={event => update(index, 'note', event.currentTarget.value)} onKeyDown={onFieldKeyDown} />
                     {['sprint', 'running'].includes(row.kind) && <button type="button" className="tr-grid-icon tr-track-rep-time"
-                      aria-label="Tiempo por repetición" title="Tiempo por repetición" aria-pressed={!!row.trackRepTime}
+                      aria-label={t('Time per rep')} title={t('Time per rep')} aria-pressed={!!row.trackRepTime}
                       onClick={() => update(index, 'trackRepTime', !row.trackRepTime)}><Icon name="stopwatch" /></button>}
                   </div>
                 </td>
               </tr>
               {circuit && index === circuit.last && openCircuit === row.group && <tr role="row" data-circuit="true" data-circuit-group={row.group} style={circuitStyle}>
                 <td role="cell" colSpan={shownFields.length + 3} className="tr-circuit-detail">
-                  <label>Nombre del circuito <input value={circuit.circuitName || ''} placeholder={groupLabels.get(row.id)} maxLength={80}
+                  <label>{t('Circuit name')} <input value={circuit.circuitName || ''} placeholder={groupLabels.get(row.id)} maxLength={80}
                     onInput={event => updateCircuit(row.group, { circuitName: event.target.value })} /></label>
-                  <label>Formato del circuito
-                    <select aria-label="Formato del circuito" value={circuit.circuitFormat || ''} onChange={event => updateCircuit(row.group, event.target.value === 'emom' ? { circuitFormat: 'emom', circuitEverySec: circuit.circuitEverySec ?? 60, circuitIntervalCount: circuit.circuitIntervalCount ?? 10 } : { circuitFormat: event.target.value || undefined, circuitEverySec: undefined, circuitIntervalCount: undefined })}>
-                      <option value="">Sin formato</option>
+                  <label>{t('Circuit format')}
+                    <select aria-label={t('Circuit format')} value={circuit.circuitFormat || ''} onChange={event => updateCircuit(row.group, event.target.value === 'emom' ? { circuitFormat: 'emom', circuitEverySec: circuit.circuitEverySec ?? 60, circuitIntervalCount: circuit.circuitIntervalCount ?? 10 } : { circuitFormat: event.target.value || undefined, circuitEverySec: undefined, circuitIntervalCount: undefined })}>
+                      <option value="">{t('No format')}</option>
                       {Object.entries(CIRCUIT_FORMATS).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
                     </select>
                   </label>
                   {circuit.circuitFormat === 'emom' ? <>
-                    <label>Intervalo (segundos)<input type="number" min="10" max="600" aria-label="Intervalo EMOM en segundos" value={circuit.circuitEverySec ?? 60} onChange={event => updateCircuit(row.group, { circuitEverySec: Math.max(10, Math.min(600, Math.round(Number(event.target.value) || 10))), circuitIntervalCount: circuit.circuitIntervalCount ?? 10 })} /></label>
-                    <label>Número de intervalos<input type="number" min="1" max="20" aria-label="Número de intervalos EMOM" value={circuit.circuitIntervalCount ?? 10} onChange={event => updateCircuit(row.group, { circuitEverySec: circuit.circuitEverySec ?? 60, circuitIntervalCount: Math.max(1, Math.min(20, Math.round(Number(event.target.value) || 1))) })} /></label>
-                  </> : <div><span>Descanso entre vueltas</span><UnitValueInput mode="time" field="circuitRestSec" value={circuit.circuitRestSec}
-                    unit={circuit.circuitRestUnit || 's'} label="Descanso entre vueltas"
+                    <label>{t('Interval (seconds)')}<input type="number" min="10" max="600" aria-label={t('EMOM interval in seconds')} value={circuit.circuitEverySec ?? 60} onChange={event => updateCircuit(row.group, { circuitEverySec: Math.max(10, Math.min(600, Math.round(Number(event.target.value) || 10))), circuitIntervalCount: circuit.circuitIntervalCount ?? 10 })} /></label>
+                    <label>{t('Number of intervals')}<input type="number" min="1" max="20" aria-label={t('EMOM interval count')} value={circuit.circuitIntervalCount ?? 10} onChange={event => updateCircuit(row.group, { circuitEverySec: circuit.circuitEverySec ?? 60, circuitIntervalCount: Math.max(1, Math.min(20, Math.round(Number(event.target.value) || 1))) })} /></label>
+                  </> : <div><span>{t('Rest between rounds')}</span><UnitValueInput mode="time" field="circuitRestSec" value={circuit.circuitRestSec}
+                    unit={circuit.circuitRestUnit || 's'} label={t('Rest between rounds')}
                     onCommit={(circuitRestSec, circuitRestUnit) => updateCircuit(row.group, { circuitRestSec: Math.min(3600, Math.round(circuitRestSec ?? 0)), circuitRestUnit })}
                     onUnitChange={circuitRestUnit => updateCircuit(row.group, { circuitRestUnit })} /></div>}
                 </td>
@@ -541,14 +542,14 @@ export default function ExerciseGrid({ exercises, catalogue, onChange, onCreateR
               </Fragment>
             })}
             <tr role="row" data-smart-row="true">
-              <td role="cell" data-label="Ejercicio">
+              <td role="cell" data-label={t('Exercise')}>
                 <div className="tr-exercise-add-line">
-                  <input ref={blankRef} data-grid-input data-field="name" value={query} placeholder="Escribe un ejercicio…"
+                  <input ref={blankRef} data-grid-input data-field="name" value={query} placeholder={t('Type an exercise…')}
                     onFocus={() => { if (query.trim()) setClosed(false) }}
                     onInput={event => { setQuery(event.currentTarget.value); setClosed(false); setActiveMatch(-1) }}
                     onKeyDown={onSmartKeyDown} onPaste={onPaste} autoComplete="off" />
                   <button type="button" className="tr-catalogue-button" aria-haspopup="dialog" onClick={() => browseCatalogue()}>
-                    <Icon name="magnifier" />Buscar en la biblioteca
+                    <Icon name="magnifier" />{t('Search the library')}
                   </button>
                 </div>
               </td>

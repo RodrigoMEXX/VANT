@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n.js'
 import { useEffect, useState } from 'react'
 import { parseDistanceQuantity, parseTimeQuantity } from './quantity-input.js'
 
@@ -56,7 +57,7 @@ export default function UnitValueInput({
         onKeyDown?.(event)
       }} />
     {fixedUnit ? <span>{unit}</span> : <select data-dose-unit={doseField} data-field={unitField}
-      aria-label={`Unidad de ${label.toLowerCase()}`} value={unit}
+      aria-label={t('Unit for {0}', label.toLowerCase())} value={unit}
       onChange={event => onUnitChange?.(event.currentTarget.value)} onKeyDown={onKeyDown}>
       {units.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
     </select>}

@@ -88,6 +88,23 @@ afterEach(() => {
 })
 
 describe('ProgramEditor', () => {
+  it('uses the selected English language in the template editor and client preview without renaming stored data', async () => {
+    await setLang('en')
+    const host = mount()
+    expect(host.querySelector('[aria-label="Programme name"]').value).toBe('Fuerza completa')
+    expect(host.querySelector('[data-action="toggle-preview"]').textContent).toBe('Client view')
+    expect(host.querySelector('[data-action="publish-program"]').textContent).toBe('Publish')
+    expect(host.querySelector('[data-action="open-assignment"]').textContent).toBe('Assign')
+    expect(host.querySelector('.tr-template-empty-day').textContent).toContain('Tuesday')
+    expect(host.querySelector('.tr-template-empty-day').textContent).toContain('No sessions')
+    click(host.querySelector('[data-action="toggle-preview"]'))
+    const preview = host.querySelector('.tr-athlete-preview')
+    expect(preview.textContent).toContain('Client view')
+    expect(preview.textContent).toContain('Week 1')
+    expect(preview.textContent).toContain('Press banca')
+    expect(preview.textContent).toContain('Load')
+    expect(useStore.getState().S.trainerPrograms.p1.name).toBe('Fuerza completa')
+  })
   it('shows and saves the readiness toggle state', () => {
     const host = mount()
     const toggle = () => host.querySelector('.tr-readiness-toggle')

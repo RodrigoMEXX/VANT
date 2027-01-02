@@ -1,21 +1,22 @@
+import { t } from '../../lib/i18n.js'
 import { isCardio, isDistanceEx, isHold } from '../../lib/exercises.js'
 
 export const EXERCISE_KINDS = {
-  strength: 'Fuerza',
-  plyometric: 'Pliométricos',
-  ballistic: 'Balísticos',
-  isometric: 'Isométrico',
+  strength: 'Strength',
+  plyometric: 'Plyometrics',
+  ballistic: 'Ballistics',
+  isometric: 'Isometric',
   sprint: 'Sprint',
   running: 'Running',
-  distance: 'Por distancia',
+  distance: 'Distance-based',
   cardio: 'Cardio',
 }
 
 export const DOSE_LABELS = {
-  sets: 'Series', reps: 'Reps', dose: 'Dosis', duration: 'Duración', distance: 'Distancia',
-  distanceUnit: 'Unidad', load: 'Carga (kg)', intensityPct: 'Intensidad (%)',
-  velocityLossPct: 'Pérdida de velocidad (%)', rir: 'RIR', rpe: 'RPE', restSec: 'Descanso', speed: 'Velocidad',
-  sprintGoal: 'Objetivo sprint', effort: 'Esfuerzo',
+  sets: 'Sets', reps: 'Reps', dose: 'Dose', duration: 'Duration', distance: 'Distance',
+  distanceUnit: 'Unit', load: 'Load (kg)', intensityPct: 'Intensity (%)',
+  velocityLossPct: 'Velocity loss (%)', rir: 'RIR', rpe: 'RPE', restSec: 'Rest', speed: 'Speed',
+  sprintGoal: 'Sprint goal', effort: 'Effort',
 }
 
 const fields = {
@@ -98,7 +99,7 @@ export function describeDose(row, dose = row) {
   const kind = exerciseKind(row)
   const value = key => Object.hasOwn(dose, key) ? dose[key] : row[key]
   const parts = []
-  if (dose === row && row.sets != null) parts.push(`${row.sets} series`)
+  if (dose === row && row.sets != null) parts.push((row.sets===1?t('{0} set',1):t('{0} sets',row.sets)))
   if (doseFields(kind).includes('reps') && value('reps') != null) parts.push(`${value('reps')} reps`)
   if (doseFields(kind).includes('duration') && value('duration') != null) {
     const unit = kind === 'cardio' && dose.durationDisplayUnit === 'min' ? 'min' : durationUnit(row)
@@ -108,8 +109,8 @@ export function describeDose(row, dose = row) {
   if (doseFields(kind).includes('load') && value('load') != null) parts.push(`${value('load')} kg`)
   if (kind === 'strength' && value('rir') != null) parts.push(`RIR ${value('rir')}`)
   if (doseFields(kind).includes('rpe') && value('rpe') != null) parts.push(`RPE ${value('rpe')}`)
-  if (kind === 'sprint' && value('intensityPct') != null) parts.push(`${value('intensityPct')} % intensidad`)
-  if (kind === 'sprint' && value('velocityLossPct') != null) parts.push(`${value('velocityLossPct')} % pérdida de velocidad`)
-  if (value('restSec') != null) parts.push(`${value('restSec')} s descanso`)
+  if (kind === 'sprint' && value('intensityPct') != null) parts.push(t('{0} % intensity',value('intensityPct')))
+  if (kind === 'sprint' && value('velocityLossPct') != null) parts.push(t('{0} % velocity loss',value('velocityLossPct')))
+  if (value('restSec') != null) parts.push(t('{0} s rest',value('restSec')))
   return parts.join(' · ')
 }
