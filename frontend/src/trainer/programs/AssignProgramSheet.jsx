@@ -1,26 +1,23 @@
+import { t, useLang } from '../../lib/i18n.js'
 import { useState } from 'react'
 import { todayISO } from '../../lib/format.js'
 import { assignOutcome, assignProgram, trainerError } from '../../lib/trainer-api.js'
 import { syncPublishedProgram } from './store.js'
+import { assignmentSkippedReason } from './assignment-copy.js'
 
 const preflightText = outcome => ({
-  applied: 'Se aplicará directamente',
-  suggested: 'Se enviará como sugerencia',
-  skipped: 'Sin permiso para planes',
+  applied: t("Will be applied directly"),
+  suggested: t("Will be sent as a suggestion"),
+  skipped: t("No permission for plans"),
 }[outcome])
-const skippedReason = reason => ({
-  'not-synced': 'El perfil del cliente todavía no terminó de sincronizarse',
-  'not-shared': 'El cliente ya no comparte sus planes contigo',
-  level: 'El cliente no permitió asignar planes',
-  'rate-limited': 'Se alcanzó el límite temporal de asignaciones',
-}[reason] || reason || '')
 const resultText = result => ({
-  applied: 'Aplicado directamente',
-  suggested: 'Sugerencia enviada',
-  skipped: `No asignado${result.reason ? ` · ${skippedReason(result.reason)}` : ''}`,
+  applied: t("Applied directly"),
+  suggested: t("Suggestion sent"),
+  skipped: t("Not assigned") + (result.reason ? ' · ' + assignmentSkippedReason(result.reason) : ''),
 }[result.outcome])
 
 export default function AssignProgramSheet({ program, members = [], close = () => {}, done }) {
+  useLang()
   const [selected, setSelected] = useState(() => new Set())
   const [memberSearch, setMemberSearch] = useState('')
   const [chooseStart, setChooseStart] = useState(false)
@@ -67,28 +64,29 @@ export default function AssignProgramSheet({ program, members = [], close = () =
 
   if (result) return (
     <section className="tr-assign-program" aria-live="polite">
-      <h2>{result.applied || result.suggested ? 'Programa asignado' : 'No se pudo asignar'}</h2>
-      <p>{result.applied} directos · {result.suggested} sugerencias · {result.skipped} omitidos</p>
+      <h2>{result.applied || result.suggested ? t("Programme assigned") : t("Could not assign programme")}</h2>
+      <p>{t("Applied: {0} · Suggestions: {1} · Skipped: {2}", result.applied, result.suggested, result.skipped)}</p>
       <div className="tr-assignment-results">
         {(result.results || []).map(item => <div key={item.memberId} data-result={item.outcome}><strong>{item.name || item.memberId}</strong><span>{resultText(item)}</span></div>)}
       </div>
-      <button type="button" onClick={close}>Listo</button>
+      <div className="tr-dialog-actions"><button type="button" className="primary" onClick={close}>{t("Done")}</button></div>
     </section>
   )
 
   return (
     <section className="tr-assign-program">
-      <h2>Asignar “{program.name}”</h2>
-      <p className="muted">Cada cliente conserva el nivel de permiso que eligió.</p>
+      <h2>{t("Assign “{0}”", program.name)}</h2>
+      <p className="muted">{t("Each athlete keeps their chosen permission level.")}</p>
       <div className="tr-assignment-fields">
-        <label>Fecha de inicio<input name="startDate" type="date" value={startDate} onInput={event => setStartDate(event.currentTarget.value)} /></label>
-        <label>Semana inicial<select name="initialWeek" value={initialWeek} onChange={event => setInitialWeek(Number(event.currentTarget.value))}>
-          {program.weeks.map((week, index) => <option key={week.id} value={index + 1}>Semana {index + 1}</option>)}
+        <label>{t("Start date")}<input name="startDate" type="date" value={startDate} onInput={event => setStartDate(event.currentTarget.value)} /></label>
+        <label>{t("Initial week")}<select name="initialWeek" value={initialWeek} onChange={event => setInitialWeek(Number(event.currentTarget.value))}>
+          {program.weeks.map((week, index) => <option key={week.id} value={index + 1}>{t("Week {0}", index + 1)}</option>)}
         </select></label>
-        <label className="wide">Mensaje opcional<textarea name="message" rows="2" maxLength="300" value={message} onInput={event => setMessage(event.currentTarget.value)} /></label>
+        <label className="wide">{t("Optional message")}<textarea name="message" rows="2" maxLength="300" value={message} onInput={event => setMessage(event.currentTarget.value)} /></label>
       </div>
-      <label>Buscar atleta por nombre<input name="memberSearch" type="search" value={memberSearch} onInput={event => setMemberSearch(event.currentTarget.value)} /></label>
+      <label className="tr-assignment-search">{t("Search athlete by name")}<input name="memberSearch" type="search" value={memberSearch} onInput={event => setMemberSearch(event.currentTarget.value)} /></label>
       <div className="tr-assignment-members">
+        {!visibleMembers.length && <p className="muted" role="status">{t("No matching athletes")}</p>}
         {visibleMembers.map(item => {
           const outcome = assignOutcome(item.levels)
           const disabled = outcome === 'skipped'
@@ -98,17 +96,17 @@ export default function AssignProgramSheet({ program, members = [], close = () =
           </label>
         })}
       </div>
-      {chooseStart && <div role="dialog" aria-label="Elegir inicio del programa" className="tr-circuit-detail">
-        <p>¿Deseas cuadrar el lunes del plan con el lunes de esta semana ({alignedDate})?</p>
-        <button type="button" data-start-choice="align" disabled={busy} onClick={() => { setChooseStart(false); void submit(alignedDate, 'calendar') }}>Sí, empezar el lunes {alignedDate}</button>
-        <button type="button" data-start-choice="exact" disabled={busy} onClick={() => { setChooseStart(false); void submit(startDate, 'exact') }}>No, iniciar la primera sesión el {startDate}</button>
-        <button type="button" disabled={busy} onClick={() => setChooseStart(false)}>Volver</button>
+      {chooseStart && <div role="dialog" aria-label={t("Choose programme start")} className="tr-circuit-detail">
+        <p>{t("Align the programme Monday with this week’s Monday ({0})?", alignedDate)}</p>
+        <button type="button" data-start-choice="align" disabled={busy} onClick={() => { setChooseStart(false); void submit(alignedDate, 'calendar') }}>{t("Yes, start on Monday {0}", alignedDate)}</button>
+        <button type="button" data-start-choice="exact" disabled={busy} onClick={() => { setChooseStart(false); void submit(startDate, 'exact') }}>{t("No, start the first session on {0}", startDate)}</button>
+        <button type="button" disabled={busy} onClick={() => setChooseStart(false)}>{t("Back")}</button>
       </div>}
       {error && <p className="tr-assignment-error" role="alert">{error}</p>}
       <div className="tr-dialog-actions">
-        <button type="button" onClick={close} disabled={busy}>Cancelar</button>
+        <button type="button" onClick={close} disabled={busy}>{t("Cancel")}</button>
         <button type="button" className="primary" data-action="assign-program" disabled={busy || chooseStart || !selected.size || !startDate} onClick={beginAssignment}>
-          {busy ? 'Asignando…' : `Asignar a ${selected.size}`}
+          {busy ? t("Assigning…") : t("Assign to {0}", selected.size)}
         </button>
       </div>
     </section>

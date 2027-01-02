@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import React, { act } from 'react'
+import { setLang } from '../../lib/i18n.js'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -47,7 +48,7 @@ function mount(props = {}) {
 }
 const click = element => act(() => element.click())
 
-beforeEach(() => {
+beforeEach(async () => { await setLang('es');
   localStorage.clear(); document.body.innerHTML = ''; mocks.updateAssignedProgram.mockReset()
   const S = clone(DEF); S.trainerPrograms = { p1: program() }; S.trainerProgramAssignments = Object.fromEntries(assignments.map(item => [item.id, item]))
   useStore.setState({ S, user: null, ready: true })
@@ -97,4 +98,29 @@ describe('PublishUpdateSheet', () => {
     expect(host.textContent).toContain('Sol')
     expect(host.textContent).toContain('Actualización sugerida')
   })
+})
+
+it('uses the English UI and preserves the effective week and permission selection', async () => {
+  await setLang('en')
+  const host = mount()
+  expect(host.querySelector('h2').textContent).toBe('Publish changes')
+  expect(host.textContent).toContain('2 weeks with changes')
+  expect(host.textContent).toContain('Direct application')
+  expect(host.textContent).toContain('Requires acceptance')
+  expect(host.querySelector('[name="effectiveWeek"]').value).toBe('3')
+  expect(host.querySelector('[data-action="publish-version"]').textContent).toBe('Publish version 2')
+})
+
+it('localizes known skipped reasons without losing unknown diagnostics', async () => {
+  await setLang('en')
+  mocks.updateAssignedProgram.mockResolvedValue({results:[
+    {memberId:'a', outcome:'skipped', reason:'not-synced'},
+    {memberId:'s', outcome:'skipped', reason:'custom-diagnostic'},
+  ]})
+  const host = mount()
+  click(host.querySelector('[data-action="publish-version"]'))
+  await act(async () => host.querySelector('[data-action="update-athletes"]').click())
+  expect(host.textContent).toContain('The athlete profile has not finished syncing')
+  expect(host.textContent).not.toContain('not-synced')
+  expect(host.textContent).toContain('custom-diagnostic')
 })

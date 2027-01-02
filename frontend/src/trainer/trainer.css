@@ -324,12 +324,39 @@
 .tr-program-card span { color: var(--muted); font-size: var(--fs-footnote); }
 .tr-conflict-recovery { margin-block-start: 20px; }
 .tr-conflict-recovery summary { cursor: pointer; padding-block: 8px; }
+/* Sheets are portalled outside .trainer-workspace, so provide its semantic aliases locally. */
+.tr-assign-program, .tr-publish-update {
+  --text: var(--label);
+  --muted: var(--label-2);
+  --line: var(--sep);
+  --card: var(--surface);
+  --acc-text: var(--on-acc);
+}
+.tr-assign-program .tr-dialog-actions, .tr-publish-update .tr-dialog-actions {
+  position: sticky; inset-block-end: 0; z-index: 1;
+  padding-block: 8px; background: var(--bg-el);
+  border-block-start: var(--hair) solid var(--line);
+}
+/* Match the sheet's bottom inset while the in-flow footer sticks. */
+.tr-assign-program .tr-dialog-actions::after, .tr-publish-update .tr-dialog-actions::after {
+  content: ""; position: absolute; inset-inline: 0; inset-block-start: 100%;
+  height: calc(20px + var(--sab)); background: inherit; pointer-events: none;
+}
+:root[data-theme="light"] .tr-assign-program .tr-dialog-actions,
+:root[data-theme="light"] .tr-publish-update .tr-dialog-actions { background: var(--bg); }
+.sheet:has(.tr-assign-program), .sheet:has(.tr-publish-update) {
+  scroll-padding-block-end: calc(80px + var(--sab));
+}
+.tr-assign-program .tr-dialog-actions button:disabled, .tr-publish-update .tr-dialog-actions button:disabled {
+  opacity: .45; cursor: not-allowed;
+}
+.tr-assignment-members input[type="checkbox"] { accent-color: var(--acc); }
 .tr-assign-program { display: grid; gap: 16px; color: var(--text); }
 .tr-assign-program h2, .tr-assign-program p { margin: 0; }
 .tr-assignment-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.tr-assignment-fields label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; }
+.tr-assignment-fields label, .tr-assignment-search { display: grid; gap: 5px; color: var(--muted); font-size: 13px; }
 .tr-assignment-fields .wide { grid-column: 1 / -1; }
-.tr-assignment-fields input, .tr-assignment-fields select, .tr-assignment-fields textarea,
+.tr-assignment-fields input, .tr-assignment-fields select, .tr-assignment-fields textarea, .tr-assignment-search input,
 .tr-assigned-fields input, .tr-assigned-fields select {
   width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit;
 }
@@ -338,7 +365,7 @@
 .tr-assignment-members label.disabled { opacity: .58; }
 .tr-assignment-members label>span { display: grid; gap: 2px; }
 .tr-assignment-members small, .tr-assignment-results span { color: var(--muted); }
-.tr-assignment-error { color: var(--red, #c62828); }
+.tr-assignment-error { color: var(--red-ink); }
 .tr-assignment-results { display: grid; gap: 8px; }
 .tr-assignment-results>div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
 .tr-publish-update { display: grid; gap: 16px; color: var(--text); }
@@ -603,6 +630,9 @@
   .tr-selection-toolbar button { flex: 1 1 auto; min-height: 44px; }
   .tr-week-actions { justify-content: flex-start; }
   .tr-assignment-fields { grid-template-columns: 1fr; }
+  .tr-assign-program .tr-dialog-actions button, .tr-publish-update .tr-dialog-actions button,
+  .tr-assignment-search input, .tr-assignment-fields input, .tr-assignment-fields select,
+  .tr-effective-week select { min-height: 44px; }
   .tr-assignment-fields .wide { grid-column: auto; }
   .trainer-dashboard-columns { grid-template-columns: 1fr; }
 }
