@@ -1,4 +1,3 @@
-import { t } from '../../lib/i18n.js'
 import { isCardio, isDistanceEx, isHold } from '../../lib/exercises.js'
 
 export const EXERCISE_KINDS = {
@@ -95,7 +94,17 @@ export const durationUnit = row => row.kind === 'cardio' && (row.durationDisplay
 export const durationForDisplay = (seconds, unit) => seconds == null ? '' : unit === 'min' ? Number((seconds / 60).toFixed(6)) : seconds
 export const durationFromDisplay = (value, unit) => value === '' ? null : Number(value) * (unit === 'min' ? 60 : 1)
 
-export function describeDose(row, dose = row) {
+// This module is also loaded by MCP in plain Node. Keep it free of browser/React
+// dependencies; UI callers inject their translator, non-UI callers keep legacy text.
+const defaultDoseText = (key, value) => ({
+  '{0} set': `${value} series`,
+  '{0} sets': `${value} series`,
+  '{0} % intensity': `${value} % intensidad`,
+  '{0} % velocity loss': `${value} % pérdida de velocidad`,
+  '{0} s rest': `${value} s descanso`,
+})[key] || key.replace('{0}', String(value))
+
+export function describeDose(row, dose = row, t = defaultDoseText) {
   const kind = exerciseKind(row)
   const value = key => Object.hasOwn(dose, key) ? dose[key] : row[key]
   const parts = []
