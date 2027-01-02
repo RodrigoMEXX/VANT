@@ -164,7 +164,7 @@
 .tr-session-card { min-width: 0; width: 100%; box-sizing: border-box; overflow: visible; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
 .tr-session-header { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; }
 .tr-session-toggle { min-width: 0; flex: 1; display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 0; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 700; text-align: left; }
-.tr-session-delete, .tr-exercise-actions button { min-height: 34px; padding: 6px 9px; border: 1px solid var(--line); border: 1px solid color-mix(in srgb, var(--red, #c62828) 45%, var(--line)); border-radius: 8px; background: transparent; color: var(--red, #c62828); font: inherit; font-size: 12px; }
+.tr-session-delete, .tr-exercise-actions button { min-height: 34px; padding: 6px 9px; border: 1px solid var(--line); border: 1px solid color-mix(in srgb, var(--red, #c62828) 45%, var(--line)); border-radius: 8px; background: transparent; color: var(--red-ink); font: inherit; font-size: 12px; }
 .tr-exercise-workspace { min-width: 0; }
 .tr-exercise-layout { display: none; }
 .tr-exercise-grid { min-width: 0; max-width: 100%; overflow: auto; border-top: 1px solid var(--tr-grid-line); background: var(--card); border-radius: 0 0 16px 16px; }
@@ -553,6 +553,10 @@
 }
 
 @media (max-width: 700px) {
+  /* Match native-sized touch targets for discrete session/week actions, not the desktop spreadsheet. */
+  .tr-week-tabs button { min-height: 44px; }
+  .tr-session-delete { min-height: 44px; min-width: 44px; }
+  .tr-session-toggle { min-height: 44px; }
   .tr-exercise-layout { display: block; padding: 8px 10px; border-top: var(--hair) solid var(--line); }
   .tr-exercise-layout .seg button { min-height: 44px; }
   .tr-exercise-grid[data-layout="fields"] .tr-dose-table { display: block; width: 100%; min-width: 0; border: 0; }
@@ -1002,7 +1006,7 @@
 
 .tr-program-list .tr-program-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
 .tr-program-list .tr-program-open { display: grid; text-align: start; justify-items: start; min-width: 0; overflow-wrap: anywhere; }
-.tr-program-list .tr-program-remove { color: var(--danger, var(--red)); }
+.tr-program-list .tr-program-remove { color: var(--red-ink); }
 .tr-completed-prescription > summary { cursor: pointer; padding-block: .55rem; overflow-wrap: anywhere; }
 
 .tr-performance-actions{display:grid;gap:8px;justify-items:end;min-width:0}

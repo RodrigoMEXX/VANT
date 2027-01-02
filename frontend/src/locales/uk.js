@@ -1,5 +1,6 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} sessions in draft": {"one": "{0} тренування в чернетці", "few": "{0} тренування в чернетці", "many": "{0} тренувань у чернетці"},
   "{0}% intensity": "Інтенсивність {0}%",
   "{0}% velocity loss": "Зниження швидкості на {0}%",
   // --- Settings first screen in groups (#1105) ---

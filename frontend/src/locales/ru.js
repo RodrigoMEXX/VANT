@@ -1,5 +1,6 @@
 // Russian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} sessions in draft": {"one": "{0} тренировка в черновике", "few": "{0} тренировки в черновике", "many": "{0} тренировок в черновике"},
   "{0}% intensity": "Интенсивность {0}%",
   "{0}% velocity loss": "Снижение скорости на {0}%",
   // --- Settings first screen in groups (#1105) ---

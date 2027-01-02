@@ -82,7 +82,7 @@ export default function QuickEffortSlider({
       <span ref={track} className="quick-rir__track" aria-hidden="true">{position != null && <span className="quick-rir__thumb" style={{ left: `${position / last * 100}%` }} />}</span>
     </div>
     {ticks && <div className="quick-rir__ticks" aria-label={ticksLabel} aria-hidden={!clickableTicks || undefined}>
-      {ticks.map(i => clickableTicks ? <button type="button" key={i} style={{ color: colorAt(i) }}
+      {ticks.map(i => clickableTicks ? <button type="button" key={i}
         aria-label={valueText(i)} aria-pressed={repeatable ? position === i : undefined} data-effort-tick={repeatable ? i : undefined} onClick={e => { e.stopPropagation(); commit(i) }}>{label(i)}</button>
         : <span key={i}>{label(i)}</span>)}
     </div>}

@@ -3,6 +3,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setLang } from '../../lib/i18n.js'
 import { DEF, useStore } from '../../store/useStore.js'
 import ProgramList from './ProgramList.jsx'
 import { createBlankTrainerWeek, createTrainerProgram } from './model.js'
@@ -11,7 +12,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const clone = value => JSON.parse(JSON.stringify(value))
 const mounted = []
 
-beforeEach(() => {
+beforeEach(async () => {
+  await setLang('es')
   document.body.innerHTML = ''
   const S = clone(DEF)
   S.trainerPrograms = {
@@ -20,7 +22,7 @@ beforeEach(() => {
   }
   useStore.setState({ S, ready: true })
 })
-afterEach(() => { for (const root of mounted.splice(0)) act(() => root.unmount()) })
+afterEach(async () => { for (const root of mounted.splice(0)) act(() => root.unmount()); await setLang('en') })
 
 describe('ProgramList', () => {
   it('groups old empty conflicts for recovery without hiding distinct, assigned or orphaned edits', () => {

@@ -153,3 +153,43 @@ describe('status colours as words use their ink shade (light theme, QA 1.4.5)', 
     expect(sb).not.toMatch(/balanced: 'var\(--green\)'/)
   })
 })
+
+describe('VANT coach destructive text', () => {
+  it('uses the contrast-corrected semantic red ink for small delete controls', () => {
+    const css = read('trainer/trainer.css')
+    // The exercised controls render at 12px on neutral programme surfaces.
+    expect(css).toMatch(/\.tr-session-delete[^{}]*\{[^{}]*color:\s*var\(--red-ink\)/)
+    expect(rule(css, '.tr-program-list .tr-program-remove')).toMatch(/color:\s*var\(--red-ink\)/)
+    const tokens = read('index.css')
+    const lightRedInk = tokens.match(/--red-ink:(#[0-9a-fA-F]{6})/)?.[1]
+    expect(lightRedInk).toBeTruthy()
+    expect(ratio(hex(lightRedInk), hex('#f8f8f9'))).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('VANT effort scale', () => {
+  it('uses neutral contrast-aware ink for tick numerals while retaining the semantic gradient', () => {
+    const css = read('components/QuickRIR.css')
+    expect(rule(css, '.quick-rir__ticks button')).toMatch(/color:\s*var\(--label\)/)
+    expect(ratio(hex('#000000'), hex('#ececef'))).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(hex('#ffffff'), hex('#2c2c2e'))).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('VANT session logging form', () => {
+  it('keeps instructional placeholder and validation text legible on the form surfaces', () => {
+    const css = read('components/WorkoutFinishMetrics.css')
+    expect(rule(css, '.finish-note textarea.input::placeholder')).toMatch(/color:\s*var\(--label-2\)/)
+    expect(rule(css, '.finish-fields > [role=alert]')).toMatch(/color:\s*var\(--red-ink\)/)
+  })
+})
+
+describe('VANT coach mobile touch targets', () => {
+  it('reserves 44 CSS pixels for week tabs and session actions on mobile without changing desktop density', () => {
+    const css = read('trainer/trainer.css')
+    const mobile = block(css, /@media\s*\(max-width:\s*700px\)/)
+    expect(rule(mobile, '.tr-week-tabs button')).toMatch(/min-height:\s*44px/)
+    expect(rule(mobile, '.tr-session-delete')).toMatch(/min-height:\s*44px/)
+    expect(rule(mobile, '.tr-session-toggle')).toMatch(/min-height:\s*44px/)
+  })
+})

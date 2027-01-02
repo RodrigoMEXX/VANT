@@ -1,5 +1,6 @@
 // Polish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} sessions in draft": {"one": "{0} sesja w wersji roboczej", "few": "{0} sesje w wersji roboczej", "many": "{0} sesji w wersji roboczej"},
   "{0}% intensity": "Intensywność {0}%",
   "{0}% velocity loss": "Spadek prędkości o {0}%",
   // --- Settings first screen in groups (#1105) ---

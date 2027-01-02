@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { editAssignedPlan, getAssignedPlan } from '../../lib/trainer-api.js'
+import { setLang } from '../../lib/i18n.js'
 import AssignedPlanEditor from './AssignedPlanEditor.jsx'
 import { useStore } from '../../store/useStore.js'
 
@@ -12,6 +13,8 @@ vi.mock('../../lib/trainer-api.js', async importOriginal => ({
   editAssignedPlan: vi.fn(),
 }))
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
+beforeEach(async () => { await setLang('es') })
+afterEach(async () => { await setLang('en') })
 
 it('shows completed sessions as locked and opens the prescribed session without editing', async () => {
   const src = { kind: 'trainer-program', trainerId: 'coach', programId: 'plan', version: 1 }
@@ -410,4 +413,27 @@ it.each(['same','stale','completed','revoked','other-account','signed-out'])('re
       else expect(visible()).toEqual(scenario==='completed'?['one','two']:['one','two','three'])
     }
   }finally{await unmount();host.remove();useStore.setState({user:null});useStore.setState({user:oldUser})}
+})
+
+it('localizes the assigned programme navigation and week labels in English', async () => {
+  await setLang('en')
+  const src = { kind: 'trainer-program', trainerId: 'coach', programId: 'plan', version: 1 }
+  const plan = {
+    programme: { id: 'plan', startedOn: '2026-12-07', startsOn: '2026-12-07', startMode: 'calendar' },
+    programmes: { plan: { id: 'plan', name: 'Fuerza', src, weeks: [{ id: 'w1', days: { 1: ['lift'] } }] } },
+    routines: [{ id: 'lift', name: 'Fuerza', origin: { ...src, weekId: 'w1' }, ex: [{ id: '0027', sets: 2 }] }],
+    workouts: [], customEx: [], unit: 'kg',
+  }
+  getAssignedPlan.mockResolvedValue({ plan, token: 'initial', today: '2026-12-07', editable: true })
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<AssignedPlanEditor athlete={{ member: { id: 'a1', name: 'Atleta sintético' } }} />))
+    const buttons = [...host.querySelectorAll('button')].map(b => b.textContent.trim())
+    expect(buttons).toContain('Client view')
+    expect(host.querySelector('[role="tab"]').textContent.trim()).toBe('Week 1')
+    expect(host.textContent).toContain('Programme assigned to Atleta sintético')
+    expect(host.textContent).toContain('No sessions scheduled.')
+    expect(host.textContent).toContain('Fuerza')
+  } finally { await act(() => root.unmount()) }
 })
