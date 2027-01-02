@@ -147,6 +147,7 @@ export function useHealthSync(enabled, days = 30, page = 1, refresh = 0, statusO
 function connectionState(data, error, combined=false) {
   if (error) return t('Could not reach your server')
   if (!data) return t('Loading…')
+  if(combined&&data.androidConnected===true)return data.androidLastSync?L('Health Connect · synced','Health Connect · sincronizado'):L('Health Connect · waiting for first sync','Health Connect · esperando primera sincronización')
   if (combined && isHealthSyncIPhone() && data.actuallyConnected===true && !data.connected) return Number.isFinite(data.actuallyVerifiedAt)?L('Actually · connected','Actually · conectado'):L('Actually · waiting for first sync','Actually · esperando primera sincronización')
   if (data.disconnected) return t('Disconnected')
   if (!data.connected) return t('Not connected')
@@ -358,7 +359,7 @@ function Recovery({ close }) {
     refreshHealthWorkouts()
   }
   const readouts = [
-    ['hrv', t('HRV (SDNN)'), 'ms', 1], ['restingHr', t('Resting heart rate'), 'bpm', 1], ['sleep', t('Sleep'), 'h', 3600],
+    ['hrv', t('HRV (SDNN)'), 'ms', 1], ...(daily.some(row=>row.hrvRmssd!=null)?[['hrvRmssd',t('HRV (RMSSD)'), 'ms',1]]:[]), ['restingHr', t('Resting heart rate'), 'bpm', 1], ['sleep', t('Sleep'), 'h', 3600],
   ]
   return <>
     <h3>{t('Health and recovery')}</h3>
@@ -380,7 +381,7 @@ function Recovery({ close }) {
         <li key={key}>{phases[key]?.()} · {fmtDur(value * 1000)}</li>)}</ul>
     </div>}
     <div className="card">
-      <h4>{t('Apple Health workouts')}</h4>
+      <h4>{data?.androidConnected?L('Health Connect workouts','Entrenamientos de Health Connect'):t('Apple Health workouts')}</h4>
       {imported?.error ? <p role="status">{t('Could not load Apple Health workouts')}</p>
         : !imported ? <p role="status">{t('Loading…')}</p>
         : periodWorkouts.length === 0 ? <p>{t('No data available')}</p>
@@ -463,7 +464,7 @@ function ImportedWorkout({ row, reload, close, candidates }) {
     importedModel={{ title: workoutTitle(row), date: fmtDate(row.d, true), stats, lifts: [], records: [], streak: 0, levels: null }} />)
   return <>
     <h3>{workoutTitle(row)}</h3>
-    <p>{when(row.start)} · {t('From Apple Health')}{row.sourceName ? ' · ' + row.sourceName : ''}</p>
+    <p>{when(row.start)} · {(row.platform==='health_connect'?L('From Health Connect','De Health Connect'):t('From Apple Health'))}{row.sourceName ? ' · ' + row.sourceName : ''}</p>
     <dl>{stats.map(item => <div key={item.id}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
     {candidates ? <>
       <p>{t('More than one match. Choose the VANT workout that goes with this watch session.')}</p>
@@ -491,6 +492,6 @@ function ImportedWorkout({ row, reload, close, candidates }) {
 
 export function HealthSyncWorkoutRow({ row, reload, candidates }) {
   return <Row icon={SPORT_ICON[row.sport] || 'heart'} title={workoutTitle(row)}
-    subtitle={[fmtDate(row.d), fmtSec(Math.round(row.seconds)), t('From Apple Health'), ...(candidates ? [t('Choose matching workout')] : [])].join(' · ')}
+    subtitle={[fmtDate(row.d), fmtSec(Math.round(row.seconds)), (row.platform==='health_connect'?L('From Health Connect','De Health Connect'):t('From Apple Health')), ...(candidates ? [t('Choose matching workout')] : [])].join(' · ')}
     onClick={() => launch(close => <ImportedWorkout row={row} reload={reload} close={close} candidates={candidates} />)} accessory="chevron" />
 }

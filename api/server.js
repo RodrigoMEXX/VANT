@@ -2729,7 +2729,9 @@ const adaptiveStatusFor = user => !!user && !user.disabled && canUseManagedAccou
 const secureHealthTransport = healthTransport(process.env.VANT_HTTPS_PROXY_TOKEN);
 const healthsync = createHealthSync({
   dataDir: DATA, key: process.env.VANT_HEALTHSYNC_KEY, origin: OAUTH_ORIGIN,
-  requested: process.env.VANT_HEALTHSYNC === '1', actuallyRequested: process.env.VANT_ACTUALLY_HEALTHSYNC === '1', actuallySleepRequested: process.env.VANT_ACTUALLY_SLEEP === '1', json, readBody, readSession, sessionVersion,
+  requested: process.env.VANT_HEALTHSYNC === '1', actuallyRequested: process.env.VANT_ACTUALLY_HEALTHSYNC === '1', actuallySleepRequested: process.env.VANT_ACTUALLY_SLEEP === '1',
+  androidRequested: ORIGIN === 'https://vant-stg-web-vant-002-staging.up.railway.app',
+  androidAllowed: user => process.env.VANT_ANDROID_HEALTH_CONNECT === '1' || [user?.name,user?.email].includes('android-premium@vant-staging.example'), json, readBody, readSession, sessionVersion,
   findUser: id => db.users.find(user => user.id === id && !user.disabled && canUseManagedAccount(user) && premiumAvailable(user)), limitAddress, readState, onRecoveryErase: uid => eraseAdaptivePhysiology(DATA,uid,atomicWrite),
 });
 if (healthsync.enabled) {
@@ -2890,7 +2892,8 @@ const MANAGED_DISABLED = new Set([
 const HEALTHSYNC_OWN_DATA = new Set([
   'GET /api/healthsync/workouts', 'GET /api/healthsync/samples', 'GET /api/healthsync/batches',
   'POST /api/healthsync/disconnect', 'DELETE /api/healthsync',
-  'POST /api/healthsync/actually/disconnect', 'GET /api/healthsync/actually/status', 'POST /api/healthsync/actually/sleep-consent'
+  'POST /api/healthsync/actually/disconnect', 'GET /api/healthsync/actually/status', 'POST /api/healthsync/actually/sleep-consent',
+  'POST /api/healthsync/android/disconnect','GET /api/healthsync/android/status'
 ]);
 const ADAPTIVE_STATUS_ROUTES = new Set([
   'GET /api/readiness','GET /api/readiness/history',
@@ -3119,6 +3122,7 @@ const routes = {
       ...(readSession(req) && secureHealthTransport(req) && healthsync.hasActuallyGrant(readSession(req).id) ? { actually_grant: true } : {}),
       ...(healthsync.enabled && readSession(req) && premiumAvailable(readSession(req)) ? {
         healthsync: true,
+        ...(healthsync.androidAvailableFor(readSession(req)) ? { android_healthconnect: true } : {}),
         ...(healthsync.actuallyEnabled ? { actually_healthsync: true } : {}),
         ...(healthsync.actuallySleepEnabled ? { actually_sleep: true, actually_sleep_active: secureHealthTransport(req) && healthsync.hasActuallySleep(readSession(req).id) } : {}),
         ...(contextualSyncForAll && healthsync.hasConnection(readSession(req).id)

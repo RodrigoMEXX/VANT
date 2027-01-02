@@ -1,3 +1,4 @@
+import { normalizeAndroidUpload } from './android-healthconnect-model.js';
 import { appleHealthCandidates } from '../readiness/apple-health.js';
 import { shiftDate } from '../readiness/calendar.js';
 import fs from 'node:fs';
@@ -11,7 +12,7 @@ import { countDiscard, dailyRecovery, metricSpecs, normalizeBatch, recoveryBasel
 
 const require = createRequire(import.meta.url);
 const DAY = 86400e3;
-const RECOVERY = "'hrv_sdnn','resting_heart_rate','sleep_analysis'";
+const RECOVERY = "'hrv_sdnn','hrv_rmssd','resting_heart_rate','sleep_analysis'";
 const SAMPLE_LIMIT = 6000;
 const RECEIPT_RETENTION = 45 * DAY;
 const SAMPLE_RETENTION = 90 * DAY;
@@ -24,6 +25,7 @@ const expiryArgs = now => [now - TOMBSTONE_RETENTION, ...FREQUENT, now - SAMPLE_
 const UPLOAD = 'POST /api/apple-health/sync';
 const ROOT = '/api/healthsync';
 const ACTUALLY_ROOT = ROOT + '/actually';
+const ANDROID_ROOT = ROOT + '/android';
 export const ACTUALLY_UPLOAD = 'POST ' + ACTUALLY_ROOT + '/upload';
 const validZone = zone => {
   if (typeof zone !== 'string' || zone.length > 64) return false;
@@ -36,7 +38,7 @@ const isoDay = value => {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
 };
 
-export function createHealthSync({ dataDir, key, origin, requested, actuallyRequested = false, actuallySleepRequested = false, json, readBody, readSession, sessionVersion, findUser, limitAddress, readState, onRecoveryErase = () => {} }) {
+export function createHealthSync({ dataDir, key, origin, requested, actuallyRequested = false, actuallySleepRequested = false, androidRequested = false, androidAllowed = () => true, json, readBody, readSession, sessionVersion, findUser, limitAddress, readState, onRecoveryErase = () => {} }) {
   const keyAvailable = /^[a-f0-9]{64}$/i.test(key || '');
   const authorized = requested && /^https:\/\//i.test(origin) && keyAvailable;
   if (requested && !authorized) console.warn('HealthSync disabled: requires HTTPS origin and a 32-byte storage key.');
@@ -44,6 +46,7 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
   const storageKey = keyAvailable ? Buffer.from(key, 'hex') : null;
   const actuallyEnabled = authorized && actuallyRequested;
   const actuallySleepEnabled = actuallyEnabled && actuallySleepRequested;
+  const androidEnabled = authorized && androidRequested;
   // Only the authenticated owner can re-derive the active key. Store a random
   // nonce and a digest, never a plaintext authorization header. Rotation
   // changes the nonce; the independent context binds the key to this account.
@@ -72,6 +75,10 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
           owner TEXT PRIMARY KEY, hash TEXT, nonce TEXT, device TEXT NOT NULL,
           version INTEGER NOT NULL, consent TEXT NOT NULL, last_sync INTEGER,
           last_data INTEGER, verified_at INTEGER, test_verified_at INTEGER, sleep_verified_at INTEGER, last_sleep_data INTEGER
+        );
+        CREATE TABLE IF NOT EXISTS android_connections (
+          owner TEXT PRIMARY KEY, device TEXT NOT NULL, grant TEXT, version INTEGER NOT NULL,
+          consent TEXT NOT NULL, last_sync INTEGER, last_data INTEGER
         );
         CREATE TABLE IF NOT EXISTS records (
           owner TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, device TEXT NOT NULL,
@@ -128,6 +135,11 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
   }
 
   const connection = id => get('SELECT * FROM connections WHERE owner=?', id);
+  const androidConnection = id => get('SELECT * FROM android_connections WHERE owner=?',id);
+  const androidDevice = id => androidConnection(id)?.device ?? '';
+  const androidActive = (user,link) => !!(androidEnabled && user && androidAllowed(user) && !user.disabled && link?.grant && link.owner===user.id && link.version===sessionVersion(user));
+  const androidStatus = (user,link) => ({connected:androidActive(findUser(user.id),link),grant:androidActive(findUser(user.id),link)?link.grant:null,
+    consent:androidActive(findUser(user.id),link)?JSON.parse(link.consent):null,lastSync:link?.last_sync??null,lastData:link?.last_data??null});
   const actuallyConnection = id => get('SELECT * FROM actually_connections WHERE owner=?', id);
   const actuallyActive = (user, link) => {
     if (!actuallyEnabled || !user || user.disabled || link?.owner !== user.id ||
@@ -173,8 +185,8 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
   function latestRejectedBatch(owner, consentAt) {
     if (!Number.isFinite(consentAt)) return null;
     const row = get(`SELECT r.counts FROM batches b LEFT JOIN batch_reconciliation r USING (owner,device,id)
-      WHERE b.owner=? AND b.device<>? AND b.at>? AND b.at>=?
-      ORDER BY b.at DESC,b.id DESC,b.device DESC LIMIT 1`, owner, actuallyDevice(owner), consentAt, Date.now() - RECEIPT_RETENTION);
+      WHERE b.owner=? AND b.device<>? AND b.device<>? AND b.at>? AND b.at>=?
+      ORDER BY b.at DESC,b.id DESC,b.device DESC LIMIT 1`, owner, actuallyDevice(owner),androidDevice(owner),consentAt, Date.now() - RECEIPT_RETENTION);
     if (!row) return null;
     let counts;
     try { counts = JSON.parse(row.counts); } catch { return null; }
@@ -203,7 +215,7 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
     return JSON.parse(data);
   };
   const present = (owner, record) => ({
-    ...decode(owner, record), integrationProvider: record.device === actuallyDevice(owner) ? 'actually' : 'healthysync', platform: 'apple_health', receivedAt: record.imported,
+    ...decode(owner, record), integrationProvider: record.device === androidDevice(owner) ? 'android_healthconnect' : record.device === actuallyDevice(owner) ? 'actually' : 'healthysync', platform:record.device===androidDevice(owner)?'health_connect':'apple_health', receivedAt: record.imported,
   });
   function authenticate(header) {
     const match = /^Bearer ([\w-]{1,80})\.(vhs2_[\w-]{43})$/.exec(header || '');
@@ -222,11 +234,13 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
       const now = Date.now();
       const actualDevice = actuallyDevice(owner);
       const fromActually = provider === 'actually';
+      const fromAndroid = provider === 'android_healthconnect';
+      const hcDevice=androidDevice(owner);
       // Shared record identity is the HealthKit UUID (owner/kind/hash). The
       // first provider retains ownership of that record, preventing sparse or
       // conflicting duplicate payloads from overwriting it.
       const otherProvider = record => record &&
-        (fromActually ? record.device !== actualDevice : record.device === actualDevice);
+        (fromAndroid ? record.device !== hcDevice : fromActually ? record.device !== actualDevice : record.device === actualDevice || record.device===hcDevice);
       const prior = get('SELECT accepted,duplicates FROM batches WHERE owner=? AND device=? AND id=?', owner, batch.device, batch.exportId);
       if (prior) return { ok: true, received: 0, duplicates: prior.accepted + prior.duplicates, deleted: 0 };
       let received = 0, duplicates = 0, deleted = 0, workoutDeleted = 0;
@@ -270,7 +284,9 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
         usable.add(row.kind + id);
         if (fromActually) markActual(row,id);
         if (existing && JSON.stringify(decode(owner, existing)) === JSON.stringify(row)) {
-          if (fromActually && row.type==='sleep_analysis' && sleepAt!==null && existing.imported<sleepAt) {
+          if (fromAndroid && row.kind==='metric' && existing.imported < JSON.parse(androidConnection(owner).consent).at) {
+            run('UPDATE records SET updated=?,imported=? WHERE owner=? AND kind=? AND id=?',batch.updated,now,owner,row.kind,id);
+          } else if (fromActually && row.type==='sleep_analysis' && sleepAt!==null && existing.imported<sleepAt) {
             run('UPDATE records SET updated=?,imported=? WHERE owner=? AND kind=? AND id=?', batch.updated, now, owner,row.kind,id);
           } else if (batch.updated > existing.updated) {
             run('UPDATE records SET updated=? WHERE owner=? AND kind=? AND id=?', batch.updated, owner, row.kind, id);
@@ -318,9 +334,12 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
           last_sleep_data=CASE WHEN ? IS NULL THEN last_sleep_data ELSE MAX(COALESCE(last_sleep_data,0),?) END WHERE owner=?`,
           actualWorkoutIds.size || workoutDeleted ? now : null, actualWorkoutIds.size?latestActualData:null, actualWorkoutIds.size?latestActualData:null, actualWorkoutIds.size ? now : null,
           actualSleepIds.size ? now : null, actualSleepIds.size?latestSleepData:null,actualSleepIds.size?latestSleepData:null,owner);
+      } else if(fromAndroid) {
+        const lastData=get('SELECT MAX(started) AS at FROM records WHERE owner=? AND device=? AND payload IS NOT NULL',owner,hcDevice).at;
+        run('UPDATE android_connections SET last_sync=COALESCE(?,last_sync),last_data=? WHERE owner=?',usable.size?now:null,lastData,owner);
       } else {
-        const lastData = get('SELECT MAX(started) AS at FROM records WHERE owner=? AND device<>? AND payload IS NOT NULL',
-          owner, actualDevice).at;
+        const lastData = get('SELECT MAX(started) AS at FROM records WHERE owner=? AND device<>? AND device<>? AND payload IS NOT NULL',
+          owner, actualDevice,hcDevice).at;
         run('UPDATE connections SET last_sync=COALESCE(?,last_sync),last_data=?,verified_at=COALESCE(?,verified_at) WHERE owner=?',
           usable.size || deleted ? now : null, lastData, usable.size ? now : null, owner);
       }
@@ -337,6 +356,7 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
         run(`UPDATE connections SET last_data=(
           SELECT MAX(started) FROM records WHERE owner=connections.owner AND payload IS NOT NULL
             AND device<>COALESCE((SELECT device FROM actually_connections WHERE owner=connections.owner),'')
+            AND device<>COALESCE((SELECT device FROM android_connections WHERE owner=connections.owner),'')
         ) WHERE last_data<?`, now - SAMPLE_RETENTION);
       }
     });
@@ -346,7 +366,7 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
     actuallyPilot.removeUser(owner);
     if (!db && !fs.existsSync(file)) return;
     transaction(() => {
-      for (const table of ['connections', 'actually_connections', 'records', 'batches', 'workout_links', 'completed_workout_links']) run('DELETE FROM ' + table + ' WHERE owner=?', owner);
+      for (const table of ['connections', 'actually_connections', 'android_connections', 'records', 'batches', 'workout_links', 'completed_workout_links']) run('DELETE FROM ' + table + ' WHERE owner=?', owner);
     });
   }
   const historyAvailable = () => authorized || (!!storageKey && fs.existsSync(file));
@@ -370,33 +390,38 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
     }
     const sleepAt=actualSleepConsentAt(actual);
     const sleep=actualSleepActive(user,actual)?{at:sleepAt,digest:hash(JSON.stringify(['actually-sleep',sleepAt,actual.hash,actual.version]))}:null;
-    return {healthy,sleep,device:actual?.device??''};
+    const hc=androidConnection(owner),hcConsent=androidActive(user,hc)?JSON.parse(hc.consent):null;
+    const android=hcConsent?.scopes?.includes('sleep')?{at:hcConsent.at,recovery:hcConsent.recovery===true,digest:hash(JSON.stringify(['android-sleep',hc.grant,hc.version]))}:null;
+    return {healthy,sleep,device:actual?.device??'',android,androidDevice:hc?.device??''};
   }
   function readinessConsent(owner) {
-    const {healthy,sleep}=readinessGrants(owner);
-    if(healthy&&sleep)return hash(JSON.stringify([healthy.digest,sleep.digest]));
-    return healthy?.digest??sleep?.digest??null;
+    const {healthy,sleep,android}=readinessGrants(owner);
+    const digests=[healthy?.digest,sleep?.digest,android?.digest].filter(Boolean);
+    return digests.length>1?hash(JSON.stringify(digests)):digests[0]??null;
   }
   function readinessSamples(owner, { zone, now, from, through, sleepOnly = false, currentConsentOnly = false }) {
-    const {healthy,sleep,device}=readinessGrants(owner);
+    const {healthy,sleep,device,android,androidDevice:hcDevice}=readinessGrants(owner);
     const filters=[],args=[];
     if(healthy && Number.isFinite(healthy.at)){
-      filters.push('(device<>? AND imported>=?)'); args.push(device,currentConsentOnly?healthy.at:0);
+      filters.push('(device<>? AND device<>? AND imported>=?)'); args.push(device,hcDevice,currentConsentOnly?healthy.at:0);
     }
     // Actually sleep is independently opt-in and always restricted to the current consent.
     if(sleep && Number.isFinite(sleep.at)){
       filters.push("(device=? AND metric='sleep_analysis' AND imported>=?)"); args.push(device,sleep.at);
     }
+    if(android && Number.isFinite(android.at)){filters.push(android.recovery?"(device=? AND imported>=?)":"(device=? AND metric='sleep_analysis' AND imported>=?)");args.push(hcDevice,android.at);}
     if(!filters.length)return [];
     const rows=all(`SELECT * FROM records WHERE owner=? AND metric IN (${sleepOnly ? "'sleep_analysis'" : RECOVERY})
       AND date BETWEEN ? AND ? AND payload IS NOT NULL AND (${filters.join(' OR ')}) ORDER BY date DESC,started DESC,id LIMIT ?`,
       owner,shiftDate(from,-2),shiftDate(through,2),...args,SAMPLE_LIMIT+1);
     if(rows.length>SAMPLE_LIMIT)return [];
-    return appleHealthCandidates(rows.map(row=>({...decode(owner,row),device:row.device,ingestedAt:row.imported})),{athleteId:owner,zone,now});
+    const records=rows.map(row=>({...decode(owner,row),device:row.device,ingestedAt:row.imported}));
+    return [...appleHealthCandidates(records.filter(row=>row.device!==hcDevice),{athleteId:owner,zone,now}),
+      ...appleHealthCandidates(records.filter(row=>row.device===hcDevice),{athleteId:owner,zone,now,provider:'Health Connect'})];
   }
 
   return {
-    enabled: authorized, actuallyEnabled, actuallySleepEnabled, historyAvailable, removeUser, pruneExpired, readinessSamples, readinessConsent,
+    enabled: authorized, actuallyEnabled, actuallySleepEnabled, androidEnabled, androidAvailableFor:user=>androidEnabled&&!!user&&androidAllowed(user), historyAvailable, removeUser, pruneExpired, readinessSamples, readinessConsent,
     hasActuallySleep(owner) {
       if(!actuallySleepEnabled || (!db && !fs.existsSync(file)))return false;
       try{return actualSleepActive(findUser(owner),actuallyConnection(owner));}catch{return false;}
@@ -439,6 +464,34 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
     },
     routes: {
       ...actuallyPilot.routes,
+      ['GET '+ANDROID_ROOT+'/status']: session((_req,res,user)=>json(res,200,androidStatus(user,androidConnection(user.id))),true),
+      ['POST '+ANDROID_ROOT+'/connect']: session(async(req,res,user)=>{
+        if(!androidEnabled||!androidAllowed(user))return json(res,404,{error:'android-disabled'});
+        const b=await readBody(req,4096);
+        if(readSession(req)!==user)return json(res,401,{error:'unauthorized'});
+        if(b?.consent!==true||b.source!=='garmin'||!validZone(b.zone)||!Array.isArray(b.scopes)||!b.scopes.length||b.scopes.length>2||
+          !b.scopes.every(scope=>['sleep','exercise'].includes(scope))||typeof b.history!=='boolean'||typeof b.metrics!=='boolean'||(b.recovery!==undefined&&typeof b.recovery!=='boolean')||(b.recovery&&!b.scopes.includes('sleep'))||(b.metrics&&!b.scopes.includes('exercise')))
+          return json(res,400,{error:'consent-required'});
+        const device=androidDevice(user.id)||randomUUID(),grant=randomUUID(),consent={at:Date.now(),scopes:[...new Set(b.scopes)],history:b.history,metrics:b.metrics,recovery:b.recovery===true,zone:b.zone,source:'garmin'};
+        run(`INSERT INTO android_connections(owner,device,grant,version,consent) VALUES(?,?,?,?,?)
+          ON CONFLICT(owner) DO UPDATE SET grant=excluded.grant,version=excluded.version,consent=excluded.consent,last_sync=NULL,last_data=NULL`,
+          user.id,device,grant,sessionVersion(user),JSON.stringify(consent));
+        return json(res,201,androidStatus(user,androidConnection(user.id)));
+      }),
+      ['POST '+ANDROID_ROOT+'/disconnect']: session((_req,res,user)=>{
+        run('UPDATE android_connections SET grant=NULL WHERE owner=?',user.id);return json(res,200,{ok:true});
+      },true),
+      ['POST '+ANDROID_ROOT+'/upload']: session(async(req,res,user)=>{
+        if(!androidEnabled||!androidAllowed(user))return json(res,404,{error:'android-disabled'});
+        const link=androidConnection(user.id);
+        if(!androidActive(findUser(user.id),link))return json(res,403,{error:'consent-required'});
+        const wait=ownerBudget.take(user.id);if(wait)return json(res,429,{error:'rate-limited'});
+        const body=await readBody(req,256*1024),current=androidConnection(user.id);
+        if(readSession(req)!==user||!androidActive(findUser(user.id),current)||current.grant!==link.grant||body?.grant!==current.grant)return json(res,403,{error:'consent-required'});
+        const batch=normalizeAndroidUpload(body,{device:current.device,...JSON.parse(current.consent)});
+        if(!batch)return json(res,422,{error:'invalid-batch'});
+        return json(res,200,ingest(user.id,batch,'android_healthconnect'));
+      }),
       ['GET ' + ACTUALLY_ROOT + '/status']: session((_req, res, user) =>
         json(res, 200, actuallyStatus(user, actuallyConnection(user.id))), true),
       ['POST ' + ACTUALLY_ROOT + '/connect']: session(async (req, res, user) => {
@@ -521,6 +574,7 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
             const actual = actuallyStatus(user, actuallyConnection(user.id));
             return { actuallyConnected: actual.connected, actuallyVerifiedAt: actual.verifiedAt };
           })() : {}),
+          ...(androidEnabled&&androidAllowed(user)?(()=>{const hc=androidStatus(user,androidConnection(user.id));return {androidConnected:hc.connected,androidLastSync:hc.lastSync,androidLastData:hc.lastData};})():{}),
           scopes: link ? JSON.parse(link.consent).scopes : [],
           lastSync: link?.last_sync ?? null, lastData: link?.last_data ?? null, verifiedAt: link?.verified_at ?? null,
           workoutCount: tally.filter(row => row.kind === 'workout').reduce((sum, row) => sum + row.n, 0),
@@ -582,9 +636,9 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
         }
         const rows = all(`SELECT b.id, b.at, b.accepted, b.duplicates, r.counts
           FROM batches b LEFT JOIN batch_reconciliation r USING (owner,device,id)
-          WHERE b.owner=? AND b.device<>? AND b.at BETWEEN ? AND ? ${exportId ? 'AND b.id=?' : ''}
+          WHERE b.owner=? AND b.device<>? AND b.device<>? AND b.at BETWEEN ? AND ? ${exportId ? 'AND b.id=?' : ''}
           ORDER BY b.at DESC,b.id DESC,b.device DESC LIMIT ? OFFSET ?`,
-          user.id, actuallyDevice(user.id), Math.max(Number(from), Date.now() - RECEIPT_RETENTION), Number(through),
+          user.id, actuallyDevice(user.id),androidDevice(user.id),Math.max(Number(from), Date.now() - RECEIPT_RETENTION), Number(through),
           ...(exportId ? [exportId.toLowerCase()] : []), RECEIPT_PAGE_SIZE + 1, (Number(page) - 1) * RECEIPT_PAGE_SIZE);
         return json(res, 200, {
           through: Number(through), more: rows.length > RECEIPT_PAGE_SIZE,
@@ -635,7 +689,7 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
       ['GET ' + ROOT + '/samples']: session((req, res, user) => {
         const query = new URL(req.url, origin).searchParams;
         const type = query.get('type');
-        if (!Object.hasOwn(metricSpecs, type)) return json(res, 400, { error: 'unknown-metric' });
+        if (!Object.hasOwn(metricSpecs, type) && type!=='hrv_rmssd') return json(res, 400, { error: 'unknown-metric' });
         const page = Math.min(999, Math.max(1, Math.trunc(Number(query.get('page'))) || 1));
         const items = all(`SELECT * FROM records WHERE owner=? AND metric=? AND kind='metric' AND payload IS NOT NULL
           ORDER BY started DESC,id LIMIT 101 OFFSET ?`, user.id, type, (page - 1) * 100);
@@ -695,7 +749,7 @@ export function createHealthSync({ dataDir, key, origin, requested, actuallyRequ
         const current = authenticate(req.headers.authorization);
         if (!current || current.link.hash !== auth.link.hash) return json(res, 401, { error: 'unauthorized' });
         const batch = normalizeBatch(body, JSON.parse(current.link.consent).scopes);
-        if (!batch || String(req.headers['x-device-id'] || '').toLowerCase() !== batch.device || batch.device === actuallyDevice(current.user.id)) {
+        if (!batch || String(req.headers['x-device-id'] || '').toLowerCase() !== batch.device || (batch.device === actuallyDevice(current.user.id) || batch.device===androidDevice(current.user.id))) {
           return json(res, 422, { error: 'invalid-batch' });
         }
         return json(res, 200, ingest(current.user.id, batch));
