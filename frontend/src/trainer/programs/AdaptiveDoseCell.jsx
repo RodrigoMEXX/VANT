@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n.js'
 import { distanceWithUnit, durationUnit } from './dosage.js'
 import UnitValueInput from './UnitValueInput.jsx'
 
@@ -18,23 +19,23 @@ export default function AdaptiveDoseCell({ row, onUpdate, onReplace, onKeyDown }
     suffix={suffix} placeholder={placeholder} value={row[field]} onChange={value => onUpdate(field, value)} onKeyDown={onKeyDown} />
   const duration = (selectable = false) => {
     const unit = durationUnit(row)
-    return <UnitValueInput mode="time" value={row.duration} unit={unit} fixedUnit={!selectable} label="Duración"
+    return <UnitValueInput mode="time" value={row.duration} unit={unit} fixedUnit={!selectable} label={t('Duration')}
       field="duration" doseField="duration" placeholder="10" onKeyDown={onKeyDown}
       onCommit={(duration, displayUnit) => onReplace({ ...row, duration, durationUnit: 's',
         ...(selectable ? { durationDisplayUnit: displayUnit } : {}) })}
       onUnitChange={displayUnit => onUpdate('durationDisplayUnit', displayUnit)} />
   }
   const distance = (selectable = false) => <UnitValueInput mode="distance" value={row.distance} unit={selectable ? row.distanceUnit || 'm' : 'm'}
-    fixedUnit={!selectable} label="Distancia" field="distance" unitField="distanceUnit" doseField="distance" placeholder="10" onKeyDown={onKeyDown}
+    fixedUnit={!selectable} label={t('Distance')} field="distance" unitField="distanceUnit" doseField="distance" placeholder="10" onKeyDown={onKeyDown}
     onCommit={(distance, distanceUnit) => onReplace({ ...row, distance, distanceUnit })}
     onUnitChange={distanceUnit => onReplace(distanceWithUnit(row, distanceUnit))} />
 
   return <div className="tr-dose-pack">
-    {['strength', 'plyometric', 'ballistic'].includes(kind) && numeric('load', 'Carga (kg)', 'kg')}
-    {kind === 'isometric' && <>{duration()}{numeric('load', 'Carga opcional (kg)', 'kg', '0')}</>}
-    {kind === 'sprint' && <>{distance()}{numeric('load', 'Carga opcional (kg)', 'kg', '0')}</>}
+    {['strength', 'plyometric', 'ballistic'].includes(kind) && numeric('load', t('Load (kg)'), 'kg')}
+    {kind === 'isometric' && <>{duration()}{numeric('load', t('Optional load (kg)'), 'kg', '0')}</>}
+    {kind === 'sprint' && <>{distance()}{numeric('load', t('Optional load (kg)'), 'kg', '0')}</>}
     {kind === 'running' && distance(true)}
-    {kind === 'distance' && <>{distance()}{numeric('load', 'Carga opcional (kg)', 'kg', '0')}</>}
+    {kind === 'distance' && <>{distance()}{numeric('load', t('Optional load (kg)'), 'kg', '0')}</>}
     {kind === 'cardio' && duration(true)}
   </div>
 }

@@ -14,6 +14,13 @@ describe('typed trainer doses', () => {
     expect(converted.variableBlocks).toEqual([{ sets: 2, restSec: 60 }])
   })
 
+  it('keeps the plain Node default and accepts UI localization without changing values', () => {
+    const row = { kind: 'strength', sets: 3, reps: 8, restSec: 60 }
+    expect(describeDose(row)).toBe('3 series · 8 reps · 60 s descanso')
+    expect(describeDose(row, row, (key, value) => key.replace('{0}', String(value))))
+      .toBe('3 sets · 8 reps · 60 s rest')
+  })
+
   it('describes a variable running dose using the block unit', () => {
     expect(describeDose({ kind: 'running', distanceUnit: 'km' }, { distance: 250, distanceUnit: 'm' }))
       .toContain('250 m')

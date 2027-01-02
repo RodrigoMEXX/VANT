@@ -8,6 +8,7 @@ import { exerciseNameText } from '../../lib/format.js'
 import { DEF, useStore } from '../../store/useStore.js'
 import { useUI } from '../../store/useUI.js'
 import ExerciseGrid from './ExerciseGrid.jsx'
+import { setLang } from '../../lib/i18n.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const mounted = []
@@ -35,14 +36,50 @@ function renderPicker() {
   return host
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await setLang('es')
   useUI.setState({ sheets: [] })
   useStore.setState({ S: structuredClone(DEF), user: null })
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await setLang('en')
   document.body.innerHTML = ''
   for (const root of mounted.splice(0)) act(() => root.unmount())
+})
+
+it('uses English for the exercise grid labels and keeps the exercise data untouched', async () => {
+  await setLang('en')
+  const row = { id: 'press', name: 'Press banca', kind: 'strength', sets: 3, reps: 8 }
+  const onChange = vi.fn()
+  const host = render({ exercises: [row], onChange })
+  expect(host.querySelector('[aria-label="Exercise spreadsheet"]')).not.toBeNull()
+  expect(host.querySelector('th').textContent).toBe('Exercise')
+  expect(host.querySelector('[data-field="kind"]').value).toBe('strength')
+  expect(host.querySelector('[data-field="kind"] option[value="strength"]').textContent).toBe('Strength')
+  expect(host.querySelector('[data-action="select-exercise"]').getAttribute('aria-label')).toBe('Select Press banca')
+  expect(host.querySelector('.tr-catalogue-button').textContent).toContain('Search the library')
+  expect(host.querySelector('[data-exercise-row="press"] [data-field="name"]').value).toBe('Press banca')
+  act(() => host.querySelector('[data-action="select-exercise"]').click())
+  expect(host.querySelector('[data-action="create-circuit"]').textContent).toBe('Create circuit')
+  act(() => host.querySelector('[data-action="variable-sets"]').click())
+  expect(host.querySelector('.tr-variable-heading h3').textContent).toBe('Variable sets · Press banca')
+  expect(host.querySelector('[data-action="save-variable-sets"]').textContent).toBe('Save blocks')
+  clickText(host.querySelector('.tr-variable-actions'), 'Cancel')
+  input(host.querySelector('[data-smart-row] input'), 'QA nonexistent drill X9')
+  expect(host.querySelector('.tr-exercise-autocomplete').getAttribute('aria-label')).toBe('Exercise suggestions')
+  expect(host.querySelector('.tr-custom-actions').textContent).toContain('Save name only')
+  expect(onChange).not.toHaveBeenCalled()
+})
+
+it('does not expose missing exercise names in the variable sets panel or accessible row labels', async () => {
+  await setLang('en')
+  const host = render({ exercises: [{ id: 'unnamed', kind: 'strength', sets: 3, reps: 8 }] })
+  expect(host.querySelector('[data-field="kind"]').getAttribute('aria-label')).toBe('Exercise type')
+  act(() => host.querySelector('[data-action="select-exercise"]').click())
+  act(() => host.querySelector('[data-action="variable-sets"]').click())
+  expect(host.querySelector('.tr-variable-heading h3').textContent).toBe('Variable sets')
+  expect(host.querySelector('.tr-variable-sets').getAttribute('aria-label')).toBe('Variable sets')
 })
 
 it('switches exercise layout without replacing inputs or losing the row selection', () => {
@@ -50,10 +87,10 @@ it('switches exercise layout without replacing inputs or losing the row selectio
   const host = render({ exercises: [{ id: 'press', name: 'Press', kind: 'strength', sets: 3, reps: 8 }], onChange })
   const grid = host.querySelector('.tr-exercise-grid')
   const field = host.querySelector('[data-exercise-row="press"] [data-field="reps"]')
-  clickText(host, 'Spreadsheet')
+  clickText(host, 'Hoja de cálculo')
   expect(grid.dataset.layout).toBe('table')
   act(() => host.querySelector('[data-action="select-exercise"]').click())
-  clickText(host, 'Exercise fields')
+  clickText(host, 'Por ejercicio')
   expect(grid.dataset.layout).toBe('fields')
   expect(host.querySelector('[data-exercise-row="press"] [data-field="reps"]')).toBe(field)
   expect(host.querySelector('[data-exercise-row="press"]').dataset.selected).toBe('true')
@@ -128,10 +165,11 @@ it('keeps the timer with the notes, and suggestions outside the table rows', () 
 })
 
 describe('ExerciseGrid shared catalogue', () => {
-  it('uses the exercise picker filters together to add a catalogue exercise', () => {
+  it('uses the exercise picker filters together to add a catalogue exercise', async () => {
+    await setLang('en')
     const onChange = vi.fn()
     const host = render({ onChange, catalogue: EXDB })
-    clickText(host, 'Buscar en la biblioteca')
+    clickText(host, 'Search the library')
     const picker = renderPicker()
     clickText(picker, 'stretching')
     clickText(picker, 'body weight')
@@ -143,15 +181,16 @@ describe('ExerciseGrid shared catalogue', () => {
     expect(useUI.getState().sheets).toHaveLength(0)
   })
 
-  it('opens the same-muscle picker and replaces the exercise without rewriting its dose', () => {
+  it('opens the same-muscle picker and replaces the exercise without rewriting its dose', async () => {
+    await setLang('en')
     const onChange = vi.fn()
     const row = { id: 'slot', exerciseId: '0025', name: 'Bench press', kind: 'strength', sets: 3, reps: 6, load: 50, note: 'Pause', pending: true }
     const host = render({ onChange, catalogue: EXDB, exercises: [row] })
-    act(() => host.querySelector('[aria-label="Buscar alternativas para Bench press"]').click())
+    act(() => host.querySelector('[aria-label="Find alternatives for Bench press"]').click())
     const picker = renderPicker()
     const sameMuscle = [...picker.querySelectorAll('.chips button')].find(button => button.textContent.includes('Same muscle:'))
     expect(sameMuscle?.classList.contains('on')).toBe(true)
-    const replace = picker.querySelector('button[aria-label^="Buscar alternativas:"]')
+    const replace = picker.querySelector('button[aria-label^="Find alternatives:"]')
     act(() => replace.click())
     const [next] = onChange.mock.calls.at(-1)[0]
     expect(next).toMatchObject({ id: 'slot', kind: 'strength', sets: 3, reps: 6, load: 50, note: 'Pause' })

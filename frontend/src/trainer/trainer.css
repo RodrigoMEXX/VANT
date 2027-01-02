@@ -171,7 +171,7 @@
 .tr-selection-toolbar { position: sticky; z-index: 12; left: 0; top: 0; width: max-content; min-width: min(100%, 620px); display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 9px 10px; border-bottom: 1px solid var(--tr-grid-line); background: var(--card); background: color-mix(in srgb, var(--card) 92%, var(--acc)); }
 .tr-selection-toolbar strong { margin-right: auto; font-size: 13px; }
 .tr-selection-toolbar button { min-height: 32px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
-.tr-selection-toolbar button.danger { border-color: var(--line); border-color: color-mix(in srgb, var(--red, #c62828) 45%, var(--line)); color: var(--red, #c62828); }
+.tr-selection-toolbar button.danger { border-color: var(--line); border-color: color-mix(in srgb, var(--red, #c62828) 45%, var(--line)); color: var(--red-ink); }
 .tr-selection-toolbar button:disabled { opacity: .45; }
 .tr-exercise-grid table { width: 100%; min-width: 940px; border: 1px solid var(--tr-grid-line); border-collapse: collapse; table-layout: fixed; }
 .tr-exercise-grid .tr-dose-table { min-width: var(--tr-dose-width, 940px); }
@@ -227,7 +227,8 @@
 .tr-variable-table-wrap { max-width: 100%; overflow-x: auto; }
 .tr-variable-sets table { width: 100%; min-width: 980px; table-layout: fixed; }
 .tr-variable-sets th { overflow-wrap: anywhere; }
-.tr-variable-sets th:first-child, .tr-variable-sets th:last-child { width: 54px; }
+.tr-variable-sets th:first-child { width: 68px; }
+.tr-variable-sets th:last-child { width: 54px; }
 .tr-variable-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .tr-variable-actions button, .tr-variable-link, .tr-variable-sets td button { padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); }
 .tr-variable-link { max-width: 100%; min-height: 30px; display: inline-flex; align-items: center; justify-content: center; padding: 4px 7px; white-space: nowrap; border-color: var(--acc); background: var(--acc); color: var(--on-acc, #111); font-size: 11px; font-weight: 800; line-height: 1; }
@@ -559,6 +560,9 @@
   .tr-session-toggle { min-height: 44px; }
   .tr-exercise-layout { display: block; padding: 8px 10px; border-top: var(--hair) solid var(--line); }
   .tr-exercise-layout .seg button { min-height: 44px; }
+  /* Fields have no horizontal scrolling; keep their selection toolbar sticky to the page. */
+  .tr-exercise-grid[data-layout="fields"] { overflow: clip; }
+  .tr-exercise-grid[data-layout="fields"] .tr-selection-toolbar { top: calc(var(--sat) + var(--conn, 0px)); }
   .tr-exercise-grid[data-layout="fields"] .tr-dose-table { display: block; width: 100%; min-width: 0; border: 0; }
   .tr-exercise-grid[data-layout="fields"] .tr-dose-table > :is(colgroup, thead) { display: none; }
   .tr-exercise-grid[data-layout="fields"] .tr-dose-table > tbody { display: grid; min-width: 0; }
@@ -585,6 +589,7 @@
   .tr-exercise-grid[data-layout="fields"] .tr-circuit-detail { display: grid; gap: 8px; }
   .tr-exercise-grid[data-layout="fields"] .tr-circuit-detail > * { margin: 0; min-width: 0; }
   .tr-exercise-grid[data-layout="fields"] .tr-variable-sets { padding: 6px; }
+  .tr-variable-actions button, .tr-variable-sets td button { min-height: 44px; }
   .trainer-content .tr-profile-action { margin-inline-start: 0; }
 
   .tr-program-heading { align-items: flex-start; }
@@ -595,7 +600,7 @@
   .tr-week-counts { display: none; }
   .tr-selection-toolbar { width: 100%; min-width: 0; align-items: stretch; }
   .tr-selection-toolbar strong { flex: 1 0 100%; }
-  .tr-selection-toolbar button { flex: 1 1 auto; }
+  .tr-selection-toolbar button { flex: 1 1 auto; min-height: 44px; }
   .tr-week-actions { justify-content: flex-start; }
   .tr-assignment-fields { grid-template-columns: 1fr; }
   .tr-assignment-fields .wide { grid-column: auto; }

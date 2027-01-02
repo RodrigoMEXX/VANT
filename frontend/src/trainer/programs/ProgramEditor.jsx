@@ -1,3 +1,4 @@
+import { t, useLang } from '../../lib/i18n.js'
 import { useEffect, useMemo, useState } from 'react'
 import { allExercises } from '../../lib/exercises.js'
 import { uid } from '../../lib/format.js'
@@ -43,6 +44,7 @@ export default function ProgramEditor(props) {
   return <ProgramEditorInstance key={JSON.stringify([ownerId,props.programId])} {...props} ownerId={ownerId} />
 }
 function ProgramEditorInstance({ programId, athleteId, ownerId }) {
+  useLang()
   const program = useStore(state => state.S.trainerPrograms?.[programId] || null)
   const customEx = useStore(state => state.S.customEx)
   const exMerged = useStore(state => state.S.exMerged)
@@ -61,7 +63,7 @@ function ProgramEditorInstance({ programId, athleteId, ownerId }) {
   const orderedSlots = templateSlots(selectedWeek?.sessions || [])
   const keys = orderedSlots.map(session=>session.id)
   const weekdays = [1,2,3,4,5,6,0]
-  const dayNames = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado']
+  const dayNames = [t('Sunday'),t('Monday'),t('Tuesday'),t('Wednesday'),t('Thursday'),t('Friday'),t('Saturday')]
   const templateDraft = orderDraft?.sessions || orderedSlots
   const emptyKeys = weekdays.filter(day=>!templateDraft.some(session=>session.weekday===day)).map(String)
   const sameSlots = next=>JSON.stringify(next.map(s=>[s.id,s.weekday,s.slot,s.slotLabel]))===JSON.stringify(orderedSlots.map(s=>[s.id,s.weekday,s.slot,s.slotLabel]))
@@ -105,7 +107,7 @@ function ProgramEditorInstance({ programId, athleteId, ownerId }) {
     if (!selectedWeek?.sessions?.some(session => session.id === expandedSessionId)) setExpandedSessionId(selectedWeek?.sessions?.[0]?.id || '')
   }, [selectedWeek, expandedSessionId])
 
-  if (!program || program.status === 'archived') return <main className="tr-program-editor"><p>Programa no encontrado.</p></main>
+  if (!program || program.status === 'archived') return <main className="tr-program-editor"><p>{t('Programme not found.')}</p></main>
 
   const persist = (mutator, options) => {
     const next = clone(program)
@@ -136,7 +138,7 @@ function ProgramEditorInstance({ programId, athleteId, ownerId }) {
   const deleteWeek = () => {
     if (!selectedWeek || program.weeks.length <= 1) return
     const at = program.weeks.findIndex(week => week.id === selectedWeek.id)
-    if (!window.confirm(`¿Eliminar la Semana ${at + 1} y todas sus sesiones?`)) return
+    if (!window.confirm(t('Delete Week {0} and all its sessions?', at + 1))) return
     const survivors = program.weeks.filter(week => week.id !== selectedWeek.id)
     const fallback = survivors[Math.min(at, survivors.length - 1)]
     persist(next => { next.weeks = next.weeks.filter(week => week.id !== selectedWeek.id) })
@@ -168,7 +170,7 @@ function ProgramEditorInstance({ programId, athleteId, ownerId }) {
     setExpandedSessionId(id)
   }
   const deleteSession = session => {
-    if (!selectedWeek || !window.confirm(`¿Eliminar la sesión “${session.name}” y sus ejercicios?`)) return
+    if (!selectedWeek || !window.confirm(t('Delete session “{0}” and its exercises?', session.name))) return
     const at = selectedWeek.sessions.findIndex(item => item.id === session.id)
     const survivors = selectedWeek.sessions.filter(item => item.id !== session.id)
     const fallback = survivors[Math.min(at, survivors.length - 1)]
@@ -208,21 +210,21 @@ function ProgramEditorInstance({ programId, athleteId, ownerId }) {
 
   const weekIndex = program.weeks.findIndex(week => week.id === selectedWeek?.id)
   const changed = program.published && (program.published.name !== program.name || JSON.stringify(program.published.weeks) !== JSON.stringify(program.weeks))
-  const saveState = orderDraft ? (orderSaveFailed ? 'No se guardaron los cambios · vuelve a intentar' : 'Cambios sin guardar')
-    : sync?.offline ? 'Sin conexión · guardado aquí'
-    : sync?.lastError || sync?.auth || sync?.held ? 'Guardado aquí · sincronización pendiente'
-    : sync?.pending ? 'Guardando…' : 'Guardado'
+  const saveState = orderDraft ? (orderSaveFailed ? t('Changes could not be saved · try again') : t('Unsaved changes'))
+    : sync?.offline ? t('Offline · saved here')
+    : sync?.lastError || sync?.auth || sync?.held ? t('Saved here · sync pending')
+    : sync?.pending ? t('Saving…') : t('Saved')
   const applyOrder = () => {
     if (!orderDraft || orderDraft.weekId !== selectedWeek.id ||
         orderDraft.originalKeys.some((id,index)=>orderedSlots[index]?.id !== id) ||
         orderDraft.originalKeys.length !== orderedSlots.length ||
         orderDraft.slots.some((slot,index)=>slot.label !== templateSlotLabel(orderedSlots[index]))) {
-      useUI.getState().toast('La semana cambió. Deshaz el borrador o vuelve a abrirlo.'); return
+      useUI.getState().toast(t('The week changed. Undo the draft or reopen it.')); return
     }
     let saved
     const failed = () => {
       setOrderSaveFailed(true)
-      useUI.getState().toast('No se pudieron guardar los cambios. Tu borrador se conserva.');
+      useUI.getState().toast(t('Changes could not be saved. Your draft is kept.'));
     }
     try { saved=persist(next => {
       const week=next.weeks.find(item=>item.id===selectedWeek.id)
@@ -238,15 +240,15 @@ function ProgramEditorInstance({ programId, athleteId, ownerId }) {
     setOrderSaveFailed(false)
     keepDraft(null)
   }
-  const versionState = !program.published ? 'Borrador' : changed ? 'Cambios sin publicar' : `Publicado · versión ${program.version}`
+  const versionState = !program.published ? t('Draft') : changed ? t('Unpublished changes') : t('Published · version {0}', program.version)
   return (
-    <ProgramWorkspace title={<DraftLabel wrap className="tr-program-name" aria-label="Nombre del programa" value={program.name} maxLength={120}
+    <ProgramWorkspace title={<DraftLabel wrap className="tr-program-name" aria-label={t('Programme name')} value={program.name} maxLength={120}
             onSave={name => persist(next => { next.name = name })} />}
         status={<p className="tr-save-state" role="status">{versionState} · {saveState}</p>} actions={<>
-          <button type="button" data-action="toggle-preview" disabled={!!orderDraft} aria-expanded={previewOpen} onClick={() => setPreviewOpen(open => !open)}>Vista del cliente</button>
-          <button type="button" data-action="publish-program" className={!program.published ? "primary" : undefined} disabled={assignBusy || !!orderDraft} onClick={openPublication}>{program.published ? 'Publicar cambios' : 'Publicar'}</button>
-          <button type="button" data-action="open-assignment" className={program.published && !sync?.offline ? "primary" : undefined} disabled={!program.published || assignBusy || sync?.offline || !!orderDraft} onClick={openAssignment} title={!program.published ? 'Publica una versión antes de asignarla' : ''}>
-            {assignBusy ? 'Cargando…' : 'Asignar'}
+          <button type="button" data-action="toggle-preview" disabled={!!orderDraft} aria-expanded={previewOpen} onClick={() => setPreviewOpen(open => !open)}>{t('Client view')}</button>
+          <button type="button" data-action="publish-program" className={!program.published ? "primary" : undefined} disabled={assignBusy || !!orderDraft} onClick={openPublication}>{program.published ? t('Publish changes') : t('Publish')}</button>
+          <button type="button" data-action="open-assignment" className={program.published && !sync?.offline ? "primary" : undefined} disabled={!program.published || assignBusy || sync?.offline || !!orderDraft} onClick={openAssignment} title={!program.published ? t('Publish a version before assigning it') : ''}>
+            {assignBusy ? t('Loading…') : t('Assign')}
           </button>
         </>}>
       {!orderDraft && <WeekTabs
@@ -264,11 +266,11 @@ function ProgramEditorInstance({ programId, athleteId, ownerId }) {
         deleteDisabled={program.weeks.length <= 1}
       />}
       <div className="tr-program-workspace">
-        <section ref={direct.root} className="tr-session-stack" aria-label="Sesiones de la semana">
+        <section ref={direct.root} className="tr-session-stack" aria-label={t('Sessions this week')}>
           {weekdays.flatMap(day=>{
             const sessions = templateDraft.filter(session=>session.weekday===day)
             if (!sessions.length) return [<div key={'empty:'+day} className="tr-template-empty-day" {...direct.emptyProps(String(day))}>
-              <strong>{dayNames[day]}</strong><span>Sin sesiones</span></div>]
+              <strong>{dayNames[day]}</strong><span>{t('No sessions')}</span></div>]
             return sessions.map(session=>(
             <SessionCard
               key={session.id}
@@ -286,7 +288,7 @@ function ProgramEditorInstance({ programId, athleteId, ownerId }) {
             />
           ))})}
           {orderDraft && <ScheduleDraftActions onUndo={undo} onSave={applyOrder} />}
-          <button type="button" className="tr-add-session" onClick={addSession} disabled={!!orderDraft || (selectedWeek?.sessions.length || 0) >= 40}>+ Añadir sesión</button>
+          <button type="button" className="tr-add-session" onClick={addSession} disabled={!!orderDraft || (selectedWeek?.sessions.length || 0) >= 40}>{t('+ Add session')}</button>
         </section>
       </div>
       {previewOpen && <div className="tr-preview-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setPreviewOpen(false) }}>

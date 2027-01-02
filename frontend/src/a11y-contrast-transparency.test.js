@@ -160,6 +160,7 @@ describe('VANT coach destructive text', () => {
     // The exercised controls render at 12px on neutral programme surfaces.
     expect(css).toMatch(/\.tr-session-delete[^{}]*\{[^{}]*color:\s*var\(--red-ink\)/)
     expect(rule(css, '.tr-program-list .tr-program-remove')).toMatch(/color:\s*var\(--red-ink\)/)
+    expect(rule(css, '.tr-selection-toolbar button.danger')).toMatch(/color:\s*var\(--red-ink\)/)
     const tokens = read('index.css')
     const lightRedInk = tokens.match(/--red-ink:(#[0-9a-fA-F]{6})/)?.[1]
     expect(lightRedInk).toBeTruthy()
@@ -191,5 +192,7 @@ describe('VANT coach mobile touch targets', () => {
     expect(rule(mobile, '.tr-week-tabs button')).toMatch(/min-height:\s*44px/)
     expect(rule(mobile, '.tr-session-delete')).toMatch(/min-height:\s*44px/)
     expect(rule(mobile, '.tr-session-toggle')).toMatch(/min-height:\s*44px/)
+    expect(rule(mobile, '.tr-selection-toolbar button')).toMatch(/min-height:\s*44px/)
+    expect(rule(mobile, '.tr-exercise-grid[data-layout="fields"]')).toMatch(/overflow:\s*clip/)
   })
 })
