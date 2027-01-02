@@ -6879,6 +6879,82 @@ paths:
         '403': { description: HTTPS transport and the applicable account policy are required. }
         '404': { description: Apple Health integration or requested record is unavailable. }
 
+  /api/healthsync/android/status:
+    get:
+      tags: [integrations]
+      operationId: getAndroidHealthConnectStatus
+      summary: Read the signed-in owner's Android Health Connect consent and import status.
+      responses:
+        '200': { description: Owner-bound consent grant and status; never a bearer credential. }
+        '401': { description: Sign-in required. }
+        '403': { description: HTTPS transport required. }
+        '404': { description: Health integration unavailable. }
+
+  /api/healthsync/android/connect:
+    post:
+      tags: [integrations]
+      operationId: connectAndroidHealthConnect
+      summary: Explicitly authorize Staging Android Health Connect import for the current owner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [consent, source, scopes, history, metrics, zone]
+              properties:
+                consent: { type: boolean, enum: [true] }
+                source: { type: string, enum: [garmin] }
+                scopes:
+                  type: array
+                  items: { type: string, enum: [sleep, exercise] }
+                history: { type: boolean, description: Allow the last 30 days. }
+                metrics: { type: boolean, description: Explicit workout metric consent. }
+                recovery: { type: boolean, description: Explicit resting heart rate and RMSSD consent. }
+                zone: { type: string, description: IANA time zone. }
+      responses:
+        '201': { description: Private account-bound consent and grant. }
+        '400': { description: Invalid or missing consent. }
+        '401': { description: Sign-in required. }
+        '403': { description: HTTPS and applicable account policy required. }
+        '404': { description: Android Health Connect not enabled for this account. }
+
+  /api/healthsync/android/upload:
+    post:
+      tags: [integrations]
+      operationId: importAndroidHealthConnect
+      summary: Import permitted Android records using the current signed-in account and consent grant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grant, workouts, sleep]
+              properties:
+                grant: { type: string, description: Current owner-bound consent identifier. }
+                workouts: { type: array, items: { type: object }, description: Garmin exercise intervals and consented metrics. }
+                sleep: { type: array, items: { type: object }, description: Garmin session intervals and explicit sleep stages. }
+                vitals: { type: array, items: { type: object }, description: Consented Garmin resting heart rate and RMSSD. }
+      responses:
+        '200': { description: Import receipt with accepted and duplicate counts. }
+        '401': { description: Sign-in required. }
+        '403': { description: Invalid or revoked consent or HTTPS/account policy. }
+        '404': { description: Android Health Connect disabled. }
+        '422': { description: Invalid or out-of-scope batch. }
+        '429': { description: Rate limited. }
+
+  /api/healthsync/android/disconnect:
+    post:
+      tags: [integrations]
+      operationId: disconnectAndroidHealthConnect
+      summary: Revoke Android consent and future readiness input; retain owner history.
+      responses:
+        '200': { description: Android Health Connect consent revoked. }
+        '401': { description: Sign-in required. }
+        '403': { description: HTTPS required. }
+        '404': { description: Health integration unavailable. }
+
   /api/healthsync/actually/status:
     get:
       tags: [integrations]
